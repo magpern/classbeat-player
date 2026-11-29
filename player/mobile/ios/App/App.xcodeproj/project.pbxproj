@@ -41,6 +41,7 @@
 		C0DE9880000000000000000C /* atkinson-hyperlegible-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000002 /* atkinson-hyperlegible-400.ttf */; };
 		C0DE9880000000000000000D /* atkinson-hyperlegible-700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000003 /* atkinson-hyperlegible-700.ttf */; };
 		C0DE98800000000000000015 /* PairingFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000014 /* PairingFonts.swift */; };
+		C0DE98800000000000000017 /* PairingSizes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000016 /* PairingSizes.swift */; };
 		0F244C209B245B25AED90244 /* UnpairQuestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AED902449A101B649EC95A3F /* UnpairQuestion.swift */; };
 		56A15155214E64905F7D9551 /* PairingUi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7D95514A704326E5F33D87 /* PairingUi.swift */; };
 		1C9B4AB8FE74D6B01B2A53F5 /* PairingScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2A53F55C176304A559FBAC /* PairingScreenModel.swift */; };
@@ -152,6 +153,7 @@
 		C0DE98800000000000000002 /* atkinson-hyperlegible-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "atkinson-hyperlegible-400.ttf"; sourceTree = "<group>"; };
 		C0DE98800000000000000003 /* atkinson-hyperlegible-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "atkinson-hyperlegible-700.ttf"; sourceTree = "<group>"; };
 		C0DE98800000000000000014 /* PairingFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFonts.swift; sourceTree = "<group>"; };
+		C0DE98800000000000000016 /* PairingSizes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingSizes.swift; sourceTree = "<group>"; };
 		AED902449A101B649EC95A3F /* UnpairQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpairQuestion.swift; sourceTree = "<group>"; };
 		5F7D95514A704326E5F33D87 /* PairingUi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingUi.swift; sourceTree = "<group>"; };
 		1B2A53F55C176304A559FBAC /* PairingScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingScreenModel.swift; sourceTree = "<group>"; };
@@ -283,6 +285,7 @@
 				70967C2D0EA1CEBEE1E31227 /* ModeSeams.swift */,
 				020AF6DDBA274815E3F9F718 /* PairingScreenView.swift */,
 				C0DE98800000000000000014 /* PairingFonts.swift */,
+				C0DE98800000000000000016 /* PairingSizes.swift */,
 				C0DE98800000000000000001 /* big-shoulders-display-800.ttf */,
 				C0DE98800000000000000002 /* atkinson-hyperlegible-400.ttf */,
 				C0DE98800000000000000003 /* atkinson-hyperlegible-700.ttf */,
@@ -666,6 +669,7 @@
 				BAADB4C342D7D79670967C2D /* ModeSeams.swift in Sources */,
 				A1FB17627A5E0970020AF6DD /* PairingScreenView.swift in Sources */,
 				C0DE98800000000000000015 /* PairingFonts.swift in Sources */,
+				C0DE98800000000000000017 /* PairingSizes.swift in Sources */,
 				0F244C209B245B25AED90244 /* UnpairQuestion.swift in Sources */,
 				56A15155214E64905F7D9551 /* PairingUi.swift in Sources */,
 				1C9B4AB8FE74D6B01B2A53F5 /* PairingScreenModel.swift in Sources */,

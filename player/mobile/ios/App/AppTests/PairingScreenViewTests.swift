@@ -32,6 +32,8 @@ final class PairingScreenViewTests: XCTestCase {
             self.pressed.append($0)
         }
         view.shown?.layoutIfNeeded()
+        // A key's wrapped words change its height once its width is known.
+        view.shown?.layoutIfNeeded()
     }
 
     private var waiting: PairingView { .waiting(userCode: "BCDF-GHJK", page: page, expiresAt: 600_000) }
@@ -203,22 +205,33 @@ final class PairingScreenViewTests: XCTestCase {
         }
     }
 
-    /// Nothing scrolls: every text and key sits whole inside the window, and no label is squeezed
-    /// below the height its words need.
+    /// The gap between two boxes along the axis they are laid out on: the larger of the two
+    /// separations, so a row and a column both measure right.
+    private func gap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        max(max(b.minX - a.maxX, a.minX - b.maxX), max(b.minY - a.maxY, a.minY - b.maxY))
+    }
+
     func testKeysSitAtLeast12ApartAtEveryWindow() {
+        var checked = 0
         for (width, height) in Self.windows {
             stage(width: width, height: height)
             for (name, pairing) in states {
                 show(pairing, returned: true)
                 guard let root = view.shown else { XCTFail("no screen"); continue }
-                let boxes = buttons.map { $0.convert($0.bounds, to: root) }.sorted { $0.minY < $1.minY }
-                for (above, below) in zip(boxes, boxes.dropFirst()) {
-                    XCTAssertGreaterThanOrEqual(below.minY - above.maxY, 12 - 0.5, "\(Int(width))x\(Int(height)) \(name)")
+                let boxes = buttons.map { $0.convert($0.bounds, to: root) }
+                if boxes.count >= 2 { checked += 1 }
+                for (index, first) in boxes.enumerated() {
+                    for second in boxes.dropFirst(index + 1) {
+                        XCTAssertGreaterThanOrEqual(gap(first, second), 12 - 0.5, "\(Int(width))x\(Int(height)) \(name)")
+                    }
                 }
             }
         }
+        XCTAssertGreaterThan(checked, 0, "at least one state has two or more keys, so the check measures something")
     }
 
+    /// Nothing scrolls: every text and key sits whole inside the window, and no label is squeezed
+    /// below the height its words need.
     func testNothingOverflowsTheWindowAtEveryWindow() {
         for (width, height) in Self.windows {
             stage(width: width, height: height)
@@ -240,6 +253,99 @@ final class PairingScreenViewTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// The code page: "Cancel" at the left and the main key at the right in one row, equal heights,
+    /// each at least 64 pt, in focus order Cancel then the main key, at every window.
+    func testTheCodePageKeysShareOneRowCancelFirst() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            for returned in [false, true] {
+                show(waiting, returned: returned)
+                guard let root = view.shown else { XCTFail("no screen"); continue }
+                let spot = "\(Int(width))x\(Int(height)) returned \(returned)"
+                guard let cancel = button("Cancel"), let main = button(returned ? "Open the page again" : "Open the site") else {
+                    XCTFail("keys missing \(spot)"); continue
+                }
+                let left = cancel.convert(cancel.bounds, to: root)
+                let right = main.convert(main.bounds, to: root)
+                XCTAssertLessThanOrEqual(left.maxX, right.minX - 12 + 0.5, spot)
+                XCTAssertEqual(left.minY, right.minY, accuracy: 0.5, spot)
+                XCTAssertEqual(left.height, right.height, accuracy: 0.5, spot)
+                XCTAssertGreaterThanOrEqual(left.width, PairingScreenView.Sizes.touch, spot)
+                XCTAssertEqual(buttons.map { $0.title(for: .normal) }, [cancel.title(for: .normal), main.title(for: .normal)], "focus order \(spot)")
+            }
+        }
+    }
+
+    func testPlateKeysStayStacked() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(.unpaired(notice: .saveFailed))
+            guard let root = view.shown, let again = button("Start again"), let rider = button("Rider mode") else { XCTFail("keys missing"); continue }
+            let above = again.convert(again.bounds, to: root)
+            let below = rider.convert(rider.bounds, to: root)
+            XCTAssertLessThanOrEqual(above.maxY, below.minY, "\(Int(width))x\(Int(height))")
+        }
+    }
+
+    /// The portrait code page is one column from the top: the steps follow the time left and the keys
+    /// follow the steps; the landscape columns both start at the top.
+    func testTheStepsFollowTheCountdownAndBothColumnsStartAtTheTop() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(waiting)
+            guard let root = view.shown,
+                  let time = labels.first(where: { ($0.text ?? "").hasPrefix("The code runs out") }),
+                  let step = labels.first(where: { $0.text == "1" }),
+                  let tag = labels.first(where: { ($0.text ?? "").hasPrefix("\u{25CF}") }),
+                  let cancel = button("Cancel") else { XCTFail("parts missing"); continue }
+            let spot = "\(Int(width))x\(Int(height))"
+            let clock = time.convert(time.bounds, to: root)
+            let first = step.convert(step.bounds, to: root)
+            let top = tag.convert(tag.bounds, to: root)
+            if width > height {
+                XCTAssertEqual(first.minY, top.minY, accuracy: 1, "columns align at the top \(spot)")
+            } else {
+                XCTAssertLessThan(first.minY - clock.maxY, 40, "steps follow the countdown \(spot)")
+                XCTAssertGreaterThanOrEqual(first.minY, clock.maxY, spot)
+                XCTAssertLessThan(height - cancel.convert(cancel.bounds, to: root).maxY, height / 2, "keys follow the steps \(spot)")
+            }
+        }
+    }
+
+    /// No text or key lies over another, at every window (1024x768 wraps step 2 next to the countdown).
+    func testNoTextOrKeyOverlapsAnother() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            for (name, pairing) in states {
+                show(pairing, returned: true)
+                guard let root = view.shown else { XCTFail("no screen"); continue }
+                let items: [UIView] = labels.filter { !($0.superview is UIButton) } + buttons
+                let boxes = items.map { $0.convert($0.bounds, to: root) }
+                for (index, first) in boxes.enumerated() {
+                    for second in boxes.dropFirst(index + 1) {
+                        let both = first.intersection(second)
+                        XCTAssertTrue(both.isNull || both.width < 0.5 || both.height < 0.5, "\(Int(width))x\(Int(height)) \(name)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testEachStepIsOneVoiceOverElement() {
+        show(waiting)
+        let steps = all(view.shown).filter { $0.isAccessibilityElement && ($0.accessibilityLabel ?? "").range(of: #"^\d\. "#, options: .regularExpression) != nil }
+        XCTAssertEqual(steps.count, 3)
+        XCTAssertEqual(steps.last?.accessibilityLabel, "3. Confirm only if this phone shows the same code.")
+        for numeral in labels where ["1", "2", "3"].contains(numeral.text ?? "") {
+            XCTAssertFalse(numeral.isAccessibilityElement)
+        }
+    }
+
+    func testTheCodeLabelIsBold() {
+        show(waiting)
+        XCTAssertEqual(labels.first { $0.text == "Code" }?.font.fontName, PairingFonts.textBoldName)
     }
 
     func testTheCodeIsTheLargestTextAndSpelledOut() {

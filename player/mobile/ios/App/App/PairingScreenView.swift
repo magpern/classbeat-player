@@ -68,7 +68,18 @@ final class PairingScreenView: NSObject, PairingScreens {
             act.addArrangedSubview(view)
             act.setCustomSpacing(Sizes.lineGap, after: view)
         }
-        screen.keys.forEach { act.addArrangedSubview(key($0, size)) }
+        let keys = screen.keys.map { key($0, size) }
+        if Self.inARow(screen) {
+            // The code page's two keys share one row: "Cancel" at the left, the main key at the right
+            // (app-pairing.md, Layout). Reading and focus order follow it.
+            let row = UIStackView(arrangedSubviews: Array(keys.reversed()))
+            row.axis = .horizontal
+            row.alignment = .fill
+            row.spacing = Sizes.keyGap
+            act.addArrangedSubview(row)
+        } else {
+            keys.forEach { act.addArrangedSubview($0) }
+        }
         kinds = screen.lines.map { $0.kind }
 
         let page = UIStackView()
@@ -77,14 +88,14 @@ final class PairingScreenView: NSObject, PairingScreens {
         page.translatesAutoresizingMaskIntoConstraints = false
         page.isHidden = away
         if landscape {
+            // Both columns start at the top of the safe area.
             page.distribution = .fillEqually
-            page.alignment = .center
+            page.alignment = .top
         } else {
             page.alignment = .fill
         }
+        // Portrait: one column, the steps right after the time left and the keys after the steps.
         page.addArrangedSubview(lead)
-        // Portrait: the steps and keys sit at the bottom, within reach of the thumb.
-        if !landscape { page.addArrangedSubview(UIView()) }
         page.addArrangedSubview(act)
         lead.setContentHuggingPriority(.required, for: .vertical)
         act.setContentHuggingPriority(.required, for: .vertical)
@@ -92,7 +103,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         let safe = root.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             page.topAnchor.constraint(equalTo: safe.topAnchor, constant: 16),
-            page.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -16),
+            page.bottomAnchor.constraint(lessThanOrEqualTo: safe.bottomAnchor, constant: -16),
             page.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
             page.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
         ])
@@ -145,6 +156,12 @@ final class PairingScreenView: NSObject, PairingScreens {
 
     // The parts, as Android's ModeScreens draws them.
 
+    /// The code page's keys share a row; a plate's stay stacked, in the order built.
+    private static func inARow(_ screen: PairingScreenModel.Screen) -> Bool {
+        let plate = screen.lead.contains { if case .plate = $0 { return true } else { return false } }
+        return screen.keys.count == 2 && !plate
+    }
+
     private func column() -> UIStackView {
         let column = UIStackView()
         column.axis = .vertical
@@ -157,7 +174,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         switch line {
         case let .code(code):
             let box = panel(Self.stageRaised)
-            box.addArrangedSubview(text("Code", size.label, Self.light2, bold: false))
+            box.addArrangedSubview(text("Code", size.label, Self.light2, bold: true))
             // The largest text on the screen, never wrapped, read letter by letter by VoiceOver.
             let label = text(code, size.value * Sizes.codeScale, Self.light1, bold: true)
             label.font = PairingFonts.number(size.value * Sizes.codeScale)
@@ -194,10 +211,15 @@ final class PairingScreenView: NSObject, PairingScreens {
             row.axis = .horizontal
             row.alignment = .firstBaseline
             row.spacing = 12
-            setters.append { [weak numeral, weak said] line in
+            // One VoiceOver stop per step, numeral and words together.
+            [numeral, said].forEach { $0.isAccessibilityElement = false }
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = "\(number). \(words)"
+            setters.append { [weak row, weak numeral, weak said] line in
                 guard case let .step(number, words) = line else { return }
                 numeral?.text = "\(number)"
                 said?.text = words
+                row?.accessibilityLabel = "\(number). \(words)"
             }
             return row
         default:
@@ -256,49 +278,25 @@ final class PairingScreenView: NSObject, PairingScreens {
         button.layer.cornerRadius = 8
         button.layer.borderWidth = 2
         button.layer.borderColor = (key.main ? Self.light1 : Self.light3).cgColor
+        // The words are pinned to the key's edges, so a key whose words wrap grows to fit them
+        // (the row's keys then share one height); the title alone would not make the key taller.
+        if let words = button.titleLabel {
+            words.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                words.topAnchor.constraint(equalTo: button.topAnchor, constant: 12),
+                words.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -12),
+                words.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 16),
+                words.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -16),
+            ])
+        }
         button.contentEdgeInsets = UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: Sizes.touch).isActive = true
+        // In a row "Cancel" keeps its words' width; the main key takes the rest and wraps first.
+        button.setContentHuggingPriority(key.main ? .defaultLow : .required, for: .horizontal)
+        button.setContentCompressionResistancePriority(key.main ? .defaultLow : .required, for: .horizontal)
         let action = key.action
         button.addAction(UIAction { [weak self] _ in self?.press(action) }, for: .primaryActionTriggered)
         return button
-    }
-
-    /// The spec's floors (app.md A1): the cap height as a share of the window height, portrait or
-    /// landscape, never under the pixel floor. Sizes are points, so each tier's cap height is divided
-    /// by its face's cap-height ratio (the fonts' OS/2 sCapHeight over the em), then raised by `margin` (5.1 %, so rounding stays over the 5 % of app.md "Measurable checks")
-    /// so rounding never lands under a floor.
-    struct Sizes {
-        static let codeScale: CGFloat = 1.25
-        static let touch: CGFloat = 64
-        /// The least gap between two keys (app.md A6), and the gap between lines.
-        static let keyGap: CGFloat = 12
-        static let lineGap: CGFloat = 8
-        /// Cap height over the em: Big Shoulders Display 1600/2000, Atkinson Hyperlegible 668/1000.
-        static let numberCap: CGFloat = 0.8
-        static let textCap: CGFloat = 0.668
-        static let margin: CGFloat = 1.051
-        /// A1's floors as (portrait share, landscape share, pixels): values, status/keys/steps/plates, labels.
-        static let valueFloor: (CGFloat, CGFloat, CGFloat) = (0.034, 0.06, 21)
-        static let statusFloor: (CGFloat, CGFloat, CGFloat) = (0.019, 0.034, 12.5)
-        static let labelFloor: (CGFloat, CGFloat, CGFloat) = (0.015, 0.027, 10)
-
-        /// The title's points; the code is `codeScale` times it.
-        let value: CGFloat
-        /// Steps, plates, the countdown and the keys.
-        let status: CGFloat
-        /// "Code", the mode tag and the notes.
-        let label: CGFloat
-
-        /// The cap height a tier needs in this window, in points.
-        static func cap(_ floor: (CGFloat, CGFloat, CGFloat), height: CGFloat, landscape: Bool) -> CGFloat {
-            max(height * (landscape ? floor.1 : floor.0), floor.2) * margin
-        }
-
-        init(height: CGFloat, landscape: Bool) {
-            value = Self.cap(Self.valueFloor, height: height, landscape: landscape) / Self.numberCap
-            status = Self.cap(Self.statusFloor, height: height, landscape: landscape) / Self.textCap
-            label = Self.cap(Self.labelFloor, height: height, landscape: landscape) / Self.textCap
-        }
     }
 }
 
