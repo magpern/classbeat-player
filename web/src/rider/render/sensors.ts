@@ -13,7 +13,7 @@ export const UNSUPPORTED = {
   head: "This browser cannot connect to a sensor",
   android: "Open this page in Chrome on an Android phone.",
   // The iOS rider build has no sensor source yet (unavailableSource()), so this does not send riders to the app.
-  iphone: "On an iPhone this page gives the targets and the timing. Bluetooth sensor readings are not available in the current iPhone build.",
+  iphone: "On an iPhone this page gives the targets and the timing. Sensor readings from your own sensors are not available in the current iPhone build.",
 } as const;
 
 const label = (text: string, cls: string, lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });

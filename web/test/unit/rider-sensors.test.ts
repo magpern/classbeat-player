@@ -143,7 +143,7 @@ describe("words", () => {
 describe("the iPhone sheet (owner, 2026-11-24)", () => {
   it("says targets and timing work and sensor readings are not in the current iPhone build, and sends nobody elsewhere", () => {
     assert.match(UNSUPPORTED.iphone, /targets and the timing/);
-    assert.match(UNSUPPORTED.iphone, /Bluetooth sensor readings are not available in the current iPhone build/);
+    assert.match(UNSUPPORTED.iphone, /Sensor readings from your own sensors are not available in the current iPhone build/);
     assert.doesNotMatch(UNSUPPORTED.iphone, /Bluefy|browser|Player app|install/i);
   });
 });
