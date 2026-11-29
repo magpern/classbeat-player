@@ -298,8 +298,7 @@ final class PairingScreenViewTests: XCTestCase {
             guard let root = view.shown,
                   let time = labels.first(where: { ($0.text ?? "").hasPrefix("The code runs out") }),
                   let step = labels.first(where: { $0.text == "1" }),
-                  let tag = labels.first(where: { ($0.text ?? "").hasPrefix("\u{25CF}") }),
-                  let cancel = button("Cancel") else { XCTFail("parts missing"); continue }
+                  let tag = labels.first(where: { ($0.text ?? "").hasPrefix("\u{25CF}") }) else { XCTFail("parts missing"); continue }
             let spot = "\(Int(width))x\(Int(height))"
             let clock = time.convert(time.bounds, to: root)
             let first = step.convert(step.bounds, to: root)
@@ -309,7 +308,6 @@ final class PairingScreenViewTests: XCTestCase {
             } else {
                 XCTAssertLessThan(first.minY - clock.maxY, 40, "steps follow the countdown \(spot)")
                 XCTAssertGreaterThanOrEqual(first.minY, clock.maxY, spot)
-                XCTAssertLessThan(height - cancel.convert(cancel.bounds, to: root).maxY, height / 2, "keys follow the steps \(spot)")
             }
         }
     }
@@ -485,5 +483,84 @@ final class PairingScreenViewTests: XCTestCase {
         XCTAssertTrue(view.shown === root)
         XCTAssertTrue(labels.contains { $0.text == "The code runs out in 9:59" })
         XCTAssertFalse(view.retext(M.screen(.starting, now: 0, returned: false, instructor: false)))
+    }
+
+    // Issue #1000: the polish items of #999's reviews.
+
+    /// A key's words stay within two lines, never more.
+    func testKeyWordsAreCappedAtTwoLinesAtEveryWindow() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            for (name, pairing) in states {
+                show(pairing, returned: true)
+                for key in buttons {
+                    guard let words = key.titleLabel else { XCTFail("no words"); continue }
+                    let spot = "\(Int(width))x\(Int(height)) \(name) \(key.title(for: .normal) ?? "")"
+                    XCTAssertEqual(words.numberOfLines, 2, spot)
+                    let lines = words.sizeThatFits(CGSize(width: words.bounds.width, height: .greatestFiniteMagnitude)).height / words.font.lineHeight
+                    XCTAssertLessThanOrEqual(lines.rounded(), 2, spot)
+                }
+            }
+        }
+    }
+
+    private func steps() -> [UIStackView] {
+        all(view.shown).compactMap { $0 as? UIStackView }.filter { ($0.accessibilityLabel ?? "").range(of: #"^\d\. "#, options: .regularExpression) != nil }
+    }
+
+    /// The keys start within a fixed gap of the last step's bottom, in portrait and in landscape.
+    func testTheKeysStartWithinAFixedGapOfTheLastStep() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(waiting)
+            guard let root = view.shown, let last = steps().last, last.accessibilityLabel?.hasPrefix("3.") == true else { XCTFail("steps missing"); continue }
+            let bottom = last.convert(last.bounds, to: root).maxY
+            let top = buttons.map { $0.convert($0.bounds, to: root).minY }.min() ?? .infinity
+            let spot = "\(Int(width))x\(Int(height))"
+            XCTAssertGreaterThanOrEqual(top - bottom, 0, spot)
+            XCTAssertLessThanOrEqual(top - bottom, PairingScreenView.Sizes.keyGap + 0.5, "keys follow the last step closely \(spot)")
+        }
+    }
+
+    /// The three steps' words start at one x, whatever the numeral's width.
+    func testTheThreeStepTextsAlign() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(waiting)
+            guard let root = view.shown else { XCTFail("no screen"); continue }
+            let starts = steps().compactMap { row in row.arrangedSubviews.last.map { $0.convert($0.bounds, to: root).minX } }
+            XCTAssertEqual(starts.count, 3, "\(Int(width))x\(Int(height))")
+            for x in starts { XCTAssertEqual(x, starts[0], accuracy: 0.5, "\(Int(width))x\(Int(height))") }
+        }
+    }
+
+    /// The working line's words sit in their own label right of the marker, so a second line hangs under the words.
+    func testTheWorkingLineHangsUnderItsWords() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(waiting, returned: true)
+            guard let root = view.shown,
+                  let words = labels.first(where: { $0.text == "Not yet confirmed on the website" }),
+                  let marker = labels.first(where: { $0.text == "\u{25CB}" }) else { XCTFail("working line missing"); continue }
+            let spot = "\(Int(width))x\(Int(height))"
+            let said = words.convert(words.bounds, to: root)
+            let mark = marker.convert(marker.bounds, to: root)
+            XCTAssertGreaterThanOrEqual(said.minX, mark.maxX + 4, spot)
+            XCTAssertEqual(words.numberOfLines, 0, spot)
+            XCTAssertEqual(words.superview?.accessibilityLabel, "Not yet confirmed on the website", spot)
+        }
+    }
+
+    /// The mode tag clears its floor x 1.05 by at least 8 %, at every window; the other label texts do not grow.
+    func testTheModeTagHasHeadroomOverItsFloor() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            show(waiting)
+            guard let tag = labels.first(where: { ($0.text ?? "").hasPrefix("\u{25CF}") }) else { XCTFail("no tag"); continue }
+            let need = Floor.points(Floor.label, height, width > height)
+            XCTAssertGreaterThanOrEqual(tag.font.capHeight, need * 1.08, "\(Int(width))x\(Int(height))")
+            let code = labels.first { $0.text == "Code" }
+            XCTAssertLessThan(code?.font.capHeight ?? .infinity, tag.font.capHeight, "only the tag grows")
+        }
     }
 }
