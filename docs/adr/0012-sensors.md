@@ -8,7 +8,7 @@ wait for the owner (docs/owner.md) and are built on stand-ins until then.
 Plan phase PL9 reads Bluetooth sensors: first the instructor's own bike and heart rate on the
 computer, shown against the target; then each rider's phone reads the rider's own bike or strap,
 shows it to that rider against their own target and sends it to the instructor's screen only
-(plan section 7, rule 13). Riders use the web page: Android in Chrome; on iPhone, the installed app's rider mode (amended, owner 2026-11-24: Bluefy dropped).
+(plan section 7, rule 13). Riders use the web page: Android in Chrome; on iPhone, the installed app's rider mode once it reads sensors (amended, owner 2026-11-24: Bluefy dropped; owner 2026-11-29, #997: until then the iPhone page says sensor readings are not available, section 5).
 
 The product rules that bind sensors (plan section 3): rule 2, the product never controls
 equipment (nothing sets resistance, speed, incline or a brake; connecting and switching on
