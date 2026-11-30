@@ -14,6 +14,9 @@ import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
 import { closeApp, launch, sleep } from "./launch.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 const newToken = (type: string): string => ["cbp", type, randomBytes(32).toString("base64url")].join("_");
 const DEVICE_CODE = newToken("dc");
 const TOKEN = newToken("dev");
@@ -93,7 +96,7 @@ async function waitFor(cond: () => Promise<boolean>, ms: number, what: string): 
   assert.fail(`timed out waiting for ${what}`);
 }
 
-test("pair this computer: the code is shown, the page opened, and the account shown once confirmed", async () => {
+test("pair this computer: the code is shown, the page opened, and the account shown once confirmed", T, async () => {
   assert.equal(await text("pairing-status"), "Not paired");
   await shot("unpaired");
   await page.click("#pair");
@@ -110,7 +113,7 @@ test("pair this computer: the code is shown, the page opened, and the account sh
   assert.equal(await page.locator("#pair").isVisible(), false);
 });
 
-test("polls went no faster than the server's 5 s, and only to the fake backend", () => {
+test("polls went no faster than the server's 5 s, and only to the fake backend", T, () => {
   const start = seen.find((s) => s.url === "/api/pairing/start");
   const tokenPolls = seen.filter((s) => s.url === "/api/pairing/token");
   assert.ok(start);
@@ -123,7 +126,7 @@ test("polls went no faster than the server's 5 s, and only to the fake backend",
   assert.ok(seen.every((s) => s.auth === undefined || tokenRoute(s.url)), "the token went to another route");
 });
 
-test("unpair: the server is told, and the app is unpaired", async () => {
+test("unpair: the server is told, and the app is unpaired", T, async () => {
   await page.click("#unpair");
   await waitFor(async () => (await text("pairing-status")) === "Not paired", 5000, "unpaired");
   assert.equal(await text("pairing-message"), "This computer is no longer paired.");
@@ -134,7 +137,7 @@ test("unpair: the server is told, and the app is unpaired", async () => {
   assert.equal(revoke?.auth, `Bearer ${TOKEN}`);
 });
 
-test("the token and the device code never reached the page, its console, the app's output or a file", async () => {
+test("the token and the device code never reached the page, its console, the app's output or a file", T, async () => {
   const held = await pageHolds();
   for (const secret of [TOKEN, DEVICE_CODE]) {
     assert.ok(!held.includes(secret), "on the page");

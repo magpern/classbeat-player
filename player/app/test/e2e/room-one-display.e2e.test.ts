@@ -13,6 +13,9 @@ import type { ElectronApplication, Page } from "playwright-core";
 import { APP_DIR, closeApp, launch, sleep } from "./launch.ts";
 import { captureScreen, menu, onPage, openClassFile, theRoom, waitFor, whiteShare, windowCount } from "./room-helpers.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 const SHOTS = join(APP_DIR, "screenshots");
 let app: ElectronApplication;
 let page: Page;
@@ -71,7 +74,7 @@ async function backToList(): Promise<void> {
 const menuBar = (b: { x: number; y: number; width: number }) => ({ x: b.x + 2, y: b.y + 2, width: b.width - 4, height: 18 });
 const word = (room: Page, id: string): Promise<string | null> => room.locator(`.band [data-id="${id}"] .w`).textContent();
 
-test("one display: the room window fills it, above the presenter, with the band up before the start", async (t) => {
+test("one display: the room window fills it, above the presenter, with the band up before the start", T, async (t) => {
   if (!LINUX) return t.skip("Linux under xvfb only");
   const f = await open();
   if (f.displays.length !== 1) return t.skip("needs one display");
@@ -89,7 +92,7 @@ test("one display: the room window fills it, above the presenter, with the band 
   await backToList();
 });
 
-test("a press on the band reaches the shell and comes back as the new state; Space does too, without showing the band", async (t) => {
+test("a press on the band reaches the shell and comes back as the new state; Space does too, without showing the band", T, async (t) => {
   if (!LINUX) return t.skip("Linux under xvfb only");
   const f = await open();
   if (f.displays.length !== 1) return t.skip("needs one display");
@@ -103,7 +106,7 @@ test("a press on the band reaches the shell and comes back as the new state; Spa
   await backToList();
 });
 
-test("End, then End class: the room window closes and the presenter is back on the class list", async (t) => {
+test("End, then End class: the room window closes and the presenter is back on the class list", T, async (t) => {
   if (!LINUX) return t.skip("Linux under xvfb only");
   const f = await open();
   if (f.displays.length !== 1) return t.skip("needs one display");
@@ -118,7 +121,7 @@ test("End, then End class: the room window closes and the presenter is back on t
   assert.ok(whiteShare(s, menuBar(presenter)) > 0.8, "the presenter is on screen again");
 });
 
-test("the class opens while another application has the focus: the room fills the display but takes no focus", async (t) => {
+test("the class opens while another application has the focus: the room fills the display but takes no focus", T, async (t) => {
   if (!LINUX) return t.skip("Linux under xvfb only");
   const f = await open(true);
   if (f.displays.length !== 1) return t.skip("needs one display");

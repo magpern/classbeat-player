@@ -55,6 +55,8 @@ let server: Server;
 let app: ElectronApplication;
 let page: Page;
 let room: Page;
+/** The play URL of the first song, noted by the first test: the second song's must be another one. */
+let firstSrc = "";
 
 before(async () => {
   mkdirSync(join(musicDir, "sub"));
@@ -108,6 +110,7 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   const [a] = await playing();
   assert.match(a!.src!, /^cbp-local:\/\/play\/[0-9a-f]{32}$/);
   assert.ok(!/any-name|tone-|sub/.test(a!.src!), "no file name or path in the play URL");
+  firstSrc = a!.src!;
   // In step: the class clock and the file's own position agree (song 1 starts at class time 0).
   const v = await clockView();
   const [b] = await playing();
@@ -131,16 +134,21 @@ test("Pause pauses the audio and the class clock together; Resume plays on", T, 
 });
 
 test("the second song follows, and at the class end nothing plays", T, async () => {
-  await waitFor(async () => (await playing()).some((p) => p.src !== null) && (await clockView()).classMs > SONG_MS + 500, 40_000, "the second song");
-  assert.ok((await playing()).length >= 1, "the second song is playing");
+  assert.match(firstSrc, /^cbp-local:\/\/play\//, "the first test noted song 1's play URL");
+  // Song 2's own URL is the one playing: not song 1 still sounding, and not any other non-null source.
+  await waitFor(async () => (await playing()).some((p) => /^cbp-local:\/\/play\/[0-9a-f]{32}$/.test(p.src ?? "") && p.src !== firstSrc) && (await clockView()).classMs > SONG_MS + 500, 40_000, "the second song");
   await waitFor(async () => (await clockView()).classMs >= 2 * SONG_MS, 40_000, "the class end");
   await waitFor(async () => (await playing()).length === 0, 10_000, "the audio to stop");
-  // It stays stopped: the clock holds at the end and nothing starts again.
+  // It stays stopped: the clock ended and holds at the class end, and nothing starts again.
+  const ended = await clockView();
+  assert.equal(ended.status, "ended");
+  assert.equal(ended.classMs, 2 * SONG_MS, "the class time is the class end");
   await sleep(2000);
+  assert.deepEqual(await clockView(), ended, "the clock stays ended at the class end");
   assert.deepEqual(await playing(), []);
   assert.ok((await audio()).every((x) => x.paused));
   // The second file runs 800 ms past the class end; it was stopped at the end, not at its own end.
   const [, furthest] = await room.evaluate(() => (window as unknown as { __max: number[] }).__max);
   assert.ok(furthest! > SONG_MS / 1000 - 0.5, "the second song played");
-  assert.ok(furthest! <= (2 * SONG_MS - SONG_MS) / 1000 + 0.35, `the second song reached ${furthest} s of its ${SONG_MS / 1000} s window`);
+  assert.ok(furthest! <= SONG_MS / 1000 + 0.35, `the second song reached ${furthest} s of its ${SONG_MS / 1000} s window`);
 });

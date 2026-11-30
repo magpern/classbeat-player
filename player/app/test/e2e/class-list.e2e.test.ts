@@ -12,6 +12,9 @@ import { LIST_CSP } from "../../src/main/web-preferences.ts";
 import { converterExamples, EXAMPLES } from "../unit/fixtures.ts";
 import { closeApp, launch } from "./launch.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 let app: ElectronApplication;
 let page: Page;
 
@@ -30,7 +33,7 @@ async function openFromMenu(path: string): Promise<void> {
   }, path);
 }
 
-test("the app starts on the class list, hardened: its own policy, its fonts, no Node", async () => {
+test("the app starts on the class list, hardened: its own policy, its fonts, no Node", T, async () => {
   assert.match(page.url(), /\/dist\/classlist\.html$/);
   assert.equal(await page.locator("#app h1").innerText(), "Classes");
   const meta = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"));
@@ -52,7 +55,7 @@ test("the app starts on the class list, hardened: its own policy, its fonts, no 
   }), "blocked");
 });
 
-test("nothing is paired: the status says so, the panel offers pairing and the file, and the list's channels answer", async () => {
+test("nothing is paired: the status says so, the panel offers pairing and the file, and the list's channels answer", T, async () => {
   await page.waitForSelector('#app[data-body="not-paired"]');
   assert.equal(await page.locator(".status .st").innerText(), "Not paired");
   assert.equal(await page.locator(".panel h2").innerText(), "No classes on this computer");
@@ -62,7 +65,7 @@ test("nothing is paired: the status says so, the panel offers pairing and the fi
   assert.equal(await page.evaluate(() => (window as unknown as { player: { getState(): Promise<unknown> } }).player.getState()), null);
 });
 
-test("a class file that does not read is a plate with its name; the list stays; Esc closes it", async () => {
+test("a class file that does not read is a plate with its name; the list stays; Esc closes it", T, async () => {
   await openFromMenu(join(EXAMPLES, "reader", "rejected-unknown-major.json"));
   await page.waitForSelector('#file-slot [role="alert"]');
   assert.equal(await page.locator('#file-slot .st').innerText(), NEWER_VERSION_MESSAGE);
@@ -72,7 +75,7 @@ test("a class file that does not read is a plate with its name; the list stays; 
   await page.waitForFunction(() => document.querySelector("#file-slot [role='alert']") === null);
 });
 
-test("a class file that reads goes to the presenter, and the Class list menu item comes back", async () => {
+test("a class file that reads goes to the presenter, and the Class list menu item comes back", T, async () => {
   const [first] = converterExamples();
   const doc = JSON.parse(readFileSync(first, "utf8"));
   await openFromMenu(first);

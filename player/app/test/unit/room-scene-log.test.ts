@@ -76,6 +76,10 @@ test("the reason line names the join reason, and the logger writes it once per r
   log("no frames");
   log("no frames");
   assert.deepEqual(lines, ["scene off: too slow", "scene off: no frames"]);
+  // The same reason after a null is a fresh try that failed again: it is written again.
+  log(null);
+  log("no frames");
+  assert.deepEqual(lines, ["scene off: too slow", "scene off: no frames", "scene off: no frames"]);
 });
 
 test("a failing write of the reason line does not stop the scene", () => {
