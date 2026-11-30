@@ -45,8 +45,8 @@ export function layoutChecks(page: Page, zoom: number): Promise<Finding[]> {
     }
     // S6: no ellipsis anywhere.
     for (const e of document.querySelectorAll("body *")) if (getComputedStyle(e).textOverflow === "ellipsis") out.push(["S6", name(e), ["ellipsis"]]);
-    // S6: a typed email is shown in full, never cut at the field's edge (#1060; the data page's confirm field is a separate follow-up).
-    for (const i of document.querySelectorAll<HTMLInputElement>("input[name=email]")) if (i.value && shown(i)) out.push(["S6", `typed value: ${i.name}`, i.scrollWidth > i.clientWidth ? [`cut: ${i.scrollWidth} px in ${i.clientWidth} px`] : []]);
+    // S6: a typed email, and the text the deletion asks for, is shown in full, never cut at the field's edge (#1060, #1071).
+    for (const i of document.querySelectorAll<HTMLInputElement>("input[name=email], input[name=confirm]")) if (i.value && shown(i)) out.push(["S6", `typed value: ${i.name}`, i.scrollWidth > i.clientWidth ? [`cut: ${i.scrollWidth} px in ${i.clientWidth} px`] : []]);
     // S7: controls at least 44 px high (buttons and fields 48), at least 8 px apart.
     const controls = [...document.querySelectorAll("a[href], button, input")].filter((e) => shown(e) && !e.classList.contains("skip"));
     for (const e of controls) {
