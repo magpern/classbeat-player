@@ -8,6 +8,9 @@ import type { ElectronApplication, Page } from "playwright-core";
 import { CSP, secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch, sleep } from "./launch.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 let app: ElectronApplication;
 let page: Page;
 
@@ -18,7 +21,7 @@ after(async () => {
   await closeApp(app);
 });
 
-test("web preferences of the live window", async () => {
+test("web preferences of the live window", T, async () => {
   const prefs = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().map((w) => {
       // getLastWebPreferences is Electron's own record of what the window runs with (not in its typings).
@@ -31,7 +34,7 @@ test("web preferences of the live window", async () => {
   assert.deepEqual(prefs[0], { ci: true, ni: false, sb: true, wv: false, ws: true });
 });
 
-test("the page has no Node and only the narrow preload API", async () => {
+test("the page has no Node and only the narrow preload API", T, async () => {
   const r = await page.evaluate(() => ({
     require: typeof (globalThis as Record<string, unknown>).require,
     process: typeof (globalThis as Record<string, unknown>).process,
@@ -40,7 +43,7 @@ test("the page has no Node and only the narrow preload API", async () => {
   assert.deepEqual(r, { require: "undefined", process: "undefined", api: ["backToClass", "cancelMusicFilesFind", "checkForUpdate", "command", "dismissFileError", "dropPhone", "dropRider", "endLive", "findMusicFiles", "getState", "listView", "liveView", "lockJoining", "makeControlCode", "mixSignIn", "mixSignOut", "newJoinCode", "onUpdate", "openClassFile", "openDropped", "openReleasePage", "pairingState", "reopenPairingPage", "riders", "setAutomaticChecks", "setPrereleases", "startClass", "startLive", "startPairing", "unpair", "updateStatus"] });
 });
 
-test("CSP is present and blocks inline scripts and network requests", async () => {
+test("CSP is present and blocks inline scripts and network requests", T, async () => {
   const meta = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"));
   assert.equal(meta, CSP);
   const inline = await page.evaluate(async () => {
@@ -62,7 +65,7 @@ test("CSP is present and blocks inline scripts and network requests", async () =
   assert.equal(fetched, "blocked");
 });
 
-test("navigation and new windows are denied", async () => {
+test("navigation and new windows are denied", T, async () => {
   const url = page.url();
   assert.match(url, /^file:.*\/dist\/presenter\.html$/);
   // A URL inside dist/ is app content for loading resources, but the page may not navigate to it.
@@ -79,7 +82,7 @@ test("navigation and new windows are denied", async () => {
   assert.equal((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)), 1);
 });
 
-test("permission requests are denied", async () => {
+test("permission requests are denied", T, async () => {
   const r = await page.evaluate(async () => {
     const n = await Notification.requestPermission();
     let media = "granted";
@@ -93,7 +96,7 @@ test("permission requests are denied", async () => {
   assert.deepEqual(r, { n: "denied", media: "denied" });
 });
 
-test("IPC from the wrong window is refused and changes nothing", async () => {
+test("IPC from the wrong window is refused and changes nothing", T, async () => {
   const before = await page.evaluate(() => (window as unknown as { player: { getState(): Promise<unknown> } }).player.getState());
   assert.notEqual(before, null);
   const preload = join(APP_DIR, "dist", "preload.cjs");
@@ -130,7 +133,7 @@ test("IPC from the wrong window is refused and changes nothing", async () => {
   assert.deepEqual(afterState, before);
 });
 
-test("the presenter page cannot use the class list's channels", async () => {
+test("the presenter page cannot use the class list's channels", T, async () => {
   const r = await page.evaluate(async () => {
     const p = (window as unknown as { player: Record<string, (...a: unknown[]) => Promise<unknown>> }).player;
     return [await p.listView(), await p.startClass("11111111-1111-4111-8111-111111111111", "sha256:x"), await p.openClassFile(), await p.dismissFileError(), await p.backToClass()];
@@ -138,7 +141,7 @@ test("the presenter page cannot use the class list's channels", async () => {
   assert.deepEqual(r, [null, null, null, null, null]);
 });
 
-test("malformed IPC from the presenter itself is refused", async () => {
+test("malformed IPC from the presenter itself is refused", T, async () => {
   const r = await page.evaluate(async () => {
     const p = (window as unknown as { player: { command(c: unknown): Promise<unknown> } }).player;
     return [await p.command({ type: "seek", ms: 0 }), await p.command({ type: "jump", deltaMs: 60000 }), await p.command("start")];

@@ -9,6 +9,9 @@ import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
 import { closeApp, launch, sleep } from "./launch.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 let app: ElectronApplication;
 let page: Page;
 let server: Server;
@@ -29,7 +32,7 @@ after(async () => {
   server?.close();
 });
 
-test("no keychain: pairing is refused with a message, and nothing is sent", async (t) => {
+test("no keychain: pairing is refused with a message, and nothing is sent", T, async (t) => {
   const keychain = await app.evaluate(({ safeStorage }) => ({ available: safeStorage.isEncryptionAvailable(), backend: process.platform === "linux" ? safeStorage.getSelectedStorageBackend() : "os" }));
   if (keychain.available && keychain.backend !== "basic_text" && keychain.backend !== "unknown") {
     t.skip(`this machine has a keychain (${keychain.backend})`);

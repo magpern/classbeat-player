@@ -18,6 +18,9 @@ import { document as classDocument, ID_A } from "../unit/sync-fixtures.ts";
 import { APP_DIR, closeApp, launch, sleep } from "./launch.ts";
 import { startBackend } from "./room-backend.ts";
 
+/** Each test's own limit, so a hang fails that test by name (#156 review). */
+const T = { timeout: 120_000 };
+
 const TITLE = "Room window spin";
 const DOC = classDocument(TITLE);
 const SHOTS = join(APP_DIR, "screenshots");
@@ -76,7 +79,7 @@ async function shot(room: Page, name: string): Promise<void> {
   await room.screenshot({ path: join(SHOTS, `room-window-${name}.png`) });
 }
 
-test("paired against the fake backend, the class list shows the synced class with the footer line", async () => {
+test("paired against the fake backend, the class list shows the synced class with the footer line", T, async () => {
   await page.waitForSelector('#app[data-body="not-paired"]');
   await page.locator('[data-action="pair"]').first().click();
   await page.waitForSelector(`#list [data-id="${ID_A}"]`, { timeout: 30_000 });
@@ -85,7 +88,7 @@ test("paired against the fake backend, the class list shows the synced class wit
   assert.equal(await windowCount(), 1, "nothing opens before Start");
 });
 
-test("Start opens the room screen in its own window and the presenter in this one", async () => {
+test("Start opens the room screen in its own window and the presenter in this one", T, async () => {
   await page.locator('footer [data-action="start"]').click();
   await onPage("presenter.html");
   await page.waitForFunction((t) => document.getElementById("title")?.textContent === t, TITLE);
@@ -98,7 +101,7 @@ test("Start opens the room screen in its own window and the presenter in this on
   await shot(room, "before-start");
 });
 
-test("the room window is hardened: its own policy and preload, no Node, no network, no navigation, no new window", async () => {
+test("the room window is hardened: its own policy and preload, no Node, no network, no navigation, no new window", T, async () => {
   const room = roomPage()!;
   assert.equal(await room.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")), ROOM_CSP);
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -129,7 +132,7 @@ test("the room window is hardened: its own policy and preload, no Node, no netwo
   assert.equal(await windowCount(), 2);
 });
 
-test("the room page's channel answers only the room window: the same preload and page elsewhere get null", async () => {
+test("the room page's channel answers only the room window: the same preload and page elsewhere get null", T, async () => {
   const preload = join(APP_DIR, "dist", "room-preload.cjs");
   const file = join(APP_DIR, "dist", "room.html");
   const got = await app.evaluate(
@@ -149,7 +152,7 @@ test("the room page's channel answers only the room window: the same preload and
   assert.deepEqual(Object.keys(own ?? {}).sort(), ["band", "doc", "link", "mix", "pattern", "playlistNotLoaded", "view"], "a frame, not the presenter's snapshot");
 });
 
-test("the room window is on the display the rule picks, and the presenter keeps its window", async () => {
+test("the room window is on the display the rule picks, and the presenter keeps its window", T, async () => {
   const facts = await app.evaluate(({ BrowserWindow, screen }) => {
     const all = BrowserWindow.getAllWindows();
     const room = all.find((x) => x.webContents.getURL().endsWith("/dist/room.html"))!;
@@ -169,7 +172,7 @@ test("the room window is on the display the rule picks, and the presenter keeps 
   await waitFor(() => app.evaluate(({ BrowserWindow }, full) => BrowserWindow.getAllWindows().some((x) => x.webContents.getURL().endsWith("/dist/room.html") && x.isFullScreen() === full), want.fullScreen), 5000, "full screen as placed");
 });
 
-test("the room screen follows the clock; the class list while the class is pinned keeps it, Back to the class keeps one", async () => {
+test("the room screen follows the clock; the class list while the class is pinned keeps it, Back to the class keeps one", T, async () => {
   const room = roomPage()!;
   await command({ type: "start" });
   await room.waitForFunction(() => document.querySelector(".intro") === null);
@@ -185,7 +188,7 @@ test("the room screen follows the clock; the class list while the class is pinne
   assert.equal(await windowCount(), 2, "one room window, not two");
 });
 
-test("the class ends: the room stays on Class Complete; on the class list it closes", async () => {
+test("the class ends: the room stays on Class Complete; on the class list it closes", T, async () => {
   const room = roomPage()!;
   for (let i = 0; i < 400; i++) {
     const s = await command({ type: "jump", deltaMs: 5000 });
@@ -199,7 +202,7 @@ test("the class ends: the room stays on Class Complete; on the class list it clo
   await waitFor(async () => (await windowCount()) === 1, 5000, "the room window to close");
 });
 
-test("a class file opened from the list opens the room window too, and leaving that class closes it", async () => {
+test("a class file opened from the list opens the room window too, and leaving that class closes it", T, async () => {
   const [first] = converterExamples();
   const title = (JSON.parse(readFileSync(first, "utf8")) as { class: { title: string } }).class.title;
   await app.evaluate(({ dialog, Menu }, p) => {
@@ -214,7 +217,7 @@ test("a class file opened from the list opens the room window too, and leaving t
   await waitFor(async () => (await windowCount()) === 1, 5000, "the room window to close");
 });
 
-test("closing the presenter closes the room window, and the application quits", async () => {
+test("closing the presenter closes the room window, and the application quits", T, async () => {
   await page.waitForSelector('footer [data-action="start"]');
   await page.locator('footer [data-action="start"]').click();
   await theRoom();
