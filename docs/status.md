@@ -248,8 +248,11 @@ Since then: the iOS screenshots are cleared before each export and CI fails on s
 #1005), and the site test notes a missing XSLTProcessor as absent (#1002, #1003).
 Android pairing code page to its spec (#1014, #1015; spec #1017, #1018), its polish and an explicit
 first focus on Cancel (#1020, #1022), and CI failing when the Android pairing shots are missing
-(#1016, #1019; #1021). Follow-ups: the iOS key-word cap test (#1023), the macOS scene-timeout
-flake (#1024) and an end-to-end test of local music playback (#1025).
+(#1016, #1019; #1021). Follow-ups, all merged: the iOS probe label capped at two lines (#1023,
+#1028), the room-scene e2e holding the clock until the first frame (#1024, #1029), an end-to-end
+test of local music playback in the desktop app (#1025, #1032) and the room-scene e2e asserting
+the scene's kill reason (#1030, #1031; the `setQuality` throw on Plain is reached only when the
+"too slow" kill is removed, so it is not a defect).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -369,6 +372,10 @@ Merged: #30 and its findings (#53).
 
 - Mobile, from #1001 and #1020: on the iOS tablet in landscape the countdown line ends about 14 pt
   from the steps column; the issue that builds the iOS class list must require a native `source`.
+- Player e2e, from #1032 and #1031: the local-music "second song" wait can be met while song 1
+  still sounds, and nothing asserts status `ended` with the clock held at the class end; the scene
+  log test never shows the same reason logged again after a fresh try; the room-scene e2e's new
+  block sits between an older comment and its code; the clock is held only until the first frame.
 
 - PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; nothing
   pins `pull-requests: write` to the `publish` job alone (test-release-player.sh); the "not among
