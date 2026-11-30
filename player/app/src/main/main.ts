@@ -181,6 +181,8 @@ function createPresenter(): void {
     presenter = null;
     // The class goes with the presenter, and the application quits once both windows are gone.
     room.close();
+    // Stopped before the release: the controller's next snapshot would take the blocker again.
+    controller.stop();
     keepAwake.release();
     phoneRemote?.stop();
   });

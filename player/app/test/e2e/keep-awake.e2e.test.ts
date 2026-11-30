@@ -73,12 +73,9 @@ test("closing the presenter window releases the blocker, before the application 
   const gone = new Promise<void>((r) => app!.once("close", () => r()));
   await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("/dist/room.html"))?.close());
   await within(30_000, "the app to quit", gone);
-  const seen = lines();
-  assert.ok(seen.indexOf("stop") !== -1, `released: ${seen.join(",")}`);
-  assert.ok(seen.indexOf("stop") < seen.indexOf("presenter-closed"), `released by the presenter's closed, not later by quit: ${seen.join(",")}`);
-  // (A late snapshot of the still-running class takes the blocker again after the window is gone, and the quit lets it go: so the
-  // count is not "once", but every start has its stop by the end.)
-  assert.equal(seen.filter((l) => l === "start").length, seen.filter((l) => l === "stop").length, `balanced: ${seen.join(",")}`);
+  // The exact sequence: one start, its stop before the presenter's `closed` marker, and no start after it (the controller is
+  // stopped, so no later snapshot takes the blocker again); then the quit has nothing left to release.
+  assert.deepEqual(lines(), ["start", "stop", "presenter-closed", "will-quit"]);
 });
 
 test("will-quit releases the blocker while the presenter is still open", T, async () => {
