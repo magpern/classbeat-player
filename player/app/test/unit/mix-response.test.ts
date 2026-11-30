@@ -168,7 +168,7 @@ test("a stream the player cancels while a chunk read is in flight is not a fault
       release!();
       await new Promise((done) => setTimeout(done, 5));
     }
-    assert.deepEqual(d.faults, [], `a cancelled stream was reported as a fault (${reason}): dropped on purpose, the next request reports a real fault`);
+    assert.deepEqual(d.faults, [], `a cancelled stream was reported as a fault (${reason}): dropped on purpose`);
     stuck = false;
     const next = await answerMixRequest(get(playUrl(ID)), d);
     assert.ok((await body(next)).equals(bytes), "the same deps still stream the whole mix after the cancels");
@@ -193,5 +193,23 @@ test("a stream the player cancels while a chunk read succeeds queues nothing and
   release!();
   await new Promise((done) => setTimeout(done, 5));
   assert.equal(reads, 1, "no further chunk was read after the cancel");
+  assert.deepEqual(d.faults, []);
+});
+
+test("a stream the player cancels while it sleeps between polls of a pending chunk reads no more", async () => {
+  let reads = 0;
+  let wake: (() => void) | null = null;
+  const d = deps({
+    open: () => ({ ...reader(), readChunk: () => (reads++, Promise.resolve({ ok: false, reason: "pending" })) }),
+    sleep: () => new Promise<void>((done) => (wake = done)),
+    now: () => 0,
+  });
+  const r = await answerMixRequest(get(playUrl(ID)), d);
+  await new Promise((done) => setImmediate(done));
+  assert.equal(reads, 1);
+  await r.body!.cancel();
+  wake!();
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(reads, 1, "a cancelled stream read another chunk");
   assert.deepEqual(d.faults, []);
 });

@@ -150,7 +150,7 @@ test("a stream the player cancels while a read is in flight (a pause or a seek) 
 
 // The handle is the stream's own, so the read in flight is held by patching the shared FileHandle
 // prototype for the length of one test; `settle` finishes that read the way the test chooses.
-async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => void, fail: (e: Error) => void, buf: Uint8Array) => void) {
+async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => void, fail: (e: Error) => void, buf: Uint8Array) => void, cancel = true) {
   const r = rig();
   const probe = await open(r.path);
   const proto = Object.getPrototypeOf(probe) as { read: (...a: unknown[]) => Promise<unknown> };
@@ -167,10 +167,11 @@ async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => voi
     const res = await r.get();
     await new Promise((done) => setImmediate(done));
     assert.equal(reads, 1);
-    await res.body!.cancel();
+    if (cancel) await res.body!.cancel();
     release!();
+    if (!cancel) await assert.rejects(res.arrayBuffer(), /file unavailable/);
     await new Promise((done) => setTimeout(done, 20));
-    assert.equal(reads, 1, "no further read after the cancel");
+    assert.equal(reads, 1, "no further read after the cancel or the fault");
   } finally {
     proto.read = original;
   }
@@ -184,6 +185,11 @@ test("a cancel during a read that succeeds, one that throws or a short one is no
   assert.deepEqual(bad.faults, [], "a read that threw because the cancel closed the handle was reported");
   const short = await cancelDuringRead((done) => done({ bytesRead: 0 }));
   assert.deepEqual(short.faults, [], "a short read after the cancel was reported");
+});
+
+test("a read that throws with no cancel (a file unreadable mid-stream) is reported once and ends the stream", async () => {
+  const r = await cancelDuringRead((_done, fail) => fail(new Error("EIO")), false);
+  assert.deepEqual(r.faults, [r.play.id]);
 });
 
 test("a file that shrinks while it streams ends the stream and is reported once", async () => {
