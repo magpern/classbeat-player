@@ -11,7 +11,7 @@ const NONE = { url: null, positionMs: 0, fade: { inToMs: 0, outFromMs: 0, stopMs
 const slot = (url: string, positionMs: number, fade = { inToMs: 0, outFromMs: 100_000, stopMs: 106_000 }) => ({ url, positionMs, fade });
 const cue = (seq: number, playing: boolean, a: unknown = NONE, b: unknown = NONE) => ({ seq, playing, slots: [a, b] });
 
-function fakeAudio(name: string, calls: string[], playFails: () => boolean) {
+function fakeAudio(name: string, calls: string[], playFails: () => boolean, failWith: Error) {
   const listeners: Record<string, () => void> = {};
   const attrs: Record<string, string> = {};
   const audio = {
@@ -29,7 +29,7 @@ function fakeAudio(name: string, calls: string[], playFails: () => boolean) {
     play: () => {
       calls.push(`${name} play`);
       audio.paused = false;
-      return playFails() ? Promise.reject(new Error("no")) : Promise.resolve();
+      return playFails() ? Promise.reject(failWith) : Promise.resolve();
     },
     pause: () => {
       if (!audio.paused) calls.push(`${name} pause`);
@@ -41,10 +41,10 @@ function fakeAudio(name: string, calls: string[], playFails: () => boolean) {
   return audio;
 }
 
-function rig(fails = false) {
+function rig(fails = false, failWith: Error = new Error("no")) {
   const calls: string[] = [];
-  const a = fakeAudio("a", calls, () => fails);
-  const b = fakeAudio("b", calls, () => fails);
+  const a = fakeAudio("a", calls, () => fails, failWith);
+  const b = fakeAudio("b", calls, () => fails, failWith);
   const reports: unknown[][] = [];
   const timers = new Map<number, () => void>();
   let stops = 0;
@@ -132,4 +132,16 @@ test("one decode's loadedmetadata and durationchange are one report, so they nev
   r.driver.cue(cue(2, false, slot(URL_B, 0)));
   r.a.fire("loadedmetadata");
   assert.equal(r.reports.length, 4);
+});
+
+test("a play() that a pause or a seek aborted is not a failed file; any other rejection is", async () => {
+  const aborted = rig(true, Object.assign(new Error("interrupted by a call to pause()"), { name: "AbortError" }));
+  aborted.driver.cue(cue(1, true, slot(URL_A, 0)));
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(aborted.reports, []);
+  const refused = rig(true, Object.assign(new Error("no source"), { name: "NotSupportedError" }));
+  refused.driver.cue(cue(1, true, slot(URL_A, 0)));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(refused.reports.length, 1);
+  assert.equal(refused.reports[0]![4], true);
 });

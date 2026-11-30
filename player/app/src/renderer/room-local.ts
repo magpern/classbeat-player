@@ -92,7 +92,11 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
     if (fresh || Math.abs(e.audio.currentTime * 1000 - positionMs) > SEEK_MS) e.audio.currentTime = positionMs / 1000;
     e.audio.volume = gainAt(positionMs, fade);
     if (playing && positionMs < fade.stopMs) {
-      e.audio.play().catch(() => fail(e));
+      // A pause or a new source while play() waits for data rejects it with an AbortError: the shell asked for that
+      // (a Pause right after the cue, a seek), the file is fine. Any other rejection is a failure of the file.
+      e.audio.play().catch((err: unknown) => {
+        if (!(err instanceof Error && err.name === "AbortError")) fail(e);
+      });
     } else {
       e.audio.pause();
     }

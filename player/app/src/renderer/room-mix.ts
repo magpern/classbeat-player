@@ -65,8 +65,9 @@ export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn:
       hasSource = true;
       audio.currentTime = c.positionMs / 1000;
       if (c.playing) {
-        audio.play().catch(() => {
-          if (failedFor === seq) return;
+        audio.play().catch((err: unknown) => {
+          // A pause or a new source while play() waits for data aborts it: the shell asked for that, the mix is fine.
+          if ((err instanceof Error && err.name === "AbortError") || failedFor === seq) return;
           failedFor = seq;
           say(true);
         });

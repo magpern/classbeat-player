@@ -1,7 +1,8 @@
 // Local music playback on the built app (issue #1025; ADR 0017 section 3): a paired class whose
 // two songs are the instructor's own files. The files are a generated tone (toneWav, nothing
 // downloaded) in a temporary folder, found through the stubbed folder dialog. Start plays the
-// first file in the room's <audio> from `cbp-local:`, in step with the class clock; Pause pauses
+// first file in the room's <audio> from `cbp-local:`, in step with the class clock (the test Pauses right
+// after Start and Resumes once the file is cued, so a slow check at Start cannot move it into song 2); Pause pauses
 // it and Resume carries on; the second song follows; and at the class end nothing plays. Fake
 // backend on loopback, no network, no real account, no real audio.
 import assert from "node:assert/strict";
@@ -88,7 +89,7 @@ const audio = (): Promise<{ src: string | null; time: number; paused: boolean }[
   }));
 const playing = async (): Promise<{ src: string | null; time: number }[]> => (await audio()).filter((a) => a.src !== null && !a.paused);
 
-test("Start plays the first file from cbp-local: in step with the class clock", T, async () => {
+test("Start, held at the class start until the first file is cued, then Resume: the file plays from cbp-local in step with the class clock", T, async () => {
   await page.waitForSelector('#app[data-body="not-paired"]');
   await page.locator('[data-action="pair"]').first().click();
   await page.waitForSelector(`#list [data-id="${ID_A}"]`, { timeout: 30_000 });
@@ -102,36 +103,31 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   await room.waitForSelector("#local-a", { state: "attached" });
   // The page notes the furthest position each <audio> reaches, every 50 ms.
   await room.evaluate(() => {
-    const w = window as unknown as { __max: number[]; __seen: string[] };
+    const w = window as unknown as { __max: number[] };
     w.__max = [0, 0];
-    w.__seen = [];
-    setInterval(() => ["local-a", "local-b"].forEach((id, i) => {
-      const a = document.querySelector<HTMLAudioElement>(`#${id}`)!;
-      w.__max[i] = Math.max(w.__max[i]!, a.currentTime);
-      const src = a.getAttribute("src");
-      if (src !== null && !w.__seen.includes(src)) w.__seen.push(src);
-    }), 50);
+    setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
   });
-  // Start runs the class clock at once, but the local music joins only when the check at Start has finished,
-  // at the class time the clock has reached by then. On a slow runner (Windows) that took 9 to 13 s, so the
-  // class was already in song 2 (or near its end) when the first sound came. The test therefore holds the
-  // class at its start with a Pause until the first file is cued (paused, under a play URL the
-  // probe before Start never used), then Resumes. The wait budgets no longer decide where in the class
-  // the test is; the product's late join stays as designed.
-  const before = await room.evaluate(() => [...(window as unknown as { __seen: string[] }).__seen]);
+  // Start runs the class clock at once, but the local music joins only when the check at Start has finished, at
+  // the class time the clock has reached by then. On a slow runner (Windows) that took about 8 s, so the first
+  // sound came in song 2 (or near the class end). The test therefore Pauses right after Start, which holds the
+  // class at its start, waits for the first file to be cued, and Resumes. Where the class is no longer depends
+  // on runner speed; the product's late join (unit-tested in local-player.test.ts) stays as designed.
   const startedAt = Date.now();
   await command("start");
   await command("pause");
-  const TR: string[] = []; // TEMP-TRACE
-  const tr = async (w: string): Promise<void> => { TR.push(`${Date.now() - startedAt} ${w} ${JSON.stringify(await clockView())} ${JSON.stringify(await audio())}`); }; // TEMP-TRACE
-  await tr("after pause"); // TEMP-TRACE
-  try { await waitFor(async () => (await audio()).some((x) => x.src !== null && !before.includes(x.src)), 10_000, "TEMP"); } catch { await tr("10 s after pause"); throw new Error("TRACE\n" + TR.join("\n") + "\nMAIN " + JSON.stringify(await app.evaluate(() => (globalThis as unknown as { __tr?: string[] }).__tr)) + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
+  // Start empties the probe's <audio> (the shell silences them), and that cue reaches the room a moment after
+  // the Pause answers; a source seen before then is the probe's. After the settle, a source that stays through
+  // two looks 300 ms apart is the one cued after the check.
+  await sleep(1000);
+  await waitFor(async () => {
+    const first = (await audio()).map((x) => x.src);
+    if (first.every((u) => u === null)) return false;
+    await sleep(300);
+    return (await audio()).some((x, i) => x.src !== null && x.src === first[i]);
+  }, 60_000, "the first file cued at the class start");
   assert.equal((await clockView()).status, "paused");
   assert.ok((await clockView()).classMs < SONG_MS / 2, "the class was held in song 1 until the music was ready");
-  await tr("cued, before resume"); // TEMP-TRACE
   await command("resume");
-  await tr("after resume"); // TEMP-TRACE
-  try { await waitFor(async () => (await playing()).length === 1, 5_000, "TEMP"); } catch { await sleep(300); await tr("5 s after resume"); console.log("TRACE\nMAIN " + JSON.stringify(await app.evaluate(() => (globalThis as unknown as { __tr?: string[] }).__tr)) + "\n" + TR.join("\n") + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
 
   await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
   const [a] = await playing();

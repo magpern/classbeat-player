@@ -82,7 +82,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
     if (run.cue !== null && run.cue.slots.some((s) => s.url !== null)) send(false);
   };
   /** The audio stops for the class: `song` is the one that failed (null: the sign-out), `why` the plain reason (never a path or a decode message). */
-  const fallBack = (song: number | null, why: LocalStop["why"]): void => { ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} fallBack ${song} ${why} ${new Error().stack?.split("\n").slice(2, 4).join("|")}`); // TEMP-TRACE
+  const fallBack = (song: number | null, why: LocalStop["why"]): void => {
     silence();
     run.failure = { song, why };
     run.state = { kind: "manual", reason: "failed" };
@@ -156,7 +156,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   /** At Start: the check again, then the mode policy; local playback begins at the class time the controller has reached. */
   const recheck = (): void => {
     const mine = run;
-    const done = (a: FindAnswer | null): void => { ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} done a=${a === null ? "null" : JSON.stringify(a)} starting=${mine.starting} last=${mine.last?.status}`); // TEMP-TRACE
+    const done = (a: FindAnswer | null): void => {
       if (run !== mine || !mine.starting) return;
       // The files service was busy (a check of the list's own): asked again when it is free, until CHECK_TIMEOUT_MS.
       if (a === null && d.now() - mine.startedAt < CHECK_TIMEOUT_MS) return void (mine.retryAt = d.now() + RECHECK_MS);
