@@ -300,7 +300,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         button.setTitleColor(key.main ? Self.ink : Self.light1, for: .normal)
         button.titleLabel?.font = PairingFonts.text(size.status, bold: true)
         // At most two lines (the arrangement settled on #989); both keys of a row grow together.
-        button.titleLabel?.numberOfLines = 0
+        button.titleLabel?.numberOfLines = 2
         button.titleLabel?.lineBreakMode = .byWordWrapping
         button.titleLabel?.textAlignment = .center
         button.backgroundColor = key.main ? Self.light1 : Self.stageRaised
