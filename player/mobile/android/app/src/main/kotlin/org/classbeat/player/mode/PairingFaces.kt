@@ -7,7 +7,7 @@ import android.graphics.Typeface
  * The bundled faces of the native screens (issue #1014, docs/design/app-pairing.md): TrueType copies
  * of the fonts the web pages use, in assets/fonts with their OFL licences, because [Typeface] cannot
  * read the pages' .woff2. The system face is only a fallback for a build that lost a font file; the
- * tests fail then (PairingFontsTest, PairingLayoutTest).
+ * tests fail then (PairingLookTest, PairingLayoutTest).
  */
 internal class PairingFaces(private val assets: AssetManager) {
     private val loaded = HashMap<Face, Typeface>()

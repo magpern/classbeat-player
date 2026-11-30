@@ -77,7 +77,7 @@ class PairingLayoutTest {
     fun `the code panel draws its two pixel border in the stage line colour`() {
         val shown = PairingHarness.show(390, 844, codePage, 1f)
         val panel = shown.text(CODE).parent as View
-        val line = ScreenViews.STAGE_LINE
+        val line = android.graphics.Color.parseColor("#3a3a42")
         val y = shown.top(panel) + panel.height / 2
         assertEquals(line, shown.pixel(shown.left(panel), y))
         assertEquals(line, shown.pixel(shown.left(panel) + 1, y))
@@ -109,6 +109,20 @@ class PairingLayoutTest {
                 assertEquals(where, 0, k.layout.getEllipsisCount(k.layout.lineCount - 1))
                 assertTrue(where, k.height >= k.layout.height)
             }
+        }
+    }
+
+    @Test
+    fun `when one key wraps both keys grow together`() {
+        val keys = codePage.keys.map { if (it.main) it.copy(label = "Open the page again in your browser now, and then come back to this phone to see the answer") else it }
+        for ((w, h) in listOf(768 to 1024, 1024 to 768)) {
+            val shown = PairingHarness.show(w, h, codePage.copy(keys = keys))
+            val cancel = shown.key("Cancel")
+            val main = shown.keys().single { it !== cancel }
+            assertEquals("$w x $h", 2, main.layout.lineCount)
+            assertEquals("$w x $h", 1, cancel.layout.lineCount)
+            assertEquals("$w x $h", main.height, cancel.height)
+            assertTrue("$w x $h", main.height > 64 * shown.density)
         }
     }
 
