@@ -122,10 +122,16 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   const startedAt = Date.now();
   await command("start");
   await command("pause");
+  const TR: string[] = []; // TEMP-TRACE
+  const tr = async (w: string): Promise<void> => { TR.push(`${Date.now() - startedAt} ${w} ${JSON.stringify(await clockView())} ${JSON.stringify(await audio())}`); }; // TEMP-TRACE
+  await tr("after pause"); // TEMP-TRACE
   await waitFor(async () => (await audio()).some((x) => x.src !== null && !before.includes(x.src)), 60_000, "the first file cued at the class start");
   assert.equal((await clockView()).status, "paused");
   assert.ok((await clockView()).classMs < SONG_MS / 2, "the class was held in song 1 until the music was ready");
+  await tr("cued, before resume"); // TEMP-TRACE
   await command("resume");
+  await tr("after resume"); // TEMP-TRACE
+  try { await waitFor(async () => (await playing()).length === 1, 5_000, "TEMP"); } catch { await sleep(300); await tr("5 s after resume"); console.log("TRACE\n" + TR.join("\n") + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
 
   await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
   const [a] = await playing();
