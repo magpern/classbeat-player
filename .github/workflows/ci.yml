@@ -384,6 +384,16 @@ jobs:
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
+      - name: Cache Gradle downloads (spike)
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          # Dependencies, the Gradle distribution and (mobile) the Robolectric jars are resolved into
+          # these folders, so a warm cache means no Maven Central download (#1096: it answered 429).
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-spike-
       - name: Build the scene demo the APK bundles
         working-directory: player/scene/render
         run: |
@@ -426,6 +436,16 @@ jobs:
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Cache Gradle downloads (mobile)
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          # Dependencies, the Gradle distribution and (mobile) the Robolectric jars are resolved into
+          # these folders, so a warm cache means no Maven Central download (#1096: it answered 429).
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-mobile-
       - name: Install, lint, type-check and test the web view (fakes only)
         working-directory: player/mobile
         run: |
