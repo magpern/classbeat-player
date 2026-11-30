@@ -12,7 +12,7 @@ export const SHEET_NOTE = "Readings stay on this phone. Nothing is sent, saved o
 export const UNSUPPORTED = {
   head: "This browser cannot connect to a sensor",
   android: "Open this page in Chrome on an Android phone.",
-  // The iOS rider build has no sensor source yet (unavailableSource()), so this does not send riders to the app.
+  // ADR 0012 section 5, amended owner 2026-11-29, #997: the iOS rider source is unavailableSource(), so this does not send riders to the app for sensors.
   iphone: "On an iPhone this page gives the targets and the timing. Sensor readings are not available in the current iPhone build.",
 } as const;
 
