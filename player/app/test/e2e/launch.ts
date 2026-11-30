@@ -146,7 +146,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
         last = now;
       }, 50);
       setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
-    });
+    }, /([\w-]+)\.e2e\.test/.exec(new Error().stack ?? "")?.[1] ?? "?");
     return { app, page };
   } catch (error) {
     // Never leave a half-started app behind: it would keep the process alive after the failure.
