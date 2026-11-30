@@ -58,12 +58,15 @@ export type PasskeyOutcome = "cancelled" | { readonly step: "options" | "asserti
 export const BUSY_RETRY_SECONDS = 1;
 
 /**
- * The wait before the one resend of a signed passkey answer, in seconds, or null for none (ADR
- * 0002, section 10). Only a `busy` 429 of `POST sign-in/passkey` is resent: its `Retry-After` is
- * at most `BUSY_RETRY_SECONDS`. A longer wait, or none, is a limit and is shown.
+ * The wait before the one resend of a sign-in request, in seconds, or null for none (ADR 0002,
+ * section 10). It serves the signed passkey answer, the link completion and the passkey addition
+ * (net/resend.ts). Only a 429 or a 503 whose `Retry-After` is at most `BUSY_RETRY_SECONDS` is
+ * resent, as the backend's `busy` answer is, after which nothing was used up. A longer wait, or
+ * none, is a limit or a fault and is shown.
  */
 export function busyResendAfter(a: Answer): number | null {
-  return a.kind === "too_many" && a.retryAfter !== null && a.retryAfter <= BUSY_RETRY_SECONDS ? a.retryAfter : null;
+  const wait = a.kind === "too_many" ? a.retryAfter : a.kind === "server" ? (a.retryAfter ?? null) : null;
+  return wait !== null && wait <= BUSY_RETRY_SECONDS ? wait : null;
 }
 
 /**

@@ -6,6 +6,7 @@ import type { Page } from "playwright-core";
 import type { Script } from "./site-fake.ts";
 import type { State } from "./site-states.ts";
 import { CLASSBEAT_ORIGIN } from "./site-source-origin.ts";
+import { BUSY_THEN_HELD, thenResent } from "./site-resend.ts";
 
 const b64 = (bytes: string | number[]): string => Buffer.from(bytes as string).toString("base64url");
 const range = (from: number): number[] => Array.from({ length: 32 }, (_, i) => from + i);
@@ -90,6 +91,8 @@ export const ACCOUNT_STATES: readonly State[] = [
   p({ name: "passkey-add", path: "/account/passkeys", script: PASSKEYS_LISTED, steps: press("Add a passkey"), ready: "input[name=name]:focus" }),
   p({ name: "passkey-add-name", path: "/account/passkeys", script: PASSKEYS_LISTED, steps: addAs("   "), ready: ".field.err" }),
   p({ name: "passkey-add-waiting", path: "/account/passkeys", passkey: "hold", script: { ...PASSKEYS_LISTED, ...regOptions }, steps: addAs("Tablet"), ready: ".status" }),
+  // Through the one resend after a busy answer (#1038): the waiting line stays.
+  p({ name: "passkey-add-resend", path: "/account/passkeys", script: { ...PASSKEYS_LISTED, ...regOptions, "POST passkeys": BUSY_THEN_HELD }, steps: thenResent(addAs("Tablet"), "passkeys"), ready: ".status" }),
   p({ name: "passkey-added", path: "/account/passkeys", script: { ...PASSKEYS_LISTED, ...regOptions, "POST passkeys": { status: 201, body: NEW_PASSKEY } }, steps: addAs("Tablet"), ready: ".note" }),
   p({ name: "passkey-add-offline", path: "/account/passkeys", script: { ...PASSKEYS_LISTED, "POST passkeys/options": { status: 0, fail: true } }, steps: addAs("Tablet"), ready: ".plate + p + form[data-add]" }),
   p({ name: "passkey-add-failed", path: "/account/passkeys", passkey: "cancel", script: { ...PASSKEYS_LISTED, ...regOptions }, steps: addAs("Tablet"), ready: ".plate" }),
@@ -142,6 +145,7 @@ export const ACCOUNT_SECRETS: Readonly<Record<string, readonly Secret[]>> = {
   "passkey-add": [],
   "passkey-add-name": [],
   "passkey-add-waiting": REG,
+  "passkey-add-resend": [...REG, ...CREDENTIAL],
   "passkey-added": [...REG, ...CREDENTIAL],
   "passkey-add-offline": [],
   "passkey-add-failed": REG,

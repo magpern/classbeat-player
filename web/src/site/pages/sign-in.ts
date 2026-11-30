@@ -9,6 +9,7 @@ import { CONFIRM_WORDS } from "../core/account-model.ts";
 import { call } from "../net/api.ts";
 import { startSignIn } from "../net/classbeat-reauth.ts";
 import { passkeySignIn } from "../net/passkey.ts";
+import { callResendingOnce } from "../net/resend.ts";
 import { el } from "../ui/dom.ts";
 import { button, buttons, field, h1, h2, note, or, p, plate, small, working } from "../ui/kit.ts";
 
@@ -73,7 +74,8 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
     const sent = token;
     again = () => void useLink();
     show({ screen: "link", busy: true });
-    const answer = await call("POST", "sign-in/complete", { token: sent });
+    // A busy answer is sent once more after its wait, "Signing you in…" staying meanwhile.
+    const answer = await callResendingOnce("POST", "sign-in/complete", { token: sent });
     const next = afterLinkUsed(answer);
     // A refused link cannot be used again: it is dropped.
     if (next.screen === "form") token = null;

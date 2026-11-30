@@ -3,10 +3,10 @@
 // handle and the attestation live only in this call, the one resend after a `busy` answer
 // included: never kept, never logged.
 import type { AddOutcome } from "../core/passkeys-model.ts";
-import { busyResendAfter } from "../core/sign-in-model.ts";
 import { attestationCredential, creationOptionsOf } from "../core/webauthn-create.ts";
 import type { AttestationLike } from "../core/webauthn-create.ts";
 import { call } from "./api.ts";
+import { callResendingOnce } from "./resend.ts";
 
 /** Whether this browser can make a passkey. Without it the page offers no "Add a passkey". */
 export function passkeyCreateSupported(): boolean {
@@ -28,10 +28,6 @@ export async function addPasskey(name: string): Promise<AddOutcome> {
   }
   if (!credential || credential.type !== "public-key") return "cancelled";
   const body = { name, credential: attestationCredential(credential as unknown as AttestationLike) };
-  const first = await call("POST", "passkeys", body);
-  const wait = busyResendAfter(first);
-  if (wait === null) return { step: "register", answer: first };
   // Busy: the backend rolled the challenge's use back, so the same answer goes once more after the wait.
-  await new Promise<void>((done) => setTimeout(done, wait * 1000));
-  return { step: "register", answer: await call("POST", "passkeys", body) };
+  return { step: "register", answer: await callResendingOnce("POST", "passkeys", body) };
 }

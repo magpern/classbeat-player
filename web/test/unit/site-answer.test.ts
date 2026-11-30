@@ -19,6 +19,13 @@ describe("site answers", () => {
     }
   });
 
+  it("keeps the wait of a 503 only, in seconds (#1038)", () => {
+    assert.deepEqual(answerOf(503, "1", { error: "unavailable" }), { kind: "server", retryAfter: 1 });
+    assert.deepEqual(answerOf(503, "120", null), { kind: "server", retryAfter: 120 });
+    assert.deepEqual(answerOf(503, "Wed, 21 Oct 2026 07:28:00 GMT", null), { kind: "server" });
+    for (const status of [500, 502, 504]) assert.deepEqual(answerOf(status, "1", null), { kind: "server" }, String(status));
+  });
+
   it("reads Retry-After as seconds only", () => {
     assert.equal(retryAfterOf("120"), 120);
     assert.equal(retryAfterOf(" 5 "), 5);
