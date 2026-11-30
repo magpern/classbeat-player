@@ -5,7 +5,7 @@
 // anything is parsed. `room:state` reads nothing sent with it; `room:command` takes one of the
 // room's clock commands (core/room/commands.ts), `room:mix-report` one AudioReport
 // (core/mix/audio-cue.ts, parsed strictly), `room:local-report` one LocalReport
-// (core/music-files/local-cue.ts, six fields, parsed strictly) and the other channels no argument at all. A
+// (core/music-files/local-cue.ts, seven fields, parsed strictly) and the other channels no argument at all. A
 // refused message gets null, changes nothing and is logged by its channel and reason, never with
 // what was sent.
 import type { IpcMainInvokeEvent } from "electron";

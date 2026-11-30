@@ -36,7 +36,7 @@ function rig(playFails = false) {
     },
     load: () => void calls.push("load"),
   };
-  const reports: [number, number, boolean, boolean, number | null][] = [];
+  const reports: [number, number, boolean, boolean, number | null, number][] = [];
   let tick: () => void = () => undefined;
   let stopped = false;
   let period = 0;
@@ -48,6 +48,7 @@ function rig(playFails = false) {
       period = ms;
       return () => (stopped = true);
     },
+    () => 7_000,
   );
   return {
     audio,
@@ -71,7 +72,7 @@ test("a cue sets the source, the position and plays; the reports say where it is
   assert.equal(r.audio.currentTime, 5);
   r.audio.currentTime = 6.2;
   r.tick();
-  assert.deepEqual(r.reports, [[1, 6200, true, false, null]]);
+  assert.deepEqual(r.reports, [[1, 6200, true, false, null, 7_000]]);
 });
 
 test("a later cue for the same play seeks and pauses without reloading the source", () => {
@@ -124,7 +125,7 @@ test("an error is reported once per cue as failed", () => {
   r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
   r.fire("error");
   r.fire("error");
-  assert.deepEqual(r.reports, [[1, 0, true, true, null]]);
+  assert.deepEqual(r.reports, [[1, 0, true, true, null, 7_000]]);
   r.driver.cue({ seq: 2, url: URL1, playing: true, positionMs: 0 });
   r.fire("error");
   assert.equal(r.reports.filter((x) => x[3]).length, 2);
@@ -150,10 +151,10 @@ test("the decoded length is reported in ms once known, at once on loadedmetadata
   r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
   r.audio.duration = 2_700.0004;
   r.fire("loadedmetadata");
-  assert.deepEqual(r.reports, [[1, 0, true, false, 2_700_000]]);
+  assert.deepEqual(r.reports, [[1, 0, true, false, 2_700_000, 7_000]]);
   r.audio.duration = 2_701;
   r.fire("durationchange");
-  assert.deepEqual(r.reports.at(-1), [1, 0, true, false, 2_701_000], "a revised length is reported at once");
+  assert.deepEqual(r.reports.at(-1), [1, 0, true, false, 2_701_000, 7_000], "a revised length is reported at once");
   for (const bad of [Number.POSITIVE_INFINITY, Number.NaN, -1]) {
     r.audio.duration = bad;
     r.tick();

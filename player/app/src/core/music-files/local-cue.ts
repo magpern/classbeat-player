@@ -4,6 +4,7 @@
 // fade out and stop, all in the song's own positions. The room answers per slot with a report of
 // where that element is; the shell parses it strictly. Song k always plays in slot k % 2, so two
 // songs that overlap are never in the same element.
+import { isSentAt } from "../room/report-age.ts";
 import { localPlayIdOf } from "./local-scheme-policy.ts";
 
 /**
@@ -110,6 +111,6 @@ export function parseLocalReport(raw: unknown): LocalReport | null {
   if (slot !== 0 && slot !== 1) return null;
   if (!isMs(positionMs) || typeof playing !== "boolean" || typeof failed !== "boolean") return null;
   if (durationMs !== null && !isMs(durationMs)) return null;
-  if (!Number.isSafeInteger(sentAt) || (sentAt as number) < 1) return null;
-  return { seq: seq as number, slot, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs), sentAt: sentAt as number };
+  if (!isSentAt(sentAt)) return null;
+  return { seq: seq as number, slot, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs), sentAt };
 }

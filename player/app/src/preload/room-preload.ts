@@ -39,8 +39,8 @@ contextBridge.exposeInMainWorld("room", {
     if (typeof cb !== "function") return;
     ipcRenderer.on(CH_ROOM_MIX, (_e, cue: unknown) => cb(cue));
   },
-  mixReport: (seq: unknown, positionMs: unknown, playing: unknown, failed: unknown, durationMs: unknown): Promise<unknown> =>
-    ipcRenderer.invoke(CH_ROOM_MIX_REPORT, { seq: Number(seq), positionMs: Number(positionMs), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number.isFinite(durationMs) ? durationMs : null }),
+  mixReport: (seq: unknown, positionMs: unknown, playing: unknown, failed: unknown, durationMs: unknown, sentAt: unknown): Promise<unknown> =>
+    ipcRenderer.invoke(CH_ROOM_MIX_REPORT, { seq: Number(seq), positionMs: Number(positionMs), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number.isFinite(durationMs) ? durationMs : null, sentAt: Number(sentAt) }),
   // Local playback: the shell's cue for the two <audio>, and where one of them is (core/music-files/local-cue.ts).
   onLocal: (cb: (cue: unknown) => void): void => {
     if (typeof cb !== "function") return;

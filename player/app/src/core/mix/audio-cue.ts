@@ -2,6 +2,7 @@
 // sections 4 and 5). Pure. The shell sends a cue: the play URL (or none: stop), whether to play,
 // and the mix position. The room answers with a report of where the audio is; the shell parses it
 // strictly and steers the class clock to `audio position - offset_ms` when the two drift apart.
+import { isSentAt } from "../room/report-age.ts";
 import { playIdOf } from "./scheme-policy.ts";
 
 /** What the room window's <audio> is told to do. `url` null: no mix plays, the audio is emptied. */
@@ -25,23 +26,29 @@ export interface AudioReport {
   readonly failed: boolean;
   /** The length the element decoded, in ms, or null while it does not know it yet. */
   readonly durationMs: number | null;
+  /**
+   * When the room read the position, as the system clock's ms (`Date.now()`; the room and the shell share
+   * a machine). A report can wait a long time for a busy shell, and its position is then that old.
+   */
+  readonly sentAt: number;
 }
 
-const KEYS = ["durationMs", "failed", "playing", "positionMs", "seq"];
+const KEYS = ["durationMs", "failed", "playing", "positionMs", "sentAt", "seq"];
 /** About 27 hours: no mix is longer, and the number stays an exact integer. */
 const MAX_MS = 100_000_000;
 
-/** A report exactly as the room sends it, or null: five fields, nothing else, each of its type and range. */
+/** A report exactly as the room sends it, or null: six fields, nothing else, each of its type and range. */
 export function parseAudioReport(raw: unknown): AudioReport | null {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw) || Object.getPrototypeOf(raw) !== Object.prototype) return null;
   const r = raw as Record<string, unknown>;
   if (Object.keys(r).sort().join() !== KEYS.join()) return null;
-  const { seq, positionMs, playing, failed, durationMs } = r;
+  const { seq, positionMs, playing, failed, durationMs, sentAt } = r;
   if (!Number.isSafeInteger(seq) || (seq as number) < 1) return null;
   if (!isMs(positionMs)) return null;
   if (typeof playing !== "boolean" || typeof failed !== "boolean") return null;
   if (durationMs !== null && !isMs(durationMs)) return null;
-  return { seq: seq as number, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs) };
+  if (!isSentAt(sentAt)) return null;
+  return { seq: seq as number, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs), sentAt };
 }
 
 const isMs = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_MS;
