@@ -10,7 +10,7 @@ import type { MusicReader, MusicTransport, Observation, TransportAction } from "
 import { createController } from "../../src/main/controller.ts";
 import { selectMusic } from "../../src/main/select-music.ts";
 import { converterExamples } from "./fixtures.ts";
-import { EXEC_READERS, EXPOSED, holders, MAC, NAMES_OPEN_PAGE, namesOpenPage, OPENS_PAGE, OPENS_RELEASE, raw, ROOM_EXPOSED, sources, WINDOWS_SPAWN } from "./macos-checks.ts";
+import { EXEC_READERS, EXPOSED, holders, MAC, NAMES_OPEN_PAGE, namesOpenPage, namesShell, OPENS_PAGE, OPENS_RELEASE, raw, ROOM_EXPOSED, sources, WINDOWS_SPAWN } from "./macos-checks.ts";
 import { slashCode } from "./rule-sources.ts";
 
 const text = readFileSync(converterExamples()[0], "utf8");
@@ -177,8 +177,11 @@ test("openPage and openExternal are reached only by a direct call, never through
   assert.deepEqual(holders(namesOpenPage), NAMES_OPEN_PAGE);
   for (const s of sources) {
     assert.ok(!MAC.openPageAliased(s.path, s.text), `${s.path}: openPage only as a call or its declaration`);
+    assert.ok(!MAC.openPageCount(s.path, s.text), `${s.path}: openPage named only as often as pinned`);
+    assert.ok(!MAC.holderAliased(s.path, s.text), `${s.path}: the deps object only before a "."`);
     assert.ok(!MAC.openExternalAliased(s.path, s.text), `${s.path}: openExternal only as shell.openExternal(`);
   }
+  assert.deepEqual(holders(namesShell), [OPENS_PAGE, OPENS_RELEASE].sort(), "only the two setups reach electron's shell");
   for (const path of [OPENS_PAGE, OPENS_RELEASE]) assert.ok(!MAC.shellAliased(path, raw(path)), `${path}: shell only as shell.openExternal(`);
 });
 
