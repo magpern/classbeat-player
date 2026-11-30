@@ -16,6 +16,10 @@ const ONLY: readonly [part: Part, form: string, text: string][] = [
   ["loaders", "a module that re-exports all of electron", 'export * from "electron";'],
   ["loaders", "a module that re-exports all of an electron subpath", "export * from 'electron/common';"],
   ["loaders", "createRequire", 'import { createRequire } from "node:module";\nconst load = createRequire(import.meta.url);\nvoid load;'],
+  // The allowed import form is the whole line (ELECTRON_IMPORT): text after it on the same line is not allowed.
+  ["loaders", "an allowed import and a dynamic import of electron on one line", 'import { app } from "electron"; await import("electron");'],
+  ["loaders", "an allowed import and an all-of-electron re-export on one line", 'import { app } from "electron"; export * from "electron/common";'],
+  ["loaders", "an allowed import and a computed dynamic import on one line", 'import { app } from "electron"; await import(["elec", "tron"].join(""));'],
   ["names", "a module that re-exports shell from another", 'export { shell } from "./pairing/setup.ts";'],
   ["names", "a module that re-exports shell under another name", 'export { shell as open } from "./pairing/setup.ts";'],
   ["names", "a module that imports shell from a re-exporting module", 'import { shell } from "./open.ts";\nvoid shell.openExternal(u);'],

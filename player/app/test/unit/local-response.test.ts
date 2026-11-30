@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync }
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import type { IndexedFile } from "../../src/core/music-files/index-model.ts";
 import { createLocalPlays } from "../../src/main/local/local-plays.ts";
 import { answerLocalRequest } from "../../src/main/music-files/local-response.ts";
@@ -148,6 +148,14 @@ test("a stream the player cancels while a read is in flight (a pause or a seek) 
   assert.deepEqual(r.faults, []);
 });
 
+// The patched prototype is put back by this hook, which node runs after a test that failed or timed
+// out too, so a hung read can never leave `FileHandle.read` patched for the next test.
+let undoPatch: (() => void) | null = null;
+afterEach(() => {
+  undoPatch?.();
+  undoPatch = null;
+});
+
 // The handle is the stream's own, so the read in flight is held by patching the shared FileHandle
 // prototype for the length of one test; `settle` finishes that read the way the test chooses.
 async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => void, fail: (e: Error) => void, buf: Uint8Array) => void, cancel = true) {
@@ -156,6 +164,9 @@ async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => voi
   const proto = Object.getPrototypeOf(probe) as { read: (...a: unknown[]) => Promise<unknown> };
   await probe.close();
   const original = proto.read;
+  undoPatch = () => {
+    proto.read = original;
+  };
   let release: (() => void) | null = null;
   let reads = 0;
   proto.read = function (...a: unknown[]) {
