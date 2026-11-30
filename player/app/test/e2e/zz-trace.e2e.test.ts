@@ -70,7 +70,15 @@ test("trace the Start check", { timeout: 120_000 }, async () => {
   await mark("room found");
   await page.evaluate(() => (window as unknown as { player: { command(c: unknown): Promise<unknown> } }).player.command({ type: "start" }));
   await mark("start command answered");
-  await sleep(15_000);
+  const room = await theRoom(app);
+  let seenSrc = false;
+  let seenPlaying = false;
+  for (let i = 0; i < 150; i++) {
+    const a = await room.evaluate(() => ["local-a", "local-b"].map((id) => { const e = document.querySelector<HTMLAudioElement>(`#${id}`)!; return { src: e.getAttribute("src"), t: e.currentTime, p: e.paused }; }));
+    if (!seenSrc && a.some((x) => x.src !== null)) { seenSrc = true; await mark(`audio src set ${JSON.stringify(a)}`); }
+    if (!seenPlaying && a.some((x) => x.src !== null && !x.p && x.t > 0)) { seenPlaying = true; await mark(`audio playing ${JSON.stringify(a)}`); }
+    await sleep(100);
+  }
   const tr = await app.evaluate(() => (globalThis as unknown as { __tr: string[] }).__tr);
   const t0 = Number((tr.find((l) => l.includes("TEST find done")) ?? "0").split(" ")[0]);
   console.log("TRACE\n" + tr.map((l) => `+${Number(l.split(" ")[0]) - t0} ${l.slice(l.indexOf(" ") + 1)}`).join("\n"));

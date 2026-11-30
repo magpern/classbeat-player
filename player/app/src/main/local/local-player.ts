@@ -66,7 +66,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   let seq = 0;
 
   const musicNow = (): number => run.music.t + (run.music.running ? d.now() - run.music.at : 0);
-  const send = (playing: boolean): void => {
+  const send = (playing: boolean): void => { TR(`cue send playing=${String(playing)}`); // TEMP-TRACE
     seq += 1;
     const t = musicNow();
     const slotCue = (s: Slot | null): LocalSlotCue => (s === null || run.timing === null ? EMPTY_SLOT : { url: localPlayUrl(s.play.id), positionMs: Math.max(0, t - run.timing.songs[s.k]!.startMs), fade: fadeOf(run.timing, s.k) });
@@ -251,7 +251,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       }
       playing(classMs, running, statusChanged);
     },
-    report(r) {
+    report(r) { TR(`report seq=${String(r.seq)} slot=${String(r.slot)}`); // TEMP-TRACE
       if (run.cue === null || r.seq !== run.cue.seq || run.timing === null) return;
       const slot = run.slots[r.slot];
       if (slot === null) return;
