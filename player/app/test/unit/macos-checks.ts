@@ -36,8 +36,27 @@ export const NAMES_OPEN_PAGE = ["main/pairing/service.ts", "main/pairing/setup.t
 /** The files that name `openPage`, which must be NAMES_OPEN_PAGE and no others (an allowlist, by `holders`). */
 export const namesOpenPage: Check = forbids(/\bopenPage\b/, slashCode);
 
-/** The files that reach electron's `shell` (any import form, or `.shell`): the two setups, no others. */
-export const namesShell: Check = forbids(/import\s*(\{[^}]*\bshell\b[^}]*\}|\*\s*as\s+\w+|\w+)\s*from\s*"electron"|require\(\s*"electron"\s*\)|\.shell\b/, slashCode);
+/** The one form that may load electron: a static import of plain names, one line, no alias (`import { a, b } from "electron";`). */
+const ELECTRON_IMPORT = /^import (?:type )?\{ \w+(?:, \w+)* \} from "electron";$/gm;
+/**
+ * The parts of `namesShell`, each a way to reach electron's `shell`; a file that matches any part
+ * reaches it. `imports` is the check before issue #1089. Since #1089 the other two are allowlists:
+ * `names` lets the word `shell` stand only as the `shell: false` of a process option, so `shell` is
+ * hit wherever it is named, as an import or re-export from any module (`import { shell } from
+ * "./x.ts"`, `export { shell } from "..."`), a destructured name (`const { shell } = await
+ * import("electron")`) or a key (`e["shell"]`); `loaders` lets a module be loaded only by a static
+ * import, and electron only in ELECTRON_IMPORT, so a dynamic `import(`, a `require`, `export * from
+ * "electron"` or "electron/common" is hit even when the name `shell` is built at run time.
+ */
+export const SHELL_REACH = {
+  imports: forbids(/import\s*(\{[^}]*\bshell\b[^}]*\}|\*\s*as\s+\w+|\w+)\s*from\s*"electron"|require\(\s*"electron"\s*\)|\.shell\b/, slashCode),
+  names: differs((v) => /\bshell\b/.test(v.replace(/\bshell: false\b/g, "")), false, slashCode),
+  loaders: differs((v) => /["'`]electron(?:\/[^"'`]*)?["'`]|\bimport\s*\(|\b(?:require|createRequire)\b/.test(v.replace(ELECTRON_IMPORT, "")), false, slashCode),
+} satisfies Record<string, Check>;
+/** A check that hits when any of `parts` hits. */
+export const anyOf = (parts: readonly Check[]): Check => (path, text, views) => parts.some((c) => c(path, text, views));
+/** The files that reach electron's `shell` (SHELL_REACH): the two setups, no others. */
+export const namesShell: Check = anyOf(Object.values(SHELL_REACH));
 
 const count = (re: RegExp) => (v: string): number => v.match(re)?.length ?? 0;
 const once = (re: RegExp): Check => differs(count(re), 1, slashCode);

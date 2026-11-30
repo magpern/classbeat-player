@@ -93,7 +93,7 @@ test("a planted pattern, folder and file name reach nothing but the index and th
         if (s.url === null) continue;
         const res = await answerLocalRequest(new Request(s.url, { headers: { range: "bytes=0-" } }), { live: (id) => plays.liveFrom(id, 3), indexed: (a, h) => r.service.indexed(a, h), onFault: (id) => faults.push(id) });
         served.push({ status: res.status, headers: JSON.stringify([...res.headers]), body: Buffer.from(await res.arrayBuffer()) });
-        const report = { seq: c.seq, slot: slot as 0 | 1, positionMs: Math.max(0, s.positionMs), playing: c.playing, failed: false, durationMs: TONE_MS };
+        const report = { seq: c.seq, slot: slot as 0 | 1, positionMs: Math.max(0, s.positionMs), playing: c.playing, failed: false, durationMs: TONE_MS, sentAt: Date.now() };
         player.report(report);
         player.report(report);
       }

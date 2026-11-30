@@ -87,23 +87,25 @@ function fileStream(id: string, play: LocalPlayFile, handle: FileHandle, start: 
         close();
         return c.error(new Error("play ended"));
       }
+      const buf = Buffer.alloc(Math.min(CHUNK, end - at + 1));
+      let bytesRead = 0;
       try {
-        const buf = Buffer.alloc(Math.min(CHUNK, end - at + 1));
-        const { bytesRead } = await handle.read(buf, 0, buf.length, at);
-        // The player cancelled while this read was in flight (a pause or a seek drops the request it
-        // no longer needs): that is not a file fault, so nothing is queued and nothing is reported.
-        if (closed) return;
-        // A file that shrank while it played is not the indexed file.
-        if (bytesRead === 0) throw new Error("short");
-        c.enqueue(new Uint8Array(buf.subarray(0, bytesRead)));
-        at += bytesRead;
+        bytesRead = (await handle.read(buf, 0, buf.length, at)).bytesRead;
       } catch {
-        // A cancel closes the handle under a read in flight, which then throws: also not a fault.
-        if (closed) return;
+        // A read that threw leaves bytesRead at 0, which is a fault below, unless a cancel closed the handle under it.
+      }
+      // The player cancelled while this read was in flight (a pause or a seek drops the request it no
+      // longer needs), whether the read then succeeded or threw because the cancel closed the handle:
+      // not a file fault, so nothing is queued and nothing is reported.
+      if (closed) return;
+      // A file that is gone, unreadable or shrank while it played is not the indexed file.
+      if (bytesRead === 0) {
         close();
         d.onFault(id);
         return c.error(new Error("file unavailable"));
       }
+      c.enqueue(new Uint8Array(buf.subarray(0, bytesRead)));
+      at += bytesRead;
       if (at > end) {
         close();
         c.close();

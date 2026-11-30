@@ -19,6 +19,7 @@ import { localPlayUrl } from "../../core/music-files/local-scheme-policy.ts";
 import { musicNoticeOf } from "../../core/music-files/music-notice.ts";
 import type { LocalStop, MusicNotice } from "../../core/music-files/music-notice.ts";
 import { classTimeOf, fadeOf, ownerAt, slotsAt } from "../../core/music-files/local-timing.ts";
+import { reportAge } from "../../core/room/report-age.ts";
 import type { Snapshot } from "../../core/snapshot.ts";
 import type { LocalPlays } from "./local-plays.ts";
 import { askCheck, stopRecheck } from "./local-check.ts";
@@ -39,7 +40,7 @@ export interface LocalPlayerDeps {
   readonly cue: (c: LocalCue) => void;
   /** Moves a running class clock to this class time (controller.ts `align`). */
   readonly align: (classMs: number) => void;
-  /** Monotonic ms. */
+  /** The system clock's ms (`Date.now()`, main.ts): a report's age is the room's `Date.now()` taken from it. */
   readonly now: () => number;
 }
 
@@ -267,9 +268,14 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       if (wrong) return fallBack(slot.k, r.failed ? "read" : "length");
       if (!r.playing || !run.music.running || ownerAt(run.timing, musicNow()) !== slot.k) return;
       const t = d.now();
-      run.reading = { songIndex: slot.k, positionMs: r.positionMs, playing: true, at: t };
+      // The room read the position `age` ago, and a busy shell gets to the report late: the song has played on
+      // since (a report is "playing"), so a queued report is not taken as where the music is now.
+      const age = reportAge(t, r.sentAt);
+      if (age === null) return;
+      const positionMs = r.positionMs + age;
+      run.reading = { songIndex: slot.k, positionMs, playing: true, at: t };
       // The owner's position is the music time; the next snapshot moves the class clock to it.
-      const want = run.timing.songs[slot.k]!.startMs + r.positionMs;
+      const want = run.timing.songs[slot.k]!.startMs + positionMs;
       if (Math.abs(want - musicNow()) > DRIFT_MS) run.music = { t: want, at: t, running: true };
     },
     fault(playId) {

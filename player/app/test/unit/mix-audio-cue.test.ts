@@ -4,12 +4,13 @@ import { test } from "node:test";
 import { DRIFT_MS, LENGTH_TOLERANCE_MS, mixCueOf, mixPositionOf, parseAudioReport, parseMixCue, steer, wrongLength } from "../../src/core/mix/audio-cue.ts";
 
 const URL = `cbp-mix://play/${"0".repeat(32)}`;
-const report = { seq: 3, positionMs: 1500.4, playing: true, failed: false, durationMs: 60_000.6 };
+const report = { seq: 3, positionMs: 1500.4, playing: true, failed: false, durationMs: 60_000.6, sentAt: 1_796_000_000_000 };
 const cue = { seq: 2, url: URL, playing: true, positionMs: 1000 };
 
-test("a report is five fields of their types and ranges, and nothing else", () => {
-  assert.deepEqual(parseAudioReport(report), { seq: 3, positionMs: 1500, playing: true, failed: false, durationMs: 60_001 });
-  assert.deepEqual(parseAudioReport({ ...report, durationMs: null }), { seq: 3, positionMs: 1500, playing: true, failed: false, durationMs: null });
+test("a report is six fields of their types and ranges, and nothing else", () => {
+  assert.deepEqual(parseAudioReport(report), { seq: 3, positionMs: 1500, playing: true, failed: false, durationMs: 60_001, sentAt: 1_796_000_000_000 });
+  assert.deepEqual(parseAudioReport({ ...report, durationMs: null }), { seq: 3, positionMs: 1500, playing: true, failed: false, durationMs: null, sentAt: 1_796_000_000_000 });
+  assert.equal(parseAudioReport({ ...report, sentAt: 1 })?.sentAt, 1);
   for (const bad of [
     null,
     "x",
@@ -32,6 +33,15 @@ test("a report is five fields of their types and ranges, and nothing else", () =
     { ...report, durationMs: -1 },
     { ...report, durationMs: "60000" },
     { ...report, durationMs: 100_000_001 },
+    { seq: 3, positionMs: 1, playing: true, failed: false, durationMs: null },
+    { ...report, sentAt: 0 },
+    { ...report, sentAt: -1 },
+    { ...report, sentAt: 1.5 },
+    { ...report, sentAt: "1796000000000" },
+    { ...report, sentAt: Number.NaN },
+    { ...report, sentAt: Number.MAX_SAFE_INTEGER + 1 },
+    { ...report, sentAt: undefined },
+    { ...report, sentAt: null },
   ]) {
     assert.equal(parseAudioReport(bad), null, JSON.stringify(bad));
   }

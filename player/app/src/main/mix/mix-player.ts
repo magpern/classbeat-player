@@ -14,6 +14,7 @@ import type { MixLine, MixPlayState } from "../../core/mix/mix-line.ts";
 import { modePolicy } from "../../core/mix/mode-policy.ts";
 import type { FallbackReason } from "../../core/mix/mode-policy.ts";
 import { playUrl } from "../../core/mix/scheme-policy.ts";
+import { reportAge } from "../../core/room/report-age.ts";
 import type { MixView } from "../../core/mix/view.ts";
 import type { Snapshot } from "../../core/snapshot.ts";
 import type { MixCache } from "./mix-cache.ts";
@@ -35,7 +36,7 @@ export interface MixPlayerDeps {
   readonly cue: (c: MixCue) => void;
   /** Moves a running class clock to this class time (controller.ts `align`). */
   readonly align: (classMs: number) => void;
-  /** Monotonic ms. */
+  /** The system clock's ms (`Date.now()`, playback-setup.ts): a report's age is the room's `Date.now()` taken from it. */
   readonly now: () => number;
   /** The mix ids the account's synced classes name (SyncService `mixes`). */
   readonly listed: () => readonly string[];
@@ -189,7 +190,11 @@ export function createMixPlayer(d: MixPlayerDeps): MixPlayer {
       const b = run.base;
       if (b === null || !b.running) return;
       const t = d.now();
-      const want = steer(b.classMs + (t - b.at), r.positionMs, run.fetch.mix.offsetMs, run.classLengthMs);
+      // The room read the position `age` ago, and a busy shell gets to the report late: a playing mix has
+      // played on since, so a queued report is not taken as where the audio is now (#1103, as #1101).
+      const age = reportAge(t, r.sentAt);
+      if (age === null) return;
+      const want = steer(b.classMs + (t - b.at), r.positionMs + (r.playing ? age : 0), run.fetch.mix.offsetMs, run.classLengthMs);
       if (want === null) return;
       run.base = { classMs: want, at: t, running: true };
       d.align(want);

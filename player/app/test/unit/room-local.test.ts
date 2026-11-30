@@ -51,7 +51,7 @@ function rig(fails = false) {
   const driver = mountLocal([a, b] as unknown as [HTMLAudioElement, HTMLAudioElement], (...r) => void reports.push(r), (fn, ms) => {
     timers.set(ms, fn);
     return () => void (stops += 1);
-  });
+  }, () => 7_000);
   return { a, b, calls, reports, driver, tick: (ms: number) => timers.get(ms)!(), stops: () => stops };
 }
 
@@ -104,10 +104,10 @@ test("reports name the cue and slot; an error or a refused play is reported once
   r.driver.cue(cue(1, true, NONE, slot(URL_B, 2_000)));
   r.b.duration = 210.0004;
   r.b.fire("loadedmetadata");
-  assert.deepEqual(r.reports[0], [1, 1, 2_000, true, false, 210_000]);
+  assert.deepEqual(r.reports[0], [1, 1, 2_000, true, false, 210_000, 7_000]);
   await Promise.resolve();
   r.b.fire("error");
-  assert.deepEqual(r.reports.slice(1), [[1, 1, 2_000, true, true, 210_000]]);
+  assert.deepEqual(r.reports.slice(1), [[1, 1, 2_000, true, true, 210_000, 7_000]]);
   r.tick(REPORT_MS);
   assert.deepEqual(r.reports.length, 3, "the empty slot says nothing");
   r.driver.stop();

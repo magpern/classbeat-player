@@ -347,9 +347,7 @@ def _root_defs_with_ref(doc: dict[str, Any], v: Any) -> None:
     [(f"anyOf {v!r} on a typed shape", _shape_any_of, v) for v in [*WRONG_VALUES, []]]
     + [(f"shape properties {v!r}", _shape_properties, v) for v in NON_OBJECTS]
     + [(f"root $defs {v!r}", _root_defs, v) for v in NON_OBJECTS]
-    + [(_list_label(v, False), _root_defs, v) for v in LISTS]
-    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in NON_OBJECTS]
-    + [(_list_label(v, True), _root_defs_with_ref, v) for v in LISTS],
+    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in NON_OBJECTS],
     ids=lambda x: x if isinstance(x, str) else "",
 )
 def test_the_closed_shape_check_reports_a_wrongly_typed_shape_keyword(
@@ -359,6 +357,20 @@ def test_the_closed_shape_check_reports_a_wrongly_typed_shape_keyword(
     assert problems(doc) == []
     mutate(doc, value)
     assert problems(doc) != [], label  # reports a problem, never raises
+
+
+@pytest.mark.parametrize("with_ref", [False, True], ids=["no-ref", "with-ref"])
+@pytest.mark.parametrize("value", LISTS, ids=lambda v: json.dumps(v, separators=(",", ":")))
+def test_a_list_valued_root_defs_reports_exactly_the_named_checks(
+    value: Any, with_ref: bool
+) -> None:
+    doc = schema("ack")
+    assert problems(doc) == []
+    (_root_defs_with_ref if with_ref else _root_defs)(doc, value)
+    expected = [f"#/$defs: {LIST_DEFS_CHECK}"]
+    if with_ref:  # a non-object $defs counts as empty, so the $ref check fires on its own
+        expected.append(f"#/properties/extra: {LIST_REF_CHECK}")
+    assert sorted(problems(doc)) == sorted(expected), _list_label(value, with_ref)
 
 
 # The same labels, in the same order, are pinned in ts/test/live.test.ts: a check dropped from

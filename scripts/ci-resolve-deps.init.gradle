@@ -1,0 +1,60 @@
+// Init script for CI (#1096): `ciResolveDependencies` downloads every external dependency of every
+// resolvable configuration of every project, plus each project's buildscript classpath. That covers by
+// construction what Gradle resolves lazily later: the compile and runtime classpaths, the unit-test
+// classpaths, Robolectric's Android jar, the Kotlin compiler, build-tools and compiler-plugin
+// classpaths, lint, and anything a plugin adds. There is no list of names to keep up to date.
+// It runs no test and builds nothing. scripts/gradle-resolve-deps.sh runs it with a retry, because
+// Gradle does not retry HTTP 429 from Maven Central by itself.
+//
+// Only external modules are resolved (a project dependency would need building). Each configuration is
+// tried as Gradle resolves it by default and, in an Android project, with the `android-classes-jar`
+// artifact type AGP asks for (variant selection differs between the two). A download error (429, 5xx,
+// timeout, reset) fails the task at once, so the script retries it. Any other error on a configuration
+// (for example one that cannot be resolved on its own, as it needs attributes only its consumer sets) is
+// listed at the end and skipped: the real build then reports it if it matters, and nothing was
+// downloaded for it anyway.
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.attributes.Attribute
+
+def transientError = { Throwable t ->
+    def re = ~/(?s).*(status code (429|5\d\d)|timed out|Connection reset|Premature end of|Remote host terminated|Connection refused|UnknownHost).*/
+    for (def e = t; e != null; e = e.cause) {
+        if (e.message != null && re.matcher(e.message).matches()) return true
+    }
+    return false
+}
+
+allprojects { p ->
+    p.tasks.register("ciResolveDependencies") {
+        doLast {
+            def android = p.plugins.hasPlugin("com.android.application") || p.plugins.hasPlugin("com.android.library")
+            def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }
+            def skipped = []
+            def resolved = 0
+            all.each { c ->
+                def attempts = [{ v -> }]
+                if (android) {
+                    attempts << { v -> v.attributes { a -> a.attribute(Attribute.of("artifactType", String), "android-classes-jar") } }
+                }
+                def done = false
+                def failure = null
+                for (def configure : attempts) {
+                    try {
+                        c.incoming.artifactView { v ->
+                            v.componentFilter { id -> id instanceof ModuleComponentIdentifier }
+                            configure(v)
+                        }.files.files.size()
+                        done = true
+                        break
+                    } catch (Throwable t) {
+                        if (transientError(t)) throw t
+                        failure = t
+                    }
+                }
+                if (done) resolved++ else skipped << "${p.path}:${c.name} (${failure?.message?.readLines()?.first()})"
+            }
+            println "${p.path}: resolved ${resolved} of ${all.size()} configurations"
+            skipped.each { println "${p.path}: not resolvable on its own, skipped: ${it}" }
+        }
+    }
+}

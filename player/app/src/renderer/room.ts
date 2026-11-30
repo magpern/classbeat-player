@@ -40,9 +40,9 @@ interface RoomApi {
   startRemote(): Answer<RemoteView>;
   onRemote(cb: (slot: RemoteView) => void): void;
   onMix(cb: (cue: unknown) => void): void;
-  mixReport(seq: number, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null): Answer<true>;
+  mixReport(seq: number, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null, sentAt: number): Answer<true>;
   onLocal(cb: (cue: unknown) => void): void;
-  localReport(seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null): Answer<true>;
+  localReport(seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null, sentAt: number): Answer<true>;
 }
 
 const api = (window as unknown as { room: RoomApi }).room;
@@ -114,13 +114,13 @@ void api.remoteState().then(remote);
 // #871), so there the screen mounts no player and takes no cue.
 const mixElement = document.getElementById("mix");
 if (mixElement instanceof HTMLAudioElement) {
-  const mix = mountMix(mixElement, (seq, positionMs, playing, failed, durationMs) => void api.mixReport(seq, positionMs, playing, failed, durationMs));
+  const mix = mountMix(mixElement, (seq, positionMs, playing, failed, durationMs, sentAt) => void api.mixReport(seq, positionMs, playing, failed, durationMs, sentAt));
   api.onMix((cue) => mix.cue(cue));
 }
 // The two local <audio>: the same, for the instructor's own files (ADR 0017 section 3; desktop only).
 const localA = document.getElementById("local-a");
 const localB = document.getElementById("local-b");
 if (localA instanceof HTMLAudioElement && localB instanceof HTMLAudioElement) {
-  const local = mountLocal([localA, localB], (seq, slot, positionMs, playing, failed, durationMs) => void api.localReport(seq, slot, positionMs, playing, failed, durationMs));
+  const local = mountLocal([localA, localB], (seq, slot, positionMs, playing, failed, durationMs, sentAt) => void api.localReport(seq, slot, positionMs, playing, failed, durationMs, sentAt));
   api.onLocal((cue) => local.cue(cue));
 }

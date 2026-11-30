@@ -3,7 +3,6 @@
 // play only; the room's reports and its closing reach the player. Call once the app is ready,
 // after `hardenSession` and `setupMix`, and before the room window is watched. The mixes the synced
 // classes name are downloaded ahead when the classes sync and when the account signs in.
-import { performance } from "node:perf_hooks";
 import type { Controller } from "../controller.ts";
 import type { RoomWindow } from "../room/room-window.ts";
 import { createMixPlayer } from "./mix-player.ts";
@@ -25,7 +24,7 @@ export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Cont
     roomId: () => room.trusted().roomId,
     cue: (c) => room.sendMix(c),
     align: (classMs) => controller.align(classMs),
-    now: () => performance.now(),
+    now: () => Date.now(),
     listed,
     named: () => sync.named(),
   });
