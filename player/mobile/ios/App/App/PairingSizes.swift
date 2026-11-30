@@ -16,6 +16,8 @@ extension PairingScreenView {
         static let numberCap: CGFloat = 0.8
         static let textCap: CGFloat = 0.668
         static let margin: CGFloat = 1.051
+        /// The mode tag's extra headroom over the label tier, so it clears its floor x 1.05 by well over a pixel.
+        static let tagHeadroom: CGFloat = 1.1
         /// A1's floors as (portrait share, landscape share, pixels): values, status/keys/steps/plates, labels.
         static let valueFloor: (CGFloat, CGFloat, CGFloat) = (0.034, 0.06, 21)
         static let statusFloor: (CGFloat, CGFloat, CGFloat) = (0.019, 0.034, 12.5)
@@ -27,6 +29,8 @@ extension PairingScreenView {
         let status: CGFloat
         /// "Code", the mode tag and the notes.
         let label: CGFloat
+        /// The mode tag: the label tier with headroom; the other label texts keep `label`.
+        let tag: CGFloat
 
         /// The cap height a tier needs in this window, in points.
         static func cap(_ floor: (CGFloat, CGFloat, CGFloat), height: CGFloat, landscape: Bool) -> CGFloat {
@@ -37,6 +41,7 @@ extension PairingScreenView {
             value = Self.cap(Self.valueFloor, height: height, landscape: landscape) / Self.numberCap
             status = Self.cap(Self.statusFloor, height: height, landscape: landscape) / Self.textCap
             label = Self.cap(Self.labelFloor, height: height, landscape: landscape) / Self.textCap
+            tag = label * Self.tagHeadroom
         }
     }
 }

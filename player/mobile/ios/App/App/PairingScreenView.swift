@@ -206,6 +206,9 @@ final class PairingScreenView: NSObject, PairingScreens {
             numeral.font = PairingFonts.number(size.status)
             numeral.setContentHuggingPriority(.required, for: .horizontal)
             numeral.setContentCompressionResistancePriority(.required, for: .horizontal)
+            // One width for every numeral, so the three steps' words start at the same x (the digits differ in width).
+            let widest = (0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: numeral.font as Any]).width }.max() ?? 0
+            numeral.widthAnchor.constraint(equalToConstant: ceil(widest)).isActive = true
             let said = text(words, size.status, Self.light1, bold: false)
             let row = UIStackView(arrangedSubviews: [numeral, said])
             row.axis = .horizontal
@@ -222,10 +225,29 @@ final class PairingScreenView: NSObject, PairingScreens {
                 row?.accessibilityLabel = "\(number). \(words)"
             }
             return row
+        case let .working(words):
+            // The still marker and the words side by side, so a wrapped second line hangs under the words.
+            let marker = text("\u{25CB}", size.status, Self.light1, bold: false)
+            marker.setContentHuggingPriority(.required, for: .horizontal)
+            marker.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let said = text(words, size.status, Self.light1, bold: false)
+            let row = UIStackView(arrangedSubviews: [marker, said])
+            row.axis = .horizontal
+            row.alignment = .firstBaseline
+            row.spacing = 8
+            [marker, said].forEach { $0.isAccessibilityElement = false }
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = words
+            setters.append { [weak row, weak said] line in
+                guard case let .working(words) = line else { return }
+                said?.text = words
+                row?.accessibilityLabel = words
+            }
+            return row
         default:
             let label: UILabel
             switch line {
-            case .tag: label = text(line.words, size.label, Self.light2, bold: true)
+            case .tag: label = text(line.words, size.tag, Self.light2, bold: true)
             case .note: label = text(line.words, size.label, Self.light2, bold: false)
             case .title:
                 label = text(line.words, size.value, Self.light1, bold: true)
@@ -272,7 +294,9 @@ final class PairingScreenView: NSObject, PairingScreens {
         button.setTitle(key.label, for: .normal)
         button.setTitleColor(key.main ? Self.ink : Self.light1, for: .normal)
         button.titleLabel?.font = PairingFonts.text(size.status, bold: true)
-        button.titleLabel?.numberOfLines = 0
+        // At most two lines (the arrangement settled on #989); both keys of a row grow together.
+        button.titleLabel?.numberOfLines = 2
+        button.titleLabel?.lineBreakMode = .byWordWrapping
         button.titleLabel?.textAlignment = .center
         button.backgroundColor = key.main ? Self.light1 : Self.stageRaised
         button.layer.cornerRadius = 8
