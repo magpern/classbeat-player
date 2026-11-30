@@ -102,12 +102,30 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   await room.waitForSelector("#local-a", { state: "attached" });
   // The page notes the furthest position each <audio> reaches, every 50 ms.
   await room.evaluate(() => {
-    const w = window as unknown as { __max: number[] };
+    const w = window as unknown as { __max: number[]; __seen: string[] };
     w.__max = [0, 0];
-    setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
+    w.__seen = [];
+    setInterval(() => ["local-a", "local-b"].forEach((id, i) => {
+      const a = document.querySelector<HTMLAudioElement>(`#${id}`)!;
+      w.__max[i] = Math.max(w.__max[i]!, a.currentTime);
+      const src = a.getAttribute("src");
+      if (src !== null && !w.__seen.includes(src)) w.__seen.push(src);
+    }), 50);
   });
+  // Start runs the class clock at once, but the local music joins only when the check at Start has finished,
+  // at the class time the clock has reached by then. On a slow runner (Windows) that took 9 to 13 s, so the
+  // class was already in song 2 (or near its end) when the first sound came. The test therefore holds the
+  // class at its start with a Pause until the first file is cued (paused, under a play URL the
+  // probe before Start never used), then Resumes. The wait budgets no longer decide where in the class
+  // the test is; the product's late join stays as designed.
+  const before = await room.evaluate(() => [...(window as unknown as { __seen: string[] }).__seen]);
   const startedAt = Date.now();
   await command("start");
+  await command("pause");
+  await waitFor(async () => (await audio()).some((x) => x.src !== null && !before.includes(x.src)), 60_000, "the first file cued at the class start");
+  assert.equal((await clockView()).status, "paused");
+  assert.ok((await clockView()).classMs < SONG_MS / 2, "the class was held in song 1 until the music was ready");
+  await command("resume");
 
   await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
   const [a] = await playing();
