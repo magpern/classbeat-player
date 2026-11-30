@@ -7,7 +7,9 @@ import type { Page } from "playwright-core";
 export async function settleTransitions(page: Page): Promise<number> {
   await page.evaluate(() => document.fonts.ready);
   // `getAnimations` flushes pending style first, so a transition the last frame started is in the list; then one frame paints the end state.
-  await page.evaluate(() => new Promise<void>((done) => {
+  // The timer is the bound (#1104): a page that never paints a frame would leave the promise, and evaluate with it, waiting for ever; it fails by name instead.
+  await page.evaluate(() => new Promise<void>((done, reject) => {
+    window.setTimeout(() => reject(new Error("no frame was painted in 5 s, so the transitions could not be settled")), 5000);
     document.getAnimations().forEach((a) => a.finish());
     window.requestAnimationFrame(() => { document.getAnimations().forEach((a) => a.finish()); window.requestAnimationFrame(() => done()); });
   }));
