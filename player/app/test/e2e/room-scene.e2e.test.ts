@@ -50,7 +50,7 @@ let wrappedAt = -1;
 before(async () => {
   let origin: string;
   ({ server, origin } = await startBackend(classWithSongs()));
-  ({ app, page } = await launch({ page: "list", args: ["--test-memory-keychain", ...GL], env: { PLAYER_BACKEND_ORIGIN: origin } }));
+  ({ app, page } = await launch({ page: "list", scene: true, args: ["--test-memory-keychain", ...GL], env: { PLAYER_BACKEND_ORIGIN: origin } }));
   await app.context().addInitScript(clockHeldUntilFirstFrame);
   await app.evaluate(({ shell }) => {
     shell.openExternal = async () => undefined;
