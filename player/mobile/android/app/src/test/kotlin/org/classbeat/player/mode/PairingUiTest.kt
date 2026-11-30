@@ -31,9 +31,11 @@ class PairingUiTest {
 
         /** False: the screen cannot change its words in place and must be shown anew. */
         var retextWorks = true
+        var focus = -1
 
-        override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>) {
+        override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>, focus: Int) {
             this.keys = keys
+            this.focus = focus
             shown++
         }
 
@@ -82,6 +84,12 @@ class PairingUiTest {
         backend.flush()
         assertTrue(service.view() is PairingView.Waiting)
         return ui to service
+    }
+
+    @Test
+    fun `the screen is shown with the model's focus, Cancel on the code page`() {
+        codeShowing()
+        assertEquals(screens.labels.indexOf("Cancel"), screens.focus)
     }
 
     @Test

@@ -29,6 +29,17 @@ object PairingLook {
     const val KEY_GAP_DP = 12f
     const val KEY_MAX_LINES = 2
 
+    /**
+     * The value tier is a cap height as a share of the window (app.md A1). iOS turns it into a font
+     * size through the number face's cap-height ratio (1600 over 2000) and a 5.1 % margin, so rounding
+     * stays over the floor; the code does the same here, so it fills the panel as it does on iOS.
+     */
+    const val NUMBER_CAP = 0.8f
+    const val CAP_MARGIN = 1.051f
+
+    /** The code's font size in px for the value tier [valuePx]. */
+    fun codePx(valuePx: Float): Float = valuePx * CAP_MARGIN / NUMBER_CAP * CODE_SCALE
+
     /** The step numeral's column and its gap to the words, in em of the step text (`.steps li`). */
     const val NUMERAL_EM = 1.6f
     const val NUMERAL_GAP_EM = 0.6f

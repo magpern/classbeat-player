@@ -93,8 +93,8 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
      * Both columns start at the top, and the code page's two keys share one row, "Cancel" first;
      * a plate's keys stay stacked, in the order built (docs/design/app-pairing.md, Layout).
      */
-    override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<Key>) =
-        show(lead, keys, if (PairingLook.keysInARow(lead, keys.size)) Keys.ROW else Keys.STACKED, act, pairing = true)
+    override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<Key>, focus: Int) =
+        show(lead, keys, if (PairingLook.keysInARow(lead, keys.size)) Keys.ROW else Keys.STACKED, act, pairing = true, focus = focus)
 
     /**
      * Changes the words of the screen showing, in place (the countdown), keeping its keys and focus.
@@ -113,6 +113,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         arrangement: Keys = Keys.STACKED,
         act: List<ScreenLine> = emptyList(),
         pairing: Boolean = false,
+        focus: Int = 0,
     ) {
         hide()
         val landscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -136,6 +137,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         }
         shownLines = lead + act
         val keyBox = if (arrangement == Keys.STACKED) actColumn else LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val keyViews = mutableListOf<View>()
         keys.forEachIndexed { i, key ->
             val gap = size.dp(PairingLook.KEY_GAP_DP)
             val params = when (arrangement) {
@@ -152,7 +154,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
                     if (i > 0) topMargin = gap
                 }
             }
-            keyBox.addView(views.key(key), params)
+            keyBox.addView(views.key(key).also { keyViews += it }, params)
         }
         if (arrangement != Keys.STACKED) actColumn.addView(keyBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val height = if (pairing) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
@@ -173,7 +175,8 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         }
         activity.addContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         shown = root
-        keyBox.getChildAt(0)?.requestFocus()
+        // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
+        keyViews.getOrNull(focus)?.requestFocus()
         if (ValueAnimator.areAnimatorsEnabled()) {
             root.alpha = 0f
             root.animate().alpha(1f).setDuration(FADE_MS).start()

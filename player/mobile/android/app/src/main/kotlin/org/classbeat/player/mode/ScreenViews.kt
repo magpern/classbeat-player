@@ -54,7 +54,7 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
         val box = panel(STAGE_RAISED, border = true)
         box.addView(text("Code", size.label, LIGHT_2, PairingLook.CODE_LABEL))
         // The number face over the value tier: the largest text on the screen, one line, never wrapped or shrunk.
-        val code = text(line.code, size.value * PairingLook.CODE_SCALE, LIGHT_1, PairingLook.face(line)).apply {
+        val code = text(line.code, size.code, LIGHT_1, PairingLook.face(line)).apply {
             letterSpacing = PairingLook.CODE_SPACING_EM
             maxLines = 1
         }
@@ -115,7 +115,8 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
         })
         addView(said, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         contentDescription = spoken
-        isFocusable = true
+        // One TalkBack stop, but no D-pad or keyboard stop: only the keys take key focus (issue #1020, 4).
+        isFocusable = false
         isScreenReaderFocusable = true
         marker.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         said.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

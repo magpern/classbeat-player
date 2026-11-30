@@ -15,6 +15,13 @@ object PairingScreenModel {
     /** [lead] goes first (and left in landscape); [act] (the steps) goes with the keys. */
     data class Screen(val lead: List<ScreenLine>, val act: List<ScreenLine>, val keys: List<Key>) {
         val lines: List<ScreenLine> get() = lead + act
+
+        /**
+         * The key that holds the focus when the screen opens, by index in [keys]: "Cancel" where the
+         * screen has one (the code page, docs/design/app-pairing.md item 5), else the first key. Chosen by
+         * its action, not its place, and set explicitly by the screen (issue #1020).
+         */
+        val focus: Int get() = keys.indexOfFirst { it.action == Action.CANCEL }.coerceAtLeast(0)
     }
 
     private val TAG = ScreenLine.Tag("Instructor mode")
@@ -59,7 +66,7 @@ object PairingScreenModel {
         lead += ScreenLine.Text("The code runs out in ${left(view.expiresAt, now)}")
         if (!secureLock) lead += NO_LOCK
         val steps = listOf(
-            ScreenLine.Step(1, "Open ${view.page}"),
+            ScreenLine.Step(1, "Open ${view.page}: the button below opens it in your browser"),
             ScreenLine.Step(2, "Sign in and type the code."),
             ScreenLine.Step(3, "Confirm only if this phone shows the same code."),
         )

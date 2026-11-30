@@ -278,6 +278,40 @@ final class PairingScreenViewTests: XCTestCase {
         }
     }
 
+    /// Initial focus is set explicitly, not left to the order: Cancel on the code pages (app-pairing.md
+    /// item 5), the first key elsewhere. Fails if "Cancel" stops being first or the choice moves.
+    func testFocusStartsOnCancelOnTheCodePages() {
+        for (width, height) in Self.windows {
+            stage(width: width, height: height)
+            for returned in [false, true] {
+                show(waiting, returned: returned)
+                let spot = "\(Int(width))x\(Int(height)) returned \(returned)"
+                XCTAssertEqual(view.initialFocus?.title(for: .normal), "Cancel", spot)
+                XCTAssertEqual(buttons.first?.title(for: .normal), "Cancel", "Cancel is also first in order \(spot)")
+                let screen = M.screen(waiting, now: 0, returned: returned, instructor: false)
+                XCTAssertEqual(screen.keys[screen.focus].label, "Cancel", spot)
+            }
+            show(.unpaired(notice: .denied))
+            XCTAssertEqual(view.initialFocus?.title(for: .normal), buttons.first?.title(for: .normal), "plate \(Int(width))x\(Int(height))")
+        }
+    }
+
+    /// The key the screen names holds the focus wherever it sits: the model lists the main key first
+    /// (the row reverses it), so Cancel is index 1; swapped, it is index 0. Either way the focus is on
+    /// Cancel. Fails if the first key is focused by default, or if the model's `focus` is fixed.
+    func testTheKeyTheScreenNamesHoldsTheFocus() {
+        let code = M.screen(waiting, now: 0, returned: false, instructor: false)
+        let swapped = M.Screen(lead: code.lead, act: code.act, keys: code.keys.reversed())
+        XCTAssertEqual(code.keys[code.focus].action, .cancel)
+        XCTAssertEqual(swapped.keys[swapped.focus].action, .cancel)
+        XCTAssertNotEqual(code.focus, swapped.focus)
+        for screen in [code, swapped] {
+            view.show(screen) { _ in }
+            view.shown?.layoutIfNeeded()
+            XCTAssertEqual(view.initialFocus?.title(for: .normal), "Cancel")
+        }
+    }
+
     func testPlateKeysStayStacked() {
         for (width, height) in Self.windows {
             stage(width: width, height: height)

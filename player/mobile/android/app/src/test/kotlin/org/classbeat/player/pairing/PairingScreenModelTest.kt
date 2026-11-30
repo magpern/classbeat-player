@@ -15,6 +15,15 @@ class PairingScreenModelTest {
     private fun actions(s: PairingScreenModel.Screen) = s.keys.map { it.action }
 
     @Test
+    fun `focus is the Cancel key wherever it sits, else the first key`() {
+        val s = screen(waiting, 0, true, false, false)
+        assertEquals(0, s.focus)
+        assertEquals(1, s.copy(keys = s.keys.reversed()).focus)
+        val plate = screen(PairingView.Unpaired(Notice.DENIED), 0, true, false, false)
+        assertEquals(0, plate.focus)
+    }
+
+    @Test
     fun `asking shows the working line and Cancel alone`() {
         val s = screen(PairingView.Starting, 0, true, false, false)
         assertEquals(ScreenLine.Tag("Instructor mode"), s.lead[0])
@@ -28,7 +37,7 @@ class PairingScreenModelTest {
         val s = screen(waiting, 19_000, true, false, false)
         assertTrue(ScreenLine.Code("BCDF-GHJK") in s.lead)
         assertTrue(ScreenLine.Text("The code runs out in 9:41") in s.lead)
-        assertEquals(ScreenLine.Step(1, "Open https://classbeat.test/pair"), s.act[0])
+        assertEquals(ScreenLine.Step(1, "Open https://classbeat.test/pair: the button below opens it in your browser"), s.act[0])
         assertEquals(3, s.act.size)
         assertEquals(listOf("Cancel" to false, "Open the site" to true), s.keys.map { it.label to it.main })
         assertFalse(s.lines.any { it is ScreenLine.Note })

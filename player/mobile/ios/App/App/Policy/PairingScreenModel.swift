@@ -20,6 +20,11 @@ enum PairingScreenModel {
         let keys: [Key]
 
         var lines: [ScreenLine] { lead + act }
+
+        /// The key that holds the focus when the screen opens, by index in `keys`: "Cancel" where the
+        /// screen has one (the code page, app-pairing.md item 5), else the first key. Chosen by its
+        /// action, not its place, and set explicitly by the screen (issue #1020).
+        var focus: Int { keys.firstIndex { $0.action == .cancel } ?? 0 }
     }
 
     private static let tag = ScreenLine.tag("Instructor mode")
