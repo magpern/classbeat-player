@@ -495,14 +495,17 @@ second way in for riders; until it reads sensors, a rider's sensor goes through 
 sensor through the installed app's rider mode, which reads it natively; the web page on an iPhone
 gives the targets and the timing and points to the app for sensors. The iOS app (PL12) comes once
 the Android app is finished, without waiting for an iOS device: built and tested in CI on the iOS
-simulator and run by the owner on an Apple silicon Mac; checks on a real iPhone stay owner items.
+simulator and run by the owner on an Apple silicon Mac; checks on a real iPhone stay owner items. **Amended (owner, 2026-11-29, #997):** until a rider build of the app reads
+sensors, the iPhone page says that the targets and the timing still work and that sensor readings
+are not available in the current iPhone build; it points to the app for sensors only once a
+sensor-capable rider build exists.
 
 | Device | Can a web page read Bluetooth sensors? |
 |---|---|
 | The desktop player (Windows, macOS, Linux) | Yes, built in |
 | Android phone or tablet, in Chrome | Yes |
 | A computer's Chrome or Edge browser | Yes |
-| **iPhone and iPad** | **No; sensors through the installed app's rider mode** (owner, 2026-11-24, replacing Bluefy of 2026-11-12). Safari, Chrome, Edge and Firefox all run on Safari's engine there and have no Web Bluetooth. An iPhone user who wants their sensor uses the installed app's rider mode; the page says so when it sees an iPhone without Bluetooth support. Without the app an iPhone still gets the targets and the timing |
+| **iPhone and iPad** | **No; sensors through the installed app's rider mode** (owner, 2026-11-24, replacing Bluefy of 2026-11-12). Safari, Chrome, Edge and Firefox all run on Safari's engine there and have no Web Bluetooth. An iPhone user who wants their sensor uses the installed app's rider mode once it reads sensors; until then the page says sensor readings are not available in the current iPhone build (owner, 2026-11-29, #997). Without the app an iPhone still gets the targets and the timing |
 
 Limits of reading from a web page, on every device:
 
