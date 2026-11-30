@@ -108,3 +108,12 @@ def test_generated_models_refuse_an_unknown_field() -> None:
         doc = load(examples(name, "valid")[0])
         with pytest.raises(ValidationError):
             model(name).model_validate({**doc, "extra": 1})
+
+
+def test_a_duplicate_ack_always_has_a_null_reason() -> None:
+    # No valid example: the iOS XCTests replay every routed message's valid examples (a lane
+    # outside schema/), so this is pinned here instead, from the applied example.
+    ack = load(EXAMPLES / "ack" / "valid" / "applied.json")
+    check = validator("ack")
+    assert check.is_valid({**ack, "result": "duplicate", "reason": None})
+    assert not check.is_valid({**ack, "result": "duplicate", "reason": "stale"})
