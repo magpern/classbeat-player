@@ -24,10 +24,11 @@ export interface LaunchOptions {
    */
   readonly page?: "presenter" | "list";
   /**
-   * Lets the room build its 3D scene (WebGL). Off by default: the runners render WebGL in software, and on the Windows runner that
-   * kept the GPU process at 84 to 98 % CPU once the room window opened, which stalled the main process for up to 2.7 s at a time and
-   * made Start, snapshots and cues arrive seconds late (#1113, #1118). With WebGL off the room shows its plain screen, the fallback
-   * it has for "no WebGL"; only the test of the scene itself asks for it.
+   * Lets the room build its 3D scene (WebGL, rendered by SwiftShader). Off by default. Forcing SwiftShader made the GPU process of the
+   * Windows runner burn 84 to 98 % CPU for as long as a class ran, because every frame of the full-screen room window went through it.
+   * That stalled the main process for up to 2.7 s at a time and made Start, snapshots and cues arrive seconds late (#1113, #1118).
+   * Without it (`--disable-gpu --disable-software-rasterizer`) the GPU process stays at 0 to 2 % and the longest stall seen is 91 ms.
+   * With no WebGL the room shows its plain screen, the fallback it has for that; only the test of the scene itself asks for the scene.
    */
   readonly scene?: boolean;
 }
@@ -61,10 +62,6 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   if (!app) return;
   const child = app.process();
   try {
-    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ who: (g as unknown as { __who?: string }).__who, n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu, info: (g as unknown as { __info?: string[] }).__info }); }), 5_000, "trace");
-    console.log(`TRACE1118 ${t}`);
-  } catch { /* trace only */ }
-  try {
     await within(app.close(), 15_000, "the app closing");
   } catch {
     // Fall through to the kill.
@@ -94,7 +91,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
     app = await within(
       _electron.launch({
         executablePath: electronPath as unknown as string,
-        // CI runs as a user without the Chromium sandbox helper; software GL under xvfb.
+        // CI runs as a user without the Chromium sandbox helper; software GL (SwiftShader) only for a test that asks for the scene.
         args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
         cwd: APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
@@ -134,28 +131,6 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       await within(page.waitForFunction(() => location.pathname.endsWith("/presenter.html")), 30_000, "the presenter page showing");
       await documentParsed(page);
     }
-    await app.evaluate(({ app: electron, webContents, BrowserWindow }, who: string) => {
-      const g = globalThis as unknown as { __lag: number[]; __gpu: number[] };
-      g.__lag = [];
-      (g as unknown as { __who: string }).__who = who;
-      g.__gpu = [];
-      let last = Date.now();
-      setInterval(() => {
-        const now = Date.now();
-        g.__lag.push(now - last - 50);
-        last = now;
-      }, 50);
-      setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
-      if (who !== "local-music" && who !== "class") return;
-      const gg = g as unknown as { __info: string[] };
-      gg.__info = [];
-      setInterval(() => {
-        const wins = BrowserWindow.getAllWindows().map((w) => `${w.webContents.getURL().split("/").pop()}|vis=${String(w.isVisible())}|min=${String(w.isMinimized())}|fs=${String(w.isFullScreen())}|${JSON.stringify(w.getBounds())}|paint=${String(w.webContents.isPainting())}`);
-        const wcs = webContents.getAllWebContents().map((c) => `${c.getType()}:${c.getURL().split("/").pop()}`);
-        const m = electron.getAppMetrics().map((x) => `${x.type}${x.name ? `(${x.name})` : ""}=${Math.round(x.cpu.percentCPUUsage)}`);
-        gg.__info.push(JSON.stringify({ wins, wcs, m }));
-      }, 3000);
-    }, /([\w-]+)\.e2e\.test/.exec(new Error().stack ?? "")?.[1] ?? "?");
     return { app, page };
   } catch (error) {
     // Never leave a half-started app behind: it would keep the process alive after the failure.
