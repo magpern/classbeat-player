@@ -82,7 +82,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
     if (run.cue !== null && run.cue.slots.some((s) => s.url !== null)) send(false);
   };
   /** The audio stops for the class: `song` is the one that failed (null: the sign-out), `why` the plain reason (never a path or a decode message). */
-  const fallBack = (song: number | null, why: LocalStop["why"]): void => {
+  const fallBack = (song: number | null, why: LocalStop["why"]): void => { ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} fallBack ${song} ${why} ${new Error().stack?.split("\n").slice(2, 4).join("|")}`); // TEMP-TRACE
     silence();
     run.failure = { song, why };
     run.state = { kind: "manual", reason: "failed" };
