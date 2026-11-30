@@ -259,7 +259,12 @@ presenter closes and released only at quit, harmless while the app quits with it
 a session ended), the live-schema guard pinning a duplicate ack's null reason (#1037, #1040; the
 rest was already on main), the website resending once after a busy answer on link completion and
 passkey addition as well as passkey sign-in (#1038, #1044), and the release workflow's
-permissions and checks pinned (#1039, #1041).
+permissions and checks pinned (#1039, #1041). Keep-awake is now released when the presenter
+closes (#1045, #1046). A third hardening wave, all merged: the web resend comment, a blank line
+and the clipped email placeholder (#1049, #1054), the TS and Python live-shape checks agreeing on a
+wrongly typed `anyOf`, `properties` or `$defs` (#1050, #1053), a test that signing out everywhere
+with only the caller's session sends one notice (#1051, #1056), and the release workflow's
+permissions allowlisted per job with `releases.json` read at one `main` sha (#1052, #1055).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -382,11 +387,11 @@ Merged: #30 and its findings (#53).
 - Player e2e, from #1029: the room-scene e2e holds the clock only until the first frame.
 
 - PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; the
-  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the guard's comment says
-  no job gains a write scope, but it checks only `pull-requests` and `contents`; the site step
-  should read `main`'s sha first and the file at that sha; the site step runs inside `publish`, so
+  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the site step runs inside `publish`, so
   its failure leaves the APK unattached; the release bot's pull request is opened with
-  `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review.
+  `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review. From #1055: the
+  permission allowlist finds a job only by a bare `  name:` line, so a trailing comment would file
+  its grants under the job before (still fails closed).
 - PL7, older: the #791 fixture names; `readingOf` tolerates extra keys; spec and code shot names
   differ; feed.ts drops tags over 64 characters; the room-worst-pattern mock-ups say "freely";
   a typo in rider-sensor-stages.ts; the #784 guard note; the #795 runbook nits.
@@ -414,20 +419,19 @@ Merged: #30 and its findings (#53).
   module, and making the drop callback of `registerHandlers` required (#143 review).
 - Backend: `passkey_policy.py` at 157 lines (#160 N3).
 - Player: from the #156 review, `refuseLoose` calls `isDestroyed`, `console.error` and `close`
-  outside its `try`. Keep-awake taken again after the presenter closes: #1045.
-- Screens, from #1044: the comment at the top of `resend.ts` should name the 503 case; a blank
-  line dropped in `site-states.ts`; on a phone at 200 % text the email placeholder is clipped in
-  the waiting sign-in state (design review, older than #1044).
+  outside its `try`.
+- Player e2e: the class-clock-against-audio timing check in `local-music.e2e.test.ts:118` failed
+  once on Windows (1005 ms against 2.72 s) and passed on a re-run (#1053's CI).
+- Screens, from #1054's design review: the sign-in mock-ups still show "you@example.com" as the
+  placeholder; at 390 px and 200 % text the typed "ana@example.com" is cut at the field edge in
+  the limited state.
 - Screens: the one-display rehearsal room window draws a narrow strip at about 490 px wide; an
   issue if instructors find it unreadable (#151 design review). The presenter spec (PL5) should
   say one line on the fallback where the room window sits behind the presenter.
 - Player: pairing keychain notes from #89 (the redundant chmod, the cleanup error, a two-origin
   test).
 
-- Backend, from #1042: no test that signing out everywhere with only the caller's session sends
-  exactly one notice (N1); a docstring (N2).
-- Contract, from #1040: the TS shape check skips an `anyOf` that is not a list where the Python
-  one flags it; Ajv refuses that shape when it compiles, so nothing gets through (N2).
+- Contract, from #1053: no test sets the root `$defs` to a list (both checkers reject it).
 - Player: from the #165 review, the hardening and wiring checks are source regexes; the #165
   Developer notes one outer `try` in `refuse-loose.ts` that no test reaches. A one-off macOS hang in `room-window-lifecycle`
   test 2 is unexplained; its steps now fail within 10 s naming the step.
