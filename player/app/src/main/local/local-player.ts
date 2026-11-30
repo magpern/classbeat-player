@@ -154,12 +154,10 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   };
 
   /** At Start: the check again, then the mode policy; local playback begins at the class time the controller has reached. */
-  const T = (w: string): void => { const g = globalThis as unknown as { __tr?: string[] }; (g.__tr ??= []).push(`${Date.now()} ${w}`); }; // TEMP-TRACE
   const recheck = (): void => {
     const mine = run;
-    T("recheck asked"); // TEMP-TRACE
     const done = (a: FindAnswer | null): void => {
-      T(`done a=${a === null ? "null" : JSON.stringify(a)} run=${run === mine} starting=${mine.starting} last=${mine.last?.status}`); // TEMP-TRACE
+      ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} done a=${a === null ? "null" : JSON.stringify(a)} starting=${mine.starting} last=${mine.last?.status}`); // TEMP-TRACE
       if (run !== mine || !mine.starting) return;
       // The files service was busy (a check of the list's own): asked again when it is free, until CHECK_TIMEOUT_MS.
       if (a === null && d.now() - mine.startedAt < CHECK_TIMEOUT_MS) return void (mine.retryAt = d.now() + RECHECK_MS);
@@ -231,7 +229,6 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       }
       if (run.starting) {
         run.last = { status, classMs, at: d.now() };
-        T(`starting snapshot ${status}`); // TEMP-TRACE
         if (run.retryAt !== null && d.now() >= run.retryAt) {
           run.retryAt = null;
           recheck();
