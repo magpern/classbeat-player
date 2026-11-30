@@ -41,6 +41,20 @@ test("the room window opens with every class that opens, and is sent every snaps
   assert.match(main, /registerRoomHandlers\(ipcMain,\s*\(\)\s*=>\s*room\.trusted\(\),\s*controller,\s*\{ endClass, remote, mixReport: \(r\) => player\.report\(r\), localReport: \(r\) => local\.report\(r\) \}\)/);
 });
 
+// #1103: a report's age is the shell's clock less the room's `Date.now()` stamp, so both players must read that clock.
+test("both players' clock is the system clock the room stamps its reports with, not a monotonic one", () => {
+  assert.match(main, /const local = createLocalPlayer\(\{[^\n]*\bnow: \(\) => Date\.now\(\) \}\);/);
+  const playback = slashCode(readFileSync(new URL("../../src/main/mix/playback-setup.ts", import.meta.url), "utf8"));
+  assert.match(playback, /createMixPlayer\(\{[^}]*\n {4}now: \(\) => Date\.now\(\),\n[^}]*\}\);/);
+  for (const [file, mount] of [["room-mix.ts", "mountMix"], ["room-local.ts", "mountLocal"]] as const) {
+    const src = slashCode(readFileSync(new URL(`../../src/renderer/${file}`, import.meta.url), "utf8"));
+    assert.match(src, new RegExp(`export function ${mount}\\([^\\n]*, clock: \\(\\) => number = Date\\.now\\): \\w+ \\{`), file);
+  }
+  const room = slashCode(readFileSync(new URL("../../src/renderer/room.ts", import.meta.url), "utf8"));
+  assert.match(room, /mountMix\(mixElement, \(seq, positionMs, playing, failed, durationMs, sentAt\) => void api\.mixReport\(seq, positionMs, playing, failed, durationMs, sentAt\)\);/, "the room keeps the default clock");
+  assert.match(room, /mountLocal\(\[localA, localB\], \(seq, slot, positionMs, playing, failed, durationMs, sentAt\) => void api\.localReport\(seq, slot, positionMs, playing, failed, durationMs, sentAt\)\);/, "the room keeps the default clock");
+});
+
 test("local playback (#921): the room's two <audio> get the snapshot first, and plays end with the window, the account and the scheme's own checks", () => {
   // The local player reads each snapshot before the room is sent it, so its cue is current.
   assert.match(main, /controller\.watch\(\(s\) => local\.snapshot\(s\)\);\s*controller\.watch\(\(s\) => room\.send\(s\)\);/);

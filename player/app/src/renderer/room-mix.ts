@@ -4,8 +4,8 @@
 // and no file. The shell steers the class clock from the reports, never the other way round here.
 import { parseMixCue } from "../core/mix/audio-cue.ts";
 
-/** What the room says back: the cue answered, the position in ms, playing, whether it failed, and the decoded length in ms (null: not known yet). */
-export type MixReport = (seq: number, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null) => void;
+/** What the room says back: the cue answered, the position in ms, playing, whether it failed, the decoded length in ms (null: not known yet) and when the position was read (`Date.now()`: the shell may take long to get to the report). */
+export type MixReport = (seq: number, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null, sentAt: number) => void;
 
 export interface MixDriver {
   /** A cue from the shell; one that is malformed or older than the last is ignored. */
@@ -17,7 +17,7 @@ export interface MixDriver {
 /** How often the room reports where the audio is. */
 export const REPORT_MS = 1000;
 
-export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn: () => void, ms: number) => () => void = interval): MixDriver {
+export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn: () => void, ms: number) => () => void = interval, clock: () => number = Date.now): MixDriver {
   let seq = -1;
   let hasSource = false;
   let failedFor = -1;
@@ -27,7 +27,7 @@ export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn:
   const say = (failed: boolean): void => {
     if (seq < 1 || !hasSource) return;
     said = lengthNow();
-    report(seq, Math.max(0, Math.round(audio.currentTime * 1000)), !audio.paused, failed, said);
+    report(seq, Math.max(0, Math.round(audio.currentTime * 1000)), !audio.paused, failed, said, clock());
   };
   // The decoded length is known or changed: the shell checks it against the class's at once, not a
   // second later. One decode raises both events with the same length, and the shell acts on a length

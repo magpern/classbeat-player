@@ -17,6 +17,7 @@ import type { MixPlayerDeps } from "../../src/main/mix/mix-player.ts";
 import type { MixReader } from "../../src/main/mix/mix-reader.ts";
 import { createPlays } from "../../src/main/mix/plays.ts";
 import { RETRY_MS } from "../../src/main/mix/open-download.ts";
+import { MAX_REPORT_AGE_MS } from "../../src/core/room/report-age.ts";
 import type { NamedMixes } from "../../src/main/sync/service.ts";
 
 const A = "a".repeat(64);
@@ -97,6 +98,7 @@ function rig(
     log,
     settle: (x: CacheOutcome) => settle(x),
     advance: (ms: number) => (t += ms),
+    now: () => t,
     setComplete: (c: boolean) => (complete = c),
     setRoom: (r: number | null) => (room = r),
     setView: (v: MixView) => (view = v),
@@ -155,6 +157,7 @@ test("the offset: the audio is cued at class time + offset_ms, and steered back 
     playing: true,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   assert.deepEqual(r.aligned, [2_000]);
 });
@@ -165,9 +168,9 @@ test("the reports steer the running clock past the drift only, and a late report
   r.player.snapshot(snap(1, "running", 0));
   const seq = r.cues[0]!.seq;
   r.advance(1_000);
-  r.player.report({ seq, positionMs: 1_030, playing: true, failed: false, durationMs: null });
+  r.player.report({ seq, positionMs: 1_030, playing: true, failed: false, durationMs: null, sentAt: r.now() });
   assert.deepEqual(r.aligned, [], "within the drift");
-  r.player.report({ seq, positionMs: 1_600, playing: true, failed: false, durationMs: null });
+  r.player.report({ seq, positionMs: 1_600, playing: true, failed: false, durationMs: null, sentAt: r.now() });
   assert.deepEqual(r.aligned, [1_600]);
   r.player.report({
     seq: seq - 1,
@@ -175,6 +178,7 @@ test("the reports steer the running clock past the drift only, and a late report
     playing: true,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   r.player.report({
     seq: seq + 1,
@@ -182,8 +186,36 @@ test("the reports steer the running clock past the drift only, and a late report
     playing: true,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   assert.deepEqual(r.aligned, [1_600], "only the current cue's reports");
+});
+
+test("a report that waited for a busy shell is taken as where the audio is now, not as the position it read (#1103)", () => {
+  const r = rig();
+  r.player.snapshot(snap(1, "ready"));
+  r.player.snapshot(snap(1, "running", 0));
+  const seq = r.cues[0]!.seq;
+  const report = (positionMs: number, sentAt: number, playing = true) => r.player.report({ seq, positionMs, playing, failed: false, durationMs: null, sentAt });
+  // The shell was busy for 4 s: the room read 500 ms at its time 500 and the report is handled at 4 500.
+  r.advance(4_500);
+  report(500, 500);
+  assert.deepEqual(r.aligned, [], "the clock is not taken back to 500 ms");
+  // The same report, read at its time and handled at once, still steers.
+  report(5_000, 4_500);
+  assert.deepEqual(r.aligned, [5_000]);
+  // A report from the future (clocks differ a little) counts as just read, never as older.
+  report(6_000, 9_999);
+  assert.deepEqual(r.aligned, [5_000, 6_000]);
+  // A report exactly MAX_REPORT_AGE_MS old is aged; one older says nothing and is dropped.
+  r.advance(16_000);
+  report(8_000, r.now() - MAX_REPORT_AGE_MS);
+  assert.deepEqual(r.aligned, [5_000, 6_000, 23_000]);
+  report(1_000, r.now() - MAX_REPORT_AGE_MS - 1);
+  assert.deepEqual(r.aligned, [5_000, 6_000, 23_000], "too old to say anything");
+  // A paused element's position has not moved while the report waited: it is not aged.
+  report(22_000, r.now() - 2_000, false);
+  assert.deepEqual(r.aligned, [5_000, 6_000, 23_000, 22_000]);
 });
 
 test("pause, resume and a jump cue the audio; time passing does not", () => {
@@ -196,6 +228,7 @@ test("pause, resume and a jump cue the audio; time passing does not", () => {
     playing: true,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   r.advance(500);
   r.player.snapshot(snap(1, "running", 500));
@@ -211,6 +244,7 @@ test("pause, resume and a jump cue the audio; time passing does not", () => {
     playing: false,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   r.player.snapshot(snap(1, "running", 500));
   assert.deepEqual(
@@ -223,6 +257,7 @@ test("pause, resume and a jump cue the audio; time passing does not", () => {
     playing: true,
     failed: false,
     durationMs: null,
+    sentAt: r.now(),
   });
   const n = r.cues.length;
   r.advance(100);
@@ -281,6 +316,7 @@ test("the audio failing in the room falls back: not checked", () => {
     playing: false,
     failed: true,
     durationMs: null,
+    sentAt: r.now(),
   });
   assert.deepEqual(r.player.line(), { text: "Mix not checked", shape: "news" });
 });
@@ -419,9 +455,9 @@ test("a decoded length more than 1 000 ms from length_ms is not used: not checke
     const r = rig();
     r.player.snapshot(snap(1, "ready"));
     r.player.snapshot(snap(1, "running", 0));
-    r.player.report({ seq: r.cues[0]!.seq, positionMs: 0, playing: true, failed: false, durationMs });
+    r.player.report({ seq: r.cues[0]!.seq, positionMs: 0, playing: true, failed: false, durationMs, sentAt: r.now() });
     assert.deepEqual(r.player.line(), { text: "Playing the mix", shape: "dot" }, `${durationMs}: one report is not confirmed`);
-    r.player.report({ seq: r.cues[0]!.seq, positionMs: 0, playing: true, failed: false, durationMs });
+    r.player.report({ seq: r.cues[0]!.seq, positionMs: 0, playing: true, failed: false, durationMs, sentAt: r.now() });
     assert.deepEqual(
       r.player.line(),
       kept ? { text: "Playing the mix", shape: "dot" } : { text: "Mix not checked", shape: "news" },
@@ -436,10 +472,10 @@ test("an early wrong length the next report revises is not acted on", () => {
   r.player.snapshot(snap(1, "ready"));
   r.player.snapshot(snap(1, "running", 0));
   const seq = r.cues[0]!.seq;
-  for (const durationMs of [30_000, 60_000, 60_000, 90_000, 60_000]) r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs });
+  for (const durationMs of [30_000, 60_000, 60_000, 90_000, 60_000]) r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs, sentAt: r.now() });
   assert.deepEqual(r.player.line(), { text: "Playing the mix", shape: "dot" });
-  r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs: 90_000 });
-  r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs: 90_000 });
+  r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs: 90_000, sentAt: r.now() });
+  r.player.report({ seq, positionMs: 0, playing: true, failed: false, durationMs: 90_000, sentAt: r.now() });
   assert.deepEqual(r.player.line(), { text: "Mix not checked", shape: "news" }, "a wrong length that holds falls back");
 });
 
@@ -448,13 +484,13 @@ test("the clock is never steered past the class's end, nor below 0", () => {
   r.player.snapshot(snap(1, "ready"));
   r.player.snapshot(snap(1, "running", 0));
   r.advance(1_000);
-  r.player.report({ seq: r.cues[0]!.seq, positionMs: 90_000, playing: true, failed: false, durationMs: null });
+  r.player.report({ seq: r.cues[0]!.seq, positionMs: 90_000, playing: true, failed: false, durationMs: null, sentAt: r.now() });
   assert.deepEqual(r.aligned, [60_000], "the class is 60 000 ms long");
   const late = rig({ complete: true });
   late.player.snapshot(snap(1, "ready", 0, music("mix_1", 5_000)));
   late.player.snapshot(snap(1, "running", 0, music("mix_1", 5_000)));
   late.advance(1_000);
-  late.player.report({ seq: late.cues[0]!.seq, positionMs: 1_000, playing: true, failed: false, durationMs: null });
+  late.player.report({ seq: late.cues[0]!.seq, positionMs: 1_000, playing: true, failed: false, durationMs: null, sentAt: late.now() });
   assert.deepEqual(late.aligned, [0]);
 });
 
@@ -500,7 +536,7 @@ test("accuracy on the fake: the class clock stays within 50 ms of the audio afte
   for (let t = 1; t <= 55_000; t += 1) {
     r.advance(1);
     const n = r.aligned.length;
-    if (t % 1_000 === 0) r.player.report({ seq: r.cues.at(-1)!.seq, positionMs: Math.round(audioAt(t - AGE)), playing: true, failed: false, durationMs: 60_000 });
+    if (t % 1_000 === 0) r.player.report({ seq: r.cues.at(-1)!.seq, positionMs: Math.round(audioAt(t - AGE)), playing: true, failed: false, durationMs: 60_000, sentAt: t - AGE });
     if (r.aligned.length > n) {
       base = r.aligned.at(-1)!;
       at = t;

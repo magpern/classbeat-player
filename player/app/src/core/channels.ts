@@ -37,7 +37,7 @@ export const CH_ROOM_REMOTE_STOP = "room:remote-stop";
 export const CH_ROOM_REMOTE_UPDATE = "room:remote-update";
 // Mix playback in the room window (ADR 0013 section 5): `room:mix` is the shell's push of a MixCue
 // (core/mix/audio-cue.ts) for the window's one <audio>; `room:mix-report` takes the window's
-// AudioReport (four fields, parsed strictly) and answers true, or null when refused.
+// AudioReport (six fields, parsed strictly) and answers true, or null when refused.
 export const CH_ROOM_MIX = "room:mix";
 export const CH_ROOM_MIX_REPORT = "room:mix-report";
 // Local playback in the room window (ADR 0017 section 3): `room:local` is the shell's push of a
