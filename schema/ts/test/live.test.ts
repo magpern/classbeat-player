@@ -99,6 +99,65 @@ for (const [label, mutate] of OPENINGS) {
   });
 }
 
+// Every wrongly typed value, falsy ones included: a truthiness check would skip them silently.
+const WRONG_LISTS: [string, unknown][] = [
+  ["an empty object", {}],
+  ["an object", { type: "null" }],
+  ["null", null],
+  ["an empty string", ""],
+  ["a string", "x"],
+  ["zero", 0],
+  ["false", false],
+  ["five", 5],
+  ["true", true],
+];
+for (const [label, value] of WRONG_LISTS) {
+  test(`the closed-shape check refuses a condition whose anyOf is ${label}`, () => {
+    const doc = load(join(V1, "ack.schema.json"));
+    assert.deepEqual(problems(doc), []);
+    doc.if = { anyOf: value };
+    assert.notDeepEqual(problems(doc), []);
+  });
+  if (typeof value === "object" && value !== null) continue; // an object is right for properties
+  test(`the closed-shape check refuses a condition whose properties is ${label}`, () => {
+    const doc = load(join(V1, "ack.schema.json"));
+    doc.if = { properties: value };
+    assert.notDeepEqual(problems(doc), []);
+  });
+}
+
+// The shape-level keywords, wrongly typed: reported, never skipped (same table in test_live_guards.py).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SHAPE_MUTATIONS: [string, (d: any, v: unknown) => void, boolean][] = [
+  ["anyOf on a typed shape", (d, v) => (d.properties.extra = { type: "string", maxLength: 1, anyOf: v }), true],
+  [
+    "shape properties",
+    (d, v) => (d.properties.extra = { type: "object", additionalProperties: false, properties: v }),
+    false,
+  ],
+  ["root $defs", (d, v) => (d.$defs = v), false],
+  [
+    "root $defs plus a $ref",
+    (d, v) => {
+      d.$defs = v;
+      d.properties.extra = { $ref: "#/$defs/x" };
+    },
+    false,
+  ],
+];
+for (const [label, mutate, allowObjects] of SHAPE_MUTATIONS) {
+  for (const [valueLabel, value] of [...WRONG_LISTS, ["an empty list", []] as [string, unknown]]) {
+    const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
+    if ((isObject && !allowObjects) || (Array.isArray(value) && !allowObjects)) continue;
+    test(`the closed-shape check reports ${label} being ${valueLabel}`, () => {
+      const doc = load(join(V1, "ack.schema.json"));
+      assert.deepEqual(problems(doc), []);
+      mutate(doc, value);
+      assert.notDeepEqual(problems(doc), []);
+    });
+  }
+}
+
 // The labels, in order, pinned in schema/python/tests/test_live_guards.py too: a check dropped
 // from one suite fails there.
 const OPENING_LABELS = [
