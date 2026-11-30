@@ -381,8 +381,11 @@ jobs:
           fi
           node scripts/site-releases-json.mjs build "$RUNNER_TEMP/releases.json" "$sums" "$RUNNER_TEMP/site-releases.json"
           # The branch is cut from main, so "no change" is judged against main's copy, not the tagged
-          # commit's: main may have moved since the tag.
-          gh api "repos/$GH_REPO/contents/$file?ref=main" >"$RUNNER_TEMP/main-file.json"
+          # commit's: main may have moved since the tag. main's sha is read once, first, and the file,
+          # its sha and the branch base all come from that one commit, so they are one snapshot
+          # (#1052).
+          main_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          gh api "repos/$GH_REPO/contents/$file?ref=$main_sha" >"$RUNNER_TEMP/main-file.json"
           jq -r .content "$RUNNER_TEMP/main-file.json" | base64 -d >"$RUNNER_TEMP/main-releases.json"
           file_sha="$(jq -r .sha "$RUNNER_TEMP/main-file.json")"
           if cmp -s "$RUNNER_TEMP/site-releases.json" "$RUNNER_TEMP/main-releases.json"; then
@@ -390,7 +393,6 @@ jobs:
             exit 0
           fi
           branch="site-releases-$TAG"
-          main_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
           gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$main_sha" >/dev/null
           gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="chore(screens): site releases.json for $latest" \
             -f branch="$branch" -f sha="$file_sha" -f content="$(base64 -w0 "$RUNNER_TEMP/site-releases.json")" >/dev/null
