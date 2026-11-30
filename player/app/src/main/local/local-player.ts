@@ -22,7 +22,7 @@ import { classTimeOf, fadeOf, ownerAt, slotsAt } from "../../core/music-files/lo
 import type { Snapshot } from "../../core/snapshot.ts";
 import type { LocalPlays } from "./local-plays.ts";
 import { askCheck, stopRecheck } from "./local-check.ts";
-import { CHECK_TIMEOUT_MS, JUMP_MS, RECHECK_MS, UNANSWERED_MS, runOf, songTitle } from "./local-run.ts";
+import { CHECK_TIMEOUT_MS, JUMP_MS, MAX_REPORT_AGE_MS, RECHECK_MS, UNANSWERED_MS, runOf, songTitle } from "./local-run.ts";
 import type { LocalPlayState, Slot } from "./local-run.ts";
 
 export interface LocalPlayerDeps {
@@ -267,9 +267,14 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       if (wrong) return fallBack(slot.k, r.failed ? "read" : "length");
       if (!r.playing || !run.music.running || ownerAt(run.timing, musicNow()) !== slot.k) return;
       const t = d.now();
-      run.reading = { songIndex: slot.k, positionMs: r.positionMs, playing: true, at: t };
+      // The room read the position `age` ago, and a busy shell gets to the report late: the song has played on
+      // since (a report is "playing"), so a queued report is not taken as where the music is now.
+      const age = Math.max(0, t - r.sentAt);
+      if (age > MAX_REPORT_AGE_MS) return;
+      const positionMs = r.positionMs + age;
+      run.reading = { songIndex: slot.k, positionMs, playing: true, at: t };
       // The owner's position is the music time; the next snapshot moves the class clock to it.
-      const want = run.timing.songs[slot.k]!.startMs + r.positionMs;
+      const want = run.timing.songs[slot.k]!.startMs + positionMs;
       if (Math.abs(want - musicNow()) > DRIFT_MS) run.music = { t: want, at: t, running: true };
     },
     fault(playId) {

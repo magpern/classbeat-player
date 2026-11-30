@@ -42,7 +42,7 @@ interface RoomApi {
   onMix(cb: (cue: unknown) => void): void;
   mixReport(seq: number, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null): Answer<true>;
   onLocal(cb: (cue: unknown) => void): void;
-  localReport(seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null): Answer<true>;
+  localReport(seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null, sentAt: number): Answer<true>;
 }
 
 const api = (window as unknown as { room: RoomApi }).room;
@@ -121,6 +121,6 @@ if (mixElement instanceof HTMLAudioElement) {
 const localA = document.getElementById("local-a");
 const localB = document.getElementById("local-b");
 if (localA instanceof HTMLAudioElement && localB instanceof HTMLAudioElement) {
-  const local = mountLocal([localA, localB], (seq, slot, positionMs, playing, failed, durationMs) => void api.localReport(seq, slot, positionMs, playing, failed, durationMs));
+  const local = mountLocal([localA, localB], (seq, slot, positionMs, playing, failed, durationMs, sentAt) => void api.localReport(seq, slot, positionMs, playing, failed, durationMs, sentAt));
   api.onLocal((cue) => local.cue(cue));
 }

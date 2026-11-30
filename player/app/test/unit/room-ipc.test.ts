@@ -128,7 +128,7 @@ test("the room preload exposes exactly the room's functions, and uses only the r
   for (const check of ["roomNames", "invoked", "pushes", "sends"] as const) assert.ok(!holds(check, PRELOAD), check);
   // The two functions that take values from the page send exactly their report's fields, rebuilt.
   assert.match(src, /invoke\(CH_ROOM_MIX_REPORT, \{ seq: Number\(seq\), positionMs: Number\(positionMs\), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number\.isFinite\(durationMs\) \? durationMs : null \}\)/);
-  assert.match(src, /invoke\(CH_ROOM_LOCAL_REPORT, \{ seq: Number\(seq\), slot: slot === 1 \? 1 : 0, positionMs: Number\(positionMs\), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number\.isFinite\(durationMs\) \? durationMs : null \}\)/);
+  assert.match(src, /invoke\(CH_ROOM_LOCAL_REPORT, \{ seq: Number\(seq\), slot: slot === 1 \? 1 : 0, positionMs: Number\(positionMs\), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number\.isFinite\(durationMs\) \? durationMs : null, sentAt: Number\(sentAt\) \}\)/);
   assert.deepEqual(ROOM_CHANNELS, [CH_ROOM_STATE, CH_ROOM_COMMAND, CH_ROOM_END, CH_ROOM_REMOTE_STATE, CH_ROOM_REMOTE_START, CH_ROOM_REMOTE_STOP, CH_ROOM_MIX_REPORT, CH_ROOM_LOCAL_REPORT]);
   assert.deepEqual(ROOM_PUSH_CHANNELS, [CH_ROOM_UPDATE, CH_ROOM_REMOTE_UPDATE, CH_ROOM_MIX, CH_ROOM_LOCAL]);
   // The presenter's preload knows nothing of the room.

@@ -106,6 +106,7 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
     w.__max = [0, 0];
     setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
   });
+  const startedAt = Date.now();
   await command("start");
 
   await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
@@ -118,14 +119,18 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   // audio is read before and after the clock: the clock was taken between those two instants, so it must lie
   // within the audio's span over them (plus the tolerance). A stall on a slow runner between the reads then only
   // widens the span; it can no longer look like drift. A clock really apart from the audio still falls outside.
+  const readAt = [Date.now()];
   const [atStart] = await playing();
+  readAt.push(Date.now());
   const v = await clockView();
+  readAt.push(Date.now());
   const [atEnd] = await playing();
+  readAt.push(Date.now());
   assert.equal(v.status, "running");
   const clockS = v.classMs / 1000;
   assert.ok(
     clockS >= atStart!.time - IN_STEP_S && clockS <= atEnd!.time + IN_STEP_S,
-    `class ${v.classMs} ms, audio ${atStart!.time} s to ${atEnd!.time} s`,
+    `class ${v.classMs} ms, audio ${atStart!.time} s to ${atEnd!.time} s; ms since Start at the reads: ${readAt.map((t) => t - startedAt).join(", ")}`,
   );
 });
 
