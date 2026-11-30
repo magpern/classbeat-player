@@ -12,3 +12,17 @@ export function frameRateLogger(write: (line: string) => void = (line) => consol
     try { write(secondLine(row)); } catch { /* a failing log is no failure of the scene */ }
   };
 }
+
+/** The fixed line for the scene giving way to the plain screen: the join's own reason (a short fixed phrase such as "too slow"), nothing of the class or the rider. */
+export const offLine = (why: string | null): string => `scene off: ${why ?? "unknown"}`;
+
+/** Writes `offLine` each time the scene's mode flips from on to off; a write that fails never stops the scene. */
+export function offLogger(why: () => string | null, write: (line: string) => void = (line) => console.info(line)): (mode: string | undefined) => void {
+  let last: string | undefined;
+  return (mode) => {
+    const was = last;
+    last = mode;
+    if (mode !== "off" || was !== "on") return;
+    try { write(offLine(why())); } catch { /* a failing log is no failure of the scene */ }
+  };
+}

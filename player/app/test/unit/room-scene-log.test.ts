@@ -6,7 +6,7 @@ import type { Class } from "../../../../schema/generated/ts/class.d.ts";
 import type { JoinFrame } from "../../../scene/render/join/room-feed-calc.ts";
 import { startJoin } from "../../../scene/render/join/scene-join.ts";
 import type { JoinPorts, SceneHandle } from "../../../scene/render/join/scene-join.ts";
-import { frameRateLogger, secondLine } from "../../src/renderer/room-scene-log.ts";
+import { frameRateLogger, offLine, offLogger, secondLine } from "../../src/renderer/room-scene-log.ts";
 
 const doc = {
   class: { title: "Fake ride", sport: "cycling", length_ms: 120_000 },
@@ -63,4 +63,27 @@ test("the default writer is the console", () => {
   console.info = (...a: unknown[]) => { seen.push(...a); };
   try { frameRateLogger()({ second: 1, fps: 59, level: "High" }); } finally { console.info = orig; }
   assert.deepEqual(seen, ["scene frame rate: second=1 fps=59 level=High"]);
+});
+
+test("the off line names the join reason, and the logger writes it once per flip from on to off", () => {
+  assert.equal(offLine("too slow"), "scene off: too slow");
+  assert.equal(offLine(null), "scene off: unknown");
+  const lines: string[] = [];
+  let why: string | null = null;
+  const log = offLogger(() => why, (l) => { lines.push(l); });
+  log("off"); // the mount own initial state: not a kill
+  log("on");
+  why = "too slow";
+  log("off");
+  log("off");
+  log("on");
+  why = "no frames";
+  log("off");
+  assert.deepEqual(lines, ["scene off: too slow", "scene off: no frames"]);
+});
+
+test("a failing write of the off line does not stop the scene", () => {
+  const log = offLogger(() => "too slow", () => { throw new Error("disk"); });
+  log("on");
+  assert.doesNotThrow(() => log("off"));
 });
