@@ -21,6 +21,8 @@ export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn:
   let seq = -1;
   let hasSource = false;
   let failedFor = -1;
+  /** Whether the latest cue asks for sound: a play() that rejects after a cue that did not was aborted by that cue (a pause, a new source), not by the file. */
+  let wanted = false;
   /** The length last reported for this source (null: none yet, or not known). */
   let said: number | null = null;
   const lengthNow = (): number | null => (Number.isFinite(audio.duration) && audio.duration >= 0 ? Math.round(audio.duration * 1000) : null);
@@ -50,6 +52,7 @@ export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn:
       const c = parseMixCue(raw);
       if (c === null || c.seq <= seq) return;
       seq = c.seq;
+      wanted = c.url !== null && c.playing;
       if (c.url === null) {
         hasSource = false;
         said = null;
@@ -65,9 +68,8 @@ export function mountMix(audio: HTMLAudioElement, report: MixReport, every: (fn:
       hasSource = true;
       audio.currentTime = c.positionMs / 1000;
       if (c.playing) {
-        audio.play().catch((err: unknown) => {
-          // A pause or a new source while play() waits for data aborts it: the shell asked for that, the mix is fine.
-          if ((err instanceof Error && err.name === "AbortError") || failedFor === seq) return;
+        audio.play().catch(() => {
+          if (!wanted || failedFor === seq) return;
           failedFor = seq;
           say(true);
         });

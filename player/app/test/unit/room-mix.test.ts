@@ -7,7 +7,7 @@ import { mountMix, REPORT_MS } from "../../src/renderer/room-mix.ts";
 const URL1 = `cbp-mix://play/${"1".repeat(32)}`;
 const URL2 = `cbp-mix://play/${"2".repeat(32)}`;
 
-function rig(playFails = false, failWith: Error = new Error("no")) {
+function rig(playFails = false) {
   const listeners: Record<string, () => void> = {};
   const attrs: Record<string, string> = {};
   const calls: string[] = [];
@@ -28,7 +28,7 @@ function rig(playFails = false, failWith: Error = new Error("no")) {
     play: () => {
       calls.push("play");
       audio.paused = false;
-      return playFails ? Promise.reject(failWith) : Promise.resolve();
+      return playFails ? Promise.reject(new Error("no")) : Promise.resolve();
     },
     pause: () => {
       calls.push("pause");
@@ -138,9 +138,10 @@ test("a refused play() is reported as failed", async () => {
   assert.deepEqual(r.reports.at(-1)?.[3], true);
 });
 
-test("a play() that a pause or a seek aborted is not reported as failed", async () => {
-  const r = rig(true, Object.assign(new Error("interrupted by a call to pause()"), { name: "AbortError" }));
+test("a play() that a later pause cue aborted is not reported as failed", async () => {
+  const r = rig(true);
   r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
+  r.driver.cue({ seq: 2, url: URL1, playing: false, positionMs: 0 });
   await new Promise((res) => setImmediate(res));
   assert.deepEqual(r.reports.filter((x) => x[3]), []);
 });
