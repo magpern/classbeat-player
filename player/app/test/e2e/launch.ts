@@ -134,7 +134,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       await within(page.waitForFunction(() => location.pathname.endsWith("/presenter.html")), 30_000, "the presenter page showing");
       await documentParsed(page);
     }
-    await app.evaluate(({ app: electron }, who: string) => {
+    await app.evaluate(({ app: electron, webContents, BrowserWindow }, who: string) => {
       const g = globalThis as unknown as { __lag: number[]; __gpu: number[] };
       g.__lag = [];
       (g as unknown as { __who: string }).__who = who;
@@ -146,6 +146,29 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
         last = now;
       }, 50);
       setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
+      let phase = 0;
+      let busy = false;
+      setInterval(() => {
+        if (busy) return;
+        const w = webContents.getAllWebContents().find((c) => c.getURL().endsWith("room.html") && !c.isDestroyed());
+        if (!w) return;
+        busy = true;
+        let n = 0;
+        const steps = [
+          "document.getElementById('scene').style.display='none'",
+          "document.getElementById('text').style.display='none'",
+          "document.body.style.display='none'",
+          "document.documentElement.style.display='none'",
+        ];
+        const t = setInterval(() => {
+          phase = n + 1;
+          g.__gpu.push(-phase);
+          if (n < steps.length) void w.executeJavaScript(steps[n]!);
+          else if (n === steps.length) BrowserWindow.fromWebContents(w)?.hide();
+          else clearInterval(t);
+          n += 1;
+        }, 4000);
+      }, 500);
     }, /([\w-]+)\.e2e\.test/.exec(new Error().stack ?? "")?.[1] ?? "?");
     return { app, page };
   } catch (error) {
