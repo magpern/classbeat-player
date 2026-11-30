@@ -246,6 +246,10 @@ owner (signing, the Apple Developer membership, the backend calls, the PL9 senso
 done on fakes.
 Since then: the iOS screenshots are cleared before each export and CI fails on stale ones (#1004,
 #1005), and the site test notes a missing XSLTProcessor as absent (#1002, #1003).
+Android pairing code page to its spec (#1014, #1015; spec #1017, #1018), its polish and an explicit
+first focus on Cancel (#1020, #1022), and CI failing when the Android pairing shots are missing
+(#1016, #1019; #1021). Follow-ups: the iOS key-word cap test (#1023), the macOS scene-timeout
+flake (#1024) and an end-to-end test of local music playback (#1025).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -362,6 +366,9 @@ Merged: #30 and its findings (#53).
 - A reader that cannot start six times reports following as unavailable on that computer (#59).
 
 ## Later hardening (non-blocking findings)
+
+- Mobile, from #1001 and #1020: on the iOS tablet in landscape the countdown line ends about 14 pt
+  from the steps column; the issue that builds the iOS class list must require a native `source`.
 
 - PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; nothing
   pins `pull-requests: write` to the `publish` job alone (test-release-player.sh); the "not among
