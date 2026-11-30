@@ -76,6 +76,7 @@ jobs:
           bash scripts/test-build-mac.sh
           bash scripts/test-check-apk-manifest.sh
           bash scripts/test-release-player.sh
+          bash scripts/test-gradle-resolve-deps.sh
           bash scripts/test-sign-android-apk.sh
           bash scripts/test-check-screenshot-uploads.sh
           bash scripts/test-export-xcresult-screenshots.sh
@@ -384,11 +385,44 @@ jobs:
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
+      # Restore here; save right after the dependency download (below), before any test runs, so a job
+      # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved
+      # once per build-file hash (no save after an exact hit); a failed download saves a partial one.
+      - name: Restore Gradle downloads (spike)
+        id: gradle_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-complete
+          restore-keys: |
+            gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-spike-
       - name: Build the scene demo the APK bundles
         working-directory: player/scene/render
         run: |
           npm ci
           npm run build
+      - name: Download the Gradle dependencies (retried on a download error; no test runs here)
+        id: resolve
+        run: bash scripts/gradle-resolve-deps.sh player/spikes/android-follower
+      - name: Save Gradle downloads (spike, complete)
+        if: always() && steps.resolve.outcome == 'success' && steps.gradle_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-complete
+      - name: Save Gradle downloads (spike, partial after a failed download)
+        if: always() && steps.resolve.outcome == 'failure'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-partial-${{ github.run_id }}
       - name: Core tests and debug APK (with the manifest check)
         working-directory: player/spikes/android-follower
         run: ./gradlew --no-daemon :core:test :app:assembleDebug
@@ -426,6 +460,20 @@ jobs:
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      # Restore here; save right after the dependency download (below), before any test runs, so a job
+      # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved
+      # once per build-file hash (no save after an exact hit); a failed download saves a partial one.
+      - name: Restore Gradle downloads (mobile)
+        id: gradle_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-complete
+          restore-keys: |
+            gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-mobile-
       - name: Install, lint, type-check and test the web view (fakes only)
         working-directory: player/mobile
         run: |
@@ -436,6 +484,25 @@ jobs:
       - name: Build the bundled page
         working-directory: player/mobile
         run: npm run build
+      - name: Download the Gradle dependencies (retried on a download error; no test runs here)
+        id: resolve
+        run: bash scripts/gradle-resolve-deps.sh player/mobile/android
+      - name: Save Gradle downloads (mobile, complete)
+        if: always() && steps.resolve.outcome == 'success' && steps.gradle_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-complete
+      - name: Save Gradle downloads (mobile, partial after a failed download)
+        if: always() && steps.resolve.outcome == 'failure'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-partial-${{ github.run_id }}
       - name: JVM unit tests and both APKs
         id: android_tests
         working-directory: player/mobile/android
