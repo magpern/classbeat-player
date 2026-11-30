@@ -380,19 +380,27 @@ jobs:
             : >"$sums"
           fi
           node scripts/site-releases-json.mjs build "$RUNNER_TEMP/releases.json" "$sums" "$RUNNER_TEMP/site-releases.json"
-          if cmp -s "$RUNNER_TEMP/site-releases.json" "$file"; then
+          # The branch is cut from main, so "no change" is judged against main's copy, not the tagged
+          # commit's: main may have moved since the tag.
+          gh api "repos/$GH_REPO/contents/$file?ref=main" >"$RUNNER_TEMP/main-file.json"
+          jq -r .content "$RUNNER_TEMP/main-file.json" | base64 -d >"$RUNNER_TEMP/main-releases.json"
+          file_sha="$(jq -r .sha "$RUNNER_TEMP/main-file.json")"
+          if cmp -s "$RUNNER_TEMP/site-releases.json" "$RUNNER_TEMP/main-releases.json"; then
             echo "the site's releases.json already matches the latest release"
             exit 0
           fi
           branch="site-releases-$TAG"
           main_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
-          file_sha="$(gh api "repos/$GH_REPO/contents/$file?ref=main" --jq .sha)"
           gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$main_sha" >/dev/null
           gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="chore(screens): site releases.json for $latest" \
             -f branch="$branch" -f sha="$file_sha" -f content="$(base64 -w0 "$RUNNER_TEMP/site-releases.json")" >/dev/null
+          body="$(printf '%s\n\n%s\n\n%s\n' \
+            "Refs #793. Written by scripts/site-releases-json.mjs from the published releases and SHA256SUMS of $latest. Only web/src/site/releases.json changes." \
+            "Not opened by a person: it needs the usual review before merge." \
+            "🤖 Generated with [Claude Code](https://claude.com/claude-code)")"
           gh api -X POST "repos/$GH_REPO/pulls" -f title="chore(screens): site releases.json for $latest" \
             -f head="$branch" -f base=main \
-            -f body="Written by scripts/site-releases-json.mjs from the published releases and SHA256SUMS of $latest (issue #793). Only web/src/site/releases.json changes." >/dev/null
+            -f body="$body" >/dev/null
 
   # Attaches the signed APK and SHA256SUMS-android to the release publish created, after checking the
   # APK against them. Same guard as publish; never replaces an asset (gh fails instead).

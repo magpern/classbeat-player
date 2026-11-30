@@ -165,6 +165,22 @@ one_write() {
     job_block "$j" && grep -q 'contents: write' "$tmp/job-$j" || return 1
   done
 }
+# pull-requests: write is in publish alone (#1039), once, and nothing else gains a write scope.
+pr_write_in_publish_only() {
+  [ "$(grep -c 'pull-requests: write' "$wf")" -eq 1 ] || return 1
+  job_block publish && grep -q 'pull-requests: write' "$tmp/job-publish"
+}
+# The site-data step judges "no change" against main's copy (the branch is cut from main), and the
+# bot's pull request body carries the issue link and the footer (#1039).
+site_pr_step() {
+  job_block publish || return 1
+  grep -q 'contents/\$file?ref=main" >"\$RUNNER_TEMP/main-file.json"' "$tmp/job-publish" &&
+    grep -q 'cmp -s "\$RUNNER_TEMP/site-releases.json" "\$RUNNER_TEMP/main-releases.json"' "$tmp/job-publish" &&
+    ! grep -q 'cmp -s [^ ]* "\$file"' "$tmp/job-publish" &&
+    grep -q 'Refs #793' "$tmp/job-publish" &&
+    grep -q 'Generated with \[Claude Code\](https://claude.com/claude-code)' "$tmp/job-publish" &&
+    grep -q -- '-f body="\$body"' "$tmp/job-publish"
+}
 # Each job (two-space key under jobs:) has its own timeout-minutes (#756).
 all_timeouts() {
   local jobs timeouts
@@ -239,6 +255,8 @@ wf_check "every action is pinned to a full commit SHA" uses_pinned
 wf_check "references no secret outside android-sign" no_secrets
 wf_check "top-level permissions are contents: read" top_read_only
 wf_check "contents: write only in publish and publish-android" one_write
+wf_check "pull-requests: write only in publish" pr_write_in_publish_only
+wf_check "site pull request compares against main and carries the issue link and footer" site_pr_step
 wf_check "every job has a timeout" all_timeouts
 wf_check "publish is guarded and uses --verify-tag" publish_guarded
 wf_check "never moves or deletes a tag, never traces" no_tag_changes
