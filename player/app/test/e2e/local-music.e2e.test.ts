@@ -125,7 +125,7 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   const TR: string[] = []; // TEMP-TRACE
   const tr = async (w: string): Promise<void> => { TR.push(`${Date.now() - startedAt} ${w} ${JSON.stringify(await clockView())} ${JSON.stringify(await audio())}`); }; // TEMP-TRACE
   await tr("after pause"); // TEMP-TRACE
-  try { await waitFor(async () => (await audio()).some((x) => x.src !== null && !before.includes(x.src)), 10_000, "TEMP"); } catch { await tr("10 s after pause"); throw new Error("TRACE\n" + TR.join("\n") + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
+  try { await waitFor(async () => (await audio()).some((x) => x.src !== null && !before.includes(x.src)), 10_000, "TEMP"); } catch { await tr("10 s after pause"); throw new Error("TRACE\n" + TR.join("\n") + "\nMAIN " + JSON.stringify(await app.evaluate(() => (globalThis as unknown as { __tr?: string[] }).__tr)) + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
   assert.equal((await clockView()).status, "paused");
   assert.ok((await clockView()).classMs < SONG_MS / 2, "the class was held in song 1 until the music was ready");
   await tr("cued, before resume"); // TEMP-TRACE
