@@ -10,6 +10,7 @@ const MAIN = ["main/main.ts", 'import { app, BrowserWindow, ipcMain } from "elec
 const MAC_READER = ["main/macos-reader.ts", 'import { execFile } from "node:child_process";'] as const;
 const SPAWN = ["main/readers/windows-spawn.ts", 'import { spawn } from "node:child_process";'] as const;
 const PAIR_SETUP = ["main/pairing/setup.ts", 'import { app, safeStorage, shell } from "electron";'] as const;
+const PAIR_SETUP_CALL = ["main/pairing/setup.ts", "openPage: (url) => void shell.openExternal(url)"] as const;
 const PAIR_SERVICE = ["main/pairing/service.ts", 'import { INITIAL, step } from "../../core/pairing/machine.ts";'] as const;
 const MACHINE = ["core/pairing/machine.ts", 'import type { OriginResult } from "./origin.ts";'] as const;
 const UPDATE_SERVICE = ["main/update/service.ts", 'import { classChanged, NO_CLASS, statusArrived, visible } from "../../core/update/class-gate.ts";'] as const;
@@ -34,6 +35,10 @@ const MUTATIONS: readonly Mutation[] = [
   hidden("spawns", MAIN, "spawn(c);"),
   hidden("spawnOnce", SPAWN, "spawn(c);"),
   hidden("openOnce", PAIR_SETUP, "void shell.openExternal(u);"),
+  // Issue #1078: an alias of either name, or of shell, is caught whatever the name it goes by.
+  hidden("openPageAliased", UPDATE_SERVICE, "const f = deps.openPage;"),
+  hidden("openExternalAliased", PAIR_SETUP_CALL, 'const o = shell["openExternal"];'),
+  hidden("shellAliased", PAIR_SETUP_CALL, "const s = shell;"),
   hidden("pairingPages", PAIR_SERVICE, "d.openPage(other);"),
   hidden("openPageEffects", MACHINE, 'const e = { do: "open_page", page: other };'),
   hidden("releasePages", UPDATE_SERVICE, "deps.openPage(feed);"),

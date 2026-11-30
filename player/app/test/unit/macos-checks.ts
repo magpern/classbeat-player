@@ -26,6 +26,11 @@ export const EXEC_READERS = ["main/linux-reader.ts", "main/macos-reader.ts"];
 // version's release page (#798, ADR 0014 section 2), each checked by its own test.
 export const OPENS_PAGE = "main/pairing/setup.ts";
 export const OPENS_RELEASE = "main/update/setup.ts";
+// The only files that name `openPage`: the two setups that wire it and the two services that call it.
+export const NAMES_OPEN_PAGE = ["main/pairing/service.ts", "main/pairing/setup.ts", "main/update/service.ts", "main/update/setup.ts"];
+
+/** The files that name `openPage`, which must be NAMES_OPEN_PAGE and no others (an allowlist, by `holders`). */
+export const namesOpenPage: Check = forbids(/\bopenPage\b/, slashCode);
 
 const count = (re: RegExp) => (v: string): number => v.match(re)?.length ?? 0;
 const once = (re: RegExp): Check => differs(count(re), 1, slashCode);
@@ -47,6 +52,11 @@ export const MAC = {
   spawns: forbids(/\bspawn\(/, slashCode),
   spawnOnce: once(/\bspawn\(/g),
   openOnce: once(/\bopenExternal\b/g),
+  // Issue #1078: the two names are reached only as a direct call or the declaration, never through an
+  // alias (`const f = d.openPage`, `{ openPage }`, `{ openPage: f } = d`, `d["openPage"]`, `const s = shell`).
+  openPageAliased: differs(groups(/(\bopenPage\b(?!\s*\(|: \())/g), [], slashCode),
+  openExternalAliased: differs(groups(/((?<!\bshell\.)\bopenExternal\b|\bopenExternal\b(?!\())/g), [], slashCode),
+  shellAliased: differs((v) => groups(/(\bshell\b(?!\.openExternal\())/g)(v.replace(/^import .*$/gm, "")), [], slashCode),
   pairingPages: differs(groups(/\bd\.openPage\(([^)]*)\)/g), ["e.page", "state.page"], slashCode),
   openPageEffects: differs(groups(/do: "open_page", page: ([\w.]+)/g), ["answer.page"], slashCode),
   releasePages: differs(groups(/\bdeps\.openPage\(([^)]*)\)/g), ["address"], slashCode),
