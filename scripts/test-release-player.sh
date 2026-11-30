@@ -4,7 +4,8 @@
 # .github/workflows/release-player.yml (pinned actions, no secrets, least privilege, timeouts,
 # nothing published from a pull request, no tag moved or deleted; #783: build needs verify,
 # publish's guard is all &&, no pull_request_target, SHA256SUMS and the remote tag checked before
-# publishing). Touches no network.
+# publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main).
+# Touches no network.
 # The workflow checks are functions that wf_check calls by name, which shellcheck cannot see.
 # The patterns quote workflow text such as ${{ github.sha }} and $COMMIT literally.
 # shellcheck disable=SC2329,SC2016
@@ -170,11 +171,50 @@ pr_write_in_publish_only() {
   [ "$(grep -c 'pull-requests: write' "$wf")" -eq 1 ] || return 1
   job_block publish && grep -q 'pull-requests: write' "$tmp/job-publish"
 }
+# Every permission the workflow grants, as "<job>\t<scope>\t<value>" (top level is "(top)"); a
+# scalar such as `permissions: write-all` or a flow map is one line with scope "*" (#1052).
+permission_grants() {
+  awk '
+    /^jobs:$/ { injobs = 1 }
+    injobs && /^  [A-Za-z0-9_-]+:$/ { job = $1; sub(/:$/, "", job) }
+    inperm && match($0, /^ */) && RLENGTH <= pind && $0 !~ /^ *$/ { inperm = 0 }
+    inperm && /^ *(#|$)/ { next }
+    inperm {
+      line = $0; sub(/^ +/, "", line); key = line; sub(/:.*/, "", key)
+      val = line; sub(/^[^:]*: */, "", val); print (job == "" ? "(top)" : job) "\t" key "\t" val
+      next
+    }
+    /^ *permissions:/ {
+      match($0, /^ */); pind = RLENGTH; rest = $0; sub(/^ *permissions: */, "", rest)
+      if (rest == "") inperm = 1; else print (job == "" ? "(top)" : job) "\t*\t" rest
+    }
+  ' "$wf"
+}
+# The permissions are exactly this allowlist, per job: contents: read at the top, the two write
+# scopes in publish, contents: write in publish-android, and no permissions key in any other job.
+# Any other scope (actions, id-token, packages ...), write-all, read-all or a second block fails, so
+# no job gains a permission without a change to this list (#1052).
+permissions_allowlisted() {
+  local want
+  want="$(printf '%s\t%s\t%s\n' '(top)' contents read publish contents write \
+    publish pull-requests write publish-android contents write)"
+  [ "$(permission_grants | sort)" = "$(sort <<<"$want")" ] &&
+    [ "$(grep -cE '^ *permissions:' "$wf")" -eq 3 ] &&
+    ! grep -Eq 'write-all|read-all' "$wf"
+}
 # The site-data step judges "no change" against main's copy (the branch is cut from main), and the
-# bot's pull request body carries the issue link and the footer (#1039).
+# bot's pull request body carries the issue link and the footer (#1039). main's sha is read once,
+# before the file, and both the file read and the branch base use it: one snapshot (#1052).
 site_pr_step() {
+  local at_sha at_file
   job_block publish || return 1
-  grep -q 'contents/\$file?ref=main" >"\$RUNNER_TEMP/main-file.json"' "$tmp/job-publish" &&
+  [ "$(grep -c 'main_sha=' "$tmp/job-publish")" -eq 1 ] || return 1
+  at_sha="$(grep -n '^ *main_sha="\$(gh api "repos/\$GH_REPO/git/ref/heads/main" --jq .object.sha)"$' "$tmp/job-publish" | cut -d: -f1)"
+  at_file="$(grep -n 'contents/\$file?ref=\$main_sha" >"\$RUNNER_TEMP/main-file.json"$' "$tmp/job-publish" | cut -d: -f1)"
+  [ -n "$at_sha" ] && [ -n "$at_file" ] && [ "$at_sha" -lt "$at_file" ] || return 1
+  [ "$(grep -c 'contents/\$file?ref=' "$tmp/job-publish")" -eq 1 ] &&
+    [ "$(grep -c 'git/refs"' "$tmp/job-publish")" -eq 1 ] &&
+    grep -q 'git/refs" -f ref="refs/heads/\$branch" -f sha="\$main_sha"' "$tmp/job-publish" &&
     grep -q 'cmp -s "\$RUNNER_TEMP/site-releases.json" "\$RUNNER_TEMP/main-releases.json"' "$tmp/job-publish" &&
     ! grep -q 'cmp -s [^ ]* "\$file"' "$tmp/job-publish" &&
     grep -q 'Refs #793' "$tmp/job-publish" &&
@@ -256,7 +296,8 @@ wf_check "references no secret outside android-sign" no_secrets
 wf_check "top-level permissions are contents: read" top_read_only
 wf_check "contents: write only in publish and publish-android" one_write
 wf_check "pull-requests: write only in publish" pr_write_in_publish_only
-wf_check "site pull request compares against main and carries the issue link and footer" site_pr_step
+wf_check "every job's permissions match the allowlist: no other scope, no write-all" permissions_allowlisted
+wf_check "site pull request reads main's sha once for the file and the branch, with link and footer" site_pr_step
 wf_check "every job has a timeout" all_timeouts
 wf_check "publish is guarded and uses --verify-tag" publish_guarded
 wf_check "never moves or deletes a tag, never traces" no_tag_changes
