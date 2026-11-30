@@ -158,6 +158,19 @@ for (const [label, mutate, allowObjects] of SHAPE_MUTATIONS) {
   }
 }
 
+// A list-valued root $defs, empty or not (the table above skips arrays): rejected, with or without a $ref.
+for (const value of [[], [{ type: "null" }]]) {
+  for (const withRef of [false, true]) {
+    test(`the closed-shape check reports a root $defs that is a list ${JSON.stringify(value)}${withRef ? " plus a $ref" : ""}`, () => {
+      const doc = load(join(V1, "ack.schema.json"));
+      assert.deepEqual(problems(doc), []);
+      doc.$defs = value;
+      if (withRef) doc.properties.extra = { $ref: "#/$defs/x" };
+      assert.notDeepEqual(problems(doc), []);
+    });
+  }
+}
+
 // The labels, in order, pinned in schema/python/tests/test_live_guards.py too: a check dropped
 // from one suite fails there.
 const OPENING_LABELS = [

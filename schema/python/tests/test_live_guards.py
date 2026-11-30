@@ -289,6 +289,7 @@ WRONG_VALUES = [{}, {"type": "null"}, None, "", "x", 0, False, 5, True]
 
 
 NON_OBJECTS = [v for v in WRONG_VALUES if not isinstance(v, dict)]
+LISTS: list[Any] = [[], [{"type": "null"}]]  # a list-valued root $defs, empty or not
 
 
 @pytest.mark.parametrize(
@@ -330,8 +331,8 @@ def _root_defs_with_ref(doc: dict[str, Any], v: Any) -> None:
     ("label", "mutate", "value"),
     [(f"anyOf {v!r} on a typed shape", _shape_any_of, v) for v in [*WRONG_VALUES, []]]
     + [(f"shape properties {v!r}", _shape_properties, v) for v in NON_OBJECTS]
-    + [(f"root $defs {v!r}", _root_defs, v) for v in NON_OBJECTS]
-    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in NON_OBJECTS],
+    + [(f"root $defs {v!r}", _root_defs, v) for v in [*NON_OBJECTS, *LISTS]]
+    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in [*NON_OBJECTS, *LISTS]],
     ids=lambda x: x if isinstance(x, str) else "",
 )
 def test_the_closed_shape_check_reports_a_wrongly_typed_shape_keyword(
