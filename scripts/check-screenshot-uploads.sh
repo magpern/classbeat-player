@@ -52,3 +52,20 @@ if ! sed -n "${u},\$p" "$wf" | sed -n '1,3p' | grep -qF "steps.ios_fresh.outcome
   exit 1
 fi
 echo "ok ios-screenshots is checked for stale shots before upload, and the upload is gated on it"
+# The Android pairing shots (#1016): one PNG-only path, uploaded after the test step and only when it succeeded.
+check android-screenshots 'player/mobile/android/app/build/pairing-shots/*.png'
+t="$(line '- name: JVM unit tests and both APKs')"
+a="$(line '- name: Keep the Android pairing screenshots')"
+if [ -z "$t" ] || [ -z "$a" ] || ! [ "$t" -lt "$a" ]; then
+  echo "check-screenshot-uploads: the Android upload must come after the JVM test step" >&2
+  exit 1
+fi
+if ! sed -n "${t},${a}p" "$wf" | grep -qF 'id: android_tests'; then
+  echo "check-screenshot-uploads: the Android test step needs id: android_tests" >&2
+  exit 1
+fi
+if ! sed -n "${a},\$p" "$wf" | sed -n '1,3p' | grep -qF "steps.android_tests.outcome == 'success'"; then
+  echo "check-screenshot-uploads: the Android upload must be gated on the test step succeeding" >&2
+  exit 1
+fi
+echo "ok android-screenshots is uploaded after the test step, gated on its success"
