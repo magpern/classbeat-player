@@ -561,3 +561,41 @@ test("a class started with files missing, or not checked, says so on the present
   other.snap("ready", 0);
   assert.equal(other.player.notice(), null, "a class that is not local has no notice");
 });
+
+test("a paused class whose Start check found the files service busy is asked again on the paused snapshots, and cued held at its time (#1113)", async () => {
+  // The concern: the retry rides on snapshots only. The controller pushes one every 100 ms whatever the
+  // clock does (controller.ts `push`), so a paused class keeps asking; nothing waits for a command.
+  const r = rig();
+  await r.ready();
+  r.answer = null;
+  await r.start(0);
+  r.tick(300);
+  r.snap("paused", 300);
+  assert.deepEqual(r.player.state(), { kind: "checking" }, "busy: waiting, not failed");
+  r.answer = done("found", "found", "found");
+  const asked = r.checks.length;
+  r.tick(RECHECK_MS - 400);
+  r.snap("paused", 300);
+  assert.equal(r.checks.length, asked, "not before RECHECK_MS");
+  r.tick(500);
+  r.snap("paused", 300);
+  await Promise.resolve();
+  await Promise.resolve();
+  r.snap("paused", 300);
+  assert.equal(r.checks.length, asked + 1, "asked again on a paused snapshot");
+  assert.deepEqual(r.player.state(), { kind: "playing" });
+  assert.equal(r.last().playing, false, "cued, held: the class is paused");
+  assert.equal(r.last().slots[0].positionMs, 300, "at the time the class stands at");
+  // The service busy for good: a defined outcome by the timeout, on paused snapshots too.
+  const stuck = rig();
+  await stuck.ready();
+  stuck.answer = null;
+  await stuck.start(0);
+  for (let t = RECHECK_MS; t <= CHECK_TIMEOUT_MS + RECHECK_MS; t += RECHECK_MS) {
+    stuck.tick(RECHECK_MS);
+    stuck.snap("paused", 0);
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+  assert.deepEqual(stuck.player.state(), { kind: "manual", reason: "not_checked" });
+});

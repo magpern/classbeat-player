@@ -43,7 +43,7 @@ before(async () => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
     const g = globalThis as unknown as { __tr: string[] };
     g.__tr = [];
-    g.__tr.push(`${Date.now()} cpus ${String((process.versions as Record<string, string>).electron)} n=${String(require("node:os").cpus().length)}`);
+    g.__tr.push(`${Date.now()} cpus ${String((process.versions as Record<string, string>).electron)} n=${String(process.env.NUMBER_OF_PROCESSORS)}`);
     setInterval(() => g.__tr.push(`${Date.now()} cpu ${electronApp.getAppMetrics().map((m) => `${m.type}:${m.name ?? ""}=${Math.round(m.cpu.percentCPUUsage)}`).join(" ")}`), 1000);
     let last = Date.now();
     setInterval(() => {
