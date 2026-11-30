@@ -38,11 +38,13 @@ before(async () => {
   let origin: string;
   ({ server, origin } = await startBackend(localClass()));
   ({ app, page } = await launch({ page: "list", args: ["--test-memory-keychain"], env: { PLAYER_BACKEND_ORIGIN: origin } }));
-  await app.evaluate(({ shell, dialog }, folder) => {
+  await app.evaluate(({ shell, dialog, app: electronApp }, folder) => {
     shell.openExternal = async () => undefined;
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
     const g = globalThis as unknown as { __tr: string[] };
     g.__tr = [];
+    g.__tr.push(`${Date.now()} cpus ${String((process.versions as Record<string, string>).electron)} n=${String(require("node:os").cpus().length)}`);
+    setInterval(() => g.__tr.push(`${Date.now()} cpu ${electronApp.getAppMetrics().map((m) => `${m.type}:${m.name ?? ""}=${Math.round(m.cpu.percentCPUUsage)}`).join(" ")}`), 1000);
     let last = Date.now();
     setInterval(() => {
       const n = Date.now();
