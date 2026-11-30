@@ -475,15 +475,15 @@ jobs:
           retention-days: 3
       # The native Android pairing pages (code, waiting, refused) at six sizes, drawn by PairingShotsTest (#1015), so
       # the Designer can review them (#1014). Only PNG files are named (scripts/check-screenshot-uploads.sh pins the
-      # path). Uploaded only when the test step succeeded, i.e. when the shots were made; `warn` keeps main green
-      # before #1015 lands, when the directory does not exist.
+      # path). Uploaded only when the test step succeeded, i.e. when the shots were made, so a missing
+      # shot is an error (#1020, #1015 has landed).
       - name: Keep the Android pairing screenshots
         if: always() && steps.android_tests.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-screenshots
           path: player/mobile/android/app/build/pairing-shots/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
       # The phone app's screenshots (#875), so the Designer can review the room screen (#871, #872). Only when
       # the shot tests exist; only PNG files are named, so no env file or token can be swept in

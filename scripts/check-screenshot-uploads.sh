@@ -68,4 +68,9 @@ if ! sed -n "${a},\$p" "$wf" | sed -n '1,3p' | grep -qF "steps.android_tests.out
   echo "check-screenshot-uploads: the Android upload must be gated on the test step succeeding" >&2
   exit 1
 fi
-echo "ok android-screenshots is uploaded after the test step, gated on its success"
+# Missing shots must fail the job (#1020): the step's own lines, not another upload's.
+if ! sed -n "${a},\$p" "$wf" | sed -n '1,/retention-days/p' | grep -qxF '          if-no-files-found: error'; then
+  echo "check-screenshot-uploads: the Android upload must set if-no-files-found: error" >&2
+  exit 1
+fi
+echo "ok android-screenshots is uploaded after the test step, gated on its success, and errors without shots"

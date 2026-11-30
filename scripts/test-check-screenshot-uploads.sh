@@ -82,4 +82,7 @@ sed -e 's#- name: JVM unit tests and both APKs#- name: TMPSWAP#' \
   -e 's#- name: Keep the Android pairing screenshots#- name: JVM unit tests and both APKs#' \
   -e 's#- name: TMPSWAP#- name: Keep the Android pairing screenshots#' "$wf" >"$tmp/aorder"
 expect fail "mutation: the Android upload comes before the test step" "$tmp/aorder"
+# #1020: a missing shot must fail the upload step.
+amutate "$tmp/awarn" 's#if-no-files-found: error#if-no-files-found: warn#'
+expect fail "mutation: the Android upload only warns when shots are missing" "$tmp/awarn"
 exit "$fail"
