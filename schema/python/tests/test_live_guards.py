@@ -21,6 +21,7 @@ Changing an expected list here is a rule-sensitive pull request.
 from __future__ import annotations
 
 import itertools
+import json
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -291,6 +292,20 @@ WRONG_VALUES = [{}, {"type": "null"}, None, "", "x", 0, False, 5, True]
 NON_OBJECTS = [v for v in WRONG_VALUES if not isinstance(v, dict)]
 LISTS: list[Any] = [[], [{"type": "null"}]]  # a list-valued root $defs, empty or not
 
+# The labels of the list-valued root `$defs` cases, the same text as in ts/test/live.test.ts. Each
+# says which check rejects it: `$defs must be an object` alone, or, with a `$ref`, that and
+# `$ref must name an entry of the root's $defs` (a non-object `$defs` counts as empty), so the
+# `$ref` cases do not depend on the `$defs` check.
+LIST_DEFS_CHECK = "$defs must be an object"
+LIST_REF_CHECK = "$ref must name an entry of the root's $defs"
+
+
+def _list_label(v: Any, with_ref: bool) -> str:
+    value = json.dumps(v, separators=(",", ":"))
+    if with_ref:
+        return f"root $defs list {value} plus a $ref ({LIST_DEFS_CHECK}; {LIST_REF_CHECK})"
+    return f"root $defs list {value} ({LIST_DEFS_CHECK})"
+
 
 @pytest.mark.parametrize(
     ("keyword", "value"),
@@ -331,8 +346,10 @@ def _root_defs_with_ref(doc: dict[str, Any], v: Any) -> None:
     ("label", "mutate", "value"),
     [(f"anyOf {v!r} on a typed shape", _shape_any_of, v) for v in [*WRONG_VALUES, []]]
     + [(f"shape properties {v!r}", _shape_properties, v) for v in NON_OBJECTS]
-    + [(f"root $defs {v!r}", _root_defs, v) for v in [*NON_OBJECTS, *LISTS]]
-    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in [*NON_OBJECTS, *LISTS]],
+    + [(f"root $defs {v!r}", _root_defs, v) for v in NON_OBJECTS]
+    + [(_list_label(v, False), _root_defs, v) for v in LISTS]
+    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in NON_OBJECTS]
+    + [(_list_label(v, True), _root_defs_with_ref, v) for v in LISTS],
     ids=lambda x: x if isinstance(x, str) else "",
 )
 def test_the_closed_shape_check_reports_a_wrongly_typed_shape_keyword(

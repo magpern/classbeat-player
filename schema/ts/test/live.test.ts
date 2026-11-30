@@ -158,10 +158,16 @@ for (const [label, mutate, allowObjects] of SHAPE_MUTATIONS) {
   }
 }
 
-// A list-valued root $defs, empty or not (the table above skips arrays): rejected, with or without a $ref.
+// A list-valued root $defs, empty or not (the table above skips arrays): rejected, with or without a
+// $ref. The labels are the same text as in test_live_guards.py and each names the check that rejects
+// it: "$defs must be an object" alone, or, with a $ref, that and "$ref must name an entry of the
+// root's $defs" (a non-object $defs counts as empty), so the $ref cases do not depend on the $defs check.
+const LIST_DEFS_CHECK = "$defs must be an object";
+const LIST_REF_CHECK = "$ref must name an entry of the root's $defs";
 for (const value of [[], [{ type: "null" }]]) {
   for (const withRef of [false, true]) {
-    test(`the closed-shape check reports a root $defs that is a list ${JSON.stringify(value)}${withRef ? " plus a $ref" : ""}`, () => {
+    const checks = withRef ? `${LIST_DEFS_CHECK}; ${LIST_REF_CHECK}` : LIST_DEFS_CHECK;
+    test(`the closed-shape check reports root $defs list ${JSON.stringify(value)}${withRef ? " plus a $ref" : ""} (${checks})`, () => {
       const doc = load(join(V1, "ack.schema.json"));
       assert.deepEqual(problems(doc), []);
       doc.$defs = value;
