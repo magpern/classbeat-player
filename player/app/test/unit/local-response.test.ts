@@ -4,6 +4,7 @@
 // with the play. No Electron, no network.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -145,6 +146,50 @@ test("a stream the player cancels while a read is in flight (a pause or a seek) 
   const res = await r.get();
   assert.equal(Buffer.from(await res.arrayBuffer()).equals(BODY), true, "the next request still streams the whole file");
   assert.deepEqual(r.faults, []);
+});
+
+// The handle is the stream's own, so the read in flight is held by patching the shared FileHandle
+// prototype for the length of one test; `settle` finishes that read the way the test chooses.
+async function cancelDuringRead(settle: (done: (v: { bytesRead: number }) => void, fail: (e: Error) => void, buf: Uint8Array) => void, cancel = true) {
+  const r = rig();
+  const probe = await open(r.path);
+  const proto = Object.getPrototypeOf(probe) as { read: (...a: unknown[]) => Promise<unknown> };
+  await probe.close();
+  const original = proto.read;
+  let release: (() => void) | null = null;
+  let reads = 0;
+  proto.read = function (...a: unknown[]) {
+    reads++;
+    const buf = a[0] as Uint8Array;
+    return new Promise((done, fail) => (release = () => settle(done as (v: { bytesRead: number }) => void, fail, buf)));
+  };
+  try {
+    const res = await r.get();
+    await new Promise((done) => setImmediate(done));
+    assert.equal(reads, 1);
+    if (cancel) await res.body!.cancel();
+    release!();
+    if (!cancel) await assert.rejects(res.arrayBuffer(), /file unavailable/);
+    await new Promise((done) => setTimeout(done, 20));
+    assert.equal(reads, 1, "no further read after the cancel or the fault");
+  } finally {
+    proto.read = original;
+  }
+  return r;
+}
+
+test("a cancel during a read that succeeds, one that throws or a short one is not a fault and reads no more", async () => {
+  const ok = await cancelDuringRead((done, _fail, buf) => done({ bytesRead: buf.length }));
+  assert.deepEqual(ok.faults, [], "a read that succeeded after the cancel was reported");
+  const bad = await cancelDuringRead((_done, fail) => fail(new Error("EBADF")));
+  assert.deepEqual(bad.faults, [], "a read that threw because the cancel closed the handle was reported");
+  const short = await cancelDuringRead((done) => done({ bytesRead: 0 }));
+  assert.deepEqual(short.faults, [], "a short read after the cancel was reported");
+});
+
+test("a read that throws with no cancel (a file unreadable mid-stream) is reported once and ends the stream", async () => {
+  const r = await cancelDuringRead((_done, fail) => fail(new Error("EIO")), false);
+  assert.deepEqual(r.faults, [r.play.id]);
 });
 
 test("a file that shrinks while it streams ends the stream and is reported once", async () => {
