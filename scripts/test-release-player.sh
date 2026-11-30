@@ -195,7 +195,7 @@ permission_grants() { # permission_grants [file]
   ' "${1:-$wf}"
 }
 # The permissions are exactly this allowlist, per job: contents: read at the top, the two write
-# scope in publish and site-releases, contents: write in publish-android, and no permissions key in any other job.
+# scopes in publish and site-releases, contents: write in publish-android, and no permissions key in any other job.
 # Any other scope (actions, id-token, packages ...), write-all, read-all or a second block fails, so
 # no job gains a permission without a change to this list (#1052).
 permissions_allowlisted() {

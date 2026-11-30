@@ -387,8 +387,8 @@ jobs:
 
   # The download page's data (issue #793), in a job of its own (#1059): a failed site step must not
   # leave the release without its assets, so it runs after publish and nothing waits for it.
-  # publish-android needs publish, not this job. It writes a branch and a pull request only
-  # (the branch and the pull request), never a release.
+  # publish-android needs publish, not this job. It writes a branch and a pull request only,
+  # never a release.
   site-releases:
     needs: [verify, publish]
     if: needs.verify.outputs.publish == 'true' && github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/player-v')
