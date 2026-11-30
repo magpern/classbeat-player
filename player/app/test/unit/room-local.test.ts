@@ -166,6 +166,15 @@ test("only the latest play() can fail a file: one a later playing cue superseded
   assert.deepEqual(again.reports.map((x) => [x[0], x[4]]), [[2, true]]);
 });
 
+test("a play() aborted by the pause at the song's stop is not a failed file (#1112)", async () => {
+  const r = rig(true);
+  r.driver.cue(cue(1, true, slot(URL_A, 99_000)));
+  r.a.currentTime = 106;
+  r.tick(GAIN_MS);
+  await new Promise((x) => setImmediate(x));
+  assert.deepEqual(r.reports, []);
+});
+
 test("an error event is reported as failed even after a pause cue (#1112)", () => {
   const r = rig();
   r.driver.cue(cue(1, true, slot(URL_A, 0)));
