@@ -61,7 +61,7 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   if (!app) return;
   const child = app.process();
   try {
-    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ who: (g as unknown as { __who?: string }).__who, n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu }); }), 5_000, "trace");
+    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ who: (g as unknown as { __who?: string }).__who, n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu, info: (g as unknown as { __info?: string[] }).__info }); }), 5_000, "trace");
     console.log(`TRACE1118 ${t}`);
   } catch { /* trace only */ }
   try {
@@ -146,35 +146,15 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
         last = now;
       }, 50);
       setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
-      let phase = 0;
-      if (who !== "local-music") return;
-      let busy = false;
+      if (who !== "local-music" && who !== "class") return;
+      const gg = g as unknown as { __info: string[] };
+      gg.__info = [];
       setInterval(() => {
-        if (busy) return;
-        const w = webContents.getAllWebContents().find((c) => c.getURL().endsWith("room.html") && !c.isDestroyed());
-        const pres = webContents.getAllWebContents().find((c) => c.getURL().endsWith("presenter.html") && !c.isDestroyed());
-        if (!pres) return;
-        if (!w) return;
-        busy = true;
-        let n = 0;
-        const steps = [
-          "document.getElementById('scene').style.display='none'",
-          "document.body.style.display='none'",
-          "document.body.style.display='none'",
-          "document.body.style.display='none'",
-        ];
-        const win = BrowserWindow.fromWebContents(pres);
-        const t = setInterval(() => {
-          phase = n + 1;
-          g.__gpu.push(-phase);
-          if (n === 0) void w.executeJavaScript(steps[1]!);
-          else if (n === 1) BrowserWindow.fromWebContents(w)?.hide();
-          else if (n === 2) void pres.executeJavaScript(steps[1]!);
-          else if (n === 3) win?.hide();
-          else clearInterval(t);
-          n += 1;
-        }, 4000);
-      }, 500);
+        const wins = BrowserWindow.getAllWindows().map((w) => `${w.webContents.getURL().split("/").pop()}|vis=${String(w.isVisible())}|min=${String(w.isMinimized())}|fs=${String(w.isFullScreen())}|${JSON.stringify(w.getBounds())}|paint=${String(w.webContents.isPainting())}`);
+        const wcs = webContents.getAllWebContents().map((c) => `${c.getType()}:${c.getURL().split("/").pop()}`);
+        const m = electron.getAppMetrics().map((x) => `${x.type}${x.name ? `(${x.name})` : ""}=${Math.round(x.cpu.percentCPUUsage)}`);
+        gg.__info.push(JSON.stringify({ wins, wcs, m }));
+      }, 3000);
     }, /([\w-]+)\.e2e\.test/.exec(new Error().stack ?? "")?.[1] ?? "?");
     return { app, page };
   } catch (error) {
