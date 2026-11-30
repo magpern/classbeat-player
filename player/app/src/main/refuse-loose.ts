@@ -1,7 +1,7 @@
 // The runtime guard's action on a live renderer (hardening.ts): a renderer that is not hardened is
 // closed. Nothing here may throw out of the Electron listener that calls it (#156 review, N-2;
-// #1069): every step is inside its own `try`. A throw from isDestroyed() refuses the renderer, a
-// throw from the report is ignored, and a throw from close() ends the application (`fatal`), so a
+// #1069): every step is inside a `try`. A throw from isDestroyed() or from the reads refuses the
+// renderer, a throw from the report is ignored, and a throw from close() ends the application (`fatal`), so a
 // loose renderer never goes on loading. The report names reasons only: never a URL or a value.
 // No Electron import, so a unit test can hand it throwing fakes.
 import { looseRenderer, UNREADABLE } from "./loose-renderer.ts";
