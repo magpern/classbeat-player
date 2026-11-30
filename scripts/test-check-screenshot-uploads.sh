@@ -43,4 +43,9 @@ imutate "$tmp/imulti" 's#path: .*#path: |\n            ${{ runner.temp }}/ios-sc
 expect fail "mutation: an extra file in the iOS upload" "$tmp/imulti"
 grep -v 'name: ios-screenshots' "$wf" >"$tmp/igone"
 expect fail "mutation: the iOS upload is missing" "$tmp/igone"
+# #1004: the stale-shot guard is pinned too.
+sed '/Check the iOS screenshots are all from this run/,+2 d' "$wf" >"$tmp/ifresh"
+expect fail "mutation: the iOS freshness check is removed" "$tmp/ifresh"
+sed '/Mark the start of the iOS test run/,+1 d' "$wf" >"$tmp/imark"
+expect fail "mutation: the iOS run-start marker is removed" "$tmp/imark"
 exit "$fail"

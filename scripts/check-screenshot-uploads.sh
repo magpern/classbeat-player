@@ -29,3 +29,9 @@ check() { # check <artifact name> <the one allowed path>
 check app-screenshots 'player/mobile/screenshots/*.png'
 # shellcheck disable=SC2016 # the expression is the workflow's text, not ours to expand
 check ios-screenshots '${{ runner.temp }}/ios-screenshots/*.png'
+# The iOS upload must be preceded by the run-start marker and the freshness check (#1004).
+# shellcheck disable=SC2016 # literal workflow text
+for needle in 'touch "$RUNNER_TEMP/ios-run-start"' 'scripts/check-ios-shots-fresh.sh "$RUNNER_TEMP/ios-screenshots" "$RUNNER_TEMP/ios-run-start"'; do
+  grep -qF -- "$needle" "$wf" || { echo "check-screenshot-uploads: $wf lacks: $needle" >&2; exit 1; }
+done
+echo "ok ios-screenshots is checked for stale shots before upload"

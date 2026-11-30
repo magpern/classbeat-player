@@ -9,6 +9,9 @@ set -uo pipefail
 bundle="${1:?bundle.xcresult}"
 out="${2:?out-dir}"
 mkdir -p "$out"
+# Start from an empty output dir (#1004): a PNG left there by an earlier run, a cache or a re-used runner must never
+# be uploaded under a current state name. Only *.png is removed: that is all the upload takes.
+find "$out" -maxdepth 1 -type f -name '*.png' -delete
 if [ ! -d "$bundle" ]; then
   echo "::notice::no result bundle at $bundle (the tests may not have started); no iOS screenshots."
   exit 0

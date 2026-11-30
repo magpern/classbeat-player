@@ -79,6 +79,7 @@ jobs:
           bash scripts/test-sign-android-apk.sh
           bash scripts/test-check-screenshot-uploads.sh
           bash scripts/test-export-xcresult-screenshots.sh
+          bash scripts/test-check-ios-shots-fresh.sh
           bash scripts/check-screenshot-uploads.sh
       # Backend deploy files (issue #95): `docker compose config` with placeholder secret files,
       # the roles, the secrets and the purge scheduler. Reads files only; starts nothing.
@@ -536,6 +537,9 @@ jobs:
       - name: Install CocoaPods dependencies
         working-directory: player/mobile/ios/App
         run: pod install
+      # The marker is older than every shot this run makes; scripts/check-ios-shots-fresh.sh compares against it (#1004).
+      - name: Mark the start of the iOS test run
+        run: touch "$RUNNER_TEMP/ios-run-start"
       - name: Build and test on the pinned simulator (no signing)
         working-directory: player/mobile
         env:
@@ -559,6 +563,9 @@ jobs:
       - name: Export the XCTest screenshots
         if: always()
         run: bash scripts/export-xcresult-screenshots.sh "$RUNNER_TEMP/ios-tests.xcresult" "$RUNNER_TEMP/ios-screenshots"
+      - name: Check the iOS screenshots are all from this run
+        if: always()
+        run: bash scripts/check-ios-shots-fresh.sh "$RUNNER_TEMP/ios-screenshots" "$RUNNER_TEMP/ios-run-start"
       - name: Keep the iOS screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
