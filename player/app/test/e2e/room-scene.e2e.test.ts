@@ -25,6 +25,23 @@ let room: Page;
 const rows: { fps: number; level: string }[] = [];
 const logs: string[] = [];
 const SLOW_MS = 400;
+/**
+ * Why the scene could stay off on a slow runner: the join (player/scene/render/join/scene-join.ts) starts its stall watchdog on the real
+ * clock when the scene is built, and gives up ("no frames", for the rest of the class) when the first animation frame has not come within
+ * STALL_MS (1.2 s). A macOS runner can be that late (the Metal device, the window entering full screen), and then data-scene never turns
+ * on. The watchdog itself is the product's and is tested with a fake clock in the scene's own tests; this test is about what the scene
+ * does once it draws, so the room page's clock stands still until the first animation frame is delivered, and the first frame can never
+ * be "late" by the clock the join reads, however slow the runner is. After that first frame the clock is the real one again.
+ */
+const clockHeldUntilFirstFrame = (): void => {
+  if (!location.pathname.endsWith("/room.html")) return;
+  const real = performance.now.bind(performance);
+  const held = real();
+  let released = false;
+  performance.now = () => (released ? real() : held);
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => raf((t) => { released = true; cb(t); });
+};
 /** Written by the room page in the same step that wraps requestAnimationFrame: console messages of one page arrive in order, so it splits the frame-rate rows into before and after the wrap. */
 const WRAPPED = "test: requestAnimationFrame wrapped";
 /** Where in `rows` the wrap marker arrived (-1 until it has). */
@@ -34,6 +51,7 @@ before(async () => {
   let origin: string;
   ({ server, origin } = await startBackend(classWithSongs()));
   ({ app, page } = await launch({ page: "list", args: ["--test-memory-keychain", ...GL], env: { PLAYER_BACKEND_ORIGIN: origin } }));
+  await app.context().addInitScript(clockHeldUntilFirstFrame);
   await app.evaluate(({ shell }) => {
     shell.openExternal = async () => undefined;
   });
