@@ -44,3 +44,4 @@ export function stopRecheck(d: CheckDeps, run: Run): void {
   run.checking = false;
   d.cancelCheck();
 }
+export const TR = (m: string): void => { const g = globalThis as unknown as { __tr?: string[] }; (g.__tr ??= []).push(`${Date.now()} ${m}`); }; // TEMP-TRACE
