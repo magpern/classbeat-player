@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-11-30 (after #1092; `main` at 8be8371).
+Updated 2026-11-30 (after #1117; `main` at b261031).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -286,7 +286,12 @@ that waited for a busy shell aged by that wait, mix reports by their `sentAt`; h
 (#1098, #1099) and end-to-end tests (#1100, #1107) force-exited; the Android dependencies cached so
 a Maven Central 429 no longer fails CI (#1096, #1097); the scene-shots waits bounded by a progress
 watchdog, a step limit of 100 minutes and a job limit of 120 (#1104, #1105); and wording slips in
-the release workflow comments (#1091, #1092). Open: the Windows audio e2e waits (#1108, #1109).
+the release workflow comments (#1091, #1092); a pause while the first `play()` was pending no
+longer counts as a failed file, so a local or mix class no longer falls back to silence (#1108,
+#1109), and only the latest `play()` rejection counts (#1112, #1114); the Windows Start check
+shown to be fast, the delay coming from a saturated GPU process, with a paused class pinned to
+retry a busy check (#1113, #1115); and the local-music e2e waiting only on an emptying after Start
+(#1116, #1117). Open: the GPU load on the Windows e2e runner (#1118).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -480,11 +485,14 @@ Merged: #30 and its findings (#53).
   (#1095); the cause wording in #1087 rests on a cause #1084 inferred; if the system clock steps
   backward, the retry, poll and re-cue waits in `open-download.ts` and `mix-player.ts` grow by that
   step, and a mix report older than 15 s is dropped even when paused, which is harmless (#1106);
-  a warm Android cache restoring on another branch can only be shown after the merge (#1097), and
-  the release workflow is deliberately not cached; the scene-shots per-item timings are estimates
-  and the 5 s two-frame settle bound is now a hard failure, to be raised rather than made silent if
-  it flakes (#1105); on Windows the local music joins 8 to 13 s after Start, because the start
-  check is slow, close to its 10 s limit (#1108, a possible player issue of its own).
+  a warm Android cache restoring on another branch can only be shown after the merge (#1097); the
+  scene-shots per-item timings are estimates and the 5 s two-frame settle bound is now a hard
+  failure, to be raised rather than made silent if it flakes (#1105); #1107 closed #1100 without a
+  `Closes` line; on Windows CI the Start check answers in 3 to 11 ms, and the earlier "about 8 s"
+  (9 to 13 s with the test's own waits) came from the GPU process starving the main process
+  (#1113, #1115, #1118); the local-music e2e can still see a probe emptying in a narrow window just
+  before Start reaches the main process, harmless because the 300 ms stability check follows
+  Start's own cue (#1117); `follow()` now moves the play turn when it pauses at `stopMs` (#1114).
 
 - PL8 notes: from #273, HEAD on `/control` answers 405 (by design); from #340, the
   private-import guard does not follow names reached through a container or `self`.
