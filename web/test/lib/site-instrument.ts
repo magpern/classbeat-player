@@ -6,7 +6,8 @@
 // the page as source text, so each is self-contained: it imports nothing and calls nothing from
 // its module.
 //
-// A hook whose API is missing is recorded as `missing`, never skipped: the checks fail on it.
+// A hook whose API is missing is recorded as `missing`, never skipped: the checks fail on it. The
+// one exception is XSLTProcessor when the browser has no such global at all: `absent` (#1002).
 // Other realms (an iframe, a popup, a worker) are not instrumented here; the fake records every
 // one the page opens, from the browser's side, and the checks require none (#293).
 import type { Note, Passkey } from "./site-passkey.ts";
@@ -69,10 +70,19 @@ export function instrument(mode: Passkey, kit: Kit, standIn: (mode: Passkey, not
     return c;
   });
   onGet(XMLHttpRequest.prototype, "responseXML", "XMLHttpRequest.responseXML", () => note("markup", "XMLHttpRequest.responseXML"));
-  const xslt = (globalThis as { XSLTProcessor?: { prototype: object } }).XSLTProcessor;
+  // A browser may not provide XSLTProcessor at all (Chrome is removing XSLT, #1002): with no such
+  // global the page has nothing to call, so each hook is noted `absent`, which the checks report
+  // and allow. A global that is there in any form (even undefined) but cannot be wrapped is
+  // `missing`, as for every other hook, and fails them. The trap runs before any page script, so
+  // the page cannot remove the global first to make it look absent.
+  const hasXslt = "XSLTProcessor" in globalThis;
+  const xslt = (globalThis as { XSLTProcessor?: unknown }).XSLTProcessor;
+  const xsltProto = typeof xslt === "function" ? (xslt as { prototype?: unknown }).prototype : undefined;
   for (const name of ["transformToFragment", "transformToDocument"] as const) {
-    if (!xslt) note("missing", `XSLTProcessor.${name}`);
-    else wrap(xslt.prototype, name, `XSLTProcessor.${name}`, () => note("markup", `XSLTProcessor.${name}`));
+    const label = `XSLTProcessor.${name}`;
+    if (!hasXslt) note("absent", label);
+    else if (typeof xsltProto !== "object" || xsltProto === null) note("missing", label);
+    else wrap(xsltProto, name, label, () => note("markup", label));
   }
   // An attribute that is markup (an iframe's srcdoc) or script (an on… event handler, or a
   // `javascript:` address in a URL attribute), on every way an attribute is written: by name, by

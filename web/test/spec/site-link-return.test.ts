@@ -50,7 +50,8 @@ async function signInByLink(link: string, script: Script): Promise<FakeSite> {
   assert.equal(tab.page.url(), `${ORIGIN}/sign-in`, "the whole fragment leaves the address bar at once");
   const history = (await traps(tab.page)).filter((x) => x.kind === "history");
   assert.deepEqual(history.map((x) => x.detail), ["replaceState /sign-in state null"]);
-  assert.deepEqual((await traps(tab.page)).filter((x) => x.kind !== "history"), []);
+  // `absent`: XSLTProcessor on a browser that has none (#1002); `missing` still fails.
+  assert.deepEqual((await traps(tab.page)).filter((x) => !["history", "absent"].includes(x.kind)), []);
   return tab;
 }
 

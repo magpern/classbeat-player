@@ -86,7 +86,8 @@ describe("the link token (ADR 0002, section 4, steps 5 and 6)", () => {
     assert.equal(complete[0].headers["referer"], undefined);
     for (const u of site.urls) assert.ok(!u.includes(LINK_TOKEN.slice(7)), `token in a request URL: ${u}`);
     for (const t of await traps(site.page)) assert.ok(!t.detail.includes(LINK_TOKEN.slice(7)), `token in ${t.kind}`);
-    assert.deepEqual((await traps(site.page)).filter((x) => x.kind !== "history"), []);
+    // `absent`: XSLTProcessor on a browser that has none (#1002); `missing` still fails.
+    assert.deepEqual((await traps(site.page)).filter((x) => !["history", "absent"].includes(x.kind)), []);
     await site.context.close();
   });
 
@@ -191,7 +192,7 @@ describe("a passkey (ADR 0002, section 4)", () => {
       assert.ok(second.at - first.at >= 950, `resent after ${second.at - first.at} ms, not after Retry-After`);
       assert.equal((await traps(site.page)).filter((x) => x.kind === "passkey").length, 1, "one prompt");
       // Held in memory only: nothing stored, logged or put in an address.
-      assert.deepEqual((await traps(site.page)).filter((x) => !["passkey", "history"].includes(x.kind)), []);
+      assert.deepEqual((await traps(site.page)).filter((x) => !["passkey", "history", "absent"].includes(x.kind)), []);
       for (const a of site.api) assert.equal(new URL(a.url).search, "");
       await site.context.close();
     });
