@@ -493,9 +493,11 @@ iPhone still uses Bluefy. The app's rider mode (owner, 2026-11-15; ADR 0011, sec
 second way in for riders; until it reads sensors, a rider's sensor goes through the web page.
 **Amended (owner, 2026-11-24): Bluefy is dropped.** A rider on an iPhone or iPad connects a
 sensor through the installed app's rider mode, which reads it natively; the web page on an iPhone
-gives the targets and the timing and points to the app for sensors. The iOS app (PL12) comes once
+gives the targets and the timing and points to the app for sensors (until the app reads sensors,
+see the amendment of 2026-11-29 below). The iOS app (PL12) comes once
 the Android app is finished, without waiting for an iOS device: built and tested in CI on the iOS
-simulator and run by the owner on an Apple silicon Mac; checks on a real iPhone stay owner items. **Amended (owner, 2026-11-29, #997):** until a rider build of the app reads
+simulator and run by the owner on an Apple silicon Mac; checks on a real iPhone stay owner items.
+**Amended (owner, 2026-11-29, #997):** until a rider build of the app reads
 sensors, the iPhone page says that the targets and the timing still work and that sensor readings
 are not available in the current iPhone build; it points to the app for sensors only once a
 sensor-capable rider build exists.
@@ -547,7 +549,7 @@ strong at the scene and weak at the application; web technology is the reverse.
 | Television or any other screen | Anything with a browser | Android TV; no Apple TV | Apple TV, Android TV, consoles | Consoles |
 | Virtual reality later | Yes (WebXR) | Yes | Yes | Yes |
 | A rich 3D scene | Good, built in code; fewer ready-made tools | Full engine with an editor | Full engine, largest ecosystem | Highest fidelity |
-| Bluetooth sensors | Built in on desktop and Android; on iPhone through the installed app (PL12), which reads them natively in both modes (owner, 2026-11-24) | Community plugins; desktop confirmed, phones not confirmed | Third-party plugins | Third-party plugins |
+| Bluetooth sensors | Built in on desktop and Android; on iPhone through the installed app (PL12), which reads them natively in both modes (owner, 2026-11-24), once its rider build reads sensors (owner, 2026-11-29, #997) | Community plugins; desktop confirmed, phones not confirmed | Third-party plugins | Third-party plugins |
 | Sign-in, forms, lists, the website | Native ground | Awkward | Awkward | Awkward |
 | One code base for the room's screen, the phone and the website | **Yes** | No: phone page and website are separate web code anyway | No | No |
 | Agents can build it, test it and check screenshots | Best | Good (text scenes, headless runs) | Harder (editor licence in CI, heavy asset files) | Poor |
