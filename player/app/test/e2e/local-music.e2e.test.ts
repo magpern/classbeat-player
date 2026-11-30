@@ -108,17 +108,19 @@ test("Start, held at the class start until the first file is cued, then Resume: 
     setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
   });
   // The page records the moment a source is removed (the silence cue), so a poll cannot miss it when the next
-  // file's cue follows a few ms later. Sources already empty now count as emptied (nothing left to remove).
+  // file's cue follows a few ms later. The flag is set only when that removal leaves both room sources empty,
+  // and it is cleared just before Start, so nothing that happens before Start (a probe cue, an empty slot 1)
+  // can set it.
   await room.evaluate(() => {
     const w = window as unknown as { __emptied: boolean };
     const els = ["local-a", "local-b"].map((id) => document.querySelector<HTMLAudioElement>(`#${id}`)!);
-    w.__emptied = els.every((el) => el.getAttribute("src") === null);
+    w.__emptied = false;
     // An empty slot is cued by removeAttribute("src") (renderer/room-local.ts); note it at the call itself.
     for (const el of els) {
       const remove = el.removeAttribute.bind(el);
       el.removeAttribute = (name: string): void => {
-        if (name === "src") w.__emptied = true;
         remove(name);
+        if (name === "src" && els.every((x) => x.getAttribute("src") === null)) w.__emptied = true;
       };
     }
   });
@@ -128,6 +130,12 @@ test("Start, held at the class start until the first file is cued, then Resume: 
   // class at its start, waits for the first file to be cued, and Resumes. Where the class is no longer depends
   // on runner speed; the product's late join (unit-tested in local-player.test.ts) stays as designed.
   const startedAt = Date.now();
+  // Start sends a silence cue only if the last cue was not already empty (local-player.ts silence()), so when the
+  // probes have finished the sources are empty and no removal will follow: count them as emptied right now.
+  await room.evaluate(() => {
+    const w = window as unknown as { __emptied: boolean };
+    w.__emptied = ["local-a", "local-b"].every((id) => document.querySelector<HTMLAudioElement>(`#${id}`)!.getAttribute("src") === null);
+  });
   await command("start");
   await command("pause");
   // Start empties the probe's <audio> (the shell silences them), and that cue reaches the room a moment after
