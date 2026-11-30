@@ -147,6 +147,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       }, 50);
       setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
       let phase = 0;
+      if (who !== "local-music") return;
       let busy = false;
       setInterval(() => {
         if (busy) return;
