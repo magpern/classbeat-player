@@ -27,6 +27,18 @@ const REDIRECTS = ["/", "/account"].map((path) => {
   assert.equal(page.kind, "redirect", path);
   return { path, to: page.kind === "redirect" ? page.to : "" };
 });
+/** The trap's kinds that fail a state: each is something the page may not do, or a hook not in place. */
+const FAILS = ["storage", "cookie", "indexeddb", "cache", "console", "csp", "markup", "script", "realm", "missing"];
+
+/** XSLTProcessor's hooks, the only ones that may be `absent`: on a browser with no XSLTProcessor (#1002). */
+const XSLT_HOOKS = ["XSLTProcessor.transformToFragment", "XSLTProcessor.transformToDocument"];
+
+/**
+ * For the XSLT markup checks on a browser that has dropped XSLTProcessor: a stand-in with the same
+ * methods, so the trap's wrapping of them is still run. A browser that has it keeps its own.
+ */
+const XSLT_STAND_IN = "if (!('XSLTProcessor' in globalThis)) globalThis.XSLTProcessor = class XSLTProcessor { transformToFragment() { return null; } transformToDocument() { return null; } };";
+
 const redirectOf = (state: { readonly path: string }): string | null => REDIRECTS.find((r) => r.path === new URL(state.path, ORIGIN).pathname)?.to ?? null;
 
 let browser: Browser;
@@ -166,7 +178,7 @@ describe("nothing secret leaves the page, in any state", () => {
       // The session is the server's HttpOnly cookie: the page never reads or writes a cookie, and
       // keeps nothing in storage, IndexedDB or the cache. Nothing is turned into markup or an event
       // handler, every hook of the trap is in place, and no other realm (where the trap is not) is opened.
-      assert.deepEqual(seen.filter((t) => ["storage", "cookie", "indexeddb", "cache", "console", "csp", "markup", "script", "realm", "missing"].includes(t.kind)), []);
+      assert.deepEqual(seen.filter((t) => FAILS.includes(t.kind)), []);
       assert.deepEqual(site.realms, [], "another realm: a frame, a page or a worker");
       assert.deepEqual(site.console.filter((c) => !c.includes("Failed to load resource")), []);
       assert.deepEqual(site.external, [], "a request to another origin");
@@ -277,8 +289,10 @@ describe("the markup trap", () => {
   for (const [kind, table] of [["markup", calls], ["script", handlers]] as const) {
     for (const [detail, code] of table) {
       it(`notes ${detail}`, async () => {
-        const site = await openSite(browser, "/sign-in", { width: 390, height: 844 });
-        // These APIs exist in the Chromium the tests run on, so a missing one is a failure, not a skip.
+        // These APIs exist in the Chromium the tests run on, so a missing one is a failure, not a skip;
+        // XSLTProcessor alone may be absent there (#1002), and then a stand-in is wrapped instead.
+        const before = XSLT_HOOKS.includes(detail) ? XSLT_STAND_IN : undefined;
+        const site = await openSite(browser, "/sign-in", { width: 390, height: 844, before });
         await site.page.evaluate(`(() => { ${code}; })()`);
         assert.ok((await traps(site.page)).some((t) => t.kind === kind && t.detail === detail), `${detail} not noted`);
         await site.context.close();
@@ -339,11 +353,46 @@ describe("the markup trap", () => {
 
   it("has every hook in place, and a hook whose API is missing is noted, not skipped", async () => {
     const whole = await openSite(browser, "/sign-in", { width: 390, height: 844 });
-    assert.deepEqual((await traps(whole.page)).filter((t) => t.kind === "missing"), []);
+    const all = await traps(whole.page);
+    assert.deepEqual(all.filter((t) => t.kind === "missing"), []);
+    // Nothing is absent but XSLTProcessor's hooks, and those only on a browser with no XSLTProcessor (#1002).
+    const hasXslt = await whole.page.evaluate("'XSLTProcessor' in globalThis");
+    assert.deepEqual(all.filter((t) => t.kind === "absent").map((t) => t.detail), hasXslt ? [] : XSLT_HOOKS);
     await whole.context.close();
-    const site = await openSite(browser, "/sign-in", { width: 390, height: 844, before: "delete Element.prototype.setAttributeNode; delete Document.parseHTML; delete XMLHttpRequest.prototype.responseXML; delete globalThis.XSLTProcessor; delete HTMLAnchorElement.prototype.href; delete HTMLAreaElement.prototype.protocol;" });
+    const site = await openSite(browser, "/sign-in", { width: 390, height: 844, before: "delete Element.prototype.setAttributeNode; delete Document.parseHTML; delete XMLHttpRequest.prototype.responseXML; delete HTMLAnchorElement.prototype.href; delete HTMLAreaElement.prototype.protocol;" });
     const missing = (await traps(site.page)).filter((t) => t.kind === "missing").map((t) => t.detail);
-    for (const m of ["setAttributeNode", "Document.parseHTML", "XMLHttpRequest.responseXML", "XSLTProcessor.transformToFragment", "HTMLAnchorElement.href", "HTMLAnchorElement.protocol", "HTMLAreaElement.protocol"]) assert.ok(missing.includes(m), `${m}: ${missing.join(", ")}`);
+    for (const m of ["setAttributeNode", "Document.parseHTML", "XMLHttpRequest.responseXML", "HTMLAnchorElement.href", "HTMLAnchorElement.protocol", "HTMLAreaElement.protocol"]) assert.ok(missing.includes(m), `${m}: ${missing.join(", ")}`);
+    await site.context.close();
+  });
+
+  // An XSLTProcessor that is there in any form but cannot be wrapped fails the checks, exactly as
+  // any other hook that is not in place (#1002): only a browser with no such global may skip it.
+  const unwrappable: [string, string, string[]][] = [
+    ["a constructor without the methods", "globalThis.XSLTProcessor = class XSLTProcessor {};", XSLT_HOOKS],
+    ["a constructor with one method", "globalThis.XSLTProcessor = class XSLTProcessor { transformToDocument() { return null; } };", ["XSLTProcessor.transformToFragment"]],
+    ["a function with no prototype", "globalThis.XSLTProcessor = () => null;", XSLT_HOOKS],
+    ["not a function", "globalThis.XSLTProcessor = {};", XSLT_HOOKS],
+    ["undefined, but defined", "globalThis.XSLTProcessor = undefined;", XSLT_HOOKS],
+    ["the browser's own with its methods removed", "if ('XSLTProcessor' in globalThis) { delete XSLTProcessor.prototype.transformToFragment; delete XSLTProcessor.prototype.transformToDocument; } else globalThis.XSLTProcessor = class XSLTProcessor {};", XSLT_HOOKS],
+  ];
+  for (const [name, before, missed] of unwrappable) {
+    it(`notes an XSLTProcessor that is there but cannot be wrapped as missing, not absent: ${name}`, async () => {
+      const site = await openSite(browser, "/sign-in", { width: 390, height: 844, before });
+      const seen = await traps(site.page);
+      assert.deepEqual(seen.filter((t) => t.kind === "missing").map((t) => t.detail), missed);
+      assert.deepEqual(seen.filter((t) => t.kind === "absent"), []);
+      // So every state check above would fail on it.
+      assert.ok(seen.some((t) => FAILS.includes(t.kind)));
+      await site.context.close();
+    });
+  }
+
+  it("notes an XSLTProcessor the browser does not have as absent, and the checks pass (#1002)", async () => {
+    const site = await openSite(browser, "/sign-in", { width: 390, height: 844, before: "delete globalThis.XSLTProcessor;" });
+    await settled(site);
+    const seen = await traps(site.page);
+    assert.deepEqual(seen.filter((t) => t.kind === "absent").map((t) => t.detail), XSLT_HOOKS);
+    assert.deepEqual(seen.filter((t) => FAILS.includes(t.kind)), []);
     await site.context.close();
   });
 });
