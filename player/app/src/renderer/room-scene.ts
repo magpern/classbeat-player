@@ -6,7 +6,7 @@ import "../../../scene/render/join/scene-join.css";
 import { mountScene } from "../../../scene/render/join/mount.ts";
 import type { RoomFrame } from "../core/room/frame.ts";
 import { onFrame } from "./room-frame-event.ts";
-import { frameRateLogger, offLogger } from "./room-scene-log.ts";
+import { frameRateLogger, reasonLogger } from "./room-scene-log.ts";
 
 // The scene draws what the shell feeds the room window through its preload (`window.room`); a page without that bridge has no class to draw,
 // so it builds no WebGL context at all. Nor does a page opened with `?scene=off` (a window that only looks at the plain screen or asks for audio,
@@ -22,15 +22,14 @@ if ((window as unknown as { room?: unknown }).room !== undefined && !location.se
     const root = document.getElementById("scene-join");
     if (root) document.body.append(root);
     scene = mountScene({ reducedMotion, visible: () => !document.hidden, onSecond: frameRateLogger() });
-    // The scene's reason for giving way goes in the same log as its frame rates: `data-scene` flips to off after the join has set `why`.
-    const joined = scene;
-    const logOff = offLogger(() => joined.why);
-    new MutationObserver(() => logOff(document.documentElement.dataset.scene)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scene"] });
     if (latest !== null) scene.push(latest);
   };
+  // The scene's reason for not being shown goes in the same log as its frame rates, read after each frame the plain screen announces.
+  const logReason = reasonLogger();
   onFrame(window, (frame) => {
     latest = frame;
     scene?.push(frame);
+    if (scene !== null) logReason(scene.why);
   });
   document.addEventListener("visibilitychange", start);
   start();
