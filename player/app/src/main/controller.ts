@@ -95,9 +95,9 @@ export function createController(now: () => number = () => performance.now(), re
     const wc = target();
     const live = wc && !wc.isDestroyed() && !wc.isCrashed() ? wc : null;
     if (live === null && watchers.length === 0) return;
-    const snap = snapshot();
-    live?.send(CH_UPDATE, snap);
-    for (const w of watchers) w(snap);
+    const ts = Date.now(); const snap = snapshot(); const tsd = Date.now() - ts; if (tsd > 50) ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} snapshot() took ${tsd}`); // TEMP-TRACE
+    const tl = Date.now(); live?.send(CH_UPDATE, snap); const tld = Date.now() - tl; if (tld > 50) ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} send took ${tld}`); // TEMP-TRACE
+    for (const [i, w] of watchers.entries()) { const t0 = Date.now(); w(snap); const dt = Date.now() - t0; if (dt > 50) ((globalThis as unknown as { __tr?: string[] }).__tr ??= []).push(`${Date.now()} watcher ${i} took ${dt}`); } // TEMP-TRACE
   };
 
   // Only a follower that can load a playlist is ever asked to (macOS, Linux; a test's fake).
