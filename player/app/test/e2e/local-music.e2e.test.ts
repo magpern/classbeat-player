@@ -131,7 +131,7 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   await tr("cued, before resume"); // TEMP-TRACE
   await command("resume");
   await tr("after resume"); // TEMP-TRACE
-  try { await waitFor(async () => (await playing()).length === 1, 5_000, "TEMP"); } catch { await sleep(300); await tr("5 s after resume"); console.log("TRACE\n" + TR.join("\n") + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
+  try { await waitFor(async () => (await playing()).length === 1, 5_000, "TEMP"); } catch { await sleep(300); await tr("5 s after resume"); console.log("TRACE\nMAIN " + JSON.stringify(await app.evaluate(() => (globalThis as unknown as { __tr?: string[] }).__tr)) + "\n" + TR.join("\n") + "\nBEFORE " + JSON.stringify(before)); } // TEMP-TRACE
 
   await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
   const [a] = await playing();
