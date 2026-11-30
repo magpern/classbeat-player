@@ -18,12 +18,10 @@ export interface CheckDeps {
 export function askCheck(d: CheckDeps, run: Run): void {
   if (run.checking || d.now() - run.checkedAt < RECHECK_MS) return;
   run.checking = true;
-  (globalThis as unknown as { __tr?: string[] }).__tr?.push(`${Date.now()} prestart check asked`); // TEMP-TRACE
   run.checkedAt = d.now();
   void d.check(run.doc).then(
     (a) => {
       run.checking = false;
-      (globalThis as unknown as { __tr?: string[] }).__tr?.push(`${Date.now()} prestart check answered ${a === null ? "null" : "ok"}`); // TEMP-TRACE
       if (a !== null) run.check = a;
     },
     () => {
@@ -44,4 +42,3 @@ export function stopRecheck(d: CheckDeps, run: Run): void {
   run.checking = false;
   d.cancelCheck();
 }
-export const TR = (m: string): void => { const g = globalThis as unknown as { __tr?: string[] }; (g.__tr ??= []).push(`${Date.now()} ${m}`); }; // TEMP-TRACE

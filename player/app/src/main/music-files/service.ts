@@ -60,9 +60,7 @@ export function createMusicFiles(d: MusicFilesDeps): MusicFiles {
 
   /** Runs `body` alone, or answers null while another run is going. */
   const exclusive = async (check: boolean, body: (run: Run, gen: number) => Promise<FindAnswer>): Promise<FindAnswer | null> => {
-    const tr = (m: string): void => { (globalThis as unknown as { __tr?: string[] }).__tr?.push(`${Date.now()} svc ${m}`); }; // TEMP-TRACE
-    if (current !== null) { tr(`busy check=${String(check)}`); return null; } // TEMP-TRACE
-    tr(`begin check=${String(check)}`); // TEMP-TRACE
+    if (current !== null) return null;
     const run: Run = { stopped: false, check };
     current = run;
     try {
@@ -71,7 +69,6 @@ export function createMusicFiles(d: MusicFilesDeps): MusicFiles {
       return FAILED;
     } finally {
       if (current === run) current = null;
-      tr(`end check=${String(check)}`); // TEMP-TRACE
     }
   };
 

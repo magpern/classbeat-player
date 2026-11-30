@@ -22,7 +22,7 @@ import { classTimeOf, fadeOf, ownerAt, slotsAt } from "../../core/music-files/lo
 import { reportAge } from "../../core/room/report-age.ts";
 import type { Snapshot } from "../../core/snapshot.ts";
 import type { LocalPlays } from "./local-plays.ts";
-import { askCheck, stopRecheck, TR } from "./local-check.ts";
+import { askCheck, stopRecheck } from "./local-check.ts";
 import { CHECK_TIMEOUT_MS, JUMP_MS, RECHECK_MS, UNANSWERED_MS, runOf, songTitle } from "./local-run.ts";
 import type { LocalPlayState, Slot } from "./local-run.ts";
 
@@ -66,7 +66,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   let seq = 0;
 
   const musicNow = (): number => run.music.t + (run.music.running ? d.now() - run.music.at : 0);
-  const send = (playing: boolean): void => { TR(`cue send playing=${String(playing)}`); // TEMP-TRACE
+  const send = (playing: boolean): void => {
     seq += 1;
     const t = musicNow();
     const slotCue = (s: Slot | null): LocalSlotCue => (s === null || run.timing === null ? EMPTY_SLOT : { url: localPlayUrl(s.play.id), positionMs: Math.max(0, t - run.timing.songs[s.k]!.startMs), fade: fadeOf(run.timing, s.k) });
@@ -156,7 +156,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   /** At Start: the check again, then the mode policy; local playback begins at the class time the controller has reached. */
   const recheck = (): void => {
     const mine = run;
-    const done = (a: FindAnswer | null): void => { TR(`done answer=${a === null ? "null" : "ok"} checking=${String(mine.checking)}`); // TEMP-TRACE
+    const done = (a: FindAnswer | null): void => {
       if (run !== mine || !mine.starting) return;
       // The files service was busy (a check of the list's own): asked again when it is free, until CHECK_TIMEOUT_MS.
       if (a === null && d.now() - mine.startedAt < CHECK_TIMEOUT_MS) return void (mine.retryAt = d.now() + RECHECK_MS);
@@ -182,12 +182,12 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       const running = last.status === "running";
       const t = d.now();
       const classMs = last.classMs + (running ? t - last.at : 0);
-      mine.state = { kind: "playing" }; TR("playing"); // TEMP-TRACE
+      mine.state = { kind: "playing" };
       mine.clock = { classMs, at: t, running };
       mine.music = { t: classMs, at: t, running };
       place(true, false, running);
     };
-    mine.rechecking = true; TR("recheck asked"); // TEMP-TRACE
+    mine.rechecking = true;
     const settled = (a: FindAnswer | null): void => {
       mine.rechecking = false;
       done(a);
@@ -219,7 +219,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
         run.started = true;
         silence();
         // A file may have changed since the class opened: the check runs again before anything plays.
-        run.starting = true; TR("start snapshot"); // TEMP-TRACE
+        run.starting = true;
         run.startedAt = d.now();
         run.last = { status, classMs, at: d.now() };
         run.state = { kind: "checking" };
@@ -251,7 +251,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       }
       playing(classMs, running, statusChanged);
     },
-    report(r) { TR(`report seq=${String(r.seq)} slot=${String(r.slot)}`); // TEMP-TRACE
+    report(r) {
       if (run.cue === null || r.seq !== run.cue.seq || run.timing === null) return;
       const slot = run.slots[r.slot];
       if (slot === null) return;
