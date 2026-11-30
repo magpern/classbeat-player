@@ -60,4 +60,26 @@ expect fail "mutation: the iOS marker comes after xcodebuild" "$tmp/imove"
 sed '/Check the iOS screenshots are all from this run/,+3 d' "$wf" >"$tmp/iorder"
 sed -i "/Verify the built app (plists/i\\      - name: Check the iOS screenshots are all from this run\n        id: ios_fresh\n        if: always()\n        run: true" "$tmp/iorder"
 expect fail "mutation: the iOS check comes after the upload" "$tmp/iorder"
+# #1016: the Android pairing shots upload is pinned too.
+amutate() { # amutate <out> <sed expression>: edits only inside the android-screenshots step
+  sed "/name: android-screenshots/,/retention-days/ $2" "$wf" >"$1"
+  if cmp -s "$wf" "$1"; then echo "FAIL mutation changed nothing" >&2; fail=1; fi
+}
+amutate "$tmp/adir" 's#pairing-shots/\*\.png#pairing-shots/#'
+expect fail "mutation: the whole Android directory" "$tmp/adir"
+amutate "$tmp/aglob" 's#path: .*#path: player/mobile/android/*#'
+expect fail "mutation: a wider Android glob" "$tmp/aglob"
+amutate "$tmp/amulti" 's#path: .*#path: |\n            player/mobile/android/app/build/pairing-shots/*.png\n            player/mobile/.env#'
+expect fail "mutation: an extra file in the Android upload" "$tmp/amulti"
+grep -v 'name: android-screenshots' "$wf" >"$tmp/agone"
+expect fail "mutation: the Android upload is missing" "$tmp/agone"
+sed "s#steps.android_tests.outcome == 'success'#true#" "$wf" >"$tmp/agate"
+expect fail "mutation: the Android upload is not gated on the tests" "$tmp/agate"
+sed 's#id: android_tests#id: other#' "$wf" >"$tmp/aid"
+expect fail "mutation: the Android test step loses its id" "$tmp/aid"
+# The upload step moved before the test step: swap the names so the upload's line number is the smaller one.
+sed -e 's#- name: JVM unit tests and both APKs#- name: TMPSWAP#' \
+  -e 's#- name: Keep the Android pairing screenshots#- name: JVM unit tests and both APKs#' \
+  -e 's#- name: TMPSWAP#- name: Keep the Android pairing screenshots#' "$wf" >"$tmp/aorder"
+expect fail "mutation: the Android upload comes before the test step" "$tmp/aorder"
 exit "$fail"
