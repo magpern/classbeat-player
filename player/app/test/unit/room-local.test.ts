@@ -133,3 +133,17 @@ test("one decode's loadedmetadata and durationchange are one report, so they nev
   r.a.fire("loadedmetadata");
   assert.equal(r.reports.length, 4);
 });
+
+test("a play() that a later pause cue aborted is not a failed file; one nothing aborted is", async () => {
+  const aborted = rig(true);
+  aborted.driver.cue(cue(1, true, slot(URL_A, 0)));
+  // The browser rejects the pending play() with an AbortError when the pause lands, after both calls returned.
+  aborted.driver.cue(cue(2, false, slot(URL_A, 0)));
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(aborted.reports, []);
+  const refused = rig(true);
+  refused.driver.cue(cue(1, true, slot(URL_A, 0)));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(refused.reports.length, 1);
+  assert.equal(refused.reports[0]![4], true);
+});
