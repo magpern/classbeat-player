@@ -99,6 +99,13 @@ for (const [label, mutate] of OPENINGS) {
   });
 }
 
+test("the closed-shape check refuses a non-list anyOf inside a condition", () => {
+  const doc = load(join(V1, "ack.schema.json"));
+  assert.deepEqual(problems(doc), []);
+  doc.if = { anyOf: { type: "null" } };
+  assert.notDeepEqual(problems(doc), []);
+});
+
 // The labels, in order, pinned in schema/python/tests/test_live_guards.py too: a check dropped
 // from one suite fails there.
 const OPENING_LABELS = [

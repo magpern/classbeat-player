@@ -284,6 +284,13 @@ def test_the_closed_shape_check_refuses_every_opening(label: str, mutate: Any) -
     assert problems(doc) != [], label
 
 
+def test_the_closed_shape_check_refuses_a_non_list_any_of_inside_a_condition() -> None:
+    doc = schema("ack")
+    assert problems(doc) == []
+    doc["if"] = {"anyOf": {"type": "null"}}
+    assert problems(doc) != []
+
+
 # The same labels, in the same order, are pinned in ts/test/live.test.ts: a check dropped from
 # one suite fails there.
 OPENING_LABELS = [

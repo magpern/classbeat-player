@@ -57,6 +57,8 @@ export function problems(root: unknown): string[] {
     for (const [name, sub] of Object.entries(isNode(node.properties) ? node.properties : {})) {
       condition(sub, `${path}/properties/${name}`);
     }
+    // Python flags a non-list anyOf (live_shape.py); never skip it silently.
+    if (node.anyOf !== undefined && !Array.isArray(node.anyOf)) out.push(`${path}/anyOf: a condition's anyOf must be a list`);
     (Array.isArray(node.anyOf) ? node.anyOf : []).forEach((sub, i) => condition(sub, `${path}/anyOf/${i}`));
     for (const key of [...NARROWING, "contains"]) if (key in node) condition(node[key], `${path}/${key}`);
   };
