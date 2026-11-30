@@ -84,7 +84,10 @@ The rider page (`web/src/rider/`) gets a "Connect a sensor" control. Only one fi
 of section 1; a new web guard pins that and bans every write call in all of `web/src/`. The
 rider page takes its `SensorSource` from its entry point: the web rider page's entry passes the
 Web Bluetooth source, and every other entry passes an "unavailable" source. Where the
-browser has no Web Bluetooth, the page says so, and on an iPhone points to the installed app (amended, owner 2026-11-24; plan section 7).
+browser has no Web Bluetooth, the page says so. On an iPhone it says that the targets and the
+timing still work and that sensor readings are not available in the current iPhone build; it
+points to the installed app only once a rider build of the app reads sensors (section 6)
+(amended, owner 2026-11-24; amended again, owner 2026-11-29, #997; plan section 7).
 The rider's readings stay on the rider's phone: in this ADR nothing is sent to the session. No
 player bundle contains `web-bluetooth.ts` or any `navigator.bluetooth`: a test builds every
 shipped player bundle, the desktop renderer's and each of `player/mobile/`'s entry points
