@@ -252,7 +252,14 @@ first focus on Cancel (#1020, #1022), and CI failing when the Android pairing sh
 #1028), the room-scene e2e holding the clock until the first frame (#1024, #1029), an end-to-end
 test of local music playback in the desktop app (#1025, #1032) and the room-scene e2e asserting
 the scene's kill reason (#1030, #1031; the `setQuality` throw on Plain is reached only when the
-"too slow" kill is removed, so it is not a defect).
+"too slow" kill is removed, so it is not a defect). A second hardening wave, all merged: the
+desktop e2e tests tightened (#1035, #1043; it found that keep-awake is taken again after the
+presenter closes and released only at quit, harmless while the app quits with its last window,
+#1045), backend lock and notice tests (#1036, #1042; signing out everywhere now notifies only when
+a session ended), the live-schema guard pinning a duplicate ack's null reason (#1037, #1040; the
+rest was already on main), the website resending once after a busy answer on link completion and
+passkey addition as well as passkey sign-in (#1038, #1044), and the release workflow's
+permissions and checks pinned (#1039, #1041).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -372,17 +379,14 @@ Merged: #30 and its findings (#53).
 
 - Mobile, from #1001 and #1020: on the iOS tablet in landscape the countdown line ends about 14 pt
   from the steps column; the issue that builds the iOS class list must require a native `source`.
-- Player e2e, from #1032 and #1031: the local-music "second song" wait can be met while song 1
-  still sounds, and nothing asserts status `ended` with the clock held at the class end; the scene
-  log test never shows the same reason logged again after a fresh try; the room-scene e2e's new
-  block sits between an older comment and its code; the clock is held only until the first frame.
+- Player e2e, from #1029: the room-scene e2e holds the clock only until the first frame.
 
-- PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; nothing
-  pins `pull-requests: write` to the `publish` job alone (test-release-player.sh); the "not among
-  the release's files" check in test-site-releases-json.mjs is not shown to fail; the no-change
-  check compares the tagged commit's `releases.json` while the branch is cut from `main`
-  (release-player.yml); the `deps.openPage` pin in macos-shell.test.ts misses an alias; the
-  release bot's pull request carries no issue link or footer and still needs a review.
+- PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; the
+  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the guard's comment says
+  no job gains a write scope, but it checks only `pull-requests` and `contents`; the site step
+  should read `main`'s sha first and the file at that sha; the site step runs inside `publish`, so
+  its failure leaves the APK unattached; the release bot's pull request is opened with
+  `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review.
 - PL7, older: the #791 fixture names; `readingOf` tolerates extra keys; spec and code shot names
   differ; feed.ts drops tags over 64 characters; the room-worst-pattern mock-ups say "freely";
   a typo in rider-sensor-stages.ts; the #784 guard note; the #795 runbook nits.
@@ -408,29 +412,22 @@ Merged: #30 and its findings (#53).
   the app"; one word when the panel is next touched (#143 design review). The #143 source test
   of the wiring catches a deleted line, not a semantic change; moving that glue into a unit-tested
   module, and making the drop callback of `registerHandlers` required (#143 review).
-- Backend: from the #160 review, a table test that only 55P03 counts as `busy` (N1), a test that
-  a transaction goes on after a timed-out `lock_additions` (N2), and `passkey_policy.py` at 157
-  lines (N3).
-- Player: from the #156 review, e2e tests 11 and 12 should also assert that `did-navigate` never
-  fires and the session preload never runs; `refuseLoose` calls `isDestroyed`, `console.error`
-  and `close` outside its `try`; a timeout on each e2e test. From the #159 review, nothing tests
-  the keep-awake release on presenter `closed` and `will-quit` in `main.ts`.
-- Screens: the website should resend after `Retry-After` on link completion and passkey
-  addition as well as passkey sign-in (#160; for #144).
+- Backend: `passkey_policy.py` at 157 lines (#160 N3).
+- Player: from the #156 review, `refuseLoose` calls `isDestroyed`, `console.error` and `close`
+  outside its `try`. Keep-awake taken again after the presenter closes: #1045.
+- Screens, from #1044: the comment at the top of `resend.ts` should name the 503 case; a blank
+  line dropped in `site-states.ts`; on a phone at 200 % text the email placeholder is clipped in
+  the waiting sign-in state (design review, older than #1044).
 - Screens: the one-display rehearsal room window draws a narrow strip at about 490 px wide; an
   issue if instructors find it unreadable (#151 design review). The presenter spec (PL5) should
   say one line on the fallback where the room window sits behind the presenter.
 - Player: pairing keychain notes from #89 (the redundant chmod, the cleanup error, a two-origin
   test).
 
-- Backend: from the #164 review, `lock_additions` swallowing an error other than 55P03 survives
-  the tests. From the #175 review: "a refused revoke sends no notice" rests on the route's
-  rollback, so a function-level test and a test of the refused-session route (N1); the rollback
-  test should check the device is still active (N2); `end_all_sessions` notifies with nothing
-  ended (N3, harmless); a comment that a future stub needs a fail-closed test (N4).
-- Contract: from the #176 reviews, the shape check should require `maxLength` on strings (ADR
-  0005 says strings are bounded; all are today); the TS suite covers 16 of the Python suite's 21
-  ways of opening a schema; `duplicate` always has a null reason.
+- Backend, from #1042: no test that signing out everywhere with only the caller's session sends
+  exactly one notice (N1); a docstring (N2).
+- Contract, from #1040: the TS shape check skips an `anyOf` that is not a list where the Python
+  one flags it; Ajv refuses that shape when it compiles, so nothing gets through (N2).
 - Player: from the #165 review, the hardening and wiring checks are source regexes; the #165
   Developer notes one outer `try` in `refuse-loose.ts` that no test reaches. A one-off macOS hang in `room-window-lifecycle`
   test 2 is unexplained; its steps now fail within 10 s naming the step.

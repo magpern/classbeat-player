@@ -167,15 +167,18 @@ labels, so only one request is open.
 | Signed out | Note "You are signed out" | `POST sign-out` (204) | [signed out](mockups/site-signed-out.html) |
 | Account deleted | Note "Your account was deleted", "Devices remove their saved classes the next time they connect" | `POST account/delete` (204) | [deleted](mockups/site-account-deleted.html) |
 
-**A busy passkey answer is sent again once** (ADR 0002, section 10). A 429 from
-`POST sign-in/passkey` with `Retry-After: 1` means another sign-in from the same network
-connection was still being checked, and nothing was used up. The page waits for `Retry-After`,
-then sends the same signed answer once more, with no second prompt; "Waiting for a passkey" stays
-on the page meanwhile. What the resend brings is shown as usual: signed in, "Passkey failed",
-"Passkey limit", or, when it is busy again, "Passkey wait" with "Please try again in a moment".
-There is never a second resend. A 429 from the options, or one with a longer wait or none, is not
-sent again. The signed answer is held in the page's memory for that one resend only: it is never
-stored and never logged.
+**A busy answer is sent again once** (ADR 0002, section 10). Three requests may meet one: the
+signed passkey answer (`POST sign-in/passkey`), the link completion (`POST sign-in/complete`) and
+the passkey addition (`POST passkeys`). A busy answer is a 429, or a 503 such as a proxy gives,
+with `Retry-After` of at most 1 second. For the passkey sign-in it means another sign-in from the
+same network connection was still being checked, and nothing was used up. The page waits for
+`Retry-After`, then sends the same request once more, with no second prompt; its waiting state
+("Waiting for a passkey", or the link's and the addition's own waiting text) stays on the page
+meanwhile. What the resend brings is shown as usual: for the passkey sign-in, signed in, "Passkey
+failed", "Passkey limit", or, when it is busy again, "Passkey wait" with "Please try again in a
+moment"; for the other two, their own states. There is never a second resend. A 429 from the
+options, or one with a longer wait or none, is not sent again. The request's body is held in the
+page's memory for that one resend only: it is never stored and never logged.
 
 **The last second of the failed sign-ins' limit.** A refusal for that limit in the last second of
 its window also carries `Retry-After: 1`, and the page cannot tell it from a busy answer. It is
