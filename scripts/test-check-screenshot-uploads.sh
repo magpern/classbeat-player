@@ -48,4 +48,16 @@ sed '/Check the iOS screenshots are all from this run/,+2 d' "$wf" >"$tmp/ifresh
 expect fail "mutation: the iOS freshness check is removed" "$tmp/ifresh"
 sed '/Mark the start of the iOS test run/,+1 d' "$wf" >"$tmp/imark"
 expect fail "mutation: the iOS run-start marker is removed" "$tmp/imark"
+sed "s#if: always() && steps.ios_fresh.outcome != 'failure'#if: always()#" "$wf" >"$tmp/igate"
+expect fail "mutation: the iOS upload is not gated on the check" "$tmp/igate"
+sed 's#id: ios_fresh#id: other#' "$wf" >"$tmp/iid"
+expect fail "mutation: the iOS check loses its id" "$tmp/iid"
+# Marker step moved after xcodebuild: delete it and re-append it at the end of the file's ios steps (after the upload).
+sed '/Mark the start of the iOS test run/,+1 d' "$wf" >"$tmp/imove"
+sed -i "/Verify the built app (plists/i\\      - name: Mark the start of the iOS test run\n        run: touch \"\$RUNNER_TEMP/ios-run-start\"" "$tmp/imove"
+expect fail "mutation: the iOS marker comes after xcodebuild" "$tmp/imove"
+# The freshness check moved after the upload.
+sed '/Check the iOS screenshots are all from this run/,+3 d' "$wf" >"$tmp/iorder"
+sed -i "/Verify the built app (plists/i\\      - name: Check the iOS screenshots are all from this run\n        id: ios_fresh\n        if: always()\n        run: true" "$tmp/iorder"
+expect fail "mutation: the iOS check comes after the upload" "$tmp/iorder"
 exit "$fail"

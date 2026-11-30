@@ -563,11 +563,14 @@ jobs:
       - name: Export the XCTest screenshots
         if: always()
         run: bash scripts/export-xcresult-screenshots.sh "$RUNNER_TEMP/ios-tests.xcresult" "$RUNNER_TEMP/ios-screenshots"
+      # id + the upload's condition: a failed check (a stale shot) stops the upload, while a red test run with fresh
+      # shots still uploads (#1004).
       - name: Check the iOS screenshots are all from this run
+        id: ios_fresh
         if: always()
         run: bash scripts/check-ios-shots-fresh.sh "$RUNNER_TEMP/ios-screenshots" "$RUNNER_TEMP/ios-run-start"
       - name: Keep the iOS screenshots
-        if: always()
+        if: always() && steps.ios_fresh.outcome != 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-screenshots

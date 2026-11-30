@@ -34,4 +34,21 @@ check ios-screenshots '${{ runner.temp }}/ios-screenshots/*.png'
 for needle in 'touch "$RUNNER_TEMP/ios-run-start"' 'scripts/check-ios-shots-fresh.sh "$RUNNER_TEMP/ios-screenshots" "$RUNNER_TEMP/ios-run-start"'; do
   grep -qF -- "$needle" "$wf" || { echo "check-screenshot-uploads: $wf lacks: $needle" >&2; exit 1; }
 done
-echo "ok ios-screenshots is checked for stale shots before upload"
+line() { grep -nF -- "$1" "$wf" | head -n1 | cut -d: -f1; }
+m="$(line '- name: Mark the start of the iOS test run')"
+x="$(line 'xcodebuild test')"
+c="$(line '- name: Check the iOS screenshots are all from this run')"
+u="$(line '- name: Keep the iOS screenshots')"
+if [ -z "$m" ] || [ -z "$x" ] || [ -z "$c" ] || [ -z "$u" ] || ! [ "$m" -lt "$x" ] || ! [ "$c" -lt "$u" ]; then
+  echo "check-screenshot-uploads: the iOS marker must precede xcodebuild and the freshness check must precede the upload" >&2
+  exit 1
+fi
+if ! sed -n "${c},${u}p" "$wf" | grep -qF 'id: ios_fresh'; then
+  echo "check-screenshot-uploads: the iOS freshness check needs id: ios_fresh" >&2
+  exit 1
+fi
+if ! sed -n "${u},\$p" "$wf" | sed -n '1,3p' | grep -qF "steps.ios_fresh.outcome != 'failure'"; then
+  echo "check-screenshot-uploads: the iOS upload must be gated on the freshness check not failing" >&2
+  exit 1
+fi
+echo "ok ios-screenshots is checked for stale shots before upload, and the upload is gated on it"
