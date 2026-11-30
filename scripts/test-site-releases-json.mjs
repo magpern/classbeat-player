@@ -116,6 +116,17 @@ test("a sums file that disagrees with the release is refused", () => {
   for (const sums of bad) assert.throws(() => buildSiteData(releases, sums), Error, JSON.stringify(sums));
 });
 
+test("a file in SHA256SUMS that the release does not hold is refused by name", () => {
+  // The macOS archive is a known archive name but the half release has no such asset: only the
+  // "not among the release's files" check can refuse it, so the message is pinned.
+  const releases = json("releases-half.json");
+  const sha = "a".repeat(64);
+  assert.throws(
+    () => buildSiteData(releases, `${sha}  classbeat-player-macos-x64-unsigned.tar.gz\n`),
+    /not among the release's files/,
+  );
+});
+
 test("an address off github.com is refused", () => {
   const releases = json("releases-half.json");
   releases[0].assets[0].browser_download_url = "https://example.com/x.tar.gz";
