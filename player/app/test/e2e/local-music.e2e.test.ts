@@ -130,7 +130,12 @@ test("Start, held at the class start until the first file is cued, then Resume: 
   // class at its start, waits for the first file to be cued, and Resumes. Where the class is no longer depends
   // on runner speed; the product's late join (unit-tested in local-player.test.ts) stays as designed.
   const startedAt = Date.now();
-  await room.evaluate(() => { (window as unknown as { __emptied: boolean }).__emptied = false; });
+  // Start sends a silence cue only if the last cue was not already empty (local-player.ts silence()), so when the
+  // probes have finished the sources are empty and no removal will follow: count them as emptied right now.
+  await room.evaluate(() => {
+    const w = window as unknown as { __emptied: boolean };
+    w.__emptied = ["local-a", "local-b"].every((id) => document.querySelector<HTMLAudioElement>(`#${id}`)!.getAttribute("src") === null);
+  });
   await command("start");
   await command("pause");
   // Start empties the probe's <audio> (the shell silences them), and that cue reaches the room a moment after
