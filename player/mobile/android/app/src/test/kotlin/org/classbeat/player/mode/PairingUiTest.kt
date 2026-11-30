@@ -87,7 +87,7 @@ class PairingUiTest {
     @Test
     fun `the code arrives and the page does not open`() {
         val (ui, _) = codeShowing()
-        assertEquals(listOf("Open the site", "Cancel"), screens.labels)
+        assertEquals(listOf("Cancel", "Open the site"), screens.labels)
         assertEquals(emptyList<String>(), ports.opened)
         // The countdown, a poll and a return to the app change nothing about that.
         ticker.due!!.run()
@@ -116,7 +116,7 @@ class PairingUiTest {
         screens.press("Open the site")
         assertEquals(listOf("$ORIGIN/pair"), ports.opened)
         assertTrue(service.view() is PairingView.Waiting)
-        assertEquals(listOf("Open the site", "Cancel"), screens.labels)
+        assertEquals(listOf("Cancel", "Open the site"), screens.labels)
     }
 
     @Test
@@ -241,7 +241,7 @@ class PairingUiTest {
         screens.retextWorks = false
         ticker.due!!.run()
         assertEquals(shown + 1, screens.shown)
-        assertEquals(listOf("Open the site", "Cancel"), screens.labels)
+        assertEquals(listOf("Cancel", "Open the site"), screens.labels)
     }
 
     @Test

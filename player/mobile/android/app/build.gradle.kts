@@ -60,6 +60,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = false
+        // Robolectric (PairingLayoutTest) lays the native pairing screens out in a real view tree.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -77,6 +79,23 @@ dependencies {
     // version Capacitor 8.6.0 pins (CorePluginsTest checks it).
     implementation("org.apache.cordova:framework:14.0.1")
     testImplementation("junit:junit:4.13.2")
+    // Draws and measures the native pairing screens in the JVM tests (issue #1014); nothing here is in the app.
+    testImplementation("org.robolectric:robolectric:4.16.1")
+}
+
+// Robolectric's Android 15 jar, resolved by Gradle and handed over offline: no test downloads anything.
+val robolectricAndroidAll by configurations.creating
+dependencies {
+    robolectricAndroidAll("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
+}
+val robolectricJars = tasks.register<Copy>("robolectricJars") {
+    from(robolectricAndroidAll)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
 }
 
 // The pinned Capacitor package, read by the plugin allowlist test (CorePluginsTest.kt).

@@ -30,7 +30,7 @@ class PairingScreenModelTest {
         assertTrue(ScreenLine.Text("The code runs out in 9:41") in s.lead)
         assertEquals(ScreenLine.Step(1, "Open https://classbeat.test/pair"), s.act[0])
         assertEquals(3, s.act.size)
-        assertEquals(listOf("Open the site" to true, "Cancel" to false), s.keys.map { it.label to it.main })
+        assertEquals(listOf("Cancel" to false, "Open the site" to true), s.keys.map { it.label to it.main })
         assertFalse(s.lines.any { it is ScreenLine.Note })
         assertEquals("0:00", PairingScreenModel.left(600_000, 700_000))
         assertEquals("0:01", PairingScreenModel.left(600_000, 599_500))
@@ -41,8 +41,8 @@ class PairingScreenModelTest {
         val s = screen(waiting, 0, false, true, false)
         assertTrue(s.lead.any { it is ScreenLine.Note && it.words.startsWith("This phone has no screen lock.") })
         assertTrue(ScreenLine.Working("Not yet confirmed on the website") in s.lead)
-        assertEquals("Open the page again", s.keys[0].label)
-        assertEquals(Action.OPEN, s.keys[0].action)
+        assertEquals("Open the page again", s.keys[1].label)
+        assertEquals(Action.OPEN, s.keys[1].action)
     }
 
     @Test
