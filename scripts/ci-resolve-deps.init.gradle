@@ -1,15 +1,30 @@
-// Init script for CI (#1096): `ciResolveDependencies` downloads every dependency the jobs' Gradle
-// tasks need, by resolving the build and test classpaths and Robolectric's Android jar. It runs no
-// test and builds nothing. scripts/gradle-resolve-deps.sh runs it with a retry, because Gradle does
-// not retry HTTP 429 from Maven Central by itself.
-allprojects {
-    tasks.register("ciResolveDependencies") {
+// Init script for CI (#1096): `ciResolveDependencies` downloads every external dependency the jobs'
+// Gradle tasks need, by resolving the build and unit-test runtime classpaths and Robolectric's Android
+// jar. It runs no test and builds nothing. scripts/gradle-resolve-deps.sh runs it with a retry, because
+// Gradle does not retry HTTP 429 from Maven Central by itself.
+//
+// It resolves the way the real build does, so it cannot hit a variant ambiguity the build does not:
+// only external modules (a project dependency would need building), and in an Android project with the
+// `android-classes-jar` artifact type that AGP itself asks for (the type in the 429 log of the
+// unit-test task). Resolution is not lenient: a missing artifact or a 429 fails the task.
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.attributes.Attribute
+
+allprojects { p ->
+    p.tasks.register("ciResolveDependencies") {
         doLast {
             def names = ["debugRuntimeClasspath", "releaseRuntimeClasspath",
                          "debugUnitTestRuntimeClasspath", "releaseUnitTestRuntimeClasspath",
                          "runtimeClasspath", "testRuntimeClasspath", "robolectricAndroidAll"]
-            configurations.matching { it.name in names && it.canBeResolved }.each { c ->
-                println "resolved ${project.path}:${c.name} (${c.files.size()} files)"
+            def android = p.plugins.hasPlugin("com.android.application") || p.plugins.hasPlugin("com.android.library")
+            p.configurations.matching { it.name in names && it.canBeResolved }.each { c ->
+                def view = c.incoming.artifactView { v ->
+                    v.componentFilter { id -> id instanceof ModuleComponentIdentifier }
+                    if (android && c.name != "robolectricAndroidAll") {
+                        v.attributes { a -> a.attribute(Attribute.of("artifactType", String), "android-classes-jar") }
+                    }
+                }
+                println "resolved ${p.path}:${c.name} (${view.files.files.size()} files)"
             }
         }
     }
