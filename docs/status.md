@@ -271,7 +271,14 @@ the clock now checked between two audio reads (#1062, #1066); the sign-in mock-u
 in full at 390 px and 200 % text, both now in the S6 check; `refuseLoose`'s unreachable `try`
 merged and tested (#1069, #1070); a list-valued root `$defs` tested in both live-shape checks
 (#1061, #1064); and the release site update in its own job, so a site failure no longer leaves the
-APK unattached, with job names read past a trailing comment (#1059, #1065).
+APK unattached, with job names read past a trailing comment (#1059, #1065). A fifth hardening
+wave, all merged: the Windows local-music e2e timeouts fixed at their cause, a cancelled stream no
+longer reported as a file fault in the local-music path (#1083, #1084) or the mix path (#1085,
+#1086); the `refuse-loose.ts` header comment and the e2e locals that shadowed the node:test hooks
+(#1075, #1079); the confirm field's bleed in `account.css` derived from the panel's padding
+(#1076, #1081); the live-shape list-case labels worded alike in the TS and Python suites (#1077,
+#1080); and the macOS shell checks counting open-page calls and seeing an aliased holder (#1078,
+#1082).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -393,8 +400,8 @@ Merged: #30 and its findings (#53).
   from the steps column; the issue that builds the iOS class list must require a native `source`.
 - Player e2e, from #1029: the room-scene e2e holds the clock only until the first frame.
 
-- PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; the
-  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the release bot's pull request is opened
+- PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405. From #1082:
+  `namesShell` does not see `await import("electron")` or a re-export of `shell`. From #1041: the release bot's pull request is opened
   with `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review. From #1065:
   two wording slips in the workflow and test comments ("branch and pull request" twice, "two
   write scope"). `scene-shots` ran for over 50 minutes on #1065 before passing (its limit is 90).
@@ -423,14 +430,14 @@ Merged: #30 and its findings (#53).
   the app"; one word when the panel is next touched (#143 design review). The #143 source test
   of the wiring catches a deleted line, not a semantic change; moving that glue into a unit-tested
   module, and making the drop callback of `registerHandlers` required (#143 review).
-- Backend: `passkey_policy.py` at 157 lines (#160 N3).
-- Player, from #1070: the header comment of `refuse-loose.ts` says every step has its own `try`,
-  but `looseOf` shares one.
-- Player e2e, from #1066: the `before` and `after` locals in `local-music.e2e.test.ts` shadow the
-  node:test hooks; the span between the two audio reads must stay uncapped.
+- Player, from #1079: a 110-character comment line in `refuse-loose.ts`, and its header does not
+  say that a throw from `fatal()` is also swallowed.
+- Player e2e, from #1066: the span between the two audio reads must stay uncapped.
+- Player, from #1084: the closed-stream guards in `local-response.ts` overlap. From #1086: the
+  next-request check in `mix-response.test.ts` uses a fresh `deps()`; no test cancels during a read
+  that succeeds; a fault that coincides with a cancel is not reported for that request.
 - Screens, from #1068: the `.input` padding rule's comment says "on a phone", but it applies to any
-  viewport under 15 em. From #1072: `account.css` repeats the panel's padding as a literal negative
-  margin, so the two change together; `docs/design/site.md` should say the confirm field's text is
+  viewport under 15 em. From #1072: `docs/design/site.md` should say the confirm field's text is
   smaller than body text at 200 % on a phone.
 - Screens: the one-display rehearsal room window draws a narrow strip at about 490 px wide; an
   issue if instructors find it unreadable (#151 design review). The presenter spec (PL5) should
@@ -438,8 +445,10 @@ Merged: #30 and its findings (#53).
 - Player: pairing keychain notes from #89 (the redundant chmod, the cleanup error, a two-origin
   test).
 
-- Contract, from #1064: the `$ref` list cases do not depend on the `$defs` check, and the case
-  labels are worded differently in the TS and Python suites.
+- Contract, from #1064: the `$ref` list cases do not depend on the `$defs` check. From #1080: the
+  list-case tests assert only that some problem is reported, not the named message.
+- CI, from #1081: the newest `main` runs lacked the room-screenshot artifacts, so its design review
+  compared against an earlier run.
 - Player: from the #165 review, the hardening and wiring checks are source regexes; a one-off macOS hang in `room-window-lifecycle`
   test 2 is unexplained; its steps now fail within 10 s naming the step.
 
