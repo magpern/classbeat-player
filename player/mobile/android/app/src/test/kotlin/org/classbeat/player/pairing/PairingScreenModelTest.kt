@@ -15,6 +15,15 @@ class PairingScreenModelTest {
     private fun actions(s: PairingScreenModel.Screen) = s.keys.map { it.action }
 
     @Test
+    fun `focus is the Cancel key wherever it sits, else the first key`() {
+        val s = screen(waiting, 0, true, false, false)
+        assertEquals(0, s.focus)
+        assertEquals(1, s.copy(keys = s.keys.reversed()).focus)
+        val plate = screen(PairingView.Unpaired(Notice.DENIED), 0, true, false, false)
+        assertEquals(0, plate.focus)
+    }
+
+    @Test
     fun `asking shows the working line and Cancel alone`() {
         val s = screen(PairingView.Starting, 0, true, false, false)
         assertEquals(ScreenLine.Tag("Instructor mode"), s.lead[0])

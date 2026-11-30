@@ -296,6 +296,19 @@ final class PairingScreenViewTests: XCTestCase {
         }
     }
 
+    /// The key the screen names holds the focus wherever it sits: with Cancel second in the model, the
+    /// focus is on Cancel, not on the first key. Fails if the first key is focused by default, or if
+    /// the model's `focus` is fixed at 0.
+    func testTheKeyTheScreenNamesHoldsTheFocus() {
+        let code = M.screen(waiting, now: 0, returned: false, instructor: false)
+        let swapped = M.Screen(lead: code.lead, act: code.act, keys: code.keys.reversed())
+        XCTAssertEqual(swapped.focus, 1)
+        XCTAssertEqual(code.focus, 0)
+        view.show(swapped) { _ in }
+        view.shown?.layoutIfNeeded()
+        XCTAssertEqual(view.initialFocus?.title(for: .normal), "Cancel")
+    }
+
     func testPlateKeysStayStacked() {
         for (width, height) in Self.windows {
             stage(width: width, height: height)

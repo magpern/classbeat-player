@@ -87,6 +87,12 @@ class PairingUiTest {
     }
 
     @Test
+    fun `the screen is shown with the model's focus, Cancel on the code page`() {
+        codeShowing()
+        assertEquals(screens.labels.indexOf("Cancel"), screens.focus)
+    }
+
+    @Test
     fun `the code arrives and the page does not open`() {
         val (ui, _) = codeShowing()
         assertEquals(listOf("Cancel", "Open the site"), screens.labels)

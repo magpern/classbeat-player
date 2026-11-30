@@ -68,16 +68,20 @@ internal object PairingHarness {
     val paired get() = screen(PairingView.Paired("coach@example.test", "Phone", false, null))
 
     /** [w] x [h] dp, [density] px per dp. */
-    fun show(w: Int, h: Int, screen: PairingScreenModel.Screen, density: Float = 1f): Shown {
+    /**
+     * [focus] is the key that holds the focus on opening (the screen's own by default). [touch] keeps the window in
+     * touch mode, where no key shows focus: the screenshots use it, so they are drawn as a touch user sees them.
+     */
+    fun show(w: Int, h: Int, screen: PairingScreenModel.Screen, density: Float = 1f, focus: Int = screen.focus, touch: Boolean = false): Shown {
         val dpi = (density * 160).toInt()
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-${dpi}dpi")
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         // A key press has left touch mode, as it does for anyone using a D-pad or keyboard: only then does focus show.
         val decor = activity.window.decorView
         val viewRoot = View::class.java.getMethod("getViewRootImpl").invoke(decor)!!
-        viewRoot.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(viewRoot, false)
+        if (!touch) viewRoot.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(viewRoot, false)
         val screens = ModeScreens(activity)
-        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus)
+        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, focus)
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         val root = content.getChildAt(content.childCount - 1) as ViewGroup
         val px = { dp: Int -> (dp * density).toInt() }

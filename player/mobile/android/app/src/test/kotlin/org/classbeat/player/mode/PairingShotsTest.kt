@@ -27,7 +27,7 @@ class PairingShotsTest {
     fun `every state has a picture at every size`() {
         val out = File("build/pairing-shots")
         out.listFiles()?.forEach { it.delete() }
-        for ((name, screen) in states) for ((w, h) in PairingHarness.sizes) PairingHarness.show(w, h, screen, 2f).png(File(out, "android-pair-$name-${w}x$h.png"))
+        for ((name, screen) in states) for ((w, h) in PairingHarness.sizes) PairingHarness.show(w, h, screen, 2f, touch = true).png(File(out, "android-pair-$name-${w}x$h.png"))
         for (name in states.keys) for ((w, h) in PairingHarness.sizes) {
             val file = File(out, "android-pair-$name-${w}x$h.png")
             assertTrue("${file.name} is missing or empty", file.isFile && file.length() > 1000)

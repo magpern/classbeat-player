@@ -132,6 +132,14 @@ class PairingLayoutTest {
     }
 
     @Test
+    fun `the key the screen names holds the focus, whichever it is`() {
+        for ((w, h) in sizes) for ((name, screen) in listOf("code" to codePage, "plate" to PairingHarness.plate)) for (focus in 0..1) {
+            val shown = PairingHarness.show(w, h, screen, focus = focus)
+            assertEquals("$name $w x $h", shown.keys()[focus].text.toString(), shown.keys().single { it.isFocused }.text.toString())
+        }
+    }
+
+    @Test
     fun `focus starts on Cancel on the code pages, and on the first key elsewhere, set explicitly`() {
         for ((w, h) in sizes) {
             for ((name, screen) in listOf("code" to codePage, "waiting" to waiting)) {
