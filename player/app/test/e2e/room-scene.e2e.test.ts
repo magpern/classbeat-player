@@ -116,6 +116,12 @@ test("a forced slow frame rate ends on the plain screen, and the class clock goe
   // What the scene itself measured after the wrap: never faster than the forced rate allows. The first row after the marker is the
   // window that was open when the wrap came, with frames from before it, so it is left out. (Counting rows from the number logged when
   // the wrap was made is not enough: a row still on its way to the test then lands before the marker and shifts the count.)
+  // Why it gave way: the join's own reason, as the room page logged it. Only "too slow" is the step-down through High, Medium and Low; a
+  // renderer error (a throw in a frame or in setQuality) or a stall also ends on the plain screen and would pass every other check here.
+  // (The console message of the page can reach the test a moment after the page's own state, so it is waited for.)
+  await waitFor(async () => logs.some((l) => l.startsWith("scene off: ")), 10_000, "the scene's reason in the room page's log");
+  const off = logs.filter((l) => l.startsWith("scene off: "));
+  assert.deepEqual(off, ["scene off: too slow"], `the scene gave way for being too slow: ${JSON.stringify(logs.slice(-12))}`);
   assert.ok(wrappedAt >= 0, "the wrap marker reached the test");
   const seen = rows.slice(wrappedAt + 1);
   assert.ok(seen.length >= 1, "the scene logged samples while it was slowed");

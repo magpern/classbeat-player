@@ -12,3 +12,20 @@ export function frameRateLogger(write: (line: string) => void = (line) => consol
     try { write(secondLine(row)); } catch { /* a failing log is no failure of the scene */ }
   };
 }
+
+/** The fixed line for the scene not being shown: the join's own reason (a short fixed phrase such as "too slow"), nothing of the class or the rider. */
+export const reasonLine = (why: string): string => `scene off: ${why}`;
+
+/**
+ * Called with the join's `why` as often as the page likes (once per frame it draws): writes `reasonLine` once each time a reason
+ * appears or changes, and again after the scene was tried afresh (`why` null in between). A write that fails never stops the scene.
+ */
+export function reasonLogger(write: (line: string) => void = (line) => console.info(line)): (why: string | null) => void {
+  let last: string | null = null;
+  return (why) => {
+    if (why === last) return;
+    last = why;
+    if (why === null) return;
+    try { write(reasonLine(why)); } catch { /* a failing log is no failure of the scene */ }
+  };
+}

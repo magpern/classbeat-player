@@ -6,7 +6,7 @@ import type { Class } from "../../../../schema/generated/ts/class.d.ts";
 import type { JoinFrame } from "../../../scene/render/join/room-feed-calc.ts";
 import { startJoin } from "../../../scene/render/join/scene-join.ts";
 import type { JoinPorts, SceneHandle } from "../../../scene/render/join/scene-join.ts";
-import { frameRateLogger, secondLine } from "../../src/renderer/room-scene-log.ts";
+import { frameRateLogger, reasonLine, reasonLogger, secondLine } from "../../src/renderer/room-scene-log.ts";
 
 const doc = {
   class: { title: "Fake ride", sport: "cycling", length_ms: 120_000 },
@@ -63,4 +63,22 @@ test("the default writer is the console", () => {
   console.info = (...a: unknown[]) => { seen.push(...a); };
   try { frameRateLogger()({ second: 1, fps: 59, level: "High" }); } finally { console.info = orig; }
   assert.deepEqual(seen, ["scene frame rate: second=1 fps=59 level=High"]);
+});
+
+test("the reason line names the join reason, and the logger writes it once per reason, again after a fresh try", () => {
+  assert.equal(reasonLine("too slow"), "scene off: too slow");
+  const lines: string[] = [];
+  const log = reasonLogger((l) => { lines.push(l); });
+  log(null);
+  log("too slow");
+  log("too slow");
+  log(null); // the scene was tried afresh
+  log("no frames");
+  log("no frames");
+  assert.deepEqual(lines, ["scene off: too slow", "scene off: no frames"]);
+});
+
+test("a failing write of the reason line does not stop the scene", () => {
+  const log = reasonLogger(() => { throw new Error("disk"); });
+  assert.doesNotThrow(() => log("too slow"));
 });
