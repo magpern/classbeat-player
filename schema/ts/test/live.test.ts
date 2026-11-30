@@ -172,7 +172,10 @@ for (const value of [[], [{ type: "null" }]]) {
       assert.deepEqual(problems(doc), []);
       doc.$defs = value;
       if (withRef) doc.properties.extra = { $ref: "#/$defs/x" };
-      assert.notDeepEqual(problems(doc), []);
+      // a non-object $defs counts as empty, so the $ref check fires on its own
+      const expected = [`#/$defs: ${LIST_DEFS_CHECK}`];
+      if (withRef) expected.push(`#/properties/extra: ${LIST_REF_CHECK}`);
+      assert.deepEqual([...problems(doc)].sort(), expected.sort());
     });
   }
 }
