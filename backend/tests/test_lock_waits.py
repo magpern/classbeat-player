@@ -24,10 +24,11 @@ from typing import LiteralString
 import httpx
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 
 from player_backend.db import passkeys
 from player_backend.db.context import AccountContext
-from player_backend.db.executor import connect
+from player_backend.db.executor import DatabaseError, connect
 from player_backend.lock_registry import ACCOUNT_SESSIONS, PASSKEY_ADDITIONS
 from player_backend.passkey_policy import BUSY_RETRY_SECONDS
 from tests.dbhelp import Conn
@@ -266,3 +267,34 @@ def test_a_timed_out_additions_lock_leaves_the_callers_transaction_going_on(
         holder.commit()
         thread.join(10)
     assert result == [(False, [("7s",)])]
+
+
+def test_any_other_failure_while_waiting_for_the_additions_lock_propagates(
+    site: Site, holder: Conn, db_url: str
+) -> None:
+    """Only a wait that ran out under the bound is answered False. A statement cancelled for
+    another reason (here `statement_timeout`, 57014, well before the bound) is raised as it is,
+    so the request fails instead of being told to try again."""
+    site.follower(EMAIL)
+    site.link_sign_in(EMAIL)
+    account = _account(site)
+    _hold(holder, PASSKEY_ADDITIONS, account)
+    cancelled = make_conninfo(db_url, options="-c statement_timeout=300")
+    try:
+        with connect(cancelled) as db, db.transaction():
+            ctx = AccountContext(
+                account_id=account,
+                credential_kind="session",
+                credential_id=uuid.uuid4(),
+                signed_in_at=None,
+                entered_at=datetime.now(UTC),
+                db=db,
+            )
+            started = time.monotonic()
+            with pytest.raises(DatabaseError) as raised:
+                passkeys.lock_additions(ctx)
+            assert raised.value.sqlstate == "57014"
+            # Cancelled by the statement timeout, not ended by the bound.
+            assert time.monotonic() - started < BUDGET
+    finally:
+        holder.commit()

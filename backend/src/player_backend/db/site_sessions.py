@@ -125,8 +125,10 @@ def end_asking_session(pool: Pool, token_hash: bytes, client: ClientInfo) -> boo
 def end_all_sessions(ctx: AccountContext, client: ClientInfo) -> int:
     """End every session of the account, this one included. Returns how many.
 
-    The transaction sends the account's `live_revocations` notice."""
+    The transaction sends the account's `live_revocations` notice when it ended any: with none
+    ended there is nothing for the live process to re-check."""
     ended = len(ctx.db.rows(q.END_ALL_SESSIONS, (ctx.account_id,)))
-    revocation.notify(ctx)
+    if ended:
+        revocation.notify(ctx)
     _event(ctx, ALL_ENDED, client, {"sessions": ended})
     return ended

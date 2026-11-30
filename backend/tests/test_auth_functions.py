@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import uuid
+from pathlib import Path
+from typing import LiteralString, cast
 
 import pytest
 from psycopg import errors
@@ -40,18 +43,52 @@ IMPLEMENTED = {
     "auth_classbeat_event",
 }
 STUB_TEXT = "is not implemented"
+MIGRATION_0003 = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "player_backend"
+    / "db"
+    / "migrations"
+    / "0003_auth_functions.sql"
+)
+# One stub of migration 0003, the pattern a future SECURITY DEFINER function lands in.
+STUB = re.compile(r"CREATE FUNCTION player\.auth_device_active\(.*?END \$\$;", re.DOTALL)
+
+
+def _stubs(su: Conn) -> list[str]:
+    """The `player` functions whose body is still a stub's."""
+    rows = su.execute(
+        "SELECT proname FROM pg_proc WHERE pronamespace = 'player'::regnamespace "
+        "AND prosrc LIKE %s ORDER BY 1",
+        ("%" + STUB_TEXT + "%",),
+    ).fetchall()
+    return [str(row[0]) for row in rows]
 
 
 def test_every_function_has_its_body(su: Conn) -> None:
     # The list of ADR 0002 is complete: every function in it is accounted for above, and none
     # still raises its stub's error (migration 0003).
+    #
+    # A PR that adds a SECURITY DEFINER function as a stub first lists it in ADR 0002 and not in
+    # IMPLEMENTED, so this test fails until its body lands; until then the stub must fail closed,
+    # as `test_a_future_stub_fails_closed_and_is_found` shows for migration 0003's pattern.
     assert SECURITY_DEFINER_FUNCTIONS == IMPLEMENTED | {"auth_purge_expired"}
-    stubs = su.execute(
-        "SELECT proname FROM pg_proc WHERE pronamespace = 'player'::regnamespace "
-        "AND prosrc LIKE %s",
-        ("%" + STUB_TEXT + "%",),
-    ).fetchall()
-    assert stubs == []
+    assert _stubs(su) == []
+
+
+def test_a_future_stub_fails_closed_and_is_found(su: Conn) -> None:
+    """A stub made as migration 0003 made them raises for the app and changes nothing, and the
+    check above finds it. The test's transaction is rolled back, so the stub never stays."""
+    found = STUB.search(MIGRATION_0003.read_text(encoding="utf-8"))
+    assert found is not None
+    stub = found.group(0).replace("auth_device_active", "auth_future_check")
+    su.execute(cast(LiteralString, stub))
+    su.execute("REVOKE ALL ON FUNCTION player.auth_future_check(bytea) FROM PUBLIC")
+    su.execute("GRANT EXECUTE ON FUNCTION player.auth_future_check(bytea) TO player_app")
+    assert _stubs(su) == ["auth_future_check"]
+    as_role(su, "player_app")
+    with pytest.raises(errors.FeatureNotSupported), su.transaction():
+        su.execute("SELECT player.auth_future_check(%s)", (b"\x00" * 32,))
 
 
 def _account(su: Conn) -> uuid.UUID:

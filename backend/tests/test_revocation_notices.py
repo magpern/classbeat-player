@@ -3,7 +3,8 @@ section 2), heard by a listener of its own as the live process will be.
 
 Revoking a device (on the site and by the app itself), ending one session, signing out
 everywhere and deleting the account each send one notice with the account id, only once the
-transaction has committed; a refused or rolled-back one sends none. After the notice the re-check
+transaction has committed; a refused or rolled-back one sends none, and so does signing out
+everywhere when no session was left to end. After the notice the re-check
 (`auth_device_active`, `auth_session_active`) answers not active.
 """
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 
 import psycopg
 import pytest
@@ -113,6 +115,51 @@ def test_a_refused_revocation_sends_none(site: Site, listener: Conn) -> None:
     assert _heard(listener) == []
 
 
+def test_a_refused_end_of_a_session_sends_none(site: Site, listener: Conn) -> None:
+    browser = _signed_in(site)
+    other = site.sign_in(EMAIL)
+    answer = browser.delete(f"{SESSIONS}/{uuid.uuid4()}")
+    assert answer.status_code == 404
+    assert _heard(listener) == []
+    assert _active(site, "session", _session_hash(other)) is True
+
+
+@pytest.mark.parametrize("refusal", ["revoke", "end_session", "not_confirmed", "gone"])
+def test_a_refusal_in_a_committed_transaction_sends_none(
+    site: Site, listener: Conn, refusal: str
+) -> None:
+    """The notice follows the write, not the route's rollback: a refusing function sends none
+    even when its transaction commits."""
+    browser = _signed_in(site)
+    pairhelp.pair(site, browser)
+    with site_sessions.entered(site.app.state.site.pool, _session_hash(browser)) as ctx:
+        assert ctx is not None
+        if refusal == "revoke":
+            assert devices.revoke(ctx, uuid.uuid4(), CLIENT) is False
+        elif refusal == "end_session":
+            assert site_sessions.end_session(ctx, uuid.uuid4(), CLIENT) is False
+        elif refusal == "not_confirmed":
+            assert account.delete(ctx, "someone@example.test") == "not_confirmed"
+        else:
+            # An account that is gone by the time of the request.
+            assert account.delete(replace(ctx, account_id=uuid.uuid4()), EMAIL) == "gone"
+    assert _heard(listener) == []
+    assert browser.get(SESSIONS).status_code == 200
+
+
+def test_signing_out_everywhere_with_nothing_left_to_end_sends_none(
+    site: Site, listener: Conn
+) -> None:
+    """No session ended, nothing to re-check: no notice."""
+    browser = _signed_in(site)
+    with site_sessions.entered(site.app.state.site.pool, _session_hash(browser)) as ctx:
+        assert ctx is not None
+        # Ended by a write that sends no notice, so only `end_all_sessions` could send one.
+        ctx.db.rows(site_sessions.q.END_ALL_SESSIONS, (ctx.account_id,))
+        assert site_sessions.end_all_sessions(ctx, CLIENT) == 0
+    assert _heard(listener) == []
+
+
 def test_ending_one_session_sends_one_notice(site: Site, listener: Conn) -> None:
     browser = _signed_in(site)
     other = site.sign_in(EMAIL)
@@ -165,7 +212,7 @@ def test_the_notice_is_sent_only_when_the_transaction_commits(site: Site, listen
 def test_a_rolled_back_transaction_sends_none(site: Site, listener: Conn, action: str) -> None:
     browser = _signed_in(site)
     other = site.sign_in(EMAIL)
-    pairhelp.pair(site, browser)
+    token = pairhelp.pair(site, browser)
     device_id = uuid.UUID(_device_id(browser, "Studio PC"))
     other_id = next(
         uuid.UUID(s["id"]) for s in browser.get(SESSIONS).json()["sessions"] if not s["current"]
@@ -185,6 +232,7 @@ def test_a_rolled_back_transaction_sends_none(site: Site, listener: Conn, action
             assert account.delete(ctx, EMAIL) == "deleted"
         raise Rolled
     assert _heard(listener) == []
-    # Nothing was revoked either.
+    # Nothing was revoked either: the device, the other session and this one are all active.
+    assert _active(site, "device", token_hash(token)) is True
     assert _active(site, "session", _session_hash(other)) is True
     assert browser.get(SESSIONS).status_code == 200
