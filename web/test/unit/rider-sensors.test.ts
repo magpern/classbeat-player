@@ -141,9 +141,10 @@ describe("words", () => {
 });
 
 describe("the iPhone sheet (owner, 2026-11-24)", () => {
-  it("names the classbeat Player app and no other browser", () => {
-    assert.match(UNSUPPORTED.iphone, /classbeat Player app/);
-    assert.doesNotMatch(UNSUPPORTED.iphone, /Bluefy|browser/i);
+  it("says targets and timing work and sensor readings are not in the current iPhone build, and sends nobody elsewhere", () => {
+    assert.match(UNSUPPORTED.iphone, /targets and the timing/);
+    assert.match(UNSUPPORTED.iphone, /Sensor readings are not available in the current iPhone build/);
+    assert.doesNotMatch(UNSUPPORTED.iphone, /Bluefy|browser|Player app|install/i);
   });
 });
 
