@@ -20,6 +20,8 @@ import { onPage, theRoom, waitFor, within } from "./room-helpers.ts";
 
 const T = { timeout: 120_000 };
 const SONG_MS = 8_000;
+/** How far the class clock may sit from the audio's position at the same instant. */
+const IN_STEP_S = 1.5;
 /**
  * Each file is 800 ms longer than its song's window (inside the 1 s the length check allows), so the
  * second one would play on past the class end if the player did not stop it there.
@@ -111,11 +113,20 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   assert.match(a!.src!, /^cbp-local:\/\/play\/[0-9a-f]{32}$/);
   assert.ok(!/any-name|tone-|sub/.test(a!.src!), "no file name or path in the play URL");
   firstSrc = a!.src!;
-  // In step: the class clock and the file's own position agree (song 1 starts at class time 0).
+  // In step: the class clock and the file's own position agree (song 1 starts at class time 0). The two are read
+  // through different channels (the clock over IPC from the main process, the audio in the room page), so the
+  // audio is read before and after the clock: the clock was taken between those two instants, so it must lie
+  // within the audio's span over them (plus the tolerance). A stall on a slow runner between the reads then only
+  // widens the span; it can no longer look like drift. A clock really apart from the audio still falls outside.
+  const [before] = await playing();
   const v = await clockView();
-  const [b] = await playing();
+  const [after] = await playing();
   assert.equal(v.status, "running");
-  assert.ok(Math.abs(v.classMs / 1000 - b!.time) < 1.5, `class ${v.classMs} ms, audio ${b!.time} s`);
+  const clockS = v.classMs / 1000;
+  assert.ok(
+    clockS >= before!.time - IN_STEP_S && clockS <= after!.time + IN_STEP_S,
+    `class ${v.classMs} ms, audio ${before!.time} s to ${after!.time} s`,
+  );
 });
 
 test("Pause pauses the audio and the class clock together; Resume plays on", T, async () => {
