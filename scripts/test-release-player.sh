@@ -4,7 +4,8 @@
 # .github/workflows/release-player.yml (pinned actions, no secrets, least privilege, timeouts,
 # nothing published from a pull request, no tag moved or deleted; #783: build needs verify,
 # publish's guard is all &&, no pull_request_target, SHA256SUMS and the remote tag checked before
-# publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main).
+# publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main;
+# #1059: the site step is its own job after publish, a job key with a trailing comment is still found).
 # Touches no network.
 # The workflow checks are functions that wf_check calls by name, which shellcheck cannot see.
 # The patterns quote workflow text such as ${{ github.sha }} and $COMMIT literally.
@@ -151,32 +152,35 @@ wf_check() { # wf_check <description> <command...>: the command must succeed
   if "$@"; then ok "workflow: $what"; else bad "workflow: $what"; fi
 }
 uses_pinned() { ! grep -E '^\s*-?\s*uses:' "$wf" | grep -Evq 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} # v[0-9]'; }
+# A job key: two-space indent under jobs:, then name and a colon, then only blanks or a comment
+# (#1059; a trailing comment used to hide the key, so its grants were filed under the job before).
+job_re='^  [A-Za-z0-9_-]+:[[:space:]]*(#.*)?$'
 # The Android signing secrets (#849) are the only secrets, and only in android-sign
 # (scripts/test-sign-android-apk.sh checks that job); no other job references one.
 no_secrets() {
-  awk '/^  android-sign:$/{s=1; next} /^  [A-Za-z0-9_-]+:$/{s=0} !s' "$wf" >"$tmp/not-sign"
+  awk -v re="$job_re" '$0 ~ re { k = $0; sub(/^  /, "", k); sub(/:.*/, "", k); s = (k == "android-sign"); next } !s' "$wf" >"$tmp/not-sign"
   ! grep -q 'secrets\.' "$tmp/not-sign"
 }
 top_read_only() { awk '/^permissions:/{getline; print; exit}' "$wf" | grep -qx '  contents: read'; }
-# contents: write is in publish and publish-android only (#849), once each.
+# contents: write is in publish, publish-android and site-releases only (#849, #1059), once each.
 one_write() {
   local j
-  [ "$(grep -c 'contents: write' "$wf")" -eq 2 ] || return 1
-  for j in publish publish-android; do
+  [ "$(grep -c 'contents: write' "$wf")" -eq 3 ] || return 1
+  for j in publish publish-android site-releases; do
     job_block "$j" && grep -q 'contents: write' "$tmp/job-$j" || return 1
   done
 }
-# pull-requests: write is in publish alone (#1039), once, and nothing else gains a write scope.
-pr_write_in_publish_only() {
+# pull-requests: write is in site-releases alone (#1039, #1059), once, and nothing else gains a write scope.
+pr_write_in_site_only() {
   [ "$(grep -c 'pull-requests: write' "$wf")" -eq 1 ] || return 1
-  job_block publish && grep -q 'pull-requests: write' "$tmp/job-publish"
+  job_block site-releases && grep -q 'pull-requests: write' "$tmp/job-site-releases"
 }
 # Every permission the workflow grants, as "<job>\t<scope>\t<value>" (top level is "(top)"); a
 # scalar such as `permissions: write-all` or a flow map is one line with scope "*" (#1052).
-permission_grants() {
-  awk '
-    /^jobs:$/ { injobs = 1 }
-    injobs && /^  [A-Za-z0-9_-]+:$/ { job = $1; sub(/:$/, "", job) }
+permission_grants() { # permission_grants [file]
+  awk -v re="$job_re" '
+    /^jobs:[[:space:]]*(#.*)?$/ { injobs = 1 }
+    injobs && $0 ~ re { job = $0; sub(/^  /, "", job); sub(/:.*/, "", job) }
     inperm && match($0, /^ */) && RLENGTH <= pind && $0 !~ /^ *$/ { inperm = 0 }
     inperm && /^ *(#|$)/ { next }
     inperm {
@@ -188,49 +192,78 @@ permission_grants() {
       match($0, /^ */); pind = RLENGTH; rest = $0; sub(/^ *permissions: */, "", rest)
       if (rest == "") inperm = 1; else print (job == "" ? "(top)" : job) "\t*\t" rest
     }
-  ' "$wf"
+  ' "${1:-$wf}"
 }
 # The permissions are exactly this allowlist, per job: contents: read at the top, the two write
-# scopes in publish, contents: write in publish-android, and no permissions key in any other job.
+# scope in publish and site-releases, contents: write in publish-android, and no permissions key in any other job.
 # Any other scope (actions, id-token, packages ...), write-all, read-all or a second block fails, so
 # no job gains a permission without a change to this list (#1052).
 permissions_allowlisted() {
   local want
   want="$(printf '%s\t%s\t%s\n' '(top)' contents read publish contents write \
-    publish pull-requests write publish-android contents write)"
+    site-releases contents write site-releases pull-requests write publish-android contents write)"
   [ "$(permission_grants | sort)" = "$(sort <<<"$want")" ] &&
-    [ "$(grep -cE '^ *permissions:' "$wf")" -eq 3 ] &&
+    [ "$(grep -cE '^ *permissions:' "$wf")" -eq 4 ] &&
     ! grep -Eq 'write-all|read-all' "$wf"
+}
+# A job key with a trailing comment is still a job (#1059): its grants belong to it, not to the job
+# before. Fails closed: the fixture's grants must be exactly these.
+permissions_comment_tolerant() {
+  cat >"$tmp/comment.yml" <<'YML'
+permissions:
+  contents: read
+jobs:
+  first: # a trailing comment
+    permissions:
+      contents: write
+  second:
+    runs-on: x
+  third: # another
+    permissions:
+      pull-requests: write
+YML
+  [ "$(permission_grants "$tmp/comment.yml" | sort)" = "$(printf '%s\n' \
+    $'(top)\tcontents\tread' $'first\tcontents\twrite' $'third\tpull-requests\twrite' | sort)" ]
 }
 # The site-data step judges "no change" against main's copy (the branch is cut from main), and the
 # bot's pull request body carries the issue link and the footer (#1039). main's sha is read once,
 # before the file, and both the file read and the branch base use it: one snapshot (#1052).
 site_pr_step() {
   local at_sha at_file
-  job_block publish || return 1
-  [ "$(grep -c 'main_sha=' "$tmp/job-publish")" -eq 1 ] || return 1
-  at_sha="$(grep -n '^ *main_sha="\$(gh api "repos/\$GH_REPO/git/ref/heads/main" --jq .object.sha)"$' "$tmp/job-publish" | cut -d: -f1)"
-  at_file="$(grep -n 'contents/\$file?ref=\$main_sha" >"\$RUNNER_TEMP/main-file.json"$' "$tmp/job-publish" | cut -d: -f1)"
+  job_block site-releases || return 1
+  [ "$(grep -c 'main_sha=' "$tmp/job-site-releases")" -eq 1 ] || return 1
+  at_sha="$(grep -n '^ *main_sha="\$(gh api "repos/\$GH_REPO/git/ref/heads/main" --jq .object.sha)"$' "$tmp/job-site-releases" | cut -d: -f1)"
+  at_file="$(grep -n 'contents/\$file?ref=\$main_sha" >"\$RUNNER_TEMP/main-file.json"$' "$tmp/job-site-releases" | cut -d: -f1)"
   [ -n "$at_sha" ] && [ -n "$at_file" ] && [ "$at_sha" -lt "$at_file" ] || return 1
-  [ "$(grep -c 'contents/\$file?ref=' "$tmp/job-publish")" -eq 1 ] &&
-    [ "$(grep -c 'git/refs"' "$tmp/job-publish")" -eq 1 ] &&
-    grep -q 'git/refs" -f ref="refs/heads/\$branch" -f sha="\$main_sha"' "$tmp/job-publish" &&
-    grep -q 'cmp -s "\$RUNNER_TEMP/site-releases.json" "\$RUNNER_TEMP/main-releases.json"' "$tmp/job-publish" &&
-    ! grep -q 'cmp -s [^ ]* "\$file"' "$tmp/job-publish" &&
-    grep -q 'Refs #793' "$tmp/job-publish" &&
-    grep -q 'Generated with \[Claude Code\](https://claude.com/claude-code)' "$tmp/job-publish" &&
-    grep -q -- '-f body="\$body"' "$tmp/job-publish"
+  [ "$(grep -c 'contents/\$file?ref=' "$tmp/job-site-releases")" -eq 1 ] &&
+    [ "$(grep -c 'git/refs"' "$tmp/job-site-releases")" -eq 1 ] &&
+    grep -q 'git/refs" -f ref="refs/heads/\$branch" -f sha="\$main_sha"' "$tmp/job-site-releases" &&
+    grep -q 'cmp -s "\$RUNNER_TEMP/site-releases.json" "\$RUNNER_TEMP/main-releases.json"' "$tmp/job-site-releases" &&
+    ! grep -q 'cmp -s [^ ]* "\$file"' "$tmp/job-site-releases" &&
+    grep -q 'Refs #793' "$tmp/job-site-releases" &&
+    grep -q 'Generated with \[Claude Code\](https://claude.com/claude-code)' "$tmp/job-site-releases" &&
+    grep -q -- '-f body="\$body"' "$tmp/job-site-releases"
+}
+# The site step is in its own job after publish, guarded like publish, and not in publish; no job
+# needs it, so a failure there cannot stop the assets or the APK from being attached (#1059).
+site_job_separate() {
+  job_block site-releases && job_block publish || return 1
+  grep -Eq '^    needs: \[verify, publish\]$' "$tmp/job-site-releases" &&
+    grep -q "needs.verify.outputs.publish == 'true' && github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/player-v')" "$tmp/job-site-releases" &&
+    ! grep -q 'site-releases-json' "$tmp/job-publish" &&
+    ! grep -Eq 'needs:.*site-releases' "$wf"
 }
 # Each job (two-space key under jobs:) has its own timeout-minutes (#756).
 all_timeouts() {
   local jobs timeouts
-  jobs="$(awk '/^jobs:/{j=1; next} j && /^  [A-Za-z0-9_-]+:$/' "$wf" | wc -l)"
+  jobs="$(awk -v re="$job_re" '/^jobs:/{j=1; next} j && $0 ~ re' "$wf" | wc -l)"
   timeouts="$(grep -cE '^    timeout-minutes: [0-9]+$' "$wf")"
   [ "$jobs" -ge 4 ] && [ "$jobs" -eq "$timeouts" ]
 }
 # The only job with write access publishes, and only on a tag push or a non-dry-run dispatch on a tag.
 publish_guarded() {
-  awk '/^  publish:$/{p=1; next} p && /^  [A-Za-z0-9_-]+:$/{exit} p' "$wf" >"$tmp/publish"
+  job_block publish || return 1
+  cp "$tmp/job-publish" "$tmp/publish"
   grep -q "github.event_name != 'pull_request'" "$tmp/publish" &&
     grep -q "needs.verify.outputs.publish == 'true'" "$tmp/publish" &&
     grep -q "startsWith(github.ref, 'refs/tags/player-v')" "$tmp/publish" &&
@@ -239,7 +272,9 @@ publish_guarded() {
 }
 # The block of one job (two-space key under jobs:) into $tmp/job-<name>.
 job_block() {
-  awk -v j="  $1:" '$0 == j {p=1; next} p && /^  [A-Za-z0-9_-]+:$/{exit} p' "$wf" >"$tmp/job-$1"
+  awk -v j="$1" -v re="$job_re" '
+    $0 ~ re { if (p) exit; k = $0; sub(/^  /, "", k); sub(/:.*/, "", k); if (k == j) p = 1; next }
+    p' "$wf" >"$tmp/job-$1"
   [ -s "$tmp/job-$1" ]
 }
 # No build starts before verify has checked the tag (#783).
@@ -294,9 +329,11 @@ wf_check "exists" test -f "$wf"
 wf_check "every action is pinned to a full commit SHA" uses_pinned
 wf_check "references no secret outside android-sign" no_secrets
 wf_check "top-level permissions are contents: read" top_read_only
-wf_check "contents: write only in publish and publish-android" one_write
-wf_check "pull-requests: write only in publish" pr_write_in_publish_only
+wf_check "contents: write only in publish, publish-android and site-releases" one_write
+wf_check "pull-requests: write only in site-releases" pr_write_in_site_only
 wf_check "every job's permissions match the allowlist: no other scope, no write-all" permissions_allowlisted
+wf_check "a job key with a trailing comment keeps its own grants" permissions_comment_tolerant
+wf_check "site job exists, needs publish, and nothing waits for it" site_job_separate
 wf_check "site pull request reads main's sha once for the file and the branch, with link and footer" site_pr_step
 wf_check "every job has a timeout" all_timeouts
 wf_check "publish is guarded and uses --verify-tag" publish_guarded
