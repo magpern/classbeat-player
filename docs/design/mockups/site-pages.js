@@ -29,7 +29,7 @@ const EMAIL = 'ana@example.com';
 const LINE = 'You sign in at classbeat, then come back to your classes.';
 const signInForm = (o = {}) => `${btns(btn('Sign in with classbeat', { primary: true, block: true, dis: o.classbeatDis, focus: o.classbeatFocus }))}${small(o.line || LINE)}`
   + `<div class="group">${h2('Follower accounts')}${p('Instructors sign in with classbeat, above. Follower accounts sign in with an email link or a passkey.')}`
-  + `${field('Email address', { ph: 'you@example.com', hint: 'We send you a link. There is no password.', ...o.email })}${btns(btn('Email me a sign-in link', { block: true, dis: o.emailDis }))}<div class="or">${lab('or')}</div>${btn(o.passkey || 'Sign in with a passkey', { block: true, dis: o.passkeyDis })}${small("A passkey uses this device's fingerprint, face or screen lock.")}</div>`;
+  + `${field('Email address', { ph: 'you@mail.com', hint: 'We send you a link. There is no password.', ...o.email })}${btns(btn('Email me a sign-in link', { block: true, dis: o.emailDis }))}<div class="or">${lab('or')}</div>${btn(o.passkey || 'Sign in with a passkey', { block: true, dis: o.passkeyDis })}${small("A passkey uses this device's fingerprint, face or screen lock.")}</div>`;
 
 // ---------- Sign-in (signed out) ----------
 add('sign-in', 'Sign in', null, `${h1('Sign in')}${signInForm()}`, 'State: the sign-in page, /sign-in. Sign in with classbeat (POST /api/site/sign-in/classbeat/start) is the one filled button; the follower group holds the email link (POST /api/site/sign-in/link) and the passkey (POST /api/site/sign-in/passkey/options, then /complete).', true);
