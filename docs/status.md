@@ -193,6 +193,9 @@ Since then: rider mode on a stand-in transport (#633, #666), hardening batch 1 (
 second mode question refused so the unpair call is always answered (#675). The owner decided on
 2026-11-24 that iPhone riders use the installed app and that the iOS build starts once the
 Android app is finished (#684).
+On 2026-11-29 the owner decided that, until a rider build of the app reads sensors, the iPhone
+rider page says sensor readings are not available and does not point to the app (#997): the page
+(#998), the plan and ADR 0012 (#1007, #1011) and the sensors spec (#1009).
 
 Also merged: keeping the screen on during a class (#737) and the room screen on an external
 display as the presenter view (#738, #748).
@@ -241,6 +244,8 @@ Swedebeat dimming and the shots among them), mutated rule guards fail as they sh
 fakes; the one gap was this record (#971). Not checked on a Mac, iPhone or iPad: that waits for the
 owner (signing, the Apple Developer membership, the backend calls, the PL9 sensor decision). iOS is
 done on fakes.
+Since then: the iOS screenshots are cleared before each export and CI fails on stale ones (#1004,
+#1005), and the site test notes a missing XSLTProcessor as absent (#1002, #1003).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
