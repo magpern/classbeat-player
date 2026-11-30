@@ -531,8 +531,18 @@ final class PairingScreenViewTests: XCTestCase {
                     guard let words = key.titleLabel else { XCTFail("no words"); continue }
                     let spot = "\(Int(width))x\(Int(height)) \(name) \(key.title(for: .normal) ?? "")"
                     XCTAssertEqual(words.numberOfLines, 2, spot)
-                    let lines = words.sizeThatFits(CGSize(width: words.bounds.width, height: .greatestFiniteMagnitude)).height / words.font.lineHeight
-                    XCTAssertLessThanOrEqual(lines.rounded(), 2, spot)
+                    XCTAssertGreaterThan(words.bounds.width, 0, spot)
+                    // sizeThatFits on the key's own label obeys its numberOfLines, so it can never show more than the cap.
+                    // A probe with the same words and font but no cap shows how many lines they need.
+                    let probe = UILabel()
+                    probe.numberOfLines = 0
+                    probe.lineBreakMode = .byWordWrapping
+                    probe.font = words.font
+                    probe.text = words.text
+                    let needed = probe.sizeThatFits(CGSize(width: words.bounds.width, height: .greatestFiniteMagnitude)).height / words.font.lineHeight
+                    XCTAssertLessThanOrEqual(needed.rounded(), 2, "words need more than two lines \(spot)")
+                    // The rendered label is no taller than two lines either, so an uncapped one would show here.
+                    XCTAssertLessThanOrEqual(words.bounds.height, words.font.lineHeight * 2 + 1, spot)
                 }
             }
         }
