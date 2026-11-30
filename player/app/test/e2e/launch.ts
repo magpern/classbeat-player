@@ -61,7 +61,7 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   if (!app) return;
   const child = app.process();
   try {
-    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu }); }), 5_000, "trace");
+    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ who: (g as unknown as { __who?: string }).__who, n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu }); }), 5_000, "trace");
     console.log(`TRACE1118 ${t}`);
   } catch { /* trace only */ }
   try {
@@ -95,7 +95,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL under xvfb.
-        args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", ...(opts.scene ? [] : ["--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
+        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
         cwd: APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
       }),
@@ -134,9 +134,10 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       await within(page.waitForFunction(() => location.pathname.endsWith("/presenter.html")), 30_000, "the presenter page showing");
       await documentParsed(page);
     }
-    await app.evaluate(({ app: electron }) => {
+    await app.evaluate(({ app: electron }, who: string) => {
       const g = globalThis as unknown as { __lag: number[]; __gpu: number[] };
       g.__lag = [];
+      (g as unknown as { __who: string }).__who = who;
       g.__gpu = [];
       let last = Date.now();
       setInterval(() => {
