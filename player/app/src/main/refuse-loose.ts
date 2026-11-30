@@ -1,7 +1,8 @@
 // The runtime guard's action on a live renderer (hardening.ts): a renderer that is not hardened is
-// closed. Nothing here may throw out of the Electron listener that calls it (#156 review, N-2): a
-// throw from isDestroyed() refuses the renderer, a throw from the report is ignored, and a throw
-// from close() ends the application (`fatal`), so a loose renderer never goes on loading.
+// closed. Nothing here may throw out of the Electron listener that calls it (#156 review, N-2;
+// #1069): every step is inside its own `try`. A throw from isDestroyed() refuses the renderer, a
+// throw from the report is ignored, and a throw from close() ends the application (`fatal`), so a
+// loose renderer never goes on loading. The report names reasons only: never a URL or a value.
 // No Electron import, so a unit test can hand it throwing fakes.
 import { looseRenderer, UNREADABLE } from "./loose-renderer.ts";
 import type { LiveRenderer } from "./loose-renderer.ts";
@@ -23,19 +24,16 @@ export interface RefuseDeps {
   readonly fatal: () => void;
 }
 
-/** What is loose about `contents`, or `[]`; an isDestroyed() that throws counts as unreadable. */
+/**
+ * What is loose about `contents`, or `[]` for a destroyed or hardened one. Every read is inside one
+ * `try`: a throw from isDestroyed() (or from looseRenderer, which catches its own reads) counts as
+ * unreadable, so the renderer is refused rather than left open (#1069).
+ */
 function looseOf(contents: RefusableRenderer, deps: RefuseDeps): string[] {
-  let destroyed: boolean;
   try {
-    destroyed = contents.isDestroyed();
-  } catch {
-    return [UNREADABLE];
-  }
-  if (destroyed === true) return [];
-  try {
+    if (contents.isDestroyed() === true) return [];
     return looseRenderer(contents, deps.defaultSession, deps.preloads);
   } catch {
-    // looseRenderer catches its own reads; this keeps the listener safe if that ever changes.
     return [UNREADABLE];
   }
 }
