@@ -50,7 +50,7 @@ function rig(answer: FindAnswer = done("found", "found", "found"), doc: unknown 
       r.player.snapshot({ loadId: r.loadId, doc, view: { status, classMs } } as unknown as Snapshot);
     },
     report(slot: 0 | 1, durationMs: number | null, extra: Partial<LocalReport> = {}) {
-      r.player.report({ seq: r.last().seq, slot, positionMs: 0, playing: false, failed: false, durationMs, ...extra });
+      r.player.report({ seq: r.last().seq, slot, positionMs: 0, playing: false, failed: false, durationMs, sentAt: now, ...extra });
     },
     /** Start: the check runs again, and playing begins once it answers. */
     async start(classMs: number) {
@@ -177,6 +177,28 @@ test("the owner's report steers the music time and the class clock follows it, b
   r.report(0, LEN[0]!, { positionMs: 90_000, playing: true });
   r.snap("running", 103_000);
   assert.deepEqual(r.aligned, [10_500]);
+});
+
+test("a report that waited for a busy shell is taken as where the music is now, not as the position it read (#1101)", async () => {
+  const r = rig();
+  await r.ready();
+  await r.start(0);
+  // The shell was busy for 4 s: the room read 500 ms at its time 500 and the report is handled at 4500.
+  r.tick(4_500);
+  r.report(0, LEN[0]!, { positionMs: 500, playing: true, sentAt: 500 });
+  r.snap("running", 4_500);
+  assert.deepEqual(r.aligned, [], "the clock is not taken back to 500 ms");
+  assert.deepEqual(r.player.link().latest(), { songIndex: 0, positionMs: 4_500, playing: true, at: 4_500 });
+  // The same report, read at its time and handled at once, still steers.
+  r.report(0, LEN[0]!, { positionMs: 5_000, playing: true, sentAt: 4_500 });
+  r.snap("running", 4_500);
+  assert.deepEqual(r.aligned, [5_000]);
+  // A report from the future (clocks differ a little) counts as just read; one read a very long time ago is dropped.
+  r.report(0, LEN[0]!, { positionMs: 5_000, playing: true, sentAt: 9_999 });
+  assert.equal(r.player.link().latest()?.positionMs, 5_000);
+  r.tick(60_000);
+  r.report(0, LEN[0]!, { positionMs: 5_100, playing: true, sentAt: 4_500 });
+  assert.equal(r.player.link().latest()?.positionMs, 5_000, "too old to say anything");
 });
 
 test("one song missing, or a length two reports confirm wrong, is the manual clock: nothing plays", async () => {

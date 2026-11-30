@@ -84,3 +84,5 @@ export const UNANSWERED_MS = 2000;
 export const CHECK_TIMEOUT_MS = 10_000;
 /** A check that found the shell busy is asked again after this long. */
 export const RECHECK_MS = 2000;
+/** A report read longer ago than this says nothing about where the music is: it is dropped, not aged. */
+export const MAX_REPORT_AGE_MS = 15_000;

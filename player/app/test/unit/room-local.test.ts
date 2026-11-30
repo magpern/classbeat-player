@@ -51,7 +51,7 @@ function rig(fails = false) {
   const driver = mountLocal([a, b] as unknown as [HTMLAudioElement, HTMLAudioElement], (...r) => void reports.push(r), (fn, ms) => {
     timers.set(ms, fn);
     return () => void (stops += 1);
-  });
+  }, () => 7_000);
   return { a, b, calls, reports, driver, tick: (ms: number) => timers.get(ms)!(), stops: () => stops };
 }
 
@@ -104,10 +104,10 @@ test("reports name the cue and slot; an error or a refused play is reported once
   r.driver.cue(cue(1, true, NONE, slot(URL_B, 2_000)));
   r.b.duration = 210.0004;
   r.b.fire("loadedmetadata");
-  assert.deepEqual(r.reports[0], [1, 1, 2_000, true, false, 210_000]);
+  assert.deepEqual(r.reports[0], [1, 1, 2_000, true, false, 210_000, 7_000]);
   await Promise.resolve();
   r.b.fire("error");
-  assert.deepEqual(r.reports.slice(1), [[1, 1, 2_000, true, true, 210_000]]);
+  assert.deepEqual(r.reports.slice(1), [[1, 1, 2_000, true, true, 210_000, 7_000]]);
   r.tick(REPORT_MS);
   assert.deepEqual(r.reports.length, 3, "the empty slot says nothing");
   r.driver.stop();
@@ -132,28 +132,4 @@ test("one decode's loadedmetadata and durationchange are one report, so they nev
   r.driver.cue(cue(2, false, slot(URL_B, 0)));
   r.a.fire("loadedmetadata");
   assert.equal(r.reports.length, 4);
-});
-
-test("an element that has not reached its cued position is not reported as playing, so the clock is not steered back to 0 (#1101)", () => {
-  const r = rig();
-  // A late start (a slow check at Start): the cue is 4.4 s in. A real element reads 0 until its seek is done.
-  r.driver.cue(cue(1, true, slot(URL_A, 4_400)));
-  r.a.currentTime = 0;
-  r.a.duration = 8.8;
-  r.a.fire("loadedmetadata");
-  r.tick(REPORT_MS);
-  assert.deepEqual(r.reports.map((x) => [x[2], x[3]]), [[0, false], [0, false]], "at position 0 and not playing yet");
-  r.a.currentTime = 4.4;
-  r.a.fire("seeked");
-  r.tick(REPORT_MS);
-  assert.deepEqual(r.reports[2]!.slice(2, 4), [4_400, true]);
-  // A seek later in the song is the same: no steering until it is done.
-  r.driver.cue(cue(2, true, slot(URL_A, 1_000)));
-  r.a.currentTime = 4.5;
-  r.tick(REPORT_MS);
-  assert.equal(r.reports[3]![3], false);
-  r.a.currentTime = 1;
-  r.a.fire("seeked");
-  r.tick(REPORT_MS);
-  assert.equal(r.reports[4]![3], true);
 });
