@@ -116,9 +116,9 @@ test("Start, held at the class start until the first file is cued, then Resume: 
   await command("start");
   await command("pause");
   // Start empties the probe's <audio> (the shell silences them), and that cue reaches the room a moment after
-  // the Pause answers; a source seen before then is the probe's. After the settle, a source that stays through
-  // two looks 300 ms apart is the one cued after the check.
-  await sleep(1000);
+  // the Pause answers; a source seen before then is the probe's. Once the room's sources are empty, a source that
+  // stays through two looks 300 ms apart is the one cued after the check.
+  await waitFor(async () => (await audio()).every((x) => x.src === null), 30_000, "the silence cue to empty the room's sources");
   await waitFor(async () => {
     const first = (await audio()).map((x) => x.src);
     if (first.every((u) => u === null)) return false;
