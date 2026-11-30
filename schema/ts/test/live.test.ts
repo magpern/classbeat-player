@@ -99,12 +99,32 @@ for (const [label, mutate] of OPENINGS) {
   });
 }
 
-test("the closed-shape check refuses a non-list anyOf inside a condition", () => {
-  const doc = load(join(V1, "ack.schema.json"));
-  assert.deepEqual(problems(doc), []);
-  doc.if = { anyOf: { type: "null" } };
-  assert.notDeepEqual(problems(doc), []);
-});
+// Every wrongly typed value, falsy ones included: a truthiness check would skip them silently.
+const WRONG_LISTS: [string, unknown][] = [
+  ["an empty object", {}],
+  ["an object", { type: "null" }],
+  ["null", null],
+  ["an empty string", ""],
+  ["a string", "x"],
+  ["zero", 0],
+  ["false", false],
+  ["five", 5],
+  ["true", true],
+];
+for (const [label, value] of WRONG_LISTS) {
+  test(`the closed-shape check refuses a condition whose anyOf is ${label}`, () => {
+    const doc = load(join(V1, "ack.schema.json"));
+    assert.deepEqual(problems(doc), []);
+    doc.if = { anyOf: value };
+    assert.notDeepEqual(problems(doc), []);
+  });
+  if (typeof value === "object" && value !== null) continue; // an object is right for properties
+  test(`the closed-shape check refuses a condition whose properties is ${label}`, () => {
+    const doc = load(join(V1, "ack.schema.json"));
+    doc.if = { properties: value };
+    assert.notDeepEqual(problems(doc), []);
+  });
+}
 
 // The labels, in order, pinned in schema/python/tests/test_live_guards.py too: a check dropped
 // from one suite fails there.

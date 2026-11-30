@@ -74,9 +74,18 @@ def problems(root: Any) -> list[str]:
     def condition(node: Any, path: str) -> None:
         if not keywords(node, path, CONDITION):
             return
-        for name, sub in (node.get("properties") or {}).items():
+        # A present but wrongly typed keyword is flagged, never skipped as falsy (TS does the same).
+        props = node.get("properties", {})
+        if not isinstance(props, dict):
+            out.append(f"{path}/properties: a condition's properties must be an object")
+            props = {}
+        for name, sub in props.items():
             condition(sub, f"{path}/properties/{name}")
-        for i, sub in enumerate(node.get("anyOf") or []):
+        branches = node.get("anyOf", [])
+        if not isinstance(branches, list):
+            out.append(f"{path}/anyOf: a condition's anyOf must be a list")
+            branches = []
+        for i, sub in enumerate(branches):
             condition(sub, f"{path}/anyOf/{i}")
         for key in ("if", "then", "else", "not", "contains"):
             if key in node:
@@ -124,7 +133,11 @@ def problems(root: Any) -> list[str]:
             shape(sub, f"{path}/properties/{name}")
         if "items" in node:
             shape(node["items"], f"{path}/items")
-        for name, sub in (node.get("$defs") or {}).items():
+        defs_node = node.get("$defs", {})
+        if not isinstance(defs_node, dict):
+            out.append(f"{path}/$defs: $defs must be an object")
+            defs_node = {}
+        for name, sub in defs_node.items():
             if path != "#":
                 out.append(f"{path}: $defs only at the root")
             shape(sub, f"{path}/$defs/{name}")

@@ -284,10 +284,24 @@ def test_the_closed_shape_check_refuses_every_opening(label: str, mutate: Any) -
     assert problems(doc) != [], label
 
 
-def test_the_closed_shape_check_refuses_a_non_list_any_of_inside_a_condition() -> None:
+# Every wrongly typed value, falsy ones included: an `or []` would skip them silently.
+WRONG_VALUES = [{}, {"type": "null"}, None, "", "x", 0, False, 5, True]
+
+
+NON_OBJECTS = [v for v in WRONG_VALUES if not isinstance(v, dict)]
+
+
+@pytest.mark.parametrize(
+    ("keyword", "value"),
+    [("anyOf", v) for v in WRONG_VALUES] + [("properties", v) for v in NON_OBJECTS],
+    ids=repr,
+)
+def test_the_closed_shape_check_refuses_a_wrongly_typed_condition_keyword(
+    keyword: str, value: Any
+) -> None:
     doc = schema("ack")
     assert problems(doc) == []
-    doc["if"] = {"anyOf": {"type": "null"}}
+    doc["if"] = {keyword: value}
     assert problems(doc) != []
 
 

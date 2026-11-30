@@ -54,11 +54,16 @@ export function problems(root: unknown): string[] {
 
   const condition = (node: unknown, path: string): void => {
     if (!keywords(node, path, CONDITION)) return;
+    // A present but wrongly typed keyword is flagged, never skipped (Python does the same).
+    if (node.properties !== undefined && !isNode(node.properties)) {
+      out.push(`${path}/properties: a condition's properties must be an object`);
+    }
     for (const [name, sub] of Object.entries(isNode(node.properties) ? node.properties : {})) {
       condition(sub, `${path}/properties/${name}`);
     }
-    // Python flags a non-list anyOf (live_shape.py); never skip it silently.
-    if (node.anyOf !== undefined && !Array.isArray(node.anyOf)) out.push(`${path}/anyOf: a condition's anyOf must be a list`);
+    if (node.anyOf !== undefined && !Array.isArray(node.anyOf)) {
+      out.push(`${path}/anyOf: a condition's anyOf must be a list`);
+    }
     (Array.isArray(node.anyOf) ? node.anyOf : []).forEach((sub, i) => condition(sub, `${path}/anyOf/${i}`));
     for (const key of [...NARROWING, "contains"]) if (key in node) condition(node[key], `${path}/${key}`);
   };
@@ -101,6 +106,7 @@ export function problems(root: unknown): string[] {
       shape(sub, `${path}/properties/${name}`);
     }
     if ("items" in node) shape(node.items, `${path}/items`);
+    if (node.$defs !== undefined && !isNode(node.$defs)) out.push(`${path}/$defs: $defs must be an object`);
     for (const [name, sub] of Object.entries(isNode(node.$defs) ? node.$defs : {})) {
       if (path !== "#") out.push(`${path}: $defs only at the root`);
       shape(sub, `${path}/$defs/${name}`);
