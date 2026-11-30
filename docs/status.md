@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-11-26 (after #939; `main` at 50e4e96).
+Updated 2026-11-30 (after #1092; `main` at 8be8371).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -278,7 +278,15 @@ longer reported as a file fault in the local-music path (#1083, #1084) or the mi
 (#1075, #1079); the confirm field's bleed in `account.css` derived from the panel's padding
 (#1076, #1081); the live-shape list-case labels worded alike in the TS and Python suites (#1077,
 #1080); and the macOS shell checks counting open-page calls and seeing an aliased holder (#1078,
-#1082).
+#1082). A sixth
+hardening wave, all merged: the live-shape list cases asserting the named message (#1090, #1093);
+the shell guard catching a dynamic import or re-export (#1089, #1095); the mix and local stream
+cancel cases pinned (#1088, #1094); a local report (#1101, #1102) and a mix report (#1103, #1106)
+that waited for a busy shell aged by that wait, mix reports by their `sentAt`; hanging unit tests
+(#1098, #1099) and end-to-end tests (#1100, #1107) force-exited; the Android dependencies cached so
+a Maven Central 429 no longer fails CI (#1096, #1097); the scene-shots waits bounded by a progress
+watchdog, a step limit of 100 minutes and a job limit of 120 (#1104, #1105); and wording slips in
+the release workflow comments (#1091, #1092). Open: the Windows audio e2e waits (#1108, #1109).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -466,6 +474,17 @@ Merged: #30 and its findings (#53).
   640x360 (#651, #658 design reviews); the follow sheet must not offer notification access while
   the reader is the stand-in (#656 N2); the listener guard could also ban `Class.forName` and
   `getMethod` (#656 N1, with #653); a long comment in `reader.ts` (#656 N4).
+
+- Sixth-wave notes: the live-shape pytest ids show as `[]-no-ref` (#1093, cosmetic); the
+  shell guard's `names` check trips on any "shell" in source and its `imports` part is subsumed
+  (#1095); the cause wording in #1087 rests on a cause #1084 inferred; if the system clock steps
+  backward, the retry, poll and re-cue waits in `open-download.ts` and `mix-player.ts` grow by that
+  step, and a mix report older than 15 s is dropped even when paused, which is harmless (#1106);
+  a warm Android cache restoring on another branch can only be shown after the merge (#1097), and
+  the release workflow is deliberately not cached; the scene-shots per-item timings are estimates
+  and the 5 s two-frame settle bound is now a hard failure, to be raised rather than made silent if
+  it flakes (#1105); on Windows the local music joins 8 to 13 s after Start, because the start
+  check is slow, close to its 10 s limit (#1108, a possible player issue of its own).
 
 - PL8 notes: from #273, HEAD on `/control` answers 405 (by design); from #340, the
   private-import guard does not follow names reached through a container or `self`.
