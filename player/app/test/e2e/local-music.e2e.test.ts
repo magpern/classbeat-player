@@ -1,0 +1,146 @@
+// Local music playback on the built app (issue #1025; ADR 0017 section 3): a paired class whose
+// two songs are the instructor's own files. The files are a generated tone (toneWav, nothing
+// downloaded) in a temporary folder, found through the stubbed folder dialog. Start plays the
+// first file in the room's <audio> from `cbp-local:`, in step with the class clock; Pause pauses
+// it and Resume carries on; the second song follows; and at the class end nothing plays. Fake
+// backend on loopback, no network, no real account, no real audio.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { createHash } from "node:crypto";
+import type { ElectronApplication, Page } from "playwright-core";
+import { toneWav } from "../../src/main/mix/test-mix.ts";
+import { document as baseDocument, ID_A } from "../unit/sync-fixtures.ts";
+import { closeApp, launch, sleep } from "./launch.ts";
+import { startBackend } from "./room-backend.ts";
+import { onPage, theRoom, waitFor, within } from "./room-helpers.ts";
+
+const T = { timeout: 120_000 };
+const SONG_MS = 8_000;
+/**
+ * Each file is 800 ms longer than its song's window (inside the 1 s the length check allows), so the
+ * second one would play on past the class end if the player did not stop it there.
+ */
+const FILE_MS = SONG_MS + 800;
+/** Two different files (the second has a tail), so each song has its own hash. */
+const FILES = [Buffer.from(toneWav(FILE_MS)), Buffer.concat([Buffer.from(toneWav(FILE_MS)), Buffer.from("second")])];
+
+/** A 16 s class with two local songs, read as any class from the class list is. */
+function localClass(): Record<string, unknown> {
+  const doc = baseDocument("Local music e2e");
+  doc.format_version = "1.4";
+  (doc.class as Record<string, unknown>).length_ms = 2 * SONG_MS;
+  doc.music = { source: "local", design_crossfade_ms: 2_000, song_timing: "estimated" };
+  doc.totals = { length_ms: 2 * SONG_MS, time_in_zone_ms: { "1": SONG_MS, "2": 0, "3": SONG_MS, "4": 0, "5": 0 } };
+  doc.intervals = [
+    { start_ms: 0, length_ms: SONG_MS, zone: 1, cadence: { from: 80, to: 90 }, position: "seated", cue: "Easy" },
+    { start_ms: SONG_MS, length_ms: SONG_MS, zone: 3, cadence: { from: 90, to: 100 }, position: "seated", cue: "Steady" },
+  ];
+  doc.songs = FILES.map((b, k) => ({
+    title: `Song ${k + 1}`,
+    artist: "Tone",
+    length_ms: FILE_MS,
+    start_ms: k * SONG_MS,
+    end_ms: (k + 1) * SONG_MS,
+    ids: { local_file: { sha256: createHash("sha256").update(b).digest("hex"), size_bytes: b.length, file_name: `tone-${k + 1}.wav` } },
+  }));
+  return doc;
+}
+
+const musicDir = mkdtempSync(join(tmpdir(), "player-e2e-local-music-"));
+let server: Server;
+let app: ElectronApplication;
+let page: Page;
+let room: Page;
+
+before(async () => {
+  mkdirSync(join(musicDir, "sub"));
+  FILES.forEach((b, k) => writeFileSync(join(musicDir, "sub", `any-name-${k}.wav`), b));
+  let origin: string;
+  ({ server, origin } = await startBackend(localClass()));
+  ({ app, page } = await launch({ page: "list", args: ["--test-memory-keychain"], env: { PLAYER_BACKEND_ORIGIN: origin } }));
+  await app.evaluate(({ shell, dialog }, folder) => {
+    shell.openExternal = async () => undefined;
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+  }, musicDir);
+}, T);
+after(async () => {
+  await closeApp(app);
+  server?.closeAllConnections();
+  server?.close();
+}, T);
+
+const command = (type: string): Promise<unknown> =>
+  within(10_000, `the ${type} command`, page.evaluate((t) => (window as unknown as { player: { command(c: unknown): Promise<unknown> } }).player.command({ type: t }), type));
+const clockView = (): Promise<{ status: string; classMs: number }> =>
+  page.evaluate(async () => ((await (window as unknown as { player: { getState(): Promise<{ view: { status: string; classMs: number } }> } }).player.getState()).view));
+const audio = (): Promise<{ src: string | null; time: number; paused: boolean }[]> =>
+  room.evaluate(() => ["local-a", "local-b"].map((id) => {
+    const a = document.querySelector<HTMLAudioElement>(`#${id}`)!;
+    return { src: a.getAttribute("src"), time: a.currentTime, paused: a.paused };
+  }));
+const playing = async (): Promise<{ src: string | null; time: number }[]> => (await audio()).filter((a) => a.src !== null && !a.paused);
+
+test("Start plays the first file from cbp-local: in step with the class clock", T, async () => {
+  await page.waitForSelector('#app[data-body="not-paired"]');
+  await page.locator('[data-action="pair"]').first().click();
+  await page.waitForSelector(`#list [data-id="${ID_A}"]`, { timeout: 30_000 });
+  // Find music files: the stubbed dialog answers the folder; the answer holds a status and `found`/`missing` only.
+  const found = await page.evaluate((id) => (window as unknown as { player: { findMusicFiles(i: string): Promise<unknown> } }).player.findMusicFiles(id), ID_A);
+  assert.deepEqual(found, { status: "done", songs: ["found", "found"], limit_reached: false });
+
+  await page.locator('footer [data-action="start"]').click();
+  await onPage(page, "presenter.html");
+  room = await theRoom(app);
+  await room.waitForSelector("#local-a", { state: "attached" });
+  // The page notes the furthest position each <audio> reaches, every 50 ms.
+  await room.evaluate(() => {
+    const w = window as unknown as { __max: number[] };
+    w.__max = [0, 0];
+    setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
+  });
+  await command("start");
+
+  await waitFor(async () => (await playing()).length === 1 && (await playing())[0]!.time > 0.5, 30_000, "the first song playing in the room");
+  const [a] = await playing();
+  assert.match(a!.src!, /^cbp-local:\/\/play\/[0-9a-f]{32}$/);
+  assert.ok(!/any-name|tone-|sub/.test(a!.src!), "no file name or path in the play URL");
+  // In step: the class clock and the file's own position agree (song 1 starts at class time 0).
+  const v = await clockView();
+  const [b] = await playing();
+  assert.equal(v.status, "running");
+  assert.ok(Math.abs(v.classMs / 1000 - b!.time) < 1.5, `class ${v.classMs} ms, audio ${b!.time} s`);
+});
+
+test("Pause pauses the audio and the class clock together; Resume plays on", T, async () => {
+  await command("pause");
+  await waitFor(async () => (await playing()).length === 0, 3_000, "the audio to pause");
+  const held = await clockView();
+  assert.equal(held.status, "paused");
+  const times = (await audio()).map((x) => x.time);
+  await sleep(1500);
+  assert.deepEqual((await audio()).map((x) => x.time), times, "the audio's position moved while paused");
+  assert.equal((await clockView()).classMs, held.classMs, "the clock moved while paused");
+
+  await command("resume");
+  await waitFor(async () => (await playing()).length >= 1, 15_000, "the audio to play again");
+  await waitFor(async () => (await clockView()).classMs > held.classMs + 500, 10_000, "the clock to run again");
+});
+
+test("the second song follows, and at the class end nothing plays", T, async () => {
+  await waitFor(async () => (await playing()).some((p) => p.src !== null) && (await clockView()).classMs > SONG_MS + 500, 40_000, "the second song");
+  assert.ok((await playing()).length >= 1, "the second song is playing");
+  await waitFor(async () => (await clockView()).classMs >= 2 * SONG_MS, 40_000, "the class end");
+  await waitFor(async () => (await playing()).length === 0, 10_000, "the audio to stop");
+  // It stays stopped: the clock holds at the end and nothing starts again.
+  await sleep(2000);
+  assert.deepEqual(await playing(), []);
+  assert.ok((await audio()).every((x) => x.paused));
+  // The second file runs 800 ms past the class end; it was stopped at the end, not at its own end.
+  const [, furthest] = await room.evaluate(() => (window as unknown as { __max: number[] }).__max);
+  assert.ok(furthest! > SONG_MS / 1000 - 0.5, "the second song played");
+  assert.ok(furthest! <= (2 * SONG_MS - SONG_MS) / 1000 + 0.35, `the second song reached ${furthest} s of its ${SONG_MS / 1000} s window`);
+});
