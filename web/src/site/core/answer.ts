@@ -7,7 +7,8 @@ export type Answer =
   | { readonly kind: "too_many"; readonly retryAfter: number | null }
   | { readonly kind: "refused"; readonly status: number; readonly code: string }
   | { readonly kind: "offline" }
-  | { readonly kind: "server" };
+  /** A fault; `retryAfter` only on a 503 that names a wait in whole seconds. */
+  | { readonly kind: "server"; readonly retryAfter?: number };
 
 const CODE = /^[a-z][a-z_]{0,63}$/;
 
@@ -33,7 +34,8 @@ export function answerOf(status: number, retryAfter: string | null, body: unknow
   const code = codeOf(body);
   if (status === 401 && code === "not_signed_in") return { kind: "not_signed_in" };
   if (status >= 400 && status < 500 && code !== null && code !== "cross_site_request") return { kind: "refused", status, code };
-  return { kind: "server" };
+  const wait = status === 503 ? retryAfterOf(retryAfter) : null;
+  return wait === null ? { kind: "server" } : { kind: "server", retryAfter: wait };
 }
 
 /** "in about 40 minutes", from `Retry-After` in seconds, rounded up; "in a few minutes" without one. */

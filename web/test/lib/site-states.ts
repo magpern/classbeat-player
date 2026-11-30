@@ -11,6 +11,7 @@ import { DATA_STATES } from "./site-data-states.ts";
 import { NO_EMAIL_STATES } from "./site-no-email-states.ts";
 import { CLASSBEAT_STATES } from "./site-classbeat-states.ts";
 import { DOWNLOAD_STATES } from "./site-download-states.ts";
+import { BUSY_THEN_HELD, thenResent } from "./site-resend.ts";
 
 export const LINK_TOKEN = `cbp_ml_${"Ab3_-".repeat(8)}xyz`;
 export const CHALLENGE_B64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
@@ -46,7 +47,6 @@ const pressText = (text: string) => async (page: Page): Promise<void> => {
   await page.getByRole("button", { name: text }).click();
 };
 const signedInClasses: Script = { "GET classes": { status: 200, body: { classes: [], next: null } } };
-
 export const STATES: readonly State[] = [
   { name: "sign-in", path: "/sign-in", ready: "input[name=email]", main: true },
   { name: "sign-in-no-passkey", path: "/sign-in", passkey: "absent", ready: "input[name=email]" },
@@ -59,8 +59,18 @@ export const STATES: readonly State[] = [
   { name: "sign-in-offline", path: "/sign-in", script: { "POST sign-in/link": { status: 0, fail: true } }, steps: askLink(EMAIL), ready: ".plate" },
   { name: "sign-in-link", path: `/sign-in#${LINK_TOKEN}`, ready: ".btn.primary:focus" },
   { name: "sign-in-link-working", path: `/sign-in#${LINK_TOKEN}`, script: { "POST sign-in/complete": { status: 200, hold: true } }, steps: pressText("Sign in"), ready: ".status" },
+  // Through the one resend after a busy answer (#1038): "Signing you in…" stays.
+  { name: "sign-in-link-resend", path: `/sign-in#${LINK_TOKEN}`, script: { "POST sign-in/complete": BUSY_THEN_HELD }, steps: thenResent(pressText("Sign in"), "sign-in/complete"), ready: ".status" },
   { name: "sign-in-link-refused", path: `/sign-in#${LINK_TOKEN}`, script: { "POST sign-in/complete": { status: 401, body: { error: "sign_in_refused" } } }, steps: pressText("Sign in"), ready: ".plate" },
   { name: "sign-in-passkey-waiting", path: "/sign-in", passkey: "hold", script: { "POST sign-in/passkey/options": { status: 200, body: PASSKEY_OPTIONS } }, steps: pressText("Sign in with a passkey"), ready: ".status" },
+  {
+    // Through the one resend after a busy answer (#260, #1038): "Waiting for a passkey" stays.
+    name: "sign-in-passkey-resend",
+    path: "/sign-in",
+    script: { "POST sign-in/passkey/options": { status: 200, body: PASSKEY_OPTIONS }, "POST sign-in/passkey": BUSY_THEN_HELD },
+    steps: thenResent(pressText("Sign in with a passkey"), "sign-in/passkey"),
+    ready: ".status",
+  },
   { name: "sign-in-passkey-failed", path: "/sign-in", passkey: "cancel", script: { "POST sign-in/passkey/options": { status: 200, body: PASSKEY_OPTIONS } }, steps: pressText("Sign in with a passkey"), ready: ".plate" },
   {
     name: "sign-in-passkey-limited",

@@ -82,14 +82,19 @@ describe("the words", () => {
   });
 });
 
-describe("the one resend of a busy passkey answer (ADR 0002, section 10)", () => {
+describe("the one resend of a busy sign-in answer (ADR 0002, section 10)", () => {
   it("waits for a busy answer's Retry-After and resends nothing else", () => {
     assert.equal(busyResendAfter({ kind: "too_many", retryAfter: 1 }), 1);
     assert.equal(busyResendAfter({ kind: "too_many", retryAfter: 0 }), 0);
+    // A 503 that names a wait of at most a second is busy too (#1038).
+    assert.equal(busyResendAfter({ kind: "server", retryAfter: 1 }), 1);
+    assert.equal(busyResendAfter({ kind: "server", retryAfter: 0 }), 0);
     for (const a of [
       { kind: "too_many", retryAfter: 2 },
       { kind: "too_many", retryAfter: 420 },
       { kind: "too_many", retryAfter: null },
+      { kind: "server", retryAfter: 2 },
+      { kind: "server", retryAfter: 3600 },
       { kind: "ok", status: 200, body: {} },
       { kind: "refused", status: 401, code: "sign_in_refused" },
       { kind: "offline" },
