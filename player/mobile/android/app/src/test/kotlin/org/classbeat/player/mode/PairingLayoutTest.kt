@@ -2,6 +2,7 @@ package org.classbeat.player.mode
 
 import android.graphics.Typeface
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.classbeat.player.mode.PairingHarness.CODE
@@ -70,6 +71,81 @@ class PairingLayoutTest {
             assertTrue(where, code.layout.getLineWidth(0) <= panel.width - panel.paddingLeft - panel.paddingRight)
             // The largest text on the page.
             assertTrue(where, shown.texts().none { it !== code && it.textSize > code.textSize })
+        }
+    }
+
+    @Test
+    fun `the code is sized as on iOS and fills the panel at 360 wide`() {
+        for ((w, h) in sizes) for (density in listOf(1f, 2.75f)) {
+            val shown = PairingHarness.show(w, h, codePage, density)
+            val code = shown.text(CODE)
+            val landscape = w > h
+            // The value tier's cap height (3.4 % / 6 % of the height, 21 dp at least), over the number face's cap ratio
+            // 0.8 with the 5.1 % margin, times 1.25: PairingSizes.swift's formula, not the cap height used as a font size.
+            val value = maxOf(h * density * (if (landscape) 0.06f else 0.034f), 21f * density)
+            assertEquals("$w x $h at $density", value * 1.051f / 0.8f * 1.25f, code.textSize, 0.6f)
+        }
+        val shown = PairingHarness.show(360, 640, codePage)
+        val code = shown.text(CODE)
+        val panel = code.parent as View
+        val share = code.layout.getLineWidth(0) / (panel.width - panel.paddingLeft - panel.paddingRight)
+        assertTrue("fills $share of the panel", share >= 0.6f && share <= 1f)
+    }
+
+    @Test
+    fun `the step numeral column is 1_6 em and the gap 0_6 em of the step text, at every size`() {
+        for ((w, h) in sizes) for (density in listOf(1f, 2.75f)) for ((name, screen) in listOf("code" to codePage, "waiting" to waiting)) {
+            val shown = PairingHarness.show(w, h, screen, density)
+            for (n in 1..3) {
+                val row = shown.all().first { it.contentDescription?.startsWith("$n. ") == true } as LinearLayout
+                val numeral = row.getChildAt(0) as TextView
+                val said = row.getChildAt(1) as TextView
+                val em = said.textSize
+                val where = "$name step $n $w x $h at $density"
+                assertEquals(where, 1.6f * em, numeral.width.toFloat(), 1.01f)
+                assertEquals(where, 0.6f * em, (shown.left(said) - shown.right(numeral)).toFloat(), 1.01f)
+            }
+        }
+    }
+
+    @Test
+    fun `step one says the button below opens the page in the browser`() {
+        val shown = PairingHarness.show(390, 844, codePage)
+        val one = shown.all().first { it.contentDescription?.startsWith("1. ") == true }
+        assertEquals("1. Open https://player.example/pair: the button below opens it in your browser", one.contentDescription)
+    }
+
+    @Test
+    fun `the step and working rows are read by TalkBack but take no key focus, only the keys do`() {
+        for ((w, h) in sizes) for ((name, screen) in listOf("code" to codePage, "waiting" to waiting)) {
+            val shown = PairingHarness.show(w, h, screen)
+            val rows = shown.all().filter { it is LinearLayout && it.contentDescription != null }
+            assertTrue("$name $w x $h", rows.size >= 3)
+            for (row in rows) {
+                assertFalse("$name $w x $h '${row.contentDescription}' takes key focus", row.isFocusable)
+                assertTrue("$name $w x $h '${row.contentDescription}'", row.isScreenReaderFocusable)
+            }
+            // Walking forward with the keyboard or D-pad stops on the keys and nothing else.
+            val stops = shown.root.getFocusables(View.FOCUS_FORWARD).filter { it !== shown.root }
+            assertEquals("$name $w x $h", listOf("Cancel", shown.keys()[1].text.toString()), stops.map { (it as Button).text.toString() })
+        }
+    }
+
+    @Test
+    fun `focus starts on Cancel on the code pages, and on the first key elsewhere, set explicitly`() {
+        for ((w, h) in sizes) {
+            for ((name, screen) in listOf("code" to codePage, "waiting" to waiting)) {
+                val shown = PairingHarness.show(w, h, screen)
+                val keys = shown.keys()
+                assertEquals("$name $w x $h", "Cancel", keys.single { it.isFocused }.text.toString())
+                // The explicit choice and the reading order agree: Cancel is also the first key.
+                assertEquals("$name $w x $h", "Cancel", keys.first().text.toString())
+                assertEquals("$name $w x $h", "Cancel", screen.keys[screen.focus].label)
+            }
+            for ((name, screen) in listOf("plate" to PairingHarness.plate, "asking" to PairingHarness.asking, "paired" to PairingHarness.paired)) {
+                val shown = PairingHarness.show(w, h, screen)
+                assertEquals("$name $w x $h", shown.keys().first().text.toString(), shown.keys().single { it.isFocused }.text.toString())
+            }
         }
     }
 

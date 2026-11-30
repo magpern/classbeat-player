@@ -7,7 +7,8 @@ import android.view.WindowManager
 
 /** What the pairing screen draws on: [ModeScreens] on the phone, a fake in a JVM test. */
 interface PairingScreens {
-    fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>)
+    /** [focus] is the index in [keys] of the key that holds the focus when the screen opens. */
+    fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>, focus: Int)
 
     /** Changes the words in place; false when the screen must be shown anew. */
     fun retext(lines: List<ScreenLine>): Boolean

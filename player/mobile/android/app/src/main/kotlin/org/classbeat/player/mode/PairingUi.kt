@@ -131,7 +131,7 @@ class PairingUi(
         val last = shown
         // The countdown changes in place, so the focus stays on its key; anything else shows anew.
         if (last == null || last.keys != screen.keys || !screens.retext(screen.lines)) {
-            screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) { press(k.action) } })
+            screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) { press(k.action) } }, screen.focus)
         }
         shown = screen
         ticker.cancel(tick)

@@ -31,9 +31,11 @@ class PairingUiTest {
 
         /** False: the screen cannot change its words in place and must be shown anew. */
         var retextWorks = true
+        var focus = -1
 
-        override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>) {
+        override fun screen(lead: List<ScreenLine>, act: List<ScreenLine>, keys: List<ModeScreens.Key>, focus: Int) {
             this.keys = keys
+            this.focus = focus
             shown++
         }
 

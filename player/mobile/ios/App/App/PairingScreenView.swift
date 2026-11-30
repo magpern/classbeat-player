@@ -12,6 +12,8 @@ final class PairingScreenView: NSObject, PairingScreens {
     private var press: (PairingScreenModel.Action) -> Void = { _ in }
     private var setters: [(ScreenLine) -> Void] = []
     private var kinds: [Int] = []
+    /// The key that holds the focus when the screen opens, for VoiceOver and the tests.
+    private(set) var initialFocus: UIButton?
     /// The app is not in front: a page built now starts hidden, so a screen shown in the
     /// background (a poll answered, a notice) never reaches the app switcher's snapshot.
     private var away = false
@@ -115,7 +117,9 @@ final class PairingScreenView: NSObject, PairingScreens {
             root.alpha = 0
             UIView.animate(withDuration: Self.fade) { root.alpha = 1 }
         }
-        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
+        initialFocus = keys.indices.contains(screen.focus) ? keys[screen.focus] : keys.first
+        UIAccessibility.post(notification: .screenChanged, argument: initialFocus)
     }
 
     func retext(_ screen: PairingScreenModel.Screen) -> Bool {
@@ -131,6 +135,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         page = nil
         setters = []
         kinds = []
+        initialFocus = nil
         press = { _ in }
     }
 

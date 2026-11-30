@@ -72,8 +72,12 @@ internal object PairingHarness {
         val dpi = (density * 160).toInt()
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-${dpi}dpi")
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        // A key press has left touch mode, as it does for anyone using a D-pad or keyboard: only then does focus show.
+        val decor = activity.window.decorView
+        val viewRoot = View::class.java.getMethod("getViewRootImpl").invoke(decor)!!
+        viewRoot.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(viewRoot, false)
         val screens = ModeScreens(activity)
-        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} })
+        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus)
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         val root = content.getChildAt(content.childCount - 1) as ViewGroup
         val px = { dp: Int -> (dp * density).toInt() }
