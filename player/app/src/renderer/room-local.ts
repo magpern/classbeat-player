@@ -111,6 +111,8 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
     el.audio.volume = gainAt(positionMs, fade);
     if (playing && positionMs < fade.stopMs) {
       // This call's own view of the element: the rejection below is judged by the turn it was made in.
+      // The name `e` and the `audio` field are fixed: the rule guard pins the play call below verbatim.
+      // Do not rename them.
       const e: Call = { audio: el.audio, of: el, turn: el.turn };
       e.audio.play().catch(() => fail(e));
     } else {
