@@ -23,6 +23,13 @@ export interface LaunchOptions {
    * the shell does it (loadFile in the main process). "list" leaves it where the app put it.
    */
   readonly page?: "presenter" | "list";
+  /**
+   * Lets the room build its 3D scene (WebGL). Off by default: the runners render WebGL in software, and on the Windows runner that
+   * kept the GPU process at 84 to 98 % CPU once the room window opened, which stalled the main process for up to 2.7 s at a time and
+   * made Start, snapshots and cues arrive seconds late (#1113, #1118). With WebGL off the room shows its plain screen, the fallback
+   * it has for "no WebGL"; only the test of the scene itself asks for it.
+   */
+  readonly scene?: boolean;
 }
 
 /** Rejects with a clear message when `work` does not settle in time (a start that hangs must fail, never wait). */
@@ -84,7 +91,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL under xvfb.
-        args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
+        args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", ...(opts.scene ? [] : ["--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
         cwd: APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
       }),
