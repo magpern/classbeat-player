@@ -147,3 +147,38 @@ test("a play() that a later pause cue aborted is not a failed file; one nothing 
   assert.equal(refused.reports.length, 1);
   assert.equal(refused.reports[0]![4], true);
 });
+
+test("only the latest play() can fail a file: one a later playing cue superseded is not reported (#1112)", async () => {
+  const r = rig(true);
+  r.driver.cue(cue(1, true, slot(URL_A, 0)));
+  // A later playing cue switches the element to a new URL; the browser rejects the first play() with an AbortError.
+  r.driver.cue(cue(2, true, slot(URL_B, 0)));
+  await new Promise((x) => setImmediate(x));
+  // Only the second play() counts, and nothing aborted it: one failed report, for cue 2.
+  assert.equal(r.reports.length, 1);
+  assert.equal(r.reports[0]![0], 2);
+  assert.equal(r.reports[0]![4], true);
+  // A resent cue for the same file is a new play() too: the earlier one never counts again.
+  const again = rig(true);
+  again.driver.cue(cue(1, true, slot(URL_A, 0)));
+  again.driver.cue(cue(2, true, slot(URL_A, 0)));
+  await new Promise((x) => setImmediate(x));
+  assert.deepEqual(again.reports.map((x) => [x[0], x[4]]), [[2, true]]);
+});
+
+test("a play() aborted by the pause at the song's stop is not a failed file (#1112)", async () => {
+  const r = rig(true);
+  r.driver.cue(cue(1, true, slot(URL_A, 99_000)));
+  r.a.currentTime = 106;
+  r.tick(GAIN_MS);
+  await new Promise((x) => setImmediate(x));
+  assert.deepEqual(r.reports, []);
+});
+
+test("an error event is reported as failed even after a pause cue (#1112)", () => {
+  const r = rig();
+  r.driver.cue(cue(1, true, slot(URL_A, 0)));
+  r.driver.cue(cue(2, false, slot(URL_A, 0)));
+  r.a.fire("error");
+  assert.deepEqual(r.reports.map((x) => [x[0], x[1], x[4]]), [[2, 0, true]]);
+});

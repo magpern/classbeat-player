@@ -186,3 +186,27 @@ test("one decode's loadedmetadata and durationchange are one report, so they nev
   r.fire("loadedmetadata");
   assert.equal(r.reports.length, 3);
 });
+
+test("only the latest play() can fail the file: one a later playing cue superseded is not reported (#1112)", async () => {
+  const r = rig(true);
+  r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
+  r.driver.cue({ seq: 2, url: URL2, playing: true, positionMs: 0 });
+  await new Promise((x) => setImmediate(x));
+  assert.deepEqual(r.reports.map((x) => [x[0], x[3]]), [[2, true]]);
+});
+
+test("a play() that a later pause cue aborted is not a failed file (#1112)", async () => {
+  const r = rig(true);
+  r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
+  r.driver.cue({ seq: 2, url: URL1, playing: false, positionMs: 0 });
+  await new Promise((x) => setImmediate(x));
+  assert.deepEqual(r.reports, []);
+});
+
+test("an error event is reported as failed even after a pause cue (#1112)", () => {
+  const r = rig();
+  r.driver.cue({ seq: 1, url: URL1, playing: true, positionMs: 0 });
+  r.driver.cue({ seq: 2, url: URL1, playing: false, positionMs: 0 });
+  r.fire("error");
+  assert.deepEqual(r.reports.map((x) => [x[0], x[3]]), [[2, true]]);
+});

@@ -107,6 +107,21 @@ test("Start, held at the class start until the first file is cued, then Resume: 
     w.__max = [0, 0];
     setInterval(() => ["local-a", "local-b"].forEach((id, i) => (w.__max[i] = Math.max(w.__max[i]!, document.querySelector<HTMLAudioElement>(`#${id}`)!.currentTime))), 50);
   });
+  // The page records the moment a source is removed (the silence cue), so a poll cannot miss it when the next
+  // file's cue follows a few ms later. Sources already empty now count as emptied (nothing left to remove).
+  await room.evaluate(() => {
+    const w = window as unknown as { __emptied: boolean };
+    const els = ["local-a", "local-b"].map((id) => document.querySelector<HTMLAudioElement>(`#${id}`)!);
+    w.__emptied = els.every((el) => el.getAttribute("src") === null);
+    // An empty slot is cued by removeAttribute("src") (renderer/room-local.ts); note it at the call itself.
+    for (const el of els) {
+      const remove = el.removeAttribute.bind(el);
+      el.removeAttribute = (name: string): void => {
+        if (name === "src") w.__emptied = true;
+        remove(name);
+      };
+    }
+  });
   // Start runs the class clock at once, but the local music joins only when the check at Start has finished, at
   // the class time the clock has reached by then. On a slow runner (Windows) that took about 8 s, so the first
   // sound came in song 2 (or near the class end). The test therefore Pauses right after Start, which holds the
@@ -116,9 +131,9 @@ test("Start, held at the class start until the first file is cued, then Resume: 
   await command("start");
   await command("pause");
   // Start empties the probe's <audio> (the shell silences them), and that cue reaches the room a moment after
-  // the Pause answers; a source seen before then is the probe's. After the settle, a source that stays through
-  // two looks 300 ms apart is the one cued after the check.
-  await sleep(1000);
+  // the Pause answers; a source seen before then is the probe's. Once the room's sources are empty, a source that
+  // stays through two looks 300 ms apart is the one cued after the check.
+  await waitFor(() => room.evaluate(() => (window as unknown as { __emptied: boolean }).__emptied), 30_000, "the silence cue to empty the room's sources");
   await waitFor(async () => {
     const first = (await audio()).map((x) => x.src);
     if (first.every((u) => u === null)) return false;

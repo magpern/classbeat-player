@@ -32,14 +32,21 @@ interface Element {
   failedFor: number;
   /** The length last reported for this source (null: none yet, or not known). */
   said: number | null;
-  /** A play() is waiting and no later cue has paused, emptied or changed the element. */
-  asked: boolean;
+  /** Counts the cues that touched this element; a play() is the latest only while its number is still this one. */
+  turn: number;
+}
+
+/** One play() call: the element it was made on and the turn it was made in. */
+interface Call {
+  readonly audio: HTMLAudioElement;
+  readonly of: Element;
+  readonly turn: number;
 }
 
 export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement], report: LocalReportFn, every: (fn: () => void, ms: number) => () => void = interval, clock: () => number = Date.now): LocalDriver {
   let seq = -1;
   let playing = false;
-  const els: Element[] = audios.map((audio, i) => ({ audio, slot: i === 1 ? 1 : 0, hasSource: false, fade: null, failedFor: -1, said: null, asked: false }));
+  const els: Element[] = audios.map((audio, i) => ({ audio, slot: i === 1 ? 1 : 0, hasSource: false, fade: null, failedFor: -1, said: null, turn: 0 }));
   const posOf = (a: HTMLAudioElement): number => Math.max(0, Math.round(a.currentTime * 1000));
   const lengthOf = (e: Element): number | null => (Number.isFinite(e.audio.duration) && e.audio.duration >= 0 ? Math.round(e.audio.duration * 1000) : null);
   const say = (e: Element, failed: boolean): void => {
@@ -53,16 +60,20 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
     e.failedFor = seq;
     say(e, true);
   };
-  /** A play() rejected: the file's fault only if no later cue aborted it (a pause or a new source rejects it with an AbortError). */
-  const fail = (e: Element): void => {
-    if (e.asked) failNow(e);
+  /** A play() rejected: the file's fault only if it is still the latest call. A later cue (a pause, an empty slot, a new source or another play()) supersedes it, and the browser rejects the earlier one with an AbortError. */
+  const fail = (e: Call): void => {
+    if (e.of.turn === e.turn) failNow(e.of);
   };
   /** The gain at the element's position, and a pause once its song's stop is reached. */
   const follow = (e: Element): void => {
     if (!e.hasSource || e.fade === null) return;
     const p = e.audio.currentTime * 1000;
     e.audio.volume = gainAt(p, e.fade);
-    if (p >= e.fade.stopMs && !e.audio.paused) e.audio.pause();
+    if (p >= e.fade.stopMs && !e.audio.paused) {
+      // This pause aborts a pending play() like a cue's does: its rejection is not the file's fault.
+      e.turn += 1;
+      e.audio.pause();
+    }
   };
   for (const e of els) {
     // The decoded length is known or changed. One decode raises both events with the same length, and
@@ -78,31 +89,32 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
   const stopReports = every(() => els.forEach((e) => say(e, false)), REPORT_MS);
   const stopGain = every(() => els.forEach(follow), GAIN_MS);
 
-  const apply = (e: Element, url: string | null, positionMs: number, fade: Fade): void => {
-    e.asked = false;
+  const apply = (el: Element, url: string | null, positionMs: number, fade: Fade): void => {
+    el.turn += 1;
     if (url === null) {
-      e.hasSource = false;
-      e.said = null;
-      e.fade = null;
-      e.audio.pause();
-      e.audio.removeAttribute("src");
-      e.audio.load();
+      el.hasSource = false;
+      el.said = null;
+      el.fade = null;
+      el.audio.pause();
+      el.audio.removeAttribute("src");
+      el.audio.load();
       return;
     }
-    const fresh = !e.hasSource || e.audio.getAttribute("src") !== url;
+    const fresh = !el.hasSource || el.audio.getAttribute("src") !== url;
     if (fresh) {
-      e.audio.src = url;
-      e.said = null;
+      el.audio.src = url;
+      el.said = null;
     }
-    e.hasSource = true;
-    e.fade = fade;
-    if (fresh || Math.abs(e.audio.currentTime * 1000 - positionMs) > SEEK_MS) e.audio.currentTime = positionMs / 1000;
-    e.audio.volume = gainAt(positionMs, fade);
+    el.hasSource = true;
+    el.fade = fade;
+    if (fresh || Math.abs(el.audio.currentTime * 1000 - positionMs) > SEEK_MS) el.audio.currentTime = positionMs / 1000;
+    el.audio.volume = gainAt(positionMs, fade);
     if (playing && positionMs < fade.stopMs) {
-      e.asked = true;
+      // This call's own view of the element: the rejection below is judged by the turn it was made in.
+      const e: Call = { audio: el.audio, of: el, turn: el.turn };
       e.audio.play().catch(() => fail(e));
     } else {
-      e.audio.pause();
+      el.audio.pause();
     }
   };
 
