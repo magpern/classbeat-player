@@ -909,7 +909,9 @@ checked and counted one attempt at a time, under an advisory lock held from the 
 commit, so parallel attempts cannot pass the check together. The lock is only tried, never waited
 for (#146): an attempt that finds it held answers 429 with `Retry-After: 1` at once. It reads
 and writes no row and uses up nothing, and it holds its pool connection only for the try, never
-while waiting. The website's client (#144) resends the same signed answer after `Retry-After`;
+while waiting. The website's client (#144, #1044) sends the same request once more after a busy answer, a 429
+or a 503 (for example from a proxy) whose `Retry-After` is at most 1 second, and never twice; it
+does so for the signed passkey answer, the link completion and the passkey addition;
 riders signing in from one studio address at the start of a class may see a retry or two. The
 lock's key is 64 bits of the address's counter key, in the one-key space it shares with the
 migration lock and the prefix locks (pairing codes, source links). Any two of those keys clash
