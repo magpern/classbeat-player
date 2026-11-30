@@ -45,6 +45,7 @@ export interface LocalPlayerDeps {
 }
 
 export type { LocalPlayState } from "./local-run.ts";
+const TR = (m: string): void => { const g = globalThis as unknown as { __tr?: string[] }; (g.__tr ??= []).push(`${Date.now()} ${m}`); }; // TEMP-TRACE
 export { CHECK_TIMEOUT_MS, JUMP_MS, RECHECK_MS, UNANSWERED_MS } from "./local-run.ts";
 export interface LocalPlayer {
   snapshot(s: Snapshot): void;
@@ -157,6 +158,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
   const recheck = (): void => {
     const mine = run;
     const done = (a: FindAnswer | null): void => {
+      TR(`done answer=${a === null ? "null" : "answer"} checking=${String(mine.checking)}`); // TEMP-TRACE
       if (run !== mine || !mine.starting) return;
       // The files service was busy (a check of the list's own): asked again when it is free, until CHECK_TIMEOUT_MS.
       if (a === null && d.now() - mine.startedAt < CHECK_TIMEOUT_MS) return void (mine.retryAt = d.now() + RECHECK_MS);
@@ -183,11 +185,13 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
       const t = d.now();
       const classMs = last.classMs + (running ? t - last.at : 0);
       mine.state = { kind: "playing" };
+      TR("playing"); // TEMP-TRACE
       mine.clock = { classMs, at: t, running };
       mine.music = { t: classMs, at: t, running };
       place(true, false, running);
     };
     mine.rechecking = true;
+    TR("recheck asked"); // TEMP-TRACE
     const settled = (a: FindAnswer | null): void => {
       mine.rechecking = false;
       done(a);
@@ -220,6 +224,7 @@ export function createLocalPlayer(d: LocalPlayerDeps): LocalPlayer {
         silence();
         // A file may have changed since the class opened: the check runs again before anything plays.
         run.starting = true;
+        TR("start snapshot"); // TEMP-TRACE
         run.startedAt = d.now();
         run.last = { status, classMs, at: d.now() };
         run.state = { kind: "checking" };
