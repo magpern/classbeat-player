@@ -384,24 +384,38 @@ jobs:
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
-      - name: Cache Gradle downloads (spike)
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      # Restore before and save after (also when the build failed), so downloads that did succeed are
+      # kept and a retry of a job hit by a Maven Central 429 starts warmer (#1096). The run id makes each
+      # save a fresh key; a restore takes the newest one with the same build files.
+      - name: Restore Gradle downloads (spike)
+        id: gradle_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          # Dependencies, the Gradle distribution and (mobile) the Robolectric jars are resolved into
-          # these folders, so a warm cache means no Maven Central download (#1096: it answered 429).
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-spike-
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
+          restore-keys: |
+            gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-spike-
       - name: Build the scene demo the APK bundles
         working-directory: player/scene/render
         run: |
           npm ci
           npm run build
+      - name: Download the Gradle dependencies (retried; no test runs here)
+        run: bash scripts/gradle-resolve-deps.sh player/spikes/android-follower
       - name: Core tests and debug APK (with the manifest check)
         working-directory: player/spikes/android-follower
         run: ./gradlew --no-daemon :core:test :app:assembleDebug
+      - name: Save Gradle downloads (spike)
+        if: always()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-spike-${{ hashFiles('player/spikes/android-follower/**/*.gradle.kts', 'player/spikes/android-follower/gradle.properties', 'player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
       - name: Keep the debug APK (test build)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -436,16 +450,20 @@ jobs:
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
-      - name: Cache Gradle downloads (mobile)
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      # Restore before and save after (also when the build failed), so downloads that did succeed are
+      # kept and a retry of a job hit by a Maven Central 429 starts warmer (#1096). The run id makes each
+      # save a fresh key; a restore takes the newest one with the same build files.
+      - name: Restore Gradle downloads (mobile)
+        id: gradle_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          # Dependencies, the Gradle distribution and (mobile) the Robolectric jars are resolved into
-          # these folders, so a warm cache means no Maven Central download (#1096: it answered 429).
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-mobile-
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
+          restore-keys: |
+            gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-mobile-
       - name: Install, lint, type-check and test the web view (fakes only)
         working-directory: player/mobile
         run: |
@@ -456,10 +474,20 @@ jobs:
       - name: Build the bundled page
         working-directory: player/mobile
         run: npm run build
+      - name: Download the Gradle dependencies (retried; no test runs here)
+        run: bash scripts/gradle-resolve-deps.sh player/mobile/android
       - name: JVM unit tests and both APKs
         id: android_tests
         working-directory: player/mobile/android
         run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease
+      - name: Save Gradle downloads (mobile)
+        if: always()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
       - name: Check the built APKs
         run: |
           set -euo pipefail

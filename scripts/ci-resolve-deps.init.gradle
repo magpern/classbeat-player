@@ -1,0 +1,16 @@
+// Init script for CI (#1096): `ciResolveDependencies` downloads every dependency the jobs' Gradle
+// tasks need, by resolving the build and test classpaths and Robolectric's Android jar. It runs no
+// test and builds nothing. scripts/gradle-resolve-deps.sh runs it with a retry, because Gradle does
+// not retry HTTP 429 from Maven Central by itself.
+allprojects {
+    tasks.register("ciResolveDependencies") {
+        doLast {
+            def names = ["debugRuntimeClasspath", "releaseRuntimeClasspath",
+                         "debugUnitTestRuntimeClasspath", "releaseUnitTestRuntimeClasspath",
+                         "runtimeClasspath", "testRuntimeClasspath", "robolectricAndroidAll"]
+            configurations.matching { it.name in names && it.canBeResolved }.each { c ->
+                println "resolved ${project.path}:${c.name} (${c.files.size()} files)"
+            }
+        }
+    }
+}
