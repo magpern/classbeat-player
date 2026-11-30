@@ -182,6 +182,17 @@ def test_signing_out_everywhere_sends_one_notice(site: Site, listener: Conn) -> 
     assert [_active(site, "session", d) for d in digests] == [False, False]
 
 
+def test_signing_out_everywhere_with_only_this_session_sends_one_notice(
+    site: Site, listener: Conn
+) -> None:
+    """The common case: one browser signed in, so one session ended and one notice sent."""
+    browser = _signed_in(site)
+    digest = _session_hash(browser)
+    assert browser.post(f"{SESSIONS}/end-all").status_code == 204
+    assert _heard(listener) == [(revocation.CHANNEL, _account_id(site))]
+    assert _active(site, "session", digest) is False
+
+
 def test_deleting_the_account_sends_one_notice_and_ends_every_check(
     site: Site, listener: Conn
 ) -> None:

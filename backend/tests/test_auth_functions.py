@@ -77,7 +77,7 @@ def test_every_function_has_its_body(su: Conn) -> None:
 
 
 def test_a_future_stub_fails_closed_and_is_found(su: Conn) -> None:
-    """A stub made as migration 0003 made them raises for the app and changes nothing, and the
+    """A stub made as migration 0003 made them raises for the app, and the
     check above finds it. The test's transaction is rolled back, so the stub never stays."""
     found = STUB.search(MIGRATION_0003.read_text(encoding="utf-8"))
     assert found is not None
