@@ -358,3 +358,11 @@ test("literals of the generated rider types are valid messages", () => {
   assert.equal(validator("join-request")(withFtp), false);
   assert.equal(validator("rider-state")(withCue), false);
 });
+
+test("a duplicate ack always has a null reason", () => {
+  // No valid example: the iOS XCTests replay every routed message's valid examples (a lane
+  // outside schema/), so this is pinned here instead, from the applied example.
+  const ack = load(join(V1, "examples", "ack", "valid", "applied.json"));
+  assert.equal(validator("ack")({ ...ack, result: "duplicate", reason: null }), true);
+  assert.equal(validator("ack")({ ...ack, result: "duplicate", reason: "stale" }), false);
+});
