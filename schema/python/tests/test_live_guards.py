@@ -305,6 +305,44 @@ def test_the_closed_shape_check_refuses_a_wrongly_typed_condition_keyword(
     assert problems(doc) != []
 
 
+def _with_extra(doc: dict[str, Any], extra: Any) -> None:
+    doc["properties"]["extra"] = extra
+
+
+def _shape_any_of(doc: dict[str, Any], v: Any) -> None:
+    _with_extra(doc, {"type": "string", "maxLength": 1, "anyOf": v})
+
+
+def _shape_properties(doc: dict[str, Any], v: Any) -> None:
+    _with_extra(doc, {"type": "object", "additionalProperties": False, "properties": v})
+
+
+def _root_defs(doc: dict[str, Any], v: Any) -> None:
+    doc["$defs"] = v
+
+
+def _root_defs_with_ref(doc: dict[str, Any], v: Any) -> None:
+    doc["$defs"] = v
+    _with_extra(doc, {"$ref": "#/$defs/x"})
+
+
+@pytest.mark.parametrize(
+    ("label", "mutate", "value"),
+    [(f"anyOf {v!r} on a typed shape", _shape_any_of, v) for v in [*WRONG_VALUES, []]]
+    + [(f"shape properties {v!r}", _shape_properties, v) for v in NON_OBJECTS]
+    + [(f"root $defs {v!r}", _root_defs, v) for v in NON_OBJECTS]
+    + [(f"root $defs {v!r} plus a $ref", _root_defs_with_ref, v) for v in NON_OBJECTS],
+    ids=lambda x: x if isinstance(x, str) else "",
+)
+def test_the_closed_shape_check_reports_a_wrongly_typed_shape_keyword(
+    label: str, mutate: Any, value: Any
+) -> None:
+    doc = schema("ack")
+    assert problems(doc) == []
+    mutate(doc, value)
+    assert problems(doc) != [], label  # reports a problem, never raises
+
+
 # The same labels, in the same order, are pinned in ts/test/live.test.ts: a check dropped from
 # one suite fails there.
 OPENING_LABELS = [

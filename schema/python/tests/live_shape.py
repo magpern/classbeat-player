@@ -58,7 +58,10 @@ def _types(node: dict[str, Any]) -> set[str] | None:
 
 def problems(root: Any) -> list[str]:
     out: list[str] = []
-    defs = root.get("$defs", {}) if isinstance(root, dict) else {}
+    root_defs = root.get("$defs") if isinstance(root, dict) else None
+    defs = (
+        root_defs if isinstance(root_defs, dict) else {}
+    )  # a non-object $defs is flagged in shape()
 
     def keywords(node: Any, path: str, allowed: frozenset[str] | set[str]) -> bool:
         if not isinstance(node, dict):
@@ -104,7 +107,7 @@ def problems(root: Any) -> list[str]:
             if set(node) - ANNOTATIONS - {"$ref"}:
                 out.append(f"{path}: a $ref stands alone")
         branches = node.get("anyOf")
-        if branches is not None and not (isinstance(branches, list) and branches):
+        if "anyOf" in node and not (isinstance(branches, list) and branches):
             out.append(f"{path}: anyOf must be a non-empty list")
             branches = None
         typed = types is not None or "const" in node or "enum" in node or ref is not None
@@ -129,8 +132,11 @@ def problems(root: Any) -> list[str]:
             out.append(f"{path}: items on a shape that is not an array")
         if types is not None and "string" in types and not (_BOUNDED & set(node)):
             out.append(f"{path}: a string must have maxLength")
-        for name, sub in (node.get("properties") or {}).items():
-            shape(sub, f"{path}/properties/{name}")
+        # A non-object `properties` is flagged above ("must list its properties").
+        props = node.get("properties")
+        if isinstance(props, dict):
+            for name, sub in props.items():
+                shape(sub, f"{path}/properties/{name}")
         if "items" in node:
             shape(node["items"], f"{path}/items")
         defs_node = node.get("$defs", {})
