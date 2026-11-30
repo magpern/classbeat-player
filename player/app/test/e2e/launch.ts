@@ -152,20 +152,25 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       setInterval(() => {
         if (busy) return;
         const w = webContents.getAllWebContents().find((c) => c.getURL().endsWith("room.html") && !c.isDestroyed());
+        const pres = webContents.getAllWebContents().find((c) => c.getURL().endsWith("presenter.html") && !c.isDestroyed());
+        if (!pres) return;
         if (!w) return;
         busy = true;
         let n = 0;
         const steps = [
           "document.getElementById('scene').style.display='none'",
-          "document.getElementById('text').style.display='none'",
           "document.body.style.display='none'",
-          "document.documentElement.style.display='none'",
+          "document.body.style.display='none'",
+          "document.body.style.display='none'",
         ];
+        const win = BrowserWindow.fromWebContents(pres);
         const t = setInterval(() => {
           phase = n + 1;
           g.__gpu.push(-phase);
-          if (n < steps.length) void w.executeJavaScript(steps[n]!);
-          else if (n === steps.length) BrowserWindow.fromWebContents(w)?.hide();
+          if (n === 0) void w.executeJavaScript(steps[1]!);
+          else if (n === 1) BrowserWindow.fromWebContents(w)?.hide();
+          else if (n === 2) void pres.executeJavaScript(steps[1]!);
+          else if (n === 3) win?.hide();
           else clearInterval(t);
           n += 1;
         }, 4000);
