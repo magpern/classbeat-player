@@ -30,6 +30,8 @@ interface Element {
   hasSource: boolean;
   fade: Fade | null;
   failedFor: number;
+  /** The position (ms) the last cue sent this element to while that seek has not completed; null once it has (or none was needed). */
+  seekingTo: number | null;
   /** The length last reported for this source (null: none yet, or not known). */
   said: number | null;
 }
@@ -37,13 +39,16 @@ interface Element {
 export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement], report: LocalReportFn, every: (fn: () => void, ms: number) => () => void = interval): LocalDriver {
   let seq = -1;
   let playing = false;
-  const els: Element[] = audios.map((audio, i) => ({ audio, slot: i === 1 ? 1 : 0, hasSource: false, fade: null, failedFor: -1, said: null }));
+  const els: Element[] = audios.map((audio, i) => ({ audio, slot: i === 1 ? 1 : 0, hasSource: false, fade: null, failedFor: -1, seekingTo: null, said: null }));
   const posOf = (a: HTMLAudioElement): number => Math.max(0, Math.round(a.currentTime * 1000));
   const lengthOf = (e: Element): number | null => (Number.isFinite(e.audio.duration) && e.audio.duration >= 0 ? Math.round(e.audio.duration * 1000) : null);
   const say = (e: Element, failed: boolean): void => {
     if (seq < 1 || !e.hasSource) return;
     e.said = lengthOf(e);
-    report(seq, e.slot, posOf(e.audio), !e.audio.paused, failed, e.said);
+    // An element still on its way to the cued position reads 0 (or where it was), not where the class is:
+    // it is not "playing" yet, so the shell does not steer the music time, and the class clock, back to that reading.
+    if (e.seekingTo !== null && Math.abs(e.audio.currentTime * 1000 - e.seekingTo) <= SEEK_MS) e.seekingTo = null;
+    report(seq, e.slot, posOf(e.audio), !e.audio.paused && e.seekingTo === null, failed, e.said);
   };
   const fail = (e: Element): void => {
     // Once per cue: the shell stops the audio and sends an empty cue.
@@ -68,6 +73,7 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
     e.audio.addEventListener("loadedmetadata", lengthEvent);
     e.audio.addEventListener("durationchange", lengthEvent);
     e.audio.addEventListener("error", () => fail(e));
+    e.audio.addEventListener("seeked", () => void (e.seekingTo = null));
   }
   const stopReports = every(() => els.forEach((e) => say(e, false)), REPORT_MS);
   const stopGain = every(() => els.forEach(follow), GAIN_MS);
@@ -77,6 +83,7 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
       e.hasSource = false;
       e.said = null;
       e.fade = null;
+      e.seekingTo = null;
       e.audio.pause();
       e.audio.removeAttribute("src");
       e.audio.load();
@@ -89,7 +96,11 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
     }
     e.hasSource = true;
     e.fade = fade;
-    if (fresh || Math.abs(e.audio.currentTime * 1000 - positionMs) > SEEK_MS) e.audio.currentTime = positionMs / 1000;
+    if (fresh || Math.abs(e.audio.currentTime * 1000 - positionMs) > SEEK_MS) {
+      e.audio.currentTime = positionMs / 1000;
+      // A new source at 0 has nothing to seek to; every other move is a seek that ends in `seeked`.
+      e.seekingTo = fresh && positionMs === 0 ? null : positionMs;
+    }
     e.audio.volume = gainAt(positionMs, fade);
     if (playing && positionMs < fade.stopMs) {
       e.audio.play().catch(() => fail(e));

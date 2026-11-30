@@ -133,3 +133,27 @@ test("one decode's loadedmetadata and durationchange are one report, so they nev
   r.a.fire("loadedmetadata");
   assert.equal(r.reports.length, 4);
 });
+
+test("an element that has not reached its cued position is not reported as playing, so the clock is not steered back to 0 (#1101)", () => {
+  const r = rig();
+  // A late start (a slow check at Start): the cue is 4.4 s in. A real element reads 0 until its seek is done.
+  r.driver.cue(cue(1, true, slot(URL_A, 4_400)));
+  r.a.currentTime = 0;
+  r.a.duration = 8.8;
+  r.a.fire("loadedmetadata");
+  r.tick(REPORT_MS);
+  assert.deepEqual(r.reports.map((x) => [x[2], x[3]]), [[0, false], [0, false]], "at position 0 and not playing yet");
+  r.a.currentTime = 4.4;
+  r.a.fire("seeked");
+  r.tick(REPORT_MS);
+  assert.deepEqual(r.reports[2]!.slice(2, 4), [4_400, true]);
+  // A seek later in the song is the same: no steering until it is done.
+  r.driver.cue(cue(2, true, slot(URL_A, 1_000)));
+  r.a.currentTime = 4.5;
+  r.tick(REPORT_MS);
+  assert.equal(r.reports[3]![3], false);
+  r.a.currentTime = 1;
+  r.a.fire("seeked");
+  r.tick(REPORT_MS);
+  assert.equal(r.reports[4]![3], true);
+});
