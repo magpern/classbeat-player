@@ -152,7 +152,10 @@ jobs:
           cache: npm
           cache-dependency-path: player/scene/render/package-lock.json
       - run: npm ci
+      # Its own bound (#1104), well below the job's 90: the run takes about 40 minutes, and tools/shots.ts bounds every
+      # shot and stage itself, so a stuck page fails by name before this step is cut off.
       - name: Scene shots and frame log
+        timeout-minutes: 60
         run: npm run test:shots
       # The PNGs go to screenshots/ and the frame log to artifacts/ (#544). Only those files are named,
       # so no env file, token or other output can be swept in. always() keeps the failing shots on red runs.
