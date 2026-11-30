@@ -23,7 +23,7 @@ confirming happens on the website, and say what each ending means. Every pairing
    the server's answer).
 4. Three numbered steps: open the pair page (the address in full, `https://<server>/pair`), sign in
    and type the code, confirm only if this phone shows the same code.
-5. The keys: "Cancel" and "Open the site" (main). "Open the site" opens the pair page in a Custom
+5. The keys, in one row at every size: "Cancel" on the left and "Open the site" (main) on the right; focus starts on "Cancel", and the focus order is Cancel, then "Open the site". "Open the site" opens the pair page in a Custom
    Tab, or the default browser if there is none. The code can also be typed on any other device.
 
 The app asks the server every 5 s whether the code was confirmed (ADR 0002); nothing on the screen
