@@ -8,12 +8,6 @@ import electronPath from "electron";
 import { _electron } from "playwright-core";
 import type { ElectronApplication, Page } from "playwright-core";
 
-const EXP: Record<string, string[]> = {
-  class: [],
-  "local-music": ["--use-gl=angle", "--use-angle=d3d11-warp"],
-  "mix-playback": ["--disable-gpu", "--disable-software-rasterizer"],
-  "room-window-lifecycle": ["--disable-gpu", "--disable-direct-composition"],
-};
 export const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export interface LaunchOptions {
@@ -101,7 +95,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL under xvfb.
-        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : EXP[/([\w-]+)\.e2e\.test/.exec(new Error().stack ?? "")?.[1] ?? "?"] ?? ["--disable-gpu", "--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
+        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
         cwd: APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
       }),
