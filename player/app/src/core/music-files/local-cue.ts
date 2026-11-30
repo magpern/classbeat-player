@@ -42,6 +42,11 @@ export interface LocalReport {
   readonly failed: boolean;
   /** The length the element decoded, in ms, or null while it does not know it yet. */
   readonly durationMs: number | null;
+  /**
+   * When the room read the position, as the system clock's ms (`Date.now()`; the room and the shell share
+   * a machine). A report can wait a long time for a busy shell, and its position is then that old.
+   */
+  readonly sentAt: number;
 }
 
 /** About 27 hours: no class is longer, and the number stays an exact integer. */
@@ -95,15 +100,16 @@ export function parseLocalCue(raw: unknown): LocalCue | null {
   return a === null || b === null ? null : { seq: seq as number, playing, slots: [a, b] };
 }
 
-const REPORT_KEYS = ["durationMs", "failed", "playing", "positionMs", "seq", "slot"];
+const REPORT_KEYS = ["durationMs", "failed", "playing", "positionMs", "sentAt", "seq", "slot"];
 
-/** A report exactly as the room sends it, or null: six fields, nothing else, each of its type and range. */
+/** A report exactly as the room sends it, or null: seven fields, nothing else, each of its type and range. */
 export function parseLocalReport(raw: unknown): LocalReport | null {
   if (!isPlain(raw) || !keysAre(raw, REPORT_KEYS)) return null;
-  const { seq, slot, positionMs, playing, failed, durationMs } = raw;
+  const { seq, slot, positionMs, playing, failed, durationMs, sentAt } = raw;
   if (!Number.isSafeInteger(seq) || (seq as number) < 1) return null;
   if (slot !== 0 && slot !== 1) return null;
   if (!isMs(positionMs) || typeof playing !== "boolean" || typeof failed !== "boolean") return null;
   if (durationMs !== null && !isMs(durationMs)) return null;
-  return { seq: seq as number, slot, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs) };
+  if (!Number.isSafeInteger(sentAt) || (sentAt as number) < 1) return null;
+  return { seq: seq as number, slot, positionMs: Math.round(positionMs), playing, failed, durationMs: durationMs === null ? null : Math.round(durationMs), sentAt: sentAt as number };
 }

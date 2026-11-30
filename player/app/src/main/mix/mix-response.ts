@@ -70,7 +70,9 @@ function chunkStream(id: string, play: Play, reader: MixReader, start: number, e
         if (d.live(id) !== play) return c.error(new Error("play ended"));
         const r = await reader.readChunk(i);
         // The player cancelled while this read was in flight (a pause or a seek drops the request it
-        // no longer needs): not a fault, so nothing is queued and nothing is reported.
+        // no longer needs): not a fault, so nothing is queued and nothing is reported. A failed read
+        // that coincides with a cancel is dropped the same way, on purpose: nobody is waiting for this
+        // request, and the next request for the mix meets the same fault and reports it once.
         if (cancelled) return;
         if (r.ok) {
           const from = i * CHUNK_BYTES;

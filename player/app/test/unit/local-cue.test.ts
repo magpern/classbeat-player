@@ -48,11 +48,11 @@ test("a cue parses only in exactly the shape the shell sends; a copy carries tho
   assert.deepEqual(localCueOf(wide), cue());
 });
 
-test("a report parses only as its six fields, each of its type and range", () => {
-  const r = { seq: 3, slot: 1, positionMs: 1_234.6, playing: true, failed: false, durationMs: 210_000.4 };
+test("a report parses only as its seven fields, each of its type and range", () => {
+  const r = { seq: 3, slot: 1, positionMs: 1_234.6, playing: true, failed: false, durationMs: 210_000.4, sentAt: 1_796_000_000_000 };
   assert.deepEqual(parseLocalReport(r), { ...r, positionMs: 1_235, durationMs: 210_000 });
   assert.deepEqual(parseLocalReport({ ...r, durationMs: null }), { ...r, positionMs: 1_235, durationMs: null });
-  for (const bad of [{ ...r, seq: 0 }, { ...r, slot: 2 }, { ...r, slot: "0" }, { ...r, positionMs: -1 }, { ...r, durationMs: Number.NaN }, { ...r, failed: 1 }, { ...r, path: "x" }, [r], null]) {
+  for (const bad of [{ ...r, seq: 0 }, { ...r, slot: 2 }, { ...r, slot: "0" }, { ...r, positionMs: -1 }, { ...r, durationMs: Number.NaN }, { ...r, failed: 1 }, { ...r, sentAt: 0 }, { ...r, sentAt: 1.5 }, { ...r, sentAt: undefined }, { ...r, path: "x" }, [r], null]) {
     assert.equal(parseLocalReport(bad), null, JSON.stringify(bad));
   }
 });

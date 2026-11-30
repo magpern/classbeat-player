@@ -46,6 +46,6 @@ contextBridge.exposeInMainWorld("room", {
     if (typeof cb !== "function") return;
     ipcRenderer.on(CH_ROOM_LOCAL, (_e, cue: unknown) => cb(cue));
   },
-  localReport: (seq: unknown, slot: unknown, positionMs: unknown, playing: unknown, failed: unknown, durationMs: unknown): Promise<unknown> =>
-    ipcRenderer.invoke(CH_ROOM_LOCAL_REPORT, { seq: Number(seq), slot: slot === 1 ? 1 : 0, positionMs: Number(positionMs), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number.isFinite(durationMs) ? durationMs : null }),
+  localReport: (seq: unknown, slot: unknown, positionMs: unknown, playing: unknown, failed: unknown, durationMs: unknown, sentAt: unknown): Promise<unknown> =>
+    ipcRenderer.invoke(CH_ROOM_LOCAL_REPORT, { seq: Number(seq), slot: slot === 1 ? 1 : 0, positionMs: Number(positionMs), playing: playing === true, failed: failed === true, durationMs: typeof durationMs === "number" && Number.isFinite(durationMs) ? durationMs : null, sentAt: Number(sentAt) }),
 });

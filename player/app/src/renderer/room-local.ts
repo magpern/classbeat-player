@@ -7,8 +7,8 @@
 import { gainAt, parseLocalCue } from "../core/music-files/local-cue.ts";
 import type { Fade } from "../core/music-files/local-cue.ts";
 
-/** What one element says back: the cue answered, its slot, the position in ms, playing, failed, and the decoded length in ms (null: not known yet). */
-export type LocalReportFn = (seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null) => void;
+/** What one element says back: the cue answered, its slot, the position in ms, playing, failed, the decoded length in ms (null: not known yet) and when the position was read (`Date.now()`: the shell may take long to get to the report). */
+export type LocalReportFn = (seq: number, slot: 0 | 1, positionMs: number, playing: boolean, failed: boolean, durationMs: number | null, sentAt: number) => void;
 
 export interface LocalDriver {
   /** A cue from the shell; one that is malformed or older than the last is ignored. */
@@ -34,7 +34,7 @@ interface Element {
   said: number | null;
 }
 
-export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement], report: LocalReportFn, every: (fn: () => void, ms: number) => () => void = interval): LocalDriver {
+export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement], report: LocalReportFn, every: (fn: () => void, ms: number) => () => void = interval, clock: () => number = Date.now): LocalDriver {
   let seq = -1;
   let playing = false;
   const els: Element[] = audios.map((audio, i) => ({ audio, slot: i === 1 ? 1 : 0, hasSource: false, fade: null, failedFor: -1, said: null }));
@@ -43,7 +43,7 @@ export function mountLocal(audios: readonly [HTMLAudioElement, HTMLAudioElement]
   const say = (e: Element, failed: boolean): void => {
     if (seq < 1 || !e.hasSource) return;
     e.said = lengthOf(e);
-    report(seq, e.slot, posOf(e.audio), !e.audio.paused, failed, e.said);
+    report(seq, e.slot, posOf(e.audio), !e.audio.paused, failed, e.said, clock());
   };
   const fail = (e: Element): void => {
     // Once per cue: the shell stops the audio and sends an empty cue.
