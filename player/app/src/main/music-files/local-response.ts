@@ -90,11 +90,16 @@ function fileStream(id: string, play: LocalPlayFile, handle: FileHandle, start: 
       try {
         const buf = Buffer.alloc(Math.min(CHUNK, end - at + 1));
         const { bytesRead } = await handle.read(buf, 0, buf.length, at);
+        // The player cancelled while this read was in flight (a pause or a seek drops the request it
+        // no longer needs): that is not a file fault, so nothing is queued and nothing is reported.
+        if (closed) return;
         // A file that shrank while it played is not the indexed file.
         if (bytesRead === 0) throw new Error("short");
         c.enqueue(new Uint8Array(buf.subarray(0, bytesRead)));
         at += bytesRead;
       } catch {
+        // A cancel closes the handle under a read in flight, which then throws: also not a fault.
+        if (closed) return;
         close();
         d.onFault(id);
         return c.error(new Error("file unavailable"));

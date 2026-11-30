@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { APP_SRC, type Check, differs, forbids, slashCode } from "./rule-sources.ts";
+import { APP_SRC, type Check, differs, forbids, slashCode, withSource } from "./rule-sources.ts";
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -26,6 +26,18 @@ export const EXEC_READERS = ["main/linux-reader.ts", "main/macos-reader.ts"];
 // version's release page (#798, ADR 0014 section 2), each checked by its own test.
 export const OPENS_PAGE = "main/pairing/setup.ts";
 export const OPENS_RELEASE = "main/update/setup.ts";
+// The only files that name `openPage`: the two setups that wire it and the two services that call it.
+/** How often each allowed file names `openPage` (declaration plus the calls the pins above name). */
+const OPEN_PAGE_COUNT: Record<string, number> = { "main/pairing/service.ts": 3, "main/pairing/setup.ts": 1, "main/update/service.ts": 2, "main/update/setup.ts": 1 };
+/** The parameter that holds the deps in each service: it may appear only before a `.`. */
+const HOLDER: Record<string, string> = { "main/pairing/service.ts": "d", "main/update/service.ts": "deps" };
+export const NAMES_OPEN_PAGE = ["main/pairing/service.ts", "main/pairing/setup.ts", "main/update/service.ts", "main/update/setup.ts"];
+
+/** The files that name `openPage`, which must be NAMES_OPEN_PAGE and no others (an allowlist, by `holders`). */
+export const namesOpenPage: Check = forbids(/\bopenPage\b/, slashCode);
+
+/** The files that reach electron's `shell` (any import form, or `.shell`): the two setups, no others. */
+export const namesShell: Check = forbids(/import\s*(\{[^}]*\bshell\b[^}]*\}|\*\s*as\s+\w+|\w+)\s*from\s*"electron"|require\(\s*"electron"\s*\)|\.shell\b/, slashCode);
 
 const count = (re: RegExp) => (v: string): number => v.match(re)?.length ?? 0;
 const once = (re: RegExp): Check => differs(count(re), 1, slashCode);
@@ -47,6 +59,19 @@ export const MAC = {
   spawns: forbids(/\bspawn\(/, slashCode),
   spawnOnce: once(/\bspawn\(/g),
   openOnce: once(/\bopenExternal\b/g),
+  // Issue #1078: the names are reached only as a direct call or the declaration, never through an
+  // alias (`const f = d.openPage`, `{ openPage }`, `{ openPage: f } = d`, `d["openPage"]`), nor through
+  // the object that holds openPage (`const x = d`, `d?.openPage(`): each allowed file names openPage
+  // exactly OPEN_PAGE_COUNT times (the declaration and the pinned calls) and its holder only before a `.`.
+  // `shell` is checked in the two setup files, the only ones that import it from electron (`namesShell`).
+  openPageCount: (path, text, views = withSource(slashCode, path)) => differs(count(/\bopenPage\b/g), OPEN_PAGE_COUNT[path] ?? 0, slashCode)(path, text, views),
+  holderAliased: (path, text, views = withSource(slashCode, path)) => {
+    const holder = HOLDER[path];
+    return holder !== undefined && differs((v) => groups(new RegExp(`(\\b${holder}\\b(?!\\s*\\.|: \\w+Deps\\b))`, "g"))(v), [], slashCode)(path, text, views);
+  },
+  openPageAliased: differs(groups(/(\bopenPage\b(?!\s*\(|: \())/g), [], slashCode),
+  openExternalAliased: differs(groups(/((?<!\bshell\.)\bopenExternal\b|\bopenExternal\b(?!\())/g), [], slashCode),
+  shellAliased: differs((v) => groups(/(\bshell\b(?!\.openExternal\())/g)(v.replace(/^import .*$/gm, "")), [], slashCode),
   pairingPages: differs(groups(/\bd\.openPage\(([^)]*)\)/g), ["e.page", "state.page"], slashCode),
   openPageEffects: differs(groups(/do: "open_page", page: ([\w.]+)/g), ["answer.page"], slashCode),
   releasePages: differs(groups(/\bdeps\.openPage\(([^)]*)\)/g), ["address"], slashCode),

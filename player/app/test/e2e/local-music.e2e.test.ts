@@ -118,14 +118,14 @@ test("Start plays the first file from cbp-local: in step with the class clock", 
   // audio is read before and after the clock: the clock was taken between those two instants, so it must lie
   // within the audio's span over them (plus the tolerance). A stall on a slow runner between the reads then only
   // widens the span; it can no longer look like drift. A clock really apart from the audio still falls outside.
-  const [before] = await playing();
+  const [atStart] = await playing();
   const v = await clockView();
-  const [after] = await playing();
+  const [atEnd] = await playing();
   assert.equal(v.status, "running");
   const clockS = v.classMs / 1000;
   assert.ok(
-    clockS >= before!.time - IN_STEP_S && clockS <= after!.time + IN_STEP_S,
-    `class ${v.classMs} ms, audio ${before!.time} s to ${after!.time} s`,
+    clockS >= atStart!.time - IN_STEP_S && clockS <= atEnd!.time + IN_STEP_S,
+    `class ${v.classMs} ms, audio ${atStart!.time} s to ${atEnd!.time} s`,
   );
 });
 

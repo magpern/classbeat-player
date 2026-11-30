@@ -264,7 +264,14 @@ closes (#1045, #1046). A third hardening wave, all merged: the web resend commen
 and the clipped email placeholder (#1049, #1054), the TS and Python live-shape checks agreeing on a
 wrongly typed `anyOf`, `properties` or `$defs` (#1050, #1053), a test that signing out everywhere
 with only the caller's session sends one notice (#1051, #1056), and the release workflow's
-permissions allowlisted per job with `releases.json` read at one `main` sha (#1052, #1055).
+permissions allowlisted per job with `releases.json` read at one `main` sha (#1052, #1055). A
+fourth hardening wave, all merged: the Windows class-clock-against-audio flake fixed at its cause,
+the clock now checked between two audio reads (#1062, #1066); the sign-in mock-ups' placeholder
+(#1063, #1067); the typed email (#1060, #1068) and the deletion confirm text (#1071, #1072) shown
+in full at 390 px and 200 % text, both now in the S6 check; `refuseLoose`'s unreachable `try`
+merged and tested (#1069, #1070); a list-valued root `$defs` tested in both live-shape checks
+(#1061, #1064); and the release site update in its own job, so a site failure no longer leaves the
+APK unattached, with job names read past a trailing comment (#1059, #1065).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -387,11 +394,10 @@ Merged: #30 and its findings (#53).
 - Player e2e, from #1029: the room-scene e2e holds the clock only until the first frame.
 
 - PL7, from the #808, #813 and #814 reviews: the site's routes answer HEAD with 405; the
-  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the site step runs inside `publish`, so
-  its failure leaves the APK unattached; the release bot's pull request is opened with
-  `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review. From #1055: the
-  permission allowlist finds a job only by a bare `  name:` line, so a trailing comment would file
-  its grants under the job before (still fails closed).
+  `deps.openPage` pin in macos-shell.test.ts misses an alias. From #1041: the release bot's pull request is opened
+  with `GITHUB_TOKEN`, so it gets no `ci` or `pr-title` run, and still needs a review. From #1065:
+  two wording slips in the workflow and test comments ("branch and pull request" twice, "two
+  write scope"). `scene-shots` ran for over 50 minutes on #1065 before passing (its limit is 90).
 - PL7, older: the #791 fixture names; `readingOf` tolerates extra keys; spec and code shot names
   differ; feed.ts drops tags over 64 characters; the room-worst-pattern mock-ups say "freely";
   a typo in rider-sensor-stages.ts; the #784 guard note; the #795 runbook nits.
@@ -418,22 +424,23 @@ Merged: #30 and its findings (#53).
   of the wiring catches a deleted line, not a semantic change; moving that glue into a unit-tested
   module, and making the drop callback of `registerHandlers` required (#143 review).
 - Backend: `passkey_policy.py` at 157 lines (#160 N3).
-- Player: from the #156 review, `refuseLoose` calls `isDestroyed`, `console.error` and `close`
-  outside its `try`.
-- Player e2e: the class-clock-against-audio timing check in `local-music.e2e.test.ts:118` failed
-  once on Windows (1005 ms against 2.72 s) and passed on a re-run (#1053's CI).
-- Screens, from #1054's design review: the sign-in mock-ups still show "you@example.com" as the
-  placeholder; at 390 px and 200 % text the typed "ana@example.com" is cut at the field edge in
-  the limited state.
+- Player, from #1070: the header comment of `refuse-loose.ts` says every step has its own `try`,
+  but `looseOf` shares one.
+- Player e2e, from #1066: the `before` and `after` locals in `local-music.e2e.test.ts` shadow the
+  node:test hooks; the span between the two audio reads must stay uncapped.
+- Screens, from #1068: the `.input` padding rule's comment says "on a phone", but it applies to any
+  viewport under 15 em. From #1072: `account.css` repeats the panel's padding as a literal negative
+  margin, so the two change together; `docs/design/site.md` should say the confirm field's text is
+  smaller than body text at 200 % on a phone.
 - Screens: the one-display rehearsal room window draws a narrow strip at about 490 px wide; an
   issue if instructors find it unreadable (#151 design review). The presenter spec (PL5) should
   say one line on the fallback where the room window sits behind the presenter.
 - Player: pairing keychain notes from #89 (the redundant chmod, the cleanup error, a two-origin
   test).
 
-- Contract, from #1053: no test sets the root `$defs` to a list (both checkers reject it).
-- Player: from the #165 review, the hardening and wiring checks are source regexes; the #165
-  Developer notes one outer `try` in `refuse-loose.ts` that no test reaches. A one-off macOS hang in `room-window-lifecycle`
+- Contract, from #1064: the `$ref` list cases do not depend on the `$defs` check, and the case
+  labels are worded differently in the TS and Python suites.
+- Player: from the #165 review, the hardening and wiring checks are source regexes; a one-off macOS hang in `room-window-lifecycle`
   test 2 is unexplained; its steps now fail within 10 s naming the step.
 
 - Website: the notes from the #419 to #423 reviews are done (#430, #431, #434, #436). Open: no

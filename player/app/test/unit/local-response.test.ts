@@ -132,6 +132,21 @@ test("a play that ends while it streams gets no more bytes", async () => {
   }, /play ended/);
 });
 
+test("a stream the player cancels while a read is in flight (a pause or a seek) is not a fault (#1083)", async () => {
+  const r = rig();
+  for (let i = 0; i < 10; i++) {
+    const res = await r.get();
+    // The first pull starts at once and its read is still in flight when the cancel arrives.
+    await new Promise((done) => setImmediate(done));
+    await res.body!.cancel();
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  assert.deepEqual(r.faults, [], "a cancelled stream was reported as a fault");
+  const res = await r.get();
+  assert.equal(Buffer.from(await res.arrayBuffer()).equals(BODY), true, "the next request still streams the whole file");
+  assert.deepEqual(r.faults, []);
+});
+
 test("a file that shrinks while it streams ends the stream and is reported once", async () => {
   const r = rig();
   const res = await r.get();
