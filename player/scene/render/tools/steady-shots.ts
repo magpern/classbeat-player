@@ -12,6 +12,7 @@ import { MOMENTS, REGIONS, STATES as BEAT_STATES, probeSetup } from "./flash-sho
 import { STEADY_MAX, worstRate } from "./steady-rate.ts";
 import { frameTimes } from "./luminance-steps.ts";
 import { violations } from "./guard-trap.ts";
+import { progress } from "./watchdog.ts";
 import type { Open } from "./text-shots.ts";
 
 interface Series { t: number[]; regions: number[][]; sweeping: boolean[]; marks: string[] }
@@ -27,6 +28,7 @@ async function play(open: Open, name: string, state: string, query: string, from
   await page.evaluate("window.__steps.check = () => {}"); // S5 is gated on the real frames; here the frames are not the product's
   await page.evaluate(`window.__steps.begin(${fromS}, ${toS}, ${JSON.stringify(events ?? [])})`);
   for (let done = false; !done; ) {
+    progress.begin(`resume ${name}`);
     const r = await page.evaluate(() => (window as unknown as { __scene: { resume(): { pending: number | null; done: boolean } } }).__scene.resume());
     if (r.pending !== null) await page.evaluate(`window.__steps.measure(${r.pending})`);
     done = r.done;

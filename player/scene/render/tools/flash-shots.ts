@@ -26,6 +26,7 @@ import { MAX_CHANGES_PER_SECOND, findChanges, frameTimes, mostInASecond } from "
 import type { Change } from "./luminance-steps.ts";
 import type { Open } from "./text-shots.ts";
 import { decodePng } from "./png.ts";
+import { progress } from "./watchdog.ts";
 import type { Page } from "playwright-core";
 
 /** What the person does during a moment, each once: a link state ("paused", or "base" for the run's own), a quality step, a seek or jump (`jumpMs`). */
@@ -230,6 +231,7 @@ async function play(open: Open, m: Moment, query: string): Promise<Run> {
   // The page plays until the text steps in a drawn frame; the layer is captured then, and that frame measured with it.
   let checked = false;
   for (let done = false; !done; ) {
+    progress.begin(`resume ${m.name}`);
     const r = await page.evaluate(() => (window as unknown as { __scene: { resume(): { pending: number | null; done: boolean } } }).__scene.resume());
     if (r.pending !== null) {
       await captureText(page);

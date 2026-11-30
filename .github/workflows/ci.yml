@@ -140,7 +140,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.scene_shots == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: player/scene/render
@@ -152,10 +152,10 @@ jobs:
           cache: npm
           cache-dependency-path: player/scene/render/package-lock.json
       - run: npm ci
-      # Its own bound (#1104), well below the job's 90: the run takes about 40 minutes, and tools/shots.ts bounds every
-      # shot and stage itself, so a stuck page fails by name before this step is cut off.
+      # The run takes 43 to 71 minutes on recent green jobs (#1104), so the step gets 100 and the job 120: a slow green run is never
+      # killed. A real stall is caught long before either by the progress watchdog in tools/shots.ts (10 minutes with nothing finished).
       - name: Scene shots and frame log
-        timeout-minutes: 60
+        timeout-minutes: 100
         run: npm run test:shots
       # The PNGs go to screenshots/ and the frame log to artifacts/ (#544). Only those files are named,
       # so no env file, token or other output can be swept in. always() keeps the failing shots on red runs.

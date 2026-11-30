@@ -25,6 +25,7 @@ import { lightMeasurement, reducedMotion, unmaskedTextIsCaught, worstCase, zoneS
 import { reportShared } from "./shared-shots.ts";
 import { RENDER_DIR } from "./tokens-file.ts";
 import { closeBounded, withDeadline } from "./deadline.ts";
+import { progress } from "./watchdog.ts";
 
 const PAGE = pathToFileURL(join(RENDER_DIR, "dist", "index.html")).href;
 const SHOTS = join(RENDER_DIR, "screenshots");
@@ -32,9 +33,10 @@ const ARTIFACTS = join(RENDER_DIR, "artifacts");
 const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
 // The song change at 60 s is also an interval change into a song with no moments, so it bursts too.
 const BURST_SHOTS = ["drop-burst", "light-burst"];
-// Bounds (#1104): one shot takes seconds, a stage of the run minutes; a stuck page fails with the name of what it waited for, well before the step's own timeout.
-const SHOT_MS = 3 * 60_000;
-const STAGE_MS = 15 * 60_000;
+// Bounds (#1104). The run takes 43 to 71 minutes (shared 1 alone 20 to 34), so no stage has a total bound: a stage fails when nothing
+// has finished for IDLE_MS (every page open, shot, steady run and flash batch counts; the slowest single item measured in green logs is
+// about 45 s, a steady run, and shared 1's cases average about 8 s). Chrome's launch has its own bound.
+const IDLE_MS = 10 * 60_000;
 const SIZES = [[1920, 1080], [1366, 768]] as const;
 
 interface Shot { /** Seconds played undrawn before `fromS`: a page that jumps from its first frame to a later moment bursts on the jump, and the next burst keeps 10 s from it. */ readonly warmS?: number; readonly name: string; readonly query: string; readonly fromS: number; readonly toS: number; /** The lit share the shot must still have (default 1 %): the house look before the start is two beams at 6 %. */ readonly minLit?: number }
@@ -74,6 +76,7 @@ function launch(): Promise<Browser> {
 interface Api { __scene: { advance(a: number, b: number, fps: number, options?: { draws: () => boolean; after: () => void }): void; log: { rows: LogRow[]; seen: Seen; failures: LogRow[]; csv(): string; peakOverall: number }; missingTokens: string[]; ended: boolean; burst: number; master: number } }
 
 async function open(browser: Browser, w: number, h: number, query: string): Promise<{ page: Page; problems: string[] }> {
+  progress.begin(`page ${w}x${h}${query}`);
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
@@ -107,7 +110,8 @@ async function brightness(page: Page): Promise<{ mean: number; lit: number }> {
 async function screenshots(browser: Browser): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
   const means = new Map<string, number>();
-  for (const [w, h] of SIZES) for (const shot of SHOTS_LIST) await withDeadline(`shot ${shot.name} at ${w}x${h}`, SHOT_MS, async () => {
+  for (const [w, h] of SIZES) for (const shot of SHOTS_LIST) {
+    progress.begin(`shot ${shot.name} at ${w}x${h}`);
     const { page, problems } = await open(browser, w, h, shot.query);
     // A string, not a function: the bundler's helpers do not exist in the page.
     const warm = shot.warmS ?? 0;
@@ -126,7 +130,7 @@ async function screenshots(browser: Browser): Promise<void> {
     assert.deepEqual([...problems, ...(await violations(page))], [], `${shot.name}: ${problems.join("; ")}`);
     assert.ok(b.lit > (shot.minLit ?? 0.01), `${shot.name} at ${w}x${h} is blank (${b.lit} of the pixels lit)`);
     await page.close();
-  });
+  }
   const m = (n: string) => means.get(n)!;
   assert.ok(m("paused") < m("zone-2-beat") * 0.2, "paused: lights down");
   assert.ok(m("off-the-list-holding") < m("drop-fan"), "off the list has no fan and no burst");
@@ -171,11 +175,11 @@ async function trapSelfTest(browser: Browser): Promise<void> {
 }
 
 const browser = await withDeadline("Chrome to launch", 2 * 60_000, launch());
-const stage = <T>(what: string, work: () => Promise<T>, ms = STAGE_MS) => withDeadline(what, ms, work);
+const stage = <T>(what: string, work: () => Promise<T>) => progress.watch(what, IDLE_MS, work);
 let failed = false;
 try {
   await stage("the trap self-test", () => trapSelfTest(browser));
-  await screenshots(browser);
+  await stage("the scene screenshots", () => screenshots(browser));
   const opener = (w: number, h: number, query: string) => open(browser, w, h, query);
   await stage("the text shots (zoneShots)", () => zoneShots(opener, SHOTS));
   await stage("the worst-case text shots", () => worstCase(opener, SHOTS));
@@ -187,8 +191,8 @@ try {
   await stage("the steady-light check", () => reportSteady(opener, ARTIFACTS)); // --scene-steady-max: the haze and the wall, per region, with the motion phase held
   await stage("the unmasked-text check", () => unmaskedTextIsCaught(opener));
   await stage("the reduced-motion shots", () => reducedMotion(opener, SHOTS));
-  await stage("the frame log with the budget off", () => browserFrameLog(browser, "&budget=off", "frame-log-browser"), 5 * 60_000); // every run fits: the beams' speed through every burst the scheduler might skip
-  await stage("the frame log with the budget on", () => browserFrameLog(browser, "", "frame-log-browser-budget-on"), 5 * 60_000); // the product's own: the ramps and bursts the scheduler places
+  await stage("the frame log with the budget off", () => browserFrameLog(browser, "&budget=off", "frame-log-browser")); // every run fits: the beams' speed through every burst the scheduler might skip
+  await stage("the frame log with the budget on", () => browserFrameLog(browser, "", "frame-log-browser-budget-on")); // the product's own: the ramps and bursts the scheduler places
   await stage("the shared-1 check", () => reportShared(opener, ARTIFACTS)); // the shared 1, last so that every other gate has run: the sway, the sweeps and a burst's decay count at most 1 in any second
   console.log(`scene shots: ${SHOTS_LIST.length * SIZES.length} scene and 45 text screenshots in ${SHOTS}; frame log in ${ARTIFACTS}`);
 } catch (e) {
