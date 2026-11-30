@@ -64,7 +64,8 @@ object PairingScreenModel {
             ScreenLine.Step(3, "Confirm only if this phone shows the same code."),
         )
         val open = Key(if (returned) "Open the page again" else "Open the site", true, Action.OPEN)
-        return Screen(lead, steps, listOf(open, Key("Cancel", false, Action.CANCEL)))
+        // One row on the phone, in this order: "Cancel" at the left, the main key at the right (spec, Layout).
+        return Screen(lead, steps, listOf(Key("Cancel", false, Action.CANCEL), open))
     }
 
     private fun paired(email: String?, instructor: Boolean): Screen {
