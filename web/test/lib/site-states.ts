@@ -47,6 +47,7 @@ const pressText = (text: string) => async (page: Page): Promise<void> => {
   await page.getByRole("button", { name: text }).click();
 };
 const signedInClasses: Script = { "GET classes": { status: 200, body: { classes: [], next: null } } };
+
 export const STATES: readonly State[] = [
   { name: "sign-in", path: "/sign-in", ready: "input[name=email]", main: true },
   { name: "sign-in-no-passkey", path: "/sign-in", passkey: "absent", ready: "input[name=email]" },

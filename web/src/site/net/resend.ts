@@ -1,4 +1,5 @@
-// The one resend after a busy answer (ADR 0002, section 10), shared by the three sign-in requests
+// The one resend after a busy answer (ADR 0002, section 10): a 429 or a 503 whose `Retry-After` is at
+// most 1 s, as `busyResendAfter` decides. Shared by the three sign-in requests
 // that may meet one: the signed passkey answer, the link completion and the passkey addition. The
 // body lives only in this call, for that one resend: never kept, never logged. The page keeps its
 // waiting state through the wait, since it draws nothing new until this returns.

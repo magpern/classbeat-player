@@ -103,7 +103,7 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
       name: "email",
       value: v.email,
       autocomplete: "email",
-      placeholder: "you@example.com",
+      placeholder: "you@mail.com",
       hint: plain ? "We send you a link. There is no password." : undefined,
       error: v.emailError ? INVALID_EMAIL : undefined,
     });
