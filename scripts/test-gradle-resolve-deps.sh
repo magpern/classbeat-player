@@ -23,4 +23,17 @@ run_case "a clean run is one call" 'exit 0' 0 1
 run_case "a 429 is retried and then succeeds" '[ $n -ge 3 ] && exit 0; echo "Received status code 429 from server: Too Many Requests"; exit 1' 0 3
 run_case "a resolution error is not retried" 'echo "Could not resolve all files for configuration :app:x"; exit 1' 1 1
 run_case "a 429 that never ends fails after 5 attempts" 'echo "Received status code 429 from server"; exit 1' 1 5
+# The init script sweeps every resolvable configuration, with no list of names to fall behind (#1096:
+# the Kotlin compiler classpath was missed by a list). These checks fail if a list comes back or the
+# sweep stops covering the buildscript classpath.
+init="$here/ci-resolve-deps.init.gradle"
+# $1 = name, $2 = extended regex, $3 = "present" or "absent"
+check_init() {
+  grep -Eq "$2" "$init"
+  found=$?
+  if { [ "$3" = present ] && [ $found -eq 0 ]; } || { [ "$3" = absent ] && [ $found -ne 0 ]; }; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
+}
+check_init "the init script sweeps every resolvable configuration" 'findAll \{ it\.canBeResolved \}' present
+check_init "the init script also sweeps the buildscript classpath" 'p\.buildscript\.configurations' present
+check_init "the init script has no list of configuration names" 'RuntimeClasspath"|\.name in ' absent
 exit $fail
