@@ -61,6 +61,10 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   if (!app) return;
   const child = app.process();
   try {
+    const t = await within(app.evaluate(() => { const g = globalThis as unknown as { __lag?: number[]; __gpu?: number[] }; return JSON.stringify({ n: g.__lag?.length, maxLag: Math.max(0, ...(g.__lag ?? [])), over500: (g.__lag ?? []).filter((x) => x > 500).length, gpuMax: Math.max(0, ...(g.__gpu ?? [])), gpu: g.__gpu }); }), 5_000, "trace");
+    console.log(`TRACE1118 ${t}`);
+  } catch { /* trace only */ }
+  try {
     await within(app.close(), 15_000, "the app closing");
   } catch {
     // Fall through to the kill.
@@ -130,6 +134,18 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       await within(page.waitForFunction(() => location.pathname.endsWith("/presenter.html")), 30_000, "the presenter page showing");
       await documentParsed(page);
     }
+    await app.evaluate(({ app: electron }) => {
+      const g = globalThis as unknown as { __lag: number[]; __gpu: number[] };
+      g.__lag = [];
+      g.__gpu = [];
+      let last = Date.now();
+      setInterval(() => {
+        const now = Date.now();
+        g.__lag.push(now - last - 50);
+        last = now;
+      }, 50);
+      setInterval(() => g.__gpu.push(Math.round(electron.getAppMetrics().filter((m) => m.type === "GPU").reduce((a, m) => a + m.cpu.percentCPUUsage, 0))), 1000);
+    });
     return { app, page };
   } catch (error) {
     // Never leave a half-started app behind: it would keep the process alive after the failure.
