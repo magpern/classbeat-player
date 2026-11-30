@@ -147,3 +147,25 @@ test("a play that ends while it streams gets no more bytes", async () => {
   await assert.rejects(rd.read());
   assert.deepEqual(d.faults, [], "an ended play is not a fault");
 });
+
+test("a stream the player cancels while a chunk read is in flight is not a fault (#1085)", async () => {
+  for (const reason of ["gone", "bad", "pending"] as const) {
+    let t = 0;
+    let release: (() => void) | null = null;
+    const slow = (): MixReader => ({
+      ...reader(),
+      readChunk: () => new Promise((done) => (release = () => done({ ok: false, reason }))),
+    });
+    const d = deps({ open: () => slow(), now: () => (reason === "pending" ? (t += 5_000) : 0) });
+    for (let i = 0; i < 5; i++) {
+      const r = await answerMixRequest(get(playUrl(ID)), d);
+      await new Promise((done) => setImmediate(done));
+      await r.body!.cancel();
+      release!();
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    assert.deepEqual(d.faults, [], `a cancelled stream was reported as a fault (${reason})`);
+    const next = await answerMixRequest(get(playUrl(ID)), deps());
+    assert.ok((await body(next)).equals(bytes), "the next request still streams the whole mix");
+  }
+});

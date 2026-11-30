@@ -66,8 +66,12 @@ function chunkStream(id: string, play: Play, reader: MixReader, start: number, e
       const until = now() + waitMs;
       for (;;) {
         // A play that ended (stop, another class, sign-out) gets no more bytes.
-        if (cancelled || d.live(id) !== play) return c.error(new Error("play ended"));
+        if (cancelled) return;
+        if (d.live(id) !== play) return c.error(new Error("play ended"));
         const r = await reader.readChunk(i);
+        // The player cancelled while this read was in flight (a pause or a seek drops the request it
+        // no longer needs): not a fault, so nothing is queued and nothing is reported.
+        if (cancelled) return;
         if (r.ok) {
           const from = i * CHUNK_BYTES;
           const a = Math.max(start - from, 0);
