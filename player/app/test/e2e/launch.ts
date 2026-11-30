@@ -95,7 +95,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL under xvfb.
-        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
+        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-gpu-compositing", "--disable-3d-apis"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
         cwd: APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
       }),
