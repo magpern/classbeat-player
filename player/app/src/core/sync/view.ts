@@ -1,5 +1,6 @@
 // What the window may know about class sync. Pure. No token, no document, no account key. While
 // the status is "unavailable" the cache could not be read: its files are kept, none is shown.
+import { INITIAL } from "./sync-model.ts";
 import type { Status, SyncState } from "./sync-model.ts";
 
 export interface SyncView {
@@ -16,6 +17,12 @@ export interface SyncView {
   readonly classes: number;
   /** The classes whose newer version could not be fetched (and is skipped): the older copy stays. */
   readonly notUpdated: readonly string[];
+  /**
+   * A class the server returned was rejected as unusable and no verified copy of it is held: the
+   * list may be missing classes. One boolean: no id, title or count of the failed class reaches the
+   * window (docs/design/class-list.md, "A list that is incomplete").
+   */
+  readonly incomplete: boolean;
   /**
    * The class being played, and whether sync has something newer for after it: a newer version,
    * or its removal (the cached copy is gone; the snapshot plays to the end).
@@ -34,6 +41,14 @@ export function syncView(s: SyncState): SyncView {
     classes: s.held.size,
     // Only classes still held: a class skipped that was never cached has no row to tag.
     notUpdated: [...s.notUpdated].filter((id) => s.held.has(id)).sort(),
+    incomplete: [...s.notUpdated].some((id) => !s.held.has(id)),
     pinned: p === null ? null : { id: p.id, after },
   };
 }
+
+/**
+ * The view for the account paired now (`paired`, or null when there is none to tell otherwise). While
+ * the state is still another account's, before sync has wiped it, the view is the one of a sync that
+ * has not begun: no field of it comes from that state.
+ */
+export const viewFor = (s: SyncState, paired: string | null): SyncView => syncView(paired !== null && s.owner !== null && s.owner !== paired ? INITIAL : s);

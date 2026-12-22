@@ -11,8 +11,9 @@ import type { Act } from "./paint-base.ts";
 export { buttonEl, h, shortcut };
 export type { Act };
 
-export function statusEl(s: StatusLine): HTMLElement {
-  const box = h("div", "status");
+/** `second`: the line under the status line or the plate ("List incomplete"), 6 px below it. */
+export function statusEl(s: StatusLine, second = false): HTMLElement {
+  const box = h("div", second ? "status second" : "status");
   const what = h("div", "what");
   const mark = h("span", `mark ${s.marker}`);
   mark.setAttribute("aria-hidden", "true");

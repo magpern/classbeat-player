@@ -2,7 +2,10 @@
 // class, each written atomically (a new file, flushed, then renamed over the old), and the sync
 // cursor with the key of the account it belongs to. Readable by this user only. Nothing here logs.
 //
-//   <dir>/sync.json          {"v":1,"account":"<key>","cursor":<n>}
+//   <dir>/sync.json          {"v":1,"account":"<key>","cursor":<n>,"skipped":["<class id>",…]}
+//                            (skipped is optional: the classes whose newer version was rejected as unusable,
+//                            ids only, written in the same file as the cursor so the two move together; a file
+//                            kept before it existed has none, and an entry that is not a class id is dropped)
 //   <dir>/classes/<id>.json  {"v":1,"account":"<key>","hash":"sha256:…","document":{…},"published_at":"<stamp>"}
 //                            (published_at is optional: a file kept before it existed still loads, its time unknown)
 //   <dir>/wipe.pending       written before a wipe deletes anything, deleted only once all else is
@@ -28,6 +31,8 @@ export interface StoredSync {
   readonly held: ReadonlyMap<string, string>;
   /** When each class was published, for the classes whose file says so. */
   readonly published: ReadonlyMap<string, string>;
+  /** The skip markers: class ids whose newer version was rejected as unusable (empty when none or unreadable). */
+  readonly skipped: ReadonlySet<string>;
   /** A wipe is unfinished, or the cache is not one account's: it must be wiped before use. */
   readonly wipePending: boolean;
 }
@@ -47,8 +52,8 @@ export interface ClassCache {
   keep(account: string, id: string, hash: string, document: Readonly<Record<string, unknown>>, publishedAt: string): void;
   /** Throws when one of them could not be deleted. */
   remove(ids: readonly string[]): void;
-  /** Throws when the cursor could not be kept, or while a wipe is unfinished. */
-  commit(account: string, cursor: number): void;
+  /** Throws when the cursor could not be kept, or while a wipe is unfinished. `skipped`: the skip markers, kept in the same file. */
+  commit(account: string, cursor: number, skipped?: readonly string[]): void;
   /** The document, only when it still has the hash it was kept with; null otherwise. */
   read(id: string): CachedClass | null;
   /** Deletes every class and the cursor. Throws when anything is left; the marker then stays. */
@@ -60,12 +65,17 @@ export const CLASSES_DIR = "classes";
 export const WIPE_FILE = "wipe.pending";
 /** A class document is at most 1 MiB (ADR 0002, section 7); a bigger file is refused unread. */
 export const MAX_CACHED_FILE_BYTES = 4 * 1024 * 1024;
-const MAX_SYNC_FILE_BYTES = 4096;
+/** The cursor file holds the skip markers too: at most MAX_SKIPPED ids of 36 characters fit well inside it. */
+const MAX_SYNC_FILE_BYTES = 1024 * 1024;
+export const MAX_SKIPPED = 10_000;
 const HASH = /^sha256:[0-9a-f]{64}$/;
 const KEY = /^[0-9a-f]{64}$/;
 const FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** The class ids of a stored list of markers, without repeats; anything else in it is dropped and the rest kept. */
+const markers = (raw: unknown): string[] => (Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === "string" && isClassId(x)))].sort().slice(0, MAX_SKIPPED) : []);
 
 /** Reads a file of the cache: its bytes, or null when it is not a plain file within the cap. */
 export type CacheReader = (file: string, max: number) => Buffer | null;
@@ -154,7 +164,7 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
 
   return {
     load() {
-      const none = { account: null, cursor: 0, held: new Map<string, string>(), published: new Map<string, string>() };
+      const none = { account: null, cursor: 0, held: new Map<string, string>(), published: new Map<string, string>(), skipped: new Set<string>() };
       if (unfinished()) return { ...none, wipePending: true };
       try {
         tighten();
@@ -165,6 +175,8 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
       const ok = isObject(meta) && meta.v === 1 && typeof meta.account === "string" && KEY.test(meta.account) && Number.isSafeInteger(meta.cursor) && (meta.cursor as number) >= 0;
       const account = ok ? (meta.account as string) : null;
       const cursor = ok ? (meta.cursor as number) : 0;
+      // The markers belong to the account the file names; a malformed field loses only the markers.
+      const skipped = new Set(ok ? markers(meta.skipped) : []);
       const held = new Map<string, string>();
       const published = new Map<string, string>();
       let foreign = false;
@@ -199,7 +211,7 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
       }
       // Nothing of another account, or of no account on record, is ever loaded as this one's.
       if (foreign) return { ...none, wipePending: true };
-      return account === null ? { ...none, wipePending: false } : { account, cursor, held, published, wipePending: false };
+      return account === null ? { ...none, wipePending: false } : { account, cursor, held, published, skipped, wipePending: false };
     },
     keep(account, id, hash, document, publishedAt) {
       if (!KEY.test(account) || !HASH.test(hash) || !isStamp(publishedAt)) throw new Error("not a class to keep");
@@ -210,10 +222,11 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
     remove(ids) {
       for (const id of ids) remove(classFile(id), { force: true });
     },
-    commit(account, cursor) {
+    commit(account, cursor, skipped = []) {
       if (!KEY.test(account) || !Number.isSafeInteger(cursor) || cursor < 0) throw new Error("not a cursor");
       ensure();
-      writeAtomic(join(dir, SYNC_FILE), JSON.stringify({ v: 1, account, cursor }));
+      const ids = markers(skipped);
+      writeAtomic(join(dir, SYNC_FILE), JSON.stringify({ v: 1, account, cursor, ...(ids.length > 0 ? { skipped: ids } : {}) }));
     },
     read(id) {
       try {

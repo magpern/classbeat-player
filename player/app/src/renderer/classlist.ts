@@ -209,7 +209,7 @@ function paint(): void {
   $("app").dataset.body = screen.body.kind === "panel" ? screen.body.panel.kind : screen.body.kind === "files-list" ? "files-list" : "list";
   $("count").hidden = screen.count === null;
   $("count").textContent = screen.count ?? "";
-  paintStatus(screen);
+  paintStatus(screen, view);
   paintFilter(screen);
   if (screen.body.kind === "list") paintList(screen as Screen & { body: { kind: "list" } });
   else if (screen.body.kind === "files-list") paintFilesList(screen as Screen & { body: { kind: "files-list" } });
@@ -217,7 +217,6 @@ function paint(): void {
   else paintPanel(screen as Screen & { body: { kind: "panel" } });
   // The update notice only on a clear list: a plate or a panel comes first (updates.md, "Priority").
   updates.listPainted(screen.plate === null && screen.filePlate === null && screen.mixPlate === null && screen.filesPlate === null && screen.body.kind === "list");
-  if ($("live").textContent !== screen.announce) $("live").textContent = screen.announce;
   fitPlate($("mix-slot"), listEl());
 }
 
