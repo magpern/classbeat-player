@@ -63,7 +63,11 @@ class ClassSync(
     /** A 401 that ends or pauses the pairing. */
     private val refused: (PairingProtocol.Refusal) -> Unit,
 ) {
-    enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE }
+    enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE,
+
+        /** This sync was let go for a newer pairing's. Says nothing of the pairing held: never a status. */
+        SUPERSEDED,
+    }
 
     private var waiting: MutableList<(Outcome) -> Unit>? = null
 
@@ -75,19 +79,21 @@ class ClassSync(
 
     fun run(done: (Outcome) -> Unit) {
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
+        // Joined only while the pairing is the one the running sync started with. After a new pairing
+        // that sync is let go (its answers are ignored, below) and this one starts afresh, so the new
+        // pairing never takes the old one's outcome (issue #1138).
+        var letGo: List<(Outcome) -> Unit> = emptyList()
         waiting?.let { joined ->
-            // Joined only while the pairing is the one the running sync started with. After a new pairing
-            // that sync is let go (its answers are ignored, below) and this one starts afresh, so the
-            // new pairing never takes the old one's outcome (issue #1138).
             if (running?.token == record.token) {
                 joined += done
                 return
             }
-            waiting = null
-            joined.forEach { it(Outcome.NOT_PAIRED) }
+            letGo = joined
         }
+        // The new sync is recorded before anyone is answered, so a waiter that asks again joins it.
         waiting = mutableListOf(done)
         running = record
+        letGo.forEach { it(Outcome.SUPERSEDED) }
         guarded(record) {
             cache.bind(accountKey(record))
             skipped = cache.skipped().toMutableSet()
@@ -109,7 +115,7 @@ class ClassSync(
     private fun guarded(record: PairingRecord, step: () -> Unit) {
         // A sync let go by a newer one writes, serves and reports nothing.
         if (running !== record) return
-        if (!current(record)) return finish(Outcome.NOT_PAIRED)
+        if (!current(record)) return finish(Outcome.SUPERSEDED)
         try {
             step()
         } catch (e: Exception) {

@@ -67,10 +67,12 @@ class InstructorIntents(
         answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
     }
 
-    /** Syncs now, then answers as [listClasses]. A sync already running is joined, not doubled. */
+    /** Syncs now, then answers as [listClasses]. A running sync of the same pairing is joined, not doubled. */
     fun syncNow(reply: Reply) {
         sync.run { outcome ->
-            status = word(outcome)
+            // A sync let go for a newer pairing says nothing about the pairing held: the list shows
+            // that pairing's own state, "syncing" until its own sync settles (issue #1138).
+            status = if (outcome == ClassSync.Outcome.SUPERSEDED) "syncing" else word(outcome)
             listClasses(reply)
         }
     }
@@ -106,5 +108,6 @@ class InstructorIntents(
         ClassSync.Outcome.EXPIRED, ClassSync.Outcome.NOT_PAIRED -> "expired"
         ClassSync.Outcome.GONE -> "unpaired"
         ClassSync.Outcome.STORAGE -> "unavailable"
+        ClassSync.Outcome.SUPERSEDED -> "syncing"
     }
 }

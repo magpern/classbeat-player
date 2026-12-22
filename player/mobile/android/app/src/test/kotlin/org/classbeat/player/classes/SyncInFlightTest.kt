@@ -41,7 +41,7 @@ class SyncInFlightTest {
         record = second
         sync.run { outs += it }
         backend.flush()
-        assertEquals(listOf(Outcome.NOT_PAIRED, Outcome.UP_TO_DATE), outs)
+        assertEquals(listOf(Outcome.SUPERSEDED, Outcome.UP_TO_DATE), outs)
         assertTrue(refusals.isEmpty())
         assertEquals(3L, cache.position)
         assertEquals(accountKey(second), cache.account)
@@ -66,7 +66,7 @@ class SyncInFlightTest {
         record = second
         sync.run { outs += it }
         backend.flush()
-        assertEquals(listOf(Outcome.NOT_PAIRED, Outcome.UP_TO_DATE), outs)
+        assertEquals(listOf(Outcome.SUPERSEDED, Outcome.UP_TO_DATE), outs)
         assertTrue(cache.docs.isEmpty())
         assertEquals(1L, cache.position)
         assertTrue(backend.sent.none { it.token == first.token && !isList(it) })
@@ -89,11 +89,25 @@ class SyncInFlightTest {
         }
         sync.run { outs += it }
         backend.flush()
-        assertEquals(listOf(Outcome.UP_TO_DATE, Outcome.NOT_PAIRED).sorted(), outs.sorted())
+        assertEquals(listOf(Outcome.UP_TO_DATE, Outcome.SUPERSEDED).sorted(), outs.sorted())
         assertTrue(cache.docs.isEmpty())
         assertTrue(cache.document(id(1)) == null)
         assertEquals(1L, cache.position)
         assertEquals(accountKey(second), cache.account)
         assertTrue(CanonicalJson.write(a) !in cache.docs.values.map { it.second })
+    }
+
+    @Test
+    fun `a waiter that asks again from its answer is joined to the new sync and answered`() {
+        backend.route = { page(3, false) }
+        val outs = mutableListOf<String>()
+        sync.run {
+            outs += "old:$it"
+            sync.run { again -> outs += "again:$again" }
+        }
+        record = second
+        sync.run { outs += "new:$it" }
+        backend.flush()
+        assertEquals(listOf("old:SUPERSEDED", "new:UP_TO_DATE", "again:UP_TO_DATE"), outs)
     }
 }
