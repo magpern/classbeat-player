@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://classbeat.example/schema/pairing-api/v1/token.schema.json",
+  "title": "PairingTokenAnswer",
+  "description": "The 200 answer of POST /api/pairing/token (ADR 0002, section 6): the one answer that completes a pairing. It carries the device token, given once, the account's email for display only, and the account's stable id. A poll that gives no token is an error answer and carries none of these.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_token",
+    "email",
+    "account_id"
+  ],
+  "properties": {
+    "device_token": {
+      "type": "string",
+      "maxLength": 51,
+      "pattern": "^cbp_dev_[A-Za-z0-9_-]{43}$",
+      "description": "The device's credential. A secret: never shown or logged."
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 3,
+      "maxLength": 254,
+      "pattern": "^[^\\sA-Z]+@[^@\\sA-Z]+$",
+      "description": "For display only: it never identifies an account (ADR 0010). Null for an account that has none; the field is still required."
+    },
+    "account_id": {
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "The stable identity of the account this device is paired to: a random UUID (version 4) in lower case, exactly 36 characters. It is the same in every answer for the same account, unique per account and never reused, also after an account is deleted. It is not the email and is not derived from it. Clients treat it as opaque and compare it as exact text. It is an identifier, not a credential: it grants nothing, and no endpoint accepts it as proof of anything. It is never shown on a screen or written to a log. An older server leaves it out: a client that gets no account_id, or one that is not of this format, treats the account as unknown, and never uses the email or anything else in its place."
+    }
+  }
+}
