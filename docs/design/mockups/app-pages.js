@@ -57,6 +57,12 @@ add('instructor-start-older-copy', 'app-modes.md', 'App: instructor mode, older 
   page(mode('Instructor mode') + h1('Classes') + `<div class="status">${T('label', 'Up to date', 1, ' class="ok"')}${unpairKey}</div>`,
     `<div class="rows">${[CLASSES[0], [...CLASSES[1], 'Could not be updated: older copy shown'], CLASSES[2]].map(row).join('')}</div>` + strip('Switch to rider mode')));
 
+add('instructor-start-expired-incomplete', 'app-modes.md', 'App: instructor mode, pairing ran out, list incomplete', 'State: the pairing ran out and a class could not be loaded with no verified copy: the plate keeps its place and the one detail line sits under it. The status line stays hidden.',
+  page(mode('Instructor mode') + h1('Classes') + `<div class="status">${unpairKey}</div>`
+    + plate('The pairing has run out', 'Pair again to get new and changed classes. Saved classes still play.').replace(/<\/div>$/, key('pair_again', 'Pair again') + '</div>')
+    + p('Not every class could be loaded. The classes shown still play.', true),
+    `<div class="rows">${CLASSES.slice(0, 1).map(row).join('')}</div>` + strip('Switch to rider mode')), { form: true });
+
 // A class was rejected as unusable and no verified copy exists (class-list.md "List incomplete"): the status line says so in place of "Up to date".
 const incompleteStatus = `<div class="status">${T('label', 'List incomplete', 1, ' class="away"')}${unpairKey}</div>`;
 add('instructor-start-incomplete', 'app-modes.md', 'App: instructor mode, list incomplete', 'State: a class could not be loaded and no verified copy exists; the saved classes stay. The status line reads "List incomplete" with one line of detail, in place of "Up to date". Nothing of the rejected class is shown.',

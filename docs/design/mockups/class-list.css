@@ -35,6 +35,7 @@ button.primary[disabled] { background: var(--stage-raised); color: var(--light-3
 
 /* ---------- Status line ---------- */
 .status { flex: none; margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 52px; }
+.status.second { margin-top: 6px; min-height: 0; }
 .status .what { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .status .st { font-size: 20px; font-weight: 700; }
 .status .dt { font-size: 16px; color: var(--light-2); margin-top: 2px; line-height: 1.3; }
