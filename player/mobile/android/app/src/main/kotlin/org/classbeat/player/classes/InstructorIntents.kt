@@ -25,17 +25,33 @@ class InstructorIntents(
     /** The last sync's outcome in the class list's words (docs/design/class-list.md, "Status"). */
     private var status = "syncing"
 
-    /** `{classes: [{id, title, minutes, songs}], status}`: every cached class with the list's shape. */
+    /**
+     * `{classes: [{id, title, minutes, songs, notUpdated?}], status, incomplete?}`: every cached class
+     * with the list's shape. The two optional keys are present only as true (a missing key means false,
+     * for the parser iOS shares) and carry no id, title or count: `notUpdated` on a row whose newer
+     * version was rejected (an older copy is shown), `incomplete` when a rejected class has no row
+     * (docs/design/class-list.md, "A list that is incomplete").
+     */
     fun listClasses(reply: Reply) {
-        val rows = try {
-            cache.held().keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+        val rows: List<ClassRows.Row>
+        val skipped: Set<String>
+        try {
+            rows = cache.held().keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+            skipped = cache.skipped()
         } catch (e: Exception) {
             return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
         }
+        val status = shownStatus()
+        // No cue while the pairing is not usable: the page shows its plate or none, and no class.
+        val cues = status != "unpaired" && status != "unavailable"
         val list = ClassRows.sorted(rows).map {
-            mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
+            val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
+            if (cues && it.id in skipped) row + ("notUpdated" to true) else row
         }
-        answer(reply, mapOf("classes" to list, "status" to shownStatus()))
+        val shown = rows.map { it.id }.toSet()
+        val reading = mapOf("classes" to list, "status" to status)
+        val incomplete = cues && skipped.any { it !in shown }
+        answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
     }
 
     /** Syncs now, then answers as [listClasses]. A sync already running is joined, not doubled. */

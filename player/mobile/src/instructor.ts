@@ -12,7 +12,7 @@ import { el } from "../../../web/src/room/dom.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
 import { swedebeatLine, swedebeatRow } from "./modes/swedebeat-view.ts";
-import { type ClassList, PAIR_AGAIN, parseClassList, STATUS_WORDS, UNPAIR } from "./modes/classes.ts";
+import { type ClassList, NOT_UPDATED, PAIR_AGAIN, parseClassList, STATUS_WORDS, statusView, UNPAIR } from "./modes/classes.ts";
 import { page, h1, key, modeTag, plate, strip } from "./modes/view.ts";
 import { INSTRUCTOR } from "./modes/words.ts";
 import { roomFor } from "./room/address.ts";
@@ -27,6 +27,10 @@ line.setAttribute("role", "status");
 // never reads as a class. It only asks: the native "Unpair this phone?" question decides.
 const unpairKey = key("key quiet", "unpair", UNPAIR, () => void once(() => native.unpair()));
 const status = el("div", { class: "status" }, [line, unpairKey]);
+// The incomplete-list detail line, under the status row (and under a plate); in the live region too.
+const detailLine = el("p", { class: "small" }, [el("span", { tier: "label", lines: 6 })]);
+detailLine.setAttribute("role", "status");
+detailLine.hidden = true;
 const rows = el("div", { class: "rows" }, []);
 let shownPlate: HTMLElement | null = null;
 const s = strip(INSTRUCTOR.key, () => void once(() => native.askRiderMode()));
@@ -54,7 +58,9 @@ function show(reply: unknown): void {
 
 function render(list: ClassList): void {
   const words = STATUS_WORDS[list.status];
-  line.textContent = words.line;
+  const view = statusView(list);
+  line.textContent = view.line;
+  line.className = view.away ? "away" : "ok";
   // A plate carries the same words as its head, so the line steps aside and the plate stands alone.
   line.hidden = words.plate !== undefined;
   shownPlate?.remove();
@@ -67,11 +73,15 @@ function render(list: ClassList): void {
     }
     status.after(shownPlate);
   }
+  (shownPlate ?? status).after(detailLine);
+  detailLine.hidden = view.detail === null;
+  detailLine.firstElementChild!.textContent = view.detail ?? "";
   rows.replaceChildren(
     ...list.classes.map((c) =>
       refused(off, c.source) ? swedebeatRow(c) : key("key row", "open_class", c.title, () => window.location.assign(roomFor(c.id)), [
         el("span", { class: "kl", tier: "minor", lines: 2, text: c.title }),
         el("span", { class: "kh", tier: "label", lines: 1, text: c.facts }),
+        ...(c.notUpdated === true ? [el("span", { class: "kh", tier: "label", lines: 3, text: NOT_UPDATED })] : []),
       ]),
     ),
   );

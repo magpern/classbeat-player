@@ -17,11 +17,34 @@ export interface ClassRow {
   readonly songs: number;
   /** Where the class's songs come from, when native code says. Only "swedebeat" changes anything (swedebeat-off.ts). */
   readonly source?: Source;
+  /** A newer version of this class could not be loaded; the row is the older copy. Absent means false. */
+  readonly notUpdated?: true;
 }
 
 export interface ClassList {
   readonly classes: readonly ClassRow[];
   readonly status: Status;
+  /** A class could not be loaded and no verified copy is held. Carries no id, title or count. */
+  readonly incomplete: boolean;
+}
+
+/** The words of the two cues (docs/design/class-list.md, "A list that is incomplete" and "The phone's class list"). */
+export const INCOMPLETE_LINE = "List incomplete";
+export const INCOMPLETE_WITH_CLASSES = "Not every class could be loaded. The classes shown still play.";
+export const INCOMPLETE_NO_CLASSES = "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly.";
+export const NOT_UPDATED = "Could not be updated: older copy shown";
+
+/**
+ * What the status row and the detail line under it say. "List incomplete" replaces the status words
+ * only when the status is "synced"; with any other status the words stay and the detail line is the
+ * cue. While syncing with no class, and for unpaired and unavailable, there is no cue at all.
+ */
+export function statusView(list: ClassList): { readonly line: string; readonly away: boolean; readonly detail: string | null } {
+  const words = STATUS_WORDS[list.status].line;
+  const cue = list.incomplete && list.status !== "unpaired" && list.status !== "unavailable" && !(list.status === "syncing" && list.classes.length === 0);
+  if (!cue) return { line: words, away: false, detail: null };
+  const detail = list.classes.length > 0 ? INCOMPLETE_WITH_CLASSES : INCOMPLETE_NO_CLASSES;
+  return list.status === "synced" ? { line: INCOMPLETE_LINE, away: true, detail } : { line: words, away: false, detail };
 }
 
 /** The status line, or a plate (head, detail) for the states class-list.md shows as one. */
@@ -44,21 +67,31 @@ export const CLASS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 /** The list from listClasses or syncNow, or null when the answer is not exactly that shape. */
 export function parseClassList(reply: unknown): ClassList | null {
-  const o = exactly(reply, ["classes", "status"]);
+  // `incomplete` is optional, as `source` and `notUpdated` are: iOS shares this parser and a missing key means false.
+  const o = exactly(reply, ["classes", "status"]) ?? exactly(reply, ["classes", "status", "incomplete"]);
   if (o === null || !Array.isArray(o.classes)) return null;
+  if ("incomplete" in o && o.incomplete !== true && o.incomplete !== false) return null;
   const status = STATUSES.find((s) => s === o.status);
   if (status === undefined) return null;
   const classes: ClassRow[] = [];
   for (const item of o.classes) {
-    // `source` is optional: Android's answer has the four keys, iOS adds the fifth.
-    const c = exactly(item, ["id", "title", "minutes", "songs"]) ?? exactly(item, ["id", "title", "minutes", "songs", "source"]);
+    // `source` and `notUpdated` are optional: Android's answer has the four keys, iOS adds `source`.
+    const c = withOptional(item, ["id", "title", "minutes", "songs"], ["source", "notUpdated"]);
     if (c === null || typeof c.id !== "string" || !CLASS_ID.test(c.id) || typeof c.title !== "string" || c.title === "") return null;
     if (!count(c.minutes) || !count(c.songs)) return null;
     const source = SOURCES.find((x) => x === c.source);
     if ("source" in c && source === undefined) return null;
-    classes.push({ id: c.id, title: c.title, facts: facts(c.minutes, c.songs), songs: c.songs, ...(source === undefined ? {} : { source }) });
+    if ("notUpdated" in c && typeof c.notUpdated !== "boolean") return null;
+    classes.push({
+      id: c.id,
+      title: c.title,
+      facts: facts(c.minutes, c.songs),
+      songs: c.songs,
+      ...(source === undefined ? {} : { source }),
+      ...(c.notUpdated === true ? { notUpdated: true as const } : {}),
+    });
   }
-  return { classes, status };
+  return { classes, status, incomplete: o.incomplete === true };
 }
 
 /** "45 min · 11 songs": the length and song count, as the row's second line. */
@@ -74,4 +107,12 @@ function exactly(v: unknown, keys: readonly string[]): Record<string, unknown> |
   const own = Object.keys(v).sort();
   const want = [...keys].sort();
   return own.length === want.length && own.every((k, i) => k === want[i]) ? (v as Record<string, unknown>) : null;
+}
+
+/** The object when it has every key of [required] and any of [optional], and no other. */
+function withOptional(v: unknown, required: readonly string[], optional: readonly string[]): Record<string, unknown> | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const own = Object.keys(v);
+  if (!required.every((k) => own.includes(k))) return null;
+  return own.every((k) => required.includes(k) || optional.includes(k)) ? (v as Record<string, unknown>) : null;
 }

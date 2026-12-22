@@ -144,4 +144,109 @@ class ClassSyncTest {
         assertEquals(Outcome.NOT_PAIRED, run())
         assertTrue(backend.sent.isEmpty())
     }
+
+    private fun skipped(vararg ids: String) = ids.toSet()
+
+    @Test
+    fun `an unusable class is noted by id with the page's cursor, and a held copy is kept`() {
+        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        serve(mapOf(0L to page(4, false, change(id(1), 2, b))), mapOf(id(1) to classAnswer(id(1), a, FakeClasses.hash(b))))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(skipped(id(1)), cache.skipped())
+        assertEquals(4L, cache.position)
+        assertEquals(CanonicalJson.write(a), cache.document(id(1)))
+    }
+
+    @Test
+    fun `an empty page and a page of other ids clear nothing`() {
+        cache.skippedIds = skipped(id(1))
+        serve(mapOf(0L to page(3, true), 3L to page(5, false, change(id(2), 4, b))), mapOf(id(2) to classAnswer(id(2), b)))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(skipped(id(1)), cache.skipped())
+    }
+
+    @Test
+    fun `a verified copy, a removal or a not-found clears the marker in the page's commit`() {
+        cache.skippedIds = skipped(id(1), id(2), id(3))
+        serve(
+            mapOf(0L to page(6, false, change(id(1), 2, a), change(id(2), 3), change(id(3), 5, b))),
+            mapOf(id(1) to classAnswer(id(1), a), id(3) to HttpAnswer.Http(404, mapOf("error" to "not_found"), null)),
+        )
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(emptySet<String>(), cache.skipped())
+    }
+
+    @Test
+    fun `a class already held and verified at the same hash clears its marker`() {
+        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.skippedIds = skipped(id(1))
+        serve(mapOf(0L to page(4, false, change(id(1), 2, a))))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(emptySet<String>(), cache.skipped())
+        assertEquals(1, backend.sent.size)
+    }
+
+    @Test
+    fun `a crash after a copy was kept but before the cursor write leaves the next sync to clear the marker`() {
+        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.skippedIds = skipped(id(1))
+        serve(mapOf(0L to page(4, false, change(id(1), 2, b))), mapOf(id(1) to classAnswer(id(1), b)))
+        cache.failsCommit = true
+        assertEquals(Outcome.STORAGE, run())
+        // The copy was kept, the cursor and the marker were not touched.
+        assertEquals(FakeClasses.hash(b), cache.held().getValue(id(1)))
+        assertEquals(0L, cache.position)
+        assertEquals(skipped(id(1)), cache.skipped())
+
+        cache.failsCommit = false
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(emptySet<String>(), cache.skipped())
+        assertEquals(4L, cache.position)
+    }
+
+    @Test
+    fun `a crash after an unusable class does not move the cursor, so the page comes again`() {
+        serve(mapOf(0L to page(4, false, change(id(1), 2, a))), mapOf(id(1) to classAnswer(id(1), a, FakeClasses.hash(b))))
+        cache.failsCommit = true
+        assertEquals(Outcome.STORAGE, run())
+        assertEquals(0L, cache.position)
+        cache.failsCommit = false
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(skipped(id(1)), cache.skipped())
+    }
+
+    @Test
+    fun `a completed resync clears the markers of ids it did not list, with or without a held copy`() {
+        cache.put(id(2), FakeClasses.hash(b), CanonicalJson.write(b))
+        cache.skippedIds = skipped(id(1), id(2), id(3))
+        cache.position = 50
+        serve(
+            mapOf(
+                50L to HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null),
+                0L to page(3, true, change(id(3), 2, a)),
+                3L to page(6, false),
+            ),
+            mapOf(id(3) to classAnswer(id(3), a, FakeClasses.hash(b))),
+        )
+        assertEquals(Outcome.UP_TO_DATE, run())
+        // id(3) was listed and is still unusable: it stays. id(1) and id(2) were not listed: gone.
+        assertEquals(skipped(id(3)), cache.skipped())
+    }
+
+    @Test
+    fun `a resync that stops part-way clears no marker`() {
+        cache.skippedIds = skipped(id(1))
+        cache.position = 50
+        serve(
+            mapOf(
+                50L to HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null),
+                0L to page(3, true, change(id(2), 2, b)),
+                3L to HttpAnswer.Unreachable,
+            ),
+            mapOf(id(2) to classAnswer(id(2), b)),
+        )
+        assertEquals(Outcome.OFFLINE, run())
+        assertEquals(skipped(id(1)), cache.skipped())
+        assertEquals(50L, cache.position)
+    }
 }

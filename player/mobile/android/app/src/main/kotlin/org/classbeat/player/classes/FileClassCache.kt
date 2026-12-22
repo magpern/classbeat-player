@@ -10,7 +10,7 @@ import java.security.MessageDigest
 
 /**
  * [ClassCache] in files under [dir]: one canonical JSON document per class, named by its id, and the
- * cursor. The app passes its no-backup files directory, which the web view cannot reach and backups
+ * cursor with the ids of classes that could not be loaded. The app passes its no-backup files directory, which the web view cannot reach and backups
  * leave out. Each file is written whole to a temporary name and renamed, so a write cut short leaves
  * the old file or none. A document is read back only when it is still canonical JSON whose hash is
  * the one it was stored under (its file holds the hash's bytes); anything else is deleted.
@@ -19,10 +19,22 @@ class FileClassCache(private val dir: File) : ClassCache {
     private val classes = File(dir, "classes")
     private val cursorFile = File(dir, "cursor")
 
-    override fun cursor(): Long = try {
-        cursorFile.readText().toLongOrNull()?.takeIf { it >= 0 } ?: 0
+    /**
+     * The state file: the cursor on the first line, then one skipped class id per line. One file, so one
+     * rename commits both. A file with only a number (the earlier format) has no skipped ids.
+     */
+    private fun lines(): List<String> = try {
+        cursorFile.readText().lines()
     } catch (e: IOException) {
-        0
+        emptyList()
+    }
+
+    override fun cursor(): Long = lines().firstOrNull()?.toLongOrNull()?.takeIf { it >= 0 } ?: 0
+
+    override fun skipped(): Set<String> {
+        val all = lines()
+        if (all.firstOrNull()?.toLongOrNull()?.takeIf { it >= 0 } == null) return emptySet()
+        return all.drop(1).filter { Calls.isClassId(it) }.toSet()
     }
 
     override fun held(): Map<String, String> {
@@ -56,9 +68,10 @@ class FileClassCache(private val dir: File) : ClassCache {
         if (f.exists() && !f.delete()) throw IOException("a class was not removed")
     }
 
-    override fun setCursor(cursor: Long) {
+    override fun commit(cursor: Long, skipped: Set<String>) {
         require(cursor >= 0) { "cursor out of range" }
-        write(cursorFile, cursor.toString())
+        require(skipped.all(Calls::isClassId)) { "not a class id" }
+        write(cursorFile, (listOf(cursor.toString()) + skipped.sorted()).joinToString("\n"))
     }
 
     override fun clear() {

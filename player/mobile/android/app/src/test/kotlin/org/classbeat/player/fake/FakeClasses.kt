@@ -51,6 +51,12 @@ class MemoryCache : ClassCache {
     var position = 0L
     var fails = false
 
+    /** The ids stored with the cursor, as [ClassCache.skipped] gives them. */
+    var skippedIds: Set<String> = emptySet()
+
+    /** Makes only the cursor commit throw: the app stopping after a class was kept, before the cursor moved. */
+    var failsCommit = false
+
     override fun cursor() = position
 
     override fun held() = docs.mapValues { it.value.first }
@@ -67,13 +73,17 @@ class MemoryCache : ClassCache {
         docs.remove(id)
     }
 
-    override fun setCursor(cursor: Long) {
-        if (fails) error("disk full")
+    override fun skipped() = skippedIds
+
+    override fun commit(cursor: Long, skipped: Set<String>) {
+        if (fails || failsCommit) error("disk full")
         position = cursor
+        skippedIds = skipped.toSet()
     }
 
     override fun clear() {
         docs.clear()
         position = 0
+        skippedIds = emptySet()
     }
 }
