@@ -105,6 +105,17 @@ class PairingService(
         return s.record.takeIf { !s.expired && it.origin == origin }
     }
 
+    /**
+     * The pairing whose account's classes may be shown: the one held, expired or not, also while a
+     * "pair again" from it runs. Null when none is held, so nothing cached is shown.
+     */
+    fun holder(): PairingRecord? = when (val s = state) {
+        is State.Paired -> s.record
+        is State.Waiting -> s.back?.record
+        is State.Starting -> s.back?.record
+        is State.Unpaired -> null
+    }
+
     /** Every secret this phone holds now, for the answer guard: the tokens (one kept in `back`) and the device code. */
     fun secrets(): List<String> = when (val s = state) {
         is State.Paired -> listOf(s.record.token)

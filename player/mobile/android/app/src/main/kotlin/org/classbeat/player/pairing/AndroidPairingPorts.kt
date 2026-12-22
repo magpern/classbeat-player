@@ -39,8 +39,8 @@ class AndroidPairingPorts(private val activity: Activity, private val cache: Cla
         try {
             cache.clear()
         } catch (e: Exception) {
-            // Only instructor mode reads the cache, and it closes as the pairing goes; the next
-            // sync with a new pairing replaces or removes what is left.
+            // Nothing is shown without a pairing, and what is left is still bound to its account:
+            // another account's pairing wipes it before anything is read (ClassCache.bind).
         }
     }
 }

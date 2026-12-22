@@ -15,7 +15,8 @@ typealias Reply = (Map<String, Any?>?) -> Unit
  * The page names no path, address or token: each intent is one fixed native call, the device token
  * is added in native code (ClassSync), and every answer passes [AnswerPolicy] before it is sent. A
  * class reaches the page only from the cache, whose documents were checked against their content
- * hash. Pure: the pairing, the cache and the sync are given. Main thread only.
+ * hash, and only once the cache is bound to the account now paired ([open]). Pure: the pairing,
+ * the cache and the sync are given. Main thread only.
  */
 class InstructorIntents(
     private val pairing: PairingService,
@@ -25,17 +26,45 @@ class InstructorIntents(
     /** The last sync's outcome in the class list's words (docs/design/class-list.md, "Status"). */
     private var status = "syncing"
 
-    /** `{classes: [{id, title, minutes, songs}], status}`: every cached class with the list's shape. */
+    /**
+     * Makes the cache the paired account's before anything is read from it: another account's classes,
+     * markers and last sync's word go first. False when no pairing says whose it is: nothing is served.
+     */
+    private fun open(): Boolean {
+        val record = pairing.holder() ?: return false
+        if (cache.bind(accountKey(record))) status = "syncing"
+        return true
+    }
+
+    /**
+     * `{classes: [{id, title, minutes, songs, notUpdated?}], status, incomplete?}`: every cached class
+     * with the list's shape. The two optional keys are present only as true (a missing key means false,
+     * for the parser iOS shares) and carry no id, title or count: `notUpdated` on a row whose newer
+     * version was rejected (an older copy is shown), `incomplete` when a rejected class has no row
+     * (docs/design/class-list.md, "A list that is incomplete").
+     */
     fun listClasses(reply: Reply) {
-        val rows = try {
-            cache.held().keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+        val rows: List<ClassRows.Row>
+        val skipped: Set<String>
+        try {
+            val mine = open()
+            val held = if (mine) cache.held().keys else emptySet()
+            rows = held.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+            skipped = if (mine) cache.skipped() else emptySet()
         } catch (e: Exception) {
             return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
         }
+        val status = shownStatus()
+        // No cue while the pairing is not usable: the page shows its plate or none, and no class.
+        val cues = status != "unpaired" && status != "unavailable"
         val list = ClassRows.sorted(rows).map {
-            mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
+            val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
+            if (cues && it.id in skipped) row + ("notUpdated" to true) else row
         }
-        answer(reply, mapOf("classes" to list, "status" to shownStatus()))
+        val shown = rows.map { it.id }.toSet()
+        val reading = mapOf("classes" to list, "status" to status)
+        val incomplete = cues && skipped.any { it !in shown }
+        answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
     }
 
     /** Syncs now, then answers as [listClasses]. A sync already running is joined, not doubled. */
@@ -50,7 +79,7 @@ class InstructorIntents(
     fun getClass(id: String, reply: Reply) {
         if (!Calls.isClassId(id)) return reply(null)
         val text = try {
-            cache.document(id)
+            if (open()) cache.document(id) else null
         } catch (e: Exception) {
             null
         }

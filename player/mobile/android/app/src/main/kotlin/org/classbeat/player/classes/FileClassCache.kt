@@ -9,21 +9,51 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * [ClassCache] in files under [dir]: one canonical JSON document per class, named by its id, and the
- * cursor. The app passes its no-backup files directory, which the web view cannot reach and backups
+ * [ClassCache] in files under [dir]: one canonical JSON document per class, named by its id, and one
+ * state file with the account they belong to, the cursor and the ids of classes that could not be
+ * loaded. The app passes its no-backup files directory, which the web view cannot reach and backups
  * leave out. Each file is written whole to a temporary name and renamed, so a write cut short leaves
  * the old file or none. A document is read back only when it is still canonical JSON whose hash is
  * the one it was stored under (its file holds the hash's bytes); anything else is deleted.
+ *
+ * Classes are kept only under a state file that names their account, and a wipe deletes the classes
+ * before that file: stopped anywhere, what is left still names its old account or none, so the next
+ * [bind] wipes it. [delete] deletes one file (a test stands in one that fails or stops the app).
  */
-class FileClassCache(private val dir: File) : ClassCache {
+class FileClassCache(private val dir: File, private val delete: (File) -> Boolean = File::delete) : ClassCache {
     private val classes = File(dir, "classes")
-    private val cursorFile = File(dir, "cursor")
+    private val stateFile = File(dir, "cursor")
 
-    override fun cursor(): Long = try {
-        cursorFile.readText().toLongOrNull()?.takeIf { it >= 0 } ?: 0
-    } catch (e: IOException) {
-        0
+    private class Stored(val account: String, val cursor: Long, val skipped: Set<String>)
+
+    /**
+     * The state file: the account's key, the cursor, then one skipped class id per line. One file, so
+     * one rename commits all three. Null when there is none, or when it is not exactly this (the
+     * earlier format, with no account, too). Throws when it is there and cannot be read: nothing is
+     * decided about it then.
+     */
+    private fun stored(): Stored? {
+        if (!stateFile.exists()) return null
+        val lines = stateFile.readText().split("\n")
+        val cursor = lines.getOrNull(1)?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        val ids = lines.drop(2)
+        if (!KEY.matches(lines[0]) || !ids.all(Calls::isClassId)) return null
+        return Stored(lines[0], cursor, ids.toSet())
     }
+
+    private fun save(s: Stored) = write(stateFile, (listOf(s.account, s.cursor.toString()) + s.skipped.sorted()).joinToString("\n"))
+
+    override fun bind(account: String): Boolean {
+        require(KEY.matches(account)) { "not an account key" }
+        if (stored()?.account == account) return false
+        clear()
+        save(Stored(account, 0, emptySet()))
+        return true
+    }
+
+    override fun cursor(): Long = stored()?.cursor ?: 0
+
+    override fun skipped(): Set<String> = stored()?.skipped ?: emptySet()
 
     override fun held(): Map<String, String> {
         val files = classes.listFiles() ?: return emptyMap()
@@ -48,6 +78,7 @@ class FileClassCache(private val dir: File) : ClassCache {
     override fun put(id: String, hash: String, text: String) {
         require(Calls.isClassId(id)) { "not a class id" }
         check(hashOf(text) == hash) { "the text is not the class" }
+        checkNotNull(stored()) { "no account" }
         write(File(classes, id + SUFFIX), text)
     }
 
@@ -56,15 +87,18 @@ class FileClassCache(private val dir: File) : ClassCache {
         if (f.exists() && !f.delete()) throw IOException("a class was not removed")
     }
 
-    override fun setCursor(cursor: Long) {
+    override fun commit(cursor: Long, skipped: Set<String>) {
         require(cursor >= 0) { "cursor out of range" }
-        write(cursorFile, cursor.toString())
+        require(skipped.all(Calls::isClassId)) { "not a class id" }
+        save(Stored(checkNotNull(stored()) { "no account" }.account, cursor, skipped))
     }
 
     override fun clear() {
-        classes.deleteRecursively()
-        cursorFile.delete()
-        if (classes.exists() || cursorFile.exists()) throw IOException("the classes were not cleared")
+        classes.walkBottomUp().forEach { delete(it) }
+        // The account's name goes only after the last of its classes.
+        if (classes.exists()) throw IOException("the classes were not cleared")
+        delete(stateFile)
+        if (stateFile.exists()) throw IOException("the classes were not cleared")
     }
 
     /** The file's text if it is still a canonical document; a file that is not is deleted. */
@@ -97,6 +131,7 @@ class FileClassCache(private val dir: File) : ClassCache {
 
     private companion object {
         const val SUFFIX = ".json"
+        val KEY = Regex("^[0-9a-f]{64}$")
 
         /** The content hash of canonical text: sha256 over its UTF-8 bytes, as [CanonicalJson.contentHash]. */
         fun hashOf(text: String): String {

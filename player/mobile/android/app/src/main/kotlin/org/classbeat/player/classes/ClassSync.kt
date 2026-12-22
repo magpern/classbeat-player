@@ -9,10 +9,17 @@ import org.classbeat.player.pairing.PairingProtocol
 import org.classbeat.player.pairing.PairingRecord
 
 /**
- * The phone's copy of the account's classes, in native storage the web view cannot reach. Each
+ * The phone's copy of one account's classes, in native storage the web view cannot reach. Each
  * write is durable before it returns and throws if it could not be made.
  */
 interface ClassCache {
+    /**
+     * Makes the cache [account]'s (an [accountKey]). Called with the current pairing before anything
+     * is read, served or synced. A cache of another account, or of none on record, is wiped first
+     * (issue #1132); true when it was. Throws when that could not be done: nothing may be read then.
+     */
+    fun bind(account: String): Boolean
+
     /** The last place synced to; 0 for none. */
     fun cursor(): Long
 
@@ -26,9 +33,16 @@ interface ClassCache {
 
     fun remove(id: String)
 
-    fun setCursor(cursor: Long)
+    /**
+     * The ids whose newer version was rejected as unusable and not yet replaced or removed. Only ids:
+     * nothing of the rejected document is kept (docs/design/class-list.md, "What each client keeps").
+     */
+    fun skipped(): Set<String>
 
-    /** Deletes every class and the cursor. */
+    /** Stores the cursor and the skipped ids in one write, so a restart never has one without the other. */
+    fun commit(cursor: Long, skipped: Set<String>)
+
+    /** Deletes every class, the cursor, the skipped ids and the account they were bound to. */
     fun clear()
 }
 
@@ -53,11 +67,18 @@ class ClassSync(
 
     private var waiting: MutableList<(Outcome) -> Unit>? = null
 
+    /** The skipped ids this sync works on: loaded from the cache at its start, stored with each cursor. */
+    private var skipped: MutableSet<String> = HashSet()
+
     fun run(done: (Outcome) -> Unit) {
         waiting?.let { it += done; return }
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
         waiting = mutableListOf(done)
-        guarded(record) { page(record, cache.cursor(), null) }
+        guarded(record) {
+            cache.bind(accountKey(record))
+            skipped = cache.skipped().toMutableSet()
+            page(record, cache.cursor(), null)
+        }
     }
 
     private fun finish(outcome: Outcome) {
@@ -117,24 +138,31 @@ class ClassSync(
             if (c.removed) {
                 seen?.remove(c.id)
                 cache.remove(c.id)
+                skipped.remove(c.id)
                 continue
             }
             seen?.add(c.id)
-            if (held[c.id] == c.hash) continue
+            // Held and verified at this hash: any earlier rejection of this class is over.
+            if (held[c.id] == c.hash) {
+                skipped.remove(c.id)
+                continue
+            }
             return fetch(record, c.id) { apply(record, page, rest, held, seen) }
         }
         when {
             page.more -> {
-                if (seen == null) cache.setCursor(page.cursor)
+                if (seen == null) cache.commit(page.cursor, skipped)
                 page(record, page.cursor, seen)
             }
             seen != null -> {
                 cache.held().keys.filter { it !in seen }.forEach(cache::remove)
-                cache.setCursor(page.cursor)
+                // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
+                skipped.retainAll(seen)
+                cache.commit(page.cursor, skipped)
                 finish(Outcome.UP_TO_DATE)
             }
             else -> {
-                cache.setCursor(page.cursor)
+                cache.commit(page.cursor, skipped)
                 finish(Outcome.UP_TO_DATE)
             }
         }
@@ -146,14 +174,20 @@ class ClassSync(
                 when (val r = ClassAnswers.parseClass(answer, id)) {
                     is FetchResult.Class -> {
                         cache.put(id, r.hash, r.text)
+                        skipped.remove(id)
                         next()
                     }
                     FetchResult.NotFound -> {
                         cache.remove(id)
+                        skipped.remove(id)
                         next()
                     }
-                    // A class the phone cannot check is skipped; a copy it already holds is kept.
-                    FetchResult.Unusable -> next()
+                    // A class the phone cannot check is skipped; a copy it already holds is kept. Only its
+                    // id is noted, and stored with the page's cursor.
+                    FetchResult.Unusable -> {
+                        skipped.add(id)
+                        next()
+                    }
                     is FetchResult.Refused -> stop(r.why)
                 }
             }
