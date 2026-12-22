@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-11-30 (after #1117; `main` at b261031).
+Updated 2026-12-22 (after #1130; `main` at 7e90a9a).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -242,7 +242,7 @@ Verifier at ce6f47a (iOS): the web bundle builds, the 172 mobile tests pass (the
 Swedebeat dimming and the shots among them), mutated rule guards fail as they should, and the CI
 `ios` job (simulator build and XCTest) is green on main at 08af75e. Every built item is met on
 fakes; the one gap was this record (#971). Not checked on a Mac, iPhone or iPad: that waits for the
-owner (signing, the Apple Developer membership, the backend calls, the PL9 sensor decision). iOS is
+owner (signing, the Apple Developer membership, the PL9 sensor decision). iOS is
 done on fakes.
 Since then: the iOS screenshots are cleared before each export and CI fails on stale ones (#1004,
 #1005), and the site test notes a missing XSLTProcessor as absent (#1002, #1003).
@@ -291,7 +291,20 @@ longer counts as a failed file, so a local or mix class no longer falls back to 
 #1109), and only the latest `play()` rejection counts (#1112, #1114); the Windows Start check
 shown to be fast, the delay coming from a saturated GPU process, with a paused class pinned to
 retry a busy check (#1113, #1115); and the local-music e2e waiting only on an emptying after Start
-(#1116, #1117). Open: the GPU load on the Windows e2e runner (#1118).
+(#1116, #1117); and the Windows e2e app rendering no WebGL unless a test asks for the scene
+(#1118, #1119).
+
+**Incomplete lists and one account's data (2026-12-22).** Merged: the README and the iOS rehearsal
+checklist brought up to date (#1123, #1127; #1122, #1128); the spec for a class that could not be
+loaded (#1126, #1129); the Android list (#1124, #1131) and the desktop list (#1125, #1130) that say
+so, with the older-copy cue kept across a restart; and the Android class cache bound to the paired
+account (#1132, #1131). Open: a stable account id in place of the email, which ADR 0010 keeps for
+display only (contract #1134, backend #1135, desktop #1136, Android #1137); a sync still running when
+a phone is paired again (#1138); and clearing the earlier account's stored state on the desktop
+(#1139). The owner approved the iOS app's backend calls on 2026-12-22; open: the transport and
+pairing (#1143), the rider socket (#1144) and class sync (#1133). Notes: a comment in
+`room-scene.e2e.test.ts` still says every launch gets SwiftShader (#1119); one run rendered the
+`sw-reconnect` plate at 1000x720 in its short form, cause unknown (#1130).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 

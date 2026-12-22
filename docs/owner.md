@@ -113,12 +113,13 @@ with other work; nothing in the development loop waits for an answer.
   the package `com.spotify.music`; audio playback and recording, players and the network stay
   banned there too, with the new guards (empty notification listener, package filter before any
   read, no Spotify SDK, no `spotify:` link). Recorded in ADR 0011, section 8.
-- **The iOS app's backend calls (PL12, ADR 0016, 2026-11-26).** The guards ban network use in the
-  app's native code; your exception for Android (#649) names one Kotlin file. Proposal: the same
-  exception for one Swift file, `BackendTransport.swift` (`URLSession` with an ephemeral
-  configuration, only the backend origin fixed in the build, no redirects, a 64 KiB answer limit, a 10 s timeout, no relaxed certificate
-  or host checks), and for one Swift file holding the rider socket to the same origin. Until you
-  decide, the iOS app is built with these calls faked: it pairs nothing and syncs no classes.
+- **Decided (owner, 2026-12-22): the iOS app's backend calls (PL12, ADR 0016, #1142).** Approved as
+  proposed: one Swift file, `BackendTransport.swift`, may use the network (`URLSession` with an
+  ephemeral configuration, only the backend origin fixed in the build, no redirects, a 64 KiB
+  answer limit, a 10 s timeout, no relaxed certificate or host checks), and one Swift file may hold
+  the rider socket to the same origin. Every other Swift file stays banned from the network. Until
+  the work lands (#1143, #1144, #1133), the iOS app still runs with these calls faked: it pairs
+  nothing and syncs no classes. Recorded in ADR 0016, section 4.
 - **Font licence files in the built iOS app (#995, 2026-11-28).** The iOS app bundles three
   font files (Big Shoulders Display, Atkinson Hyperlegible). Their `OFL-*.txt` files now sit
   beside them in the source, byte-identical to the other copies in the repository, but are not

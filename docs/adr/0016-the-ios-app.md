@@ -88,16 +88,19 @@ ADR 0011, section 4, carried to WKWebView:
   mode and says a passcode is needed. A failed or cancelled check stays in rider mode.
 - The class cache is kept in the app's Application Support folder, excluded from backup.
 
-### 4. Backend calls wait for the owner
+### 4. Backend calls (approved by the owner, 2026-12-22)
 
 The guards (ADR 0011, section 8) ban network use in native code. The owner's exception for
-Android (#649, 2026-11-26) names one Kotlin file. iOS needs the same exception for one Swift file
-(`BackendTransport.swift`: `URLSession` with an ephemeral configuration, only the backend origin
-fixed in the build, no redirects, a 64 KiB answer limit, a 10 s timeout, no relaxed certificate or
-host checks) and for one Swift file holding the rider socket to the same origin. That is a new guard exception, so it is proposed to the owner (docs/owner.md)
-and not built until the owner decides. Until then the iOS app pairs nothing and syncs no classes:
-it is built and tested with the native transport faked, and the room screen runs on a bundled
-demo class, as Android did before #649.
+Android (#649, 2026-11-26) names one Kotlin file. On 2026-12-22 the owner approved the same
+exception for iOS (docs/owner.md): one Swift file for the calls (`BackendTransport.swift`:
+`URLSession` with an ephemeral configuration, only the backend origin fixed in the build, no
+redirects, a 64 KiB answer limit, a 10 s timeout, no relaxed certificate or host checks) and one
+Swift file holding the rider socket to the same origin. The guards will name those two files,
+in #1143 and #1144; every other Swift file keeps the full network check.
+
+The calls are built in #1143, the rider socket in #1144 and class sync in #1133. Until they land the
+iOS app pairs nothing and syncs no classes: it is built and tested with the native transport faked,
+and the room screen runs on a bundled demo class, as Android did before #649.
 
 ### 5. The music: the manual clock
 
@@ -145,7 +148,8 @@ The checks of ADR 0011 section 8 are extended to all Swift and Objective-C under
   `AVAudioRecorder`, `AudioQueue`, `AVCaptureSession`, `AVCaptureDevice`,
   `UIImagePickerController`, `SFSpeechRecognizer`, `MPMusicPlayerController`, `SpotifyiOS`,
   `spotify:` links (rules 3 and 12); `URLSession`, `URLSessionWebSocketTask`, `NWConnection`,
-  `CFStream`, `Data(contentsOf:` and `String(contentsOf:` (network, until section 4 is decided);
+  `CFStream`, `Data(contentsOf:` and `String(contentsOf:` (network, except in the
+  two files section 4 names, each allowed only when #1143 and #1144 land);
   `writeValue` (rule 2); and a `WKWebView(` created anywhere but the one factory that applies
   section 2. The Info.plist and
 entitlement allowlists of section 2 are guards too. These are only additions; no existing check is
