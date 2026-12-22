@@ -23,6 +23,8 @@ export interface OpenDownload {
   readonly mix: ClassMix;
   /** The account the download runs for, once it has started. */
   account(): string | null;
+  /** The download ran for an account that is not the one paired now: nothing of it is used, and it is not started for another. */
+  lapsed(): boolean;
   /** Starts or restarts the download when it is due, and reads its progress at most once a second. */
   tick(): void;
   readiness(): MixReadiness;
@@ -47,6 +49,7 @@ export function openDownload(d: OpenDownloadDeps, mix: ClassMix): OpenDownload {
   let percent = 0;
   let polledAt = -Infinity;
 
+  const lapsed = (): boolean => account !== null && d.account() !== account;
   const due = (t: number): boolean => outcome === null || (RETRIED.includes(outcome) && t - settledAt >= RETRY_MS);
   const start = (t: number): void => {
     const a = d.account();
@@ -74,7 +77,9 @@ export function openDownload(d: OpenDownloadDeps, mix: ClassMix): OpenDownload {
   return {
     mix,
     account: () => account,
+    lapsed,
     tick() {
+      if (lapsed()) return;
       const t = d.now();
       start(t);
       poll(t);

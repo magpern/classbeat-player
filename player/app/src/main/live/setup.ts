@@ -35,5 +35,11 @@ export function setupLive(controller: Controller, pairing: PairingService): Live
   });
   // A display removed, or mirrored, may leave only one: the control code held then ends (#353, #381).
   watchDisplays(screen, () => live.displaysChanged());
+  // A session lives no longer than the device token it was started with (ADR 0002 section 8). The server
+  // ends it within 30 s of the token's end; here it ends at once, also when the server was not told. Every
+  // change but "identified" (the same token, its account learned) ends the pairing before.
+  pairing.watch((change) => {
+    if (change !== "identified") live.pairingEnded();
+  });
   return live;
 }

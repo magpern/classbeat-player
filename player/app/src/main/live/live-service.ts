@@ -73,6 +73,8 @@ export interface LiveService {
   newJoinCode(): RidersView;
   /** Another class opened, or the class closed: the run's session ends. */
   classChanged(): void;
+  /** The computer was unpaired or paired anew: the session of the pairing before ends. */
+  pairingEnded(): void;
   /** The class may have changed: called with every snapshot. */
   tick(): void;
   /** The app quits or the presenter closed: ends the session. */
@@ -275,6 +277,9 @@ export function createLiveService(d: LiveDeps): LiveService {
     },
     classChanged() {
       dispatch({ type: "class_changed" });
+    },
+    pairingEnded() {
+      dispatch({ type: "pairing_ended" });
     },
     tick() {
       oneDisplayCheck();

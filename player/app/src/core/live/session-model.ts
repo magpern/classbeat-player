@@ -62,8 +62,8 @@ function finish(m: LiveModel, reason: EndReason, extra: readonly LiveEffect[] = 
 }
 
 /**
- * The instructor ends it, the app quits or the class run ends. Live, `end` goes over the host's
- * connection, which is kept until the session is ended (`end_live`, #211: the quit waits for it);
+ * The instructor ends it, the app quits, the class run ends or the pairing it was started with does.
+ * Live, `end` goes over the host's connection, which is kept until the session is ended (`end_live`, #211: the quit waits for it);
  * connecting or reconnecting, over one of its own (`end_session`). While starting there is no
  * session yet: the answer, when it comes, is ended (`answer` below).
  */
@@ -175,6 +175,8 @@ export function step(m: LiveModel, e: LiveEvent, now: number): Step {
       return endHere(m, "host_ended");
     case "class_changed":
       return endHere(m, "class_changed");
+    case "pairing_ended":
+      return endHere(m, "revoked");
     case "applied":
       if (m.phase !== "live") return same(m);
       return same({ ...m, line: { slot: e.slot, action: e.action, deltaMs: e.deltaMs, until: now + LINE_MS } });

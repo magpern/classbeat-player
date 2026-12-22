@@ -67,7 +67,7 @@ test("the old folders are gone before sync looks at the pairing for the first ti
 });
 
 for (const change of ["forgotten", "replaced"] as const) {
-  test(`${change}: every account's Swedebeat token, key and mixes go; another change leaves them`, async () => {
+  test(`${change}: every account's Swedebeat token, key and mixes go; an account not known yet leaves them`, async () => {
     const p = pairing();
     setupMix(p.service, createPlays());
     const vault = keychainVault(electron.safeStorage, data, process.platform);

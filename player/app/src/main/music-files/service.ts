@@ -42,7 +42,8 @@ export interface MusicFiles {
   cancel(): boolean;
   /**
    * The class cache is being wiped (main/sync/service.ts `onWipe`, every cause): whatever runs is
-   * stopped and keeps nothing, and every account's index is deleted with the cache.
+   * stopped and keeps nothing, and every account's index is deleted with the cache. Throws when it
+   * could not be deleted: the cache's wipe is then not done either, and both are tried again.
    */
   wipe(): void;
 }
@@ -123,7 +124,7 @@ export function createMusicFiles(d: MusicFilesDeps): MusicFiles {
     wipe() {
       if (current !== null) current.stopped = true;
       generation += 1;
-      d.store.wipe();
+      if (!d.store.wipe()) throw new Error("the index is not wiped");
     },
   };
 }

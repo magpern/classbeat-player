@@ -34,7 +34,7 @@ test("ids differ with the real random source, and a new play ends the one before
   assert.equal(plays.live(two.id), two);
 });
 
-test("end, endFor and endAccount end the play only when it matches", () => {
+test("end, endFor, endAccount and endOthers end the play only when it matches", () => {
   const plays = createPlays();
   let p = plays.begin(1, A, "m");
   plays.endFor(2);
@@ -47,5 +47,13 @@ test("end, endFor and endAccount end the play only when it matches", () => {
   assert.equal(plays.live(p.id), null);
   p = plays.begin(1, A, "m");
   plays.end();
+  assert.equal(plays.live(p.id), null);
+  p = plays.begin(1, A, "m");
+  plays.endOthers(A);
+  assert.equal(plays.live(p.id), p);
+  plays.endOthers(B);
+  assert.equal(plays.live(p.id), null);
+  p = plays.begin(1, A, "m");
+  plays.endOthers(null);
   assert.equal(plays.live(p.id), null);
 });

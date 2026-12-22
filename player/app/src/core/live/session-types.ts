@@ -75,6 +75,8 @@ export type LiveEvent =
   | { readonly type: "drop"; readonly slot: Slot }
   | { readonly type: "end" }
   | { readonly type: "class_changed" }
+  /** The pairing the session was started with is no longer this computer's (ADR 0002 section 8, "Revocation"). */
+  | { readonly type: "pairing_ended" }
   | { readonly type: "applied"; readonly slot: Slot; readonly action: CompanionAction; readonly deltaMs: number | null }
   /** The presenter's riders panel (ADR 0007 section 3): Remove, Lock joining, New code. */
   | { readonly type: "drop_rider"; readonly rider: string }

@@ -17,12 +17,12 @@
 // every file stays, to be read again later.
 // While the wipe marker is there nothing is loaded, kept, committed or read for play. A class is
 // read for play only when its document still has the hash it was kept with.
-import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { contentHash } from "classformat/src/index.ts";
 import { isClassId, isStamp } from "../../core/sync/answers.ts";
 import { readCapped } from "../capped-read.ts";
-import { deleteInside } from "../safe-delete.ts";
+import { deleteInside, linkAt } from "../safe-delete.ts";
 import type { DeleteInside } from "../safe-delete.ts";
 
 export interface StoredSync {
@@ -59,8 +59,11 @@ export interface ClassCache {
   read(id: string): CachedClass | null;
   /** Records on disk that the cache must be wiped before it is used again, and deletes no class. Throws when it could not. */
   mark(): void;
-  /** Deletes every class and the cursor. Throws when anything is left; the marker then stays. */
-  wipe(): void;
+  /**
+   * Deletes every class and the cursor. Throws when anything is left; the marker then stays. `last`
+   * false: something that is wiped with the cache is left, which counts as left here.
+   */
+  wipe(last?: boolean): void;
 }
 
 export const SYNC_FILE = "sync.json";
@@ -251,14 +254,15 @@ export function classCache(dir: string, remove: DeleteInside = deleteInside, rea
       }
     },
     mark,
-    wipe() {
+    wipe(last = true) {
       const parent = dirname(dir);
       // A link in the folder's place goes itself: what it names is not the cache's to empty.
-      if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() === true) remove(parent, dir);
+      if (linkAt(parent, dir)) remove(parent, dir);
       // The mark is on disk before anything is deleted, so a wipe cut short is finished later.
       mark();
       for (const name of readdirSync(dir)) if (name !== WIPE_FILE) remove(parent, join(dir, name));
       if (readdirSync(dir).some((name) => name !== WIPE_FILE)) throw new Error("the cache is not wiped");
+      if (!last) throw new Error("what goes with the cache is not wiped");
       remove(parent, marker);
       remove(parent, dir);
     },

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { contentHash } from "classformat/src/index.ts";
 import type { HttpAnswer } from "../../src/core/pairing/protocol.ts";
 import type { SyncView } from "../../src/core/sync/view.ts";
-import { classCache, SYNC_FILE } from "../../src/main/sync/cache.ts";
+import { classCache, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { createSyncService } from "../../src/main/sync/service.ts";
 import type { SyncCredential, SyncService } from "../../src/main/sync/service.ts";
 import { changeOf, classBody, document, err, ID_A, ID_B, ID_C, OFFLINE, ok, page, STAMP } from "./sync-fixtures.ts";
@@ -141,17 +141,19 @@ async function annsInFlight(): Promise<{ s: SyncService; end: (a: HttpAnswer) =>
   return { s, end: async (a) => (end(a), settle()) };
 }
 
-test("while the old pairing's request is out, no field of the view comes from the old account", async () => {
+test("while the old pairing's request is out, no field of the view comes from the old account, and what is stored does not wait for it", async () => {
   const { s } = await annsInFlight();
   credential = credentialOf(BOB);
   assert.deepEqual(s.view(), NOT_BEGUN);
-  s.syncNow();
-  assert.deepEqual(s.view(), NOT_BEGUN, "a sync asked for meanwhile waits for the request");
-  assert.deepEqual(s.list(), []);
-  assert.equal(s.playing(), true, "the shell still knows that a class plays");
   // The old account back: its own view again.
   credential = credentialOf(ANN);
   assert.equal(s.view().incomplete, true);
+  credential = credentialOf(BOB);
+  s.syncNow();
+  assert.deepEqual(s.view(), NOT_BEGUN);
+  assert.deepEqual(s.list(), []);
+  assert.equal(s.playing(), true, "the shell still knows that a class plays");
+  assert.equal(existsSync(join(dir, WIPE_FILE)), true, "marked for the wipe at once");
 });
 
 test("the same before a first cursor is on disk", async () => {
@@ -188,14 +190,16 @@ for (const [name, late] of [
   });
 }
 
-test("with no class playing, the new account's sync starts as soon as the old request ends", async () => {
+test("with no class playing, the old account's classes go and the new account syncs without waiting for the old request", async () => {
   const { s, end } = await annsInFlight();
   s.unpin();
   credential = credentialOf(BOB);
   s.syncNow();
-  await end(OFFLINE);
+  assert.equal(existsSync(dir), false);
   await fire();
   assert.deepEqual(s.view(), { ...NOT_BEGUN, status: "synced" });
+  await end(ok(page([changeOf(ID_C, 4, document("C"))], 4)));
+  assert.deepEqual([s.view(), s.list()], [{ ...NOT_BEGUN, status: "synced" }, []], "its late answer is not taken");
 });
 
 test("the same account paired again: the old token's late answer is not taken as the new one's", async () => {
