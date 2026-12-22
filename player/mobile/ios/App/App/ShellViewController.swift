@@ -105,8 +105,8 @@ final class ShellViewController: CAPBridgeViewController {
     }
 
     /// The pairing (issue #896): the first-launch wipe runs before anything reads the Keychain, the
-    /// class cache is made excluded from backup, and with no backend in the build yet (ADR 0016
-    /// section 4) the origin is nil and the transport is offline, so the phone pairs nothing.
+    /// class cache is made excluded from backup, and the backend is the one fixed in the build
+    /// (BackendSetting, ADR 0016 section 4). With none the phone pairs nothing.
     private static func makePairing() -> (PairingService, PairingPorts) {
         // A cache that cannot be kept out of backup closes pairing, never the app (issue #926).
         let (store, cache) = ClassCacheFolder.launch(base: { try ClassCacheFolder.applicationSupport() }) {
@@ -114,15 +114,23 @@ final class ShellViewController: CAPBridgeViewController {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let ports = PhonePairingPorts(cache: cache)
+        let origin = OriginPolicy.parseBackendOrigin(BackendSetting.backendOrigin, allowLoopbackHttp: BuildFlavor.isDebug)
         let service = PairingService(
-            origin: nil,
+            origin: origin,
             allowLoopbackHttp: BuildFlavor.isDebug,
             version: version,
-            transport: OfflineTransport { DispatchQueue.main.async(execute: $0) },
+            transport: backendTransport(origin: origin, debug: BuildFlavor.isDebug),
             store: store,
             ports: ports
         )
         return (service, ports)
+    }
+
+    /// The one place the real transport is made: for the build's own origin, or offline with none.
+    static func backendTransport(origin: String?, debug: Bool) -> BackendTransport {
+        let post: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+        guard let origin = origin else { return OfflineTransport(post: post) }
+        return HttpsBackendTransport(buildOrigin: origin, allowLoopbackHttp: debug, post: post)
     }
 }
 

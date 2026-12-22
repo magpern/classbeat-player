@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import { join, sep } from "node:path";
 import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
+import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
-import { swiftSource } from "./swift-lex.ts";
+import { reachesElsewhere, unlistedName } from "./ios-reach.ts";
+import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
 
@@ -19,6 +21,7 @@ const TEST_MODULES = new Set([...APP_MODULES, "XCTest", "@testable App"]);
 const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/AlertScreens.swift": ["UIKit"],
   "ios/App/App/AppDelegate.swift": ["UIKit"],
+  "ios/App/App/BackendTransport.swift": ["Foundation"],
   "ios/App/App/BridgeFilter.swift": ["WebKit"],
   "ios/App/App/ClassCacheFolder.swift": ["Foundation"],
   "ios/App/App/DefaultsModeStore.swift": ["Foundation"],
@@ -47,6 +50,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/PairingUi.swift": [],
   "ios/App/App/PhonePairingPorts.swift": ["UIKit"],
   "ios/App/App/Policy/AnswerPolicy.swift": ["Foundation"],
+  "ios/App/App/Policy/BackendSetting.swift": [],
   "ios/App/App/Policy/BuildFlavor.swift": [],
   "ios/App/App/Policy/Calls.swift": [],
   "ios/App/App/Policy/SwedebeatSetting.swift": [],
@@ -69,6 +73,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/RiderTransport.swift": [],
   "ios/App/App/Policy/RiderWire.swift": ["Foundation"],
   "ios/App/App/Policy/ScreenLine.swift": [],
+  "ios/App/App/Policy/TransportBodies.swift": ["Foundation"],
   "ios/App/App/Policy/TransportContract.swift": [],
   "ios/App/App/Policy/WholeMatch.swift": ["Foundation"],
   "ios/App/App/SceneDelegate.swift": ["UIKit"],
@@ -76,11 +81,14 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/UnpairQuestion.swift": [],
   "ios/App/App/WebViewFactory.swift": ["UIKit", "WebKit", "Capacitor"],
   "ios/App/AppTests/AnswerPolicyTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/BackendPairingTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/BackendTransportTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassCacheFolderTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/DefaultsModeStoreTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/DisplayTests.swift": ["XCTest", "WebKit", "@testable App"],
   "ios/App/AppTests/ExternalDisplayPolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ExternalDisplayTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/FakeHttp.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/FirstLaunchTests.swift": ["XCTest", "Security", "@testable App"],
   "ios/App/AppTests/IntentAnswersTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/IntentPolicyTests.swift": ["XCTest", "@testable App"],
@@ -127,6 +135,14 @@ export function objcImports(view: string): string[] {
 const SOCKET = "Web" + "Socket";
 const WRITE = "write" + "Value";
 
+/** A page or a script put into a web view other than by its one pinned load (issue #1143). */
+const PAGE_ELSEWHERE =
+  /\b(loadHTMLString|loadFileURL|loadFileRequest|loadSimulatedRequest|evaluateJavaScript|callAsyncJavaScript|startDownload|resumeDownload|proxyConfigurations|evalWithJs|evalWithPlugin|setServerBasePath|mimeType)\b|\beval\s*\(/;
+const PAGE_WORDS: Readonly<Record<string, RegExp>> = {
+  "ios/App/AppTests/DisplayTests.swift": /\bevaluateJavaScript\(script\)/,
+  "ios/App/AppTests/PluginPolicyTests.swift": /"setServerBasePath"/g,
+};
+
 /** One check per banned name (issue #894), and a few more ways to the same places. */
 const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["AVAudioPlayer", /\bAVAudioPlayer/, "AVAudioPlayer()"],
@@ -143,7 +159,7 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["MPMusicPlayerController", /\bMPMusicPlayerController/, "MPMusicPlayerController.systemMusicPlayer"],
   // Spotify by any name, as on Android: its SDK, its links, its hosts (ADR 0016 section 5).
   ["Spotify", /spotify/i, `URL(string: "https://open.${"spotify" + ".com"}/track/1")`],
-  ["URLSession", /\b(NS)?URLSession/, "URLSession.shared"],
+  ["URLSession", URL_SESSION, "URLSession.shared"],
   [`URLSession${SOCKET}Task`, new RegExp(`\\b(NS)?URLSession${SOCKET}Task`), `URLSession${SOCKET}Task.self`],
   ["NWConnection", /\bNWConnection/, 'NWConnection(host: "h", port: 1, using: .tcp)'],
   ["CFStream", /\bCFStream/, "CFStreamCreatePairWithSocketToHost"],
@@ -158,7 +174,7 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["CFSocket and CF streams", /\bCF(Socket|ReadStream|WriteStream)/, "CFReadStreamOpen(s)"],
   ["Input and output streams", /\b(NS)?(Input|Output)Stream\b/, "InputStream(url: url)"],
   ["Bluetooth", /\bCB(CentralManager|PeripheralManager|Peripheral)\b/, "CBCentralManager()"],
-  ["Loading by name", /\b(dlopen|dlsym|NSClassFromString|NSSelectorFromString)\b/, 'NSClassFromString("AVPlayer")'],
+  ["Loading by name", /\b(dlopen\w*|dlv?sym|dlfunc|NSClassFromString|NSSelectorFromString|NSProtocolFromString|NSInvocation|classNamed|principalClass|objc_\w+|_typeByName|performSelector\w*)\b|\bperform\s*\(/, 'NSClassFromString("AVPlayer")'],
   // Foundation brings in Darwin, so the BSD sockets and the resolver are reachable from an allowed
   // import (ADR 0016 section 4): ban their names as whole words (a call, a reference kept to call
   // later, Darwin.socket), their address types and constants, and the
@@ -177,6 +193,17 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["CFHost", /\bCFHost/, 'CFHostCreateWithName(nil, "h" as CFString)'],
   ["Stream pairs", /\b(getStreamsToHost|getStreamsTo|getBoundStreams|streamTask)\b/, 'Stream.getStreamsToHost(withName: "h", port: 1, inputStream: &i, outputStream: &o)'],
   ["Bonjour", /\b(NS)?NetService\w*/, 'NetService(domain: "", type: "_x._tcp", name: "")'],
+  // Issue #1143: reading an address in place, text or a page fetched by the system, and names built at
+  // run time. ios-reach.ts holds the allowlists beside these.
+  ["Waiting for bytes", /\bawait\b|\bresourceBytes\b|(?<!\bscreen|\bshown\?|\bcurrent\?|\$0|\blog)\.\s*lines\b/, "url.lines"],
+  ["Attributed text from elsewhere", /\bNSAttributedString\b(?!\s*\(\s*string:)|\bNSMutableAttributedString\b|\bloadFromHTML|\bdocumentType\b/, "try? NSAttributedString(url: url, options: [:], documentAttributes: nil)"],
+  [
+    "A page from elsewhere",
+    PAGE_ELSEWHERE,
+    'webView.loadHTMLString("", baseURL: url)',
+  ],
+  ["Reads by key", /\bforKeyPath\b|\bvalue\s*\(\s*forKey\s*:|\bsetValue\s*\([^)]*\bforKey\s*:/, 'thing.value(forKey: "session")'],
+  ["A module by name", /\b(Foundation|UIKit|WebKit|Security|LocalAuthentication|Capacitor|Darwin|Dispatch|ObjectiveC|CFNetwork)\s*\.\s*\w/, "Foundation.Data()"],
   ["The Network framework", /\bnw_\w+|\bNW(Endpoint|Parameters|PathMonitor|Path|Protocol\w*|Interface|Error|EthernetChannel|Multicast\w*|ConnectionGroup)\b/, 'nw_connection_create(e, p)'],
 ];
 
@@ -238,6 +265,8 @@ const CHECKS = new Map<string, Check>([
     }),
   ],
   ...BANNED.map(([name, re]): [string, Check] => [name, bans(re)]),
+  // The one exception (owner, 2026-12-22): the backend transport, for this check and by type name alone.
+  ["URLSession", networkOutside],
   [
     "WKWebView( only in the factory",
     hitsWhen((path, v) => {
@@ -261,6 +290,10 @@ const CHECKS = new Map<string, Check>([
       return count(v, INSPECT_NAME) !== INSPECT_USE.reduce((n, re) => n + count(v, re), 0);
     }),
   ],
+  ["a name off the list", unlistedName],
+  ["an address used elsewhere", reachesElsewhere],
+  // Two tests name what they check is off, or read a page they loaded from the bundle: that word alone, there alone.
+  ["A page from elsewhere", hitsWhen((path, v) => PAGE_ELSEWHERE.test(v.replace(PAGE_WORDS[posix(path)] ?? /$^/, " ")))],
   ["BuildFlavor", hitsWhen((path, v) => posix(path) === BUILD_FLAVOR && flavor(v.replace(/^\s*\/\/.*$/gm, "")) !== FLAVOR)],
 ]);
 
@@ -315,6 +348,24 @@ const PLANTED_M = join("ios", "App", "App", "Planted.m");
 const OBJC_BASE = "#import <Foundation/Foundation.h>\n\n@implementation Planted\n@end\n";
 const objc = (check: string, to: string, hidden = false): Mutation => [check, PLANTED_M, "@end\n", `${to}\n@end\n`, hidden];
 const FACTORY_PATH = join(...FACTORY.split("/"));
+const TRANSPORT = join(...BACKEND_TRANSPORT.split("/"));
+const inTransport = (check: string, line: string): Mutation => [check, TRANSPORT, "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
+
+/** One line for each system type or function that takes an address or opens a way out, none of them on the list. */
+const UNLISTED = [
+  "let d = NSData()", "let d = NSDictionary()", "let a = NSArray()", "let p = XMLParser(data: d)", "let p = CGDataProvider(data: d)",
+  "let s = CGImageSourceCreateWithData(d, nil)", "let i = UIImage(data: d)", "let i = CIImage(data: d)", "let a = AVAsset(url: u)", "let a = AVURLAsset(url: u)",
+  "let s = MCSession(peer: p)", "let r = CFHTTPMessageCreateEmpty(nil, true)", "let r = CFURLRequestCreate(nil)", "let s = CFNetworkCopySystemProxySettings()",
+  "let q = NSURL(string: a)", "let q = NSURLRequest(url: u)", "let c = URLCache()", "let p = URLProtocol.self", "let d = WKDownload.self",
+  "let p = NSItemProvider()", "let p = Port()", "let h = CapacitorUrlRequest(u, method: m)", "let d = UIDocument(fileURL: u)", "let s = AttributedString()",
+  "let i = DispatchIO.self", "let d = CTFontManagerRegisterFontsForURL", "let f = FileHandle.standardOutput", "let t = Task { }", "typealias Other = UIWebView",
+];
+/** And one for each way to make, open or load an address in a file that has no such line. */
+const REACHING = [
+  'let u = URL(string: "https://other.test")', "func planted(_ w: WKWebView, _ r: WKNavigationAction) { w.load(r.request) }",
+  "func planted(_ u: URL) {}", "let c = URLComponents()", "let b = Bundle.main.bundleURL", "let a = UIApplication.shared",
+  "let a = UIApplication\n        .shared", 'let u = anchor ?? .init(string: "x")', "func planted(_ a: UIApplication) { a.open(link, options: [:]) }",
+];
 
 const MUTATIONS: Mutation[] = [
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport AVFoundation\n", false],
@@ -345,6 +396,13 @@ const MUTATIONS: Mutation[] = [
   plant("Data(contentsOf:", 'let s = "\\"//"; let d = try? Data(contentsOf: url)', true),
   objc("AVPlayer", "- (void)p { [[AVPlayer alloc] init]; }"),
   objc("URLSession", '- (void)p { NSString *s = @"//"; [NSURLSession sharedSession]; }', true),
+  // In the transport itself: every session type the exception does not name, and every other check.
+  inTransport("URLSession", `let t: URLSession${SOCKET}Task? = nil`),
+  inTransport("URLSession", "let t: URLSessionStreamTask? = nil"),
+  inTransport("URLSession", "let t: URLSessionDownloadTask? = nil"),
+  inTransport("URLSession", "let t: URLSessionUploadTask? = nil"),
+  inTransport("URLSession", "let t: NSURLSession? = nil"),
+  ...BANNED.filter(([name]) => name !== "URLSession").map(([name, , snippet]) => inTransport(name, `_ = ${snippet}`)),
   objc(WRITE, `- (void)p { [peripheral ${WRITE}:d forCharacteristic:c type:0]; }`),
   objc("Loading by name", '- (void)p { dlopen("x", 0); }'),
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),
@@ -392,6 +450,25 @@ const MUTATIONS: Mutation[] = [
   plant("inspection in debug only", 'func planted(_ w: WKWebView) { w.setValue(true, forKey: "inspectable") }'),
   plant("inspection in debug only", 'func planted(_ c: WKPreferences) { c.setValue(true, forKey: "developerExtrasEnabled") }'),
   objc("inspection in debug only", "- (void)p { webView.inspectable = YES; }"),
+  // Issue #1143: the other ways into the same bans, then a system name and a line that are not listed.
+  plant("Waiting for bytes", "func planted(_ u: URL) async throws { for try await b in u.resourceBytes { _ = b } }"),
+  plant("Waiting for bytes", "func planted(_ u: URL) { let l = u . lines; _ = l }"),
+  plant("Waiting for bytes", 'let s = "//"; func planted(_ u: URL) async { _ = await get(u) }', true),
+  plant("Attributed text from elsewhere", "let make = NSAttributedString.init(url:options:documentAttributes:)"),
+  plant("Attributed text from elsewhere", "let t = try? NSAttributedString(data: d, options: [.documentType: html], documentAttributes: nil)"),
+  plant("A page from elsewhere", 'func planted(_ w: WKWebView) { w.evaluateJavaScript("go(1)") }'),
+  plant("A page from elsewhere", 'func planted(_ w: WKWebView) { w.load(d, mimeType: "text/html", characterEncodingName: "", baseURL: u) }'),
+  plant("Reads by key", 'func planted(_ o: NSObject) { o.setValue(1, forKey: "x") }'),
+  plant("Loading by name", 'let c = Bundle.main.classNamed("NS" + "URL")'),
+  plant("Loading by name", "let c = Bundle.main.principalClass"),
+  plant("Loading by name", 'let c = objc_getClass("NS" + "URL")'),
+  plant("Loading by name", "func planted(_ o: NSObject) { o.perform(#selector(getter: NSObject.description)) }"),
+  ...UNLISTED.map((line) => plant("a name off the list", line)),
+  ["a name off the list", NAV, "import Capacitor\n", "import Capacitor; let i = UIImage()\n", false],
+  plant("a name off the list", 'let s = "\\(UIImage())"'),
+  ...REACHING.map((line) => plant("an address used elsewhere", line)),
+  ["an address used elsewhere", join("ios", "App", "App", "DisplayScene.swift"), "URL(string: NavigationPolicy.appOrigin + page)", "URL(string: page)", false],
+  ["an address used elsewhere", join("ios", "App", "App", "PhonePairingPorts.swift"), 'url.scheme == "http"', "true", false],
   ["BuildFlavor", join(...BUILD_FLAVOR.split("/")), "static let isDebug = false", "static let isDebug = true", false],
   ["BuildFlavor", join(...BUILD_FLAVOR.split("/")), "#if DEBUG", "#if !DEBUG", false],
   ["BuildFlavor", join(...BUILD_FLAVOR.split("/")), "#else\n", '#else\n    static let s = "//"; static let x = 1\n', false],
@@ -415,4 +492,10 @@ test("the Swift lexer takes out comments and keeps strings whole", () => {
     ["/* \" */ AVPlayer()", "  AVPlayer()"],
   ];
   for (const [src, out] of cases) assert.equal(swiftSource(src), out, src);
+  const bare: ReadonlyArray<[string, string]> = [
+    ['f("a b") // c', 'f("") '],
+    ['let s = "x\\(g("y"))\\n\\"z"; h', 'let s = "\\(g(""))"; h'],
+    ['let s = #"a "b"# + t', 'let s = #""# + t'],
+  ];
+  for (const [src, out] of bare) assert.equal(swiftCode(src), out, src);
 });

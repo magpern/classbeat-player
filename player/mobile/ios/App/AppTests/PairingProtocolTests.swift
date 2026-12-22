@@ -69,6 +69,16 @@ final class PairingProtocolTests: XCTestCase {
         XCTAssertEqual(PairingProtocol.parsePoll(.http(status: 401, body: nil, retryAfterS: nil)), .unexpected)
     }
 
+    /// A field this version does not know is passed over, never refused and never kept: the server
+    /// may say more later (the account's id, issues #1134 to #1137).
+    func testAFieldThisVersionDoesNotKnowIsPassedOver() {
+        var more = FakeBackend.tokenBody()
+        more["account_id"] = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(more)), PairingProtocol.parsePoll(ok(FakeBackend.tokenBody())))
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(more)), .ok(token: Secrets.token(), email: "rider@classbeat.test"))
+        XCTAssertEqual(PairingProtocol.parseDevice(ok(["account_id": "x", "device": ["name": "Phone"]])), .ok(name: "Phone"))
+    }
+
     func testATokenRefusalAndTheDeviceCheck() {
         let refused = { (e: String) in HttpAnswer.http(status: 401, body: ["error": e], retryAfterS: nil) }
         XCTAssertEqual(PairingProtocol.tokenRefusal(refused("token_revoked")), .gone)
