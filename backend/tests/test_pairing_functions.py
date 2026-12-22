@@ -20,7 +20,7 @@ START = "SELECT player.auth_start_pairing(%s, %s, 'linux', '1.2')"
 FIND = "SELECT platform, version FROM player.auth_find_pairing(%s)"
 DECIDE = f"SELECT player.auth_decide_pairing(%s, %s, %s, {CLIENT})"
 COLLECT = (
-    "SELECT state, email FROM player.auth_collect_pairing("
+    "SELECT state, email, account_id FROM player.auth_collect_pairing("
     "%s, %s, ROW('203.0.113.0/24'::cidr, 'Other')::player.client_info)"
 )
 PAIRING = "SELECT state, account_id, device_name FROM player.pairings WHERE user_code_hash = %s"
@@ -300,15 +300,15 @@ def test_the_poll_answers_by_the_pairings_state(su: Conn) -> None:
     account = _account(su)
     device, user = _started(su)
     token = _h()
-    assert _app(su, COLLECT, (_h(), token)) == [("expired_token", None)]
-    assert _app(su, COLLECT, (device, token)) == [("authorization_pending", None)]
+    assert _app(su, COLLECT, (_h(), token)) == [("expired_token", None, None)]
+    assert _app(su, COLLECT, (device, token)) == [("authorization_pending", None, None)]
     # One poll per 5 seconds: a poll that comes too soon gets nothing, approved or not.
-    assert _app(su, COLLECT, (device, token)) == [("slow_down", None)]
+    assert _app(su, COLLECT, (device, token)) == [("slow_down", None, None)]
     assert _app(su, DECIDE, (user, True, "Studio PC"), account) == [(True,)]
-    assert _app(su, COLLECT, (device, token)) == [("slow_down", None)]
+    assert _app(su, COLLECT, (device, token)) == [("slow_down", None, None)]
     assert su.execute("SELECT count(*) FROM player.devices").fetchone() == (0,)
     su.execute("UPDATE player.pairings SET last_polled_at = now() - interval '5 seconds'")
-    assert _app(su, COLLECT, (device, token)) == [("ok", "rider@example.test")]
+    assert _app(su, COLLECT, (device, token)) == [("ok", "rider@example.test", account)]
 
 
 def test_a_denied_pairing_answers_access_denied_until_it_ends(su: Conn) -> None:
@@ -316,10 +316,10 @@ def test_a_denied_pairing_answers_access_denied_until_it_ends(su: Conn) -> None:
     device, user = _started(su)
     assert _app(su, DECIDE, (user, False, None), account) == [(True,)]
     for _ in range(2):
-        assert _app(su, COLLECT, (device, _h())) == [("access_denied", None)]
+        assert _app(su, COLLECT, (device, _h())) == [("access_denied", None, None)]
         su.execute("UPDATE player.pairings SET last_polled_at = NULL")
     su.execute("UPDATE player.pairings SET expires_at = now()")
-    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None)]
+    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None, None)]
     assert su.execute("SELECT count(*) FROM player.devices").fetchone() == (0,)
 
 
@@ -328,7 +328,7 @@ def test_an_approved_pairing_that_has_ended_gives_no_token(su: Conn) -> None:
     device, user = _started(su)
     assert _app(su, DECIDE, (user, True, "Studio PC"), account) == [(True,)]
     su.execute("UPDATE player.pairings SET expires_at = now()")
-    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None)]
+    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None, None)]
     assert su.execute("SELECT count(*) FROM player.devices").fetchone() == (0,)
 
 
@@ -337,7 +337,7 @@ def test_the_first_poll_after_approval_makes_the_device_once(su: Conn) -> None:
     device, user = _started(su)
     assert _app(su, DECIDE, (user, True, "Studio PC"), account) == [(True,)]
     token = _h()
-    assert _app(su, COLLECT, (device, token)) == [("ok", "rider@example.test")]
+    assert _app(su, COLLECT, (device, token)) == [("ok", "rider@example.test", account)]
     devices = su.execute(
         "SELECT account_id, token_hash, name, platform, version, last_used_at, revoked_at "
         "FROM player.devices"
@@ -345,7 +345,7 @@ def test_the_first_poll_after_approval_makes_the_device_once(su: Conn) -> None:
     assert devices == [(account, token, "Studio PC", "linux", "1.2", None, None)]
     # Used up: the pairing is gone, and a second poll gets expired_token and no second device.
     assert su.execute("SELECT count(*) FROM player.pairings").fetchone() == (0,)
-    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None)]
+    assert _app(su, COLLECT, (device, _h())) == [("expired_token", None, None)]
     assert su.execute("SELECT count(*) FROM player.devices").fetchone() == (1,)
     assert ("device.created", "device", {"platform": "linux", "version": "1.2"}) in _events(
         su, account

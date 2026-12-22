@@ -46,15 +46,18 @@ def start(
 
 def collect(
     pool: Pool, *, device_code_hash: bytes, device_token_hash: bytes, client: ClientInfo
-) -> tuple[object, object]:
-    """One poll: (state, email). The email is set only with the state of success."""
+) -> tuple[object, object, object]:
+    """One poll: (state, email, account id), the last two set only with the state of success.
+
+    The id is the pairing's own account, as the database's row names it.
+    """
     with pool.handle() as db, db.transaction():
         found = db.rows(
             q.COLLECT_PAIRING,
             (device_code_hash, device_token_hash, client.network, client.family),
         )
-        state, email = found[0]
-        return state, email
+        state, email, account_id = found[0]
+        return state, email, account_id
 
 
 def find(ctx: AccountContext, user_code_hash: bytes) -> tuple[str, str] | None:

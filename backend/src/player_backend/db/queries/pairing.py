@@ -10,7 +10,7 @@ START_LIMIT_HIT: Final[Query] = Query("SELECT player.rate_limit_hit(%s, %s, %s)"
 START_PAIRING: Final[Query] = Query("SELECT player.auth_start_pairing(%s, %s, %s, %s)")
 
 COLLECT_PAIRING: Final[Query] = Query(
-    "SELECT state, email "
+    "SELECT state, email, account_id "
     "FROM player.auth_collect_pairing(%s, %s, ROW(%s::cidr, %s)::player.client_info)"
 )
 

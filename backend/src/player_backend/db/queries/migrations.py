@@ -23,6 +23,7 @@ M0015_CLOSE_EMAIL_LINK_AND_PASSKEYS: Final[Query] = Query.from_file(
 )
 M0016_CLASSBEAT_EVENTS: Final[Query] = Query.from_file("0016_classbeat_events.sql")
 M0017_PURGE_COUNTS: Final[Query] = Query.from_file("0017_purge_counts.sql")
+M0018_PAIRING_ACCOUNT_ID: Final[Query] = Query.from_file("0018_pairing_account_id.sql")
 
 # The ledger lives in its own schema, with row-level security forced like every table, and one
 # policy for player_owner alone. No other role has any right on it.
