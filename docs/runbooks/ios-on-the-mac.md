@@ -48,6 +48,22 @@ run's summary page. `scripts/export-xcresult-screenshots.sh` does the export wit
 `xcrun xcresulttool`; it also runs after a failed test run and never fails the job itself. A run
 with no such attachments uploads nothing.
 
+## Pointing a debug build at a backend
+
+As committed, the app has no backend address: `backendOrigin` in
+`player/mobile/ios/App/App/Policy/BackendSetting.swift` is empty, and the app says the server could
+not be reached. To rehearse pairing, edit that one string on your Mac and **do not commit it**
+(a guard accepts only an empty or an HTTPS address in the repository). Keep the change out of a
+commit, for example by leaving the file out of `git add`.
+
+- A server with a trusted certificate: `"https://<host>"`, with no path.
+- A server on this Mac: `"http://localhost:<port>"`, in a debug build only. The debug plist allows
+  plain HTTP to `localhost` and nothing else, so `127.0.0.1` or the Mac's name may be refused. A
+  release build takes HTTPS only.
+
+Then run the app again from Xcode. Which backend to use, and starting it, is outside this file.
+Whether this works on your Mac is **to be checked on the first run**.
+
 ## Your own iPhone, free personal team
 
 Select your iPhone as the run destination, sign in to Xcode with your own Apple ID under Settings,
@@ -68,16 +84,19 @@ what you saw back for each line (works, does not work, or not tried) and leave o
 team names. Results go to the owner's notes and the pull request or issue you report in, never into
 this checklist.
 
-The iOS build has no backend yet (ADR 0016 section 4): the origin is nil, the pairing transport and
-rider transport are the offline stand-ins (`OfflineTransport`, `OfflineRiderTransport` in
-`ShellViewController.swift`), and the phone never becomes paired. The unit tests (#895 to #898)
-run on fakes of the screen lock, the Keychain, the transport and the display. They show the logic
-is right, not that a device, the backend or Bluetooth works. Each line says where it can run:
+With no address set (the state as committed) the pairing transport is the offline stand-in
+(`OfflineTransport` in `ShellViewController.swift`) and the phone never becomes paired. With an
+address set as above (ADR 0016 section 4, #1143), pairing runs through the real transport.
+Rider mode stays offline until #1144 (`OfflineRiderTransport`), and classes do not sync until
+#1133. The unit tests (#895 to #898, #1143) run on fakes of the screen lock, the Keychain, the
+network and the display. They show the logic is right, not that a device, a backend or Bluetooth
+works; nothing in this file has been tried on a device or against a real backend. Each line says
+where it can run:
 
 - **Simulator**: run it on the iOS simulator from Xcode.
 - **Device only**: needs a physical iPhone (or iPad); the simulator cannot show it.
-- **Fakes only**: built and tested on fakes; it cannot be rehearsed end to end until a backend
-  transport exists, so report "not reachable" rather than a result.
+- **Fakes only**: built and tested on fakes only; it has no real path yet, so report "not
+  reachable" rather than a result.
 
 ### Ready to rehearse
 
@@ -88,24 +107,34 @@ is right, not that a device, the backend or Bluetooth works. Each line says wher
   you see, including whether the pairing screen can be closed again.
 - [ ] **Device only.** Keep-awake. The rule is in `KeepAwakePolicy.swift`: the screen stays on only
   while the app is in the foreground and either instructor mode shows its class page
-  (`/room.html`) or a rider is joined. Both need a paired phone or a joined rider, which the
-  offline build cannot reach, so on this build expect the screen to dim and lock as usual in every
-  state you can reach. Report whether it does. Do not report keep-awake as passed. The idle-timer
+  (`/room.html`) or a rider is joined. Instructor mode needs a paired phone (a backend address set as above); a joined rider needs
+  rider mode, which stays offline until #1144. So expect the screen to dim and lock as usual in every
+  state you can reach without them. Report whether it does. Do not report keep-awake as passed. The idle-timer
   call is not checked by the simulator.
+
+### Needs a backend address set as above
+
+- [ ] **Pairing (#896, #1143).** Start pairing from the pairing screen and say what each screen
+  shows. Tests cover it against a fake backend only. Report which step you reached.
+- [ ] **The Keychain (#896).** After a pairing, check that the phone stays paired when the app is
+  closed and opened again, and that unpairing returns it to unpaired. The CI simulator has no
+  Keychain entitlement, so the real Keychain has not run in any test. Say whether it stored and
+  removed the token.
+- [ ] **Screen lock (#895).** `DeviceLock.swift` asks for Face ID, Touch ID or the passcode
+  (`deviceOwnerAuthentication`) before instructor mode opens on a paired phone. Tested with a fake
+  `ScreenLock` (`ModeControllerTests.swift`). Report whether the real prompt appears every time
+  instructor mode is asked for. It needs a device with a passcode; the simulator's Face ID can be
+  enrolled from the Features menu.
+- [ ] **A server with a self-signed certificate must be refused.** Point a build at an HTTPS server
+  whose certificate the phone does not trust (self-signed) and try to pair. The app must not pair
+  and must show the plate for a server that could not be reached. If it pairs, stop and report it
+  at once. No test reaches a real TLS server, so this is the only check of it.
 
 ### Fakes only, not reachable yet
 
-- [ ] **Screen lock (#895).** `DeviceLock.swift` asks for Face ID, Touch ID or the passcode
-  (`deviceOwnerAuthentication`) before instructor mode opens. It is asked only for a paired phone,
-  so this build cannot reach it. Tested with a fake `ScreenLock` (`ModeControllerTests.swift`).
-  The real prompt needs a device with a passcode and a paired phone; the simulator's Face ID can
-  be enrolled from the Features menu but still needs the pairing. Report "not reachable".
-- [ ] **Pairing and the Keychain (#896).** The Keychain store (`KeychainSecretStore.swift`) runs
-  against the real Keychain only on a device or simulator that has stored a token, and the
-  pairing transport is offline, so no token is ever stored. Real pairing and sync with the backend
-  are not tested by the fake transport. Report "not reachable".
 - [ ] **Rider mode traffic (#898).** The join request and live link run on a fake transport
-  (`RiderFakes.swift`); the app wires `OfflineRiderTransport`, so every join answers "unreachable".
+  (`RiderFakes.swift`); the app wires `OfflineRiderTransport` until #1144, so every join answers
+  "unreachable", whatever address is set.
   Try joining from rider mode and report what the page says. A real join is not tested.
 - [ ] **Bluetooth with a bike or heart-rate sensor.** No iOS Bluetooth code exists in the app and
   the Info.plist has no Bluetooth usage text, so there is nothing to try. Not tested before (plan
@@ -125,9 +154,9 @@ disconnect.
 
 - [ ] **Device only.** Connect a display by cable or AirPlay. Before any class, say what appears on
   it: it should be a black window, never the phone's screen. Say what is on the phone too.
-- [ ] **Device only, and needs a paired phone.** The full procedure above. With the offline build,
-  instructor mode and so a class cannot start; report that, and run the rest once a backend
-  transport exists.
+- [ ] **Device only, and needs a paired phone.** The full procedure above. Without a paired phone,
+  instructor mode and so a class cannot start; report that. Even paired, classes do not sync
+  until #1133, so the room runs only the bundled demo class.
 - [ ] **Device only.** Disconnect the display and reconnect it. Say what the phone and the display
   show each time.
 
