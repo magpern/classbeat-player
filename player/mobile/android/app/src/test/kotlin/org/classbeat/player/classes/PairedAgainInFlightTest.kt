@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.BackendTransport
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses.change
@@ -57,19 +58,20 @@ class PairedAgainInFlightTest {
         val backend = FakeBackend()
         val fake = FakePorts()
         val cache = MemoryCache()
-        val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test").text())
+        val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test", Accounts.A).text())
         val ports = object : PairingPorts by fake {
             override fun forgetCache() = cache.clear()
         }
         val gate = Gate(backend, tokenA, onlyClass)
         val pairing = PairingService(ORIGIN, false, "1.0.0", gate, store, ports)
-        val intents = InstructorIntents(pairing, cache, ClassSync(gate, cache, pairing::credential, pairing::refused))
-        var approves = if (change == Change.SAME_ACCOUNT) "a@example.test" else "b@example.test"
+        val intents = InstructorIntents(pairing, cache, ClassSync(gate, cache, pairing::credential, pairing::refused, pairing::checked))
+        // Every account here has the same email: only the id tells them apart.
+        val second = if (change == Change.SAME_ACCOUNT) Accounts.A else Accounts.B
         backend.route = { r: BackendRequest ->
             when {
                 r.path == "/api/pairing/start" -> FakeBackend.started()
-                r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, approves)
-                r.path == "/api/player/device" -> FakeBackend.device()
+                r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, "a@example.test", second)
+                r.path == "/api/player/device" -> FakeBackend.device(accountId = if (r.token == tokenA) Accounts.A else second)
                 r.path.contains("after=0") && r.token == tokenA -> page(4, false, change(id(1), 2, alpha))
                 r.path.contains("after=0") -> page(9, false, change(id(3), 9, bravo))
                 r.path.contains("after=") -> page(Regex("after=(\\d+)").find(r.path)!!.groupValues[1].toLong(), false)

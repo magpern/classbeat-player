@@ -2,6 +2,7 @@ package org.classbeat.player.pairing
 
 import org.classbeat.player.backend.HttpAnswer
 import org.classbeat.player.backend.Method
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakePorts
@@ -19,20 +20,21 @@ import java.util.logging.LogRecord
 import java.util.logging.Logger
 
 /**
- * No secret of a pairing (the pairing code, the device code, a token) is written to the log (#964).
+ * No secret of a pairing (the pairing code, the device code, a token), nor its account id, is written to the log (#964).
  * The pairing path holds no log call at all, and a whole pairing run writes nothing that carries one
  * to standard output, standard error or java.util.logging. In these JVM tests android.util.Log is a
  * stub that throws (unitTests.isReturnDefaultValues = false), so a Log call on the run fails it too.
  */
 class PairingLogTest {
     private val userCode = FakeBackend.USER_CODE
-    private val secrets = listOf(Secrets.token(), Secrets.token('C'), Secrets.deviceCode(), userCode)
+    private val secrets = listOf(Secrets.token(), Secrets.token('C'), Secrets.deviceCode(), userCode, Accounts.A)
 
-    /** Every source the pairing runs through: its state, store and ports, the screen, and the calls it makes. */
+    /** Every source the pairing and its account id run through: its state, store and ports, the classes, the screen, and the calls it makes. */
     private fun pairingSources(): List<File> {
         val main = File("src/main/kotlin/org/classbeat/player")
         val files = File(main, "pairing").listFiles().orEmpty().toList() +
             File(main, "backend").listFiles().orEmpty().toList() +
+            File(main, "classes").listFiles().orEmpty().toList() +
             File(main, "mode").listFiles { f -> f.name.startsWith("Pairing") || f.name == "UnpairQuestion.kt" }.orEmpty().toList()
         return files.filter { it.name.endsWith(".kt") }.sortedBy { it.path }
     }
@@ -48,7 +50,7 @@ class PairingLogTest {
         val files = pairingSources()
         // The guard reads the real files: an empty or moved directory would make it pass on nothing.
         val names = files.map { it.name }
-        for (known in listOf("PairingService.kt", "PairingMachine.kt", "KeystoreSecretStore.kt", "BackendTransport.kt", "PairingUi.kt", "PairingSeams.kt")) {
+        for (known in listOf("PairingService.kt", "PairingMachine.kt", "KeystoreSecretStore.kt", "BackendTransport.kt", "PairingUi.kt", "PairingSeams.kt", "ClassSync.kt", "FileClassCache.kt")) {
             assertTrue("$known is read", known in names)
         }
         val found = files.flatMap { f ->
@@ -85,7 +87,7 @@ class PairingLogTest {
             first.unpair()
             backend.flush()
 
-            val store = FakeStore(saves = false, text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text())
+            val store = FakeStore(saves = false, text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text())
             backend.expired = setOf(Secrets.token())
             backend.route = { r ->
                 when (r.path) {

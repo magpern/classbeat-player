@@ -64,6 +64,15 @@ object PairingMachine {
 
         data class Check(val attempt: Int, val record: PairingRecord) : Effect()
 
+        /**
+         * Keeps [record], the pairing held, now that its account is known. A save that fails ends nothing:
+         * the store still holds the pairing without this id, and the next start learns it again.
+         */
+        data class Keep(val record: PairingRecord) : Effect()
+
+        /** Deletes the cached classes only: the pairing stays. */
+        object ForgetCache : Effect()
+
         object Forget : Effect()
 
         data class Revoke(val record: PairingRecord) : Effect()
@@ -124,7 +133,7 @@ object PairingMachine {
     private fun polled(s: State.Waiting, answer: Poll, now: Long): Step =
         when (answer) {
             is Poll.Ok -> {
-                val record = PairingRecord(s.origin, answer.token, answer.email)
+                val record = PairingRecord(s.origin, answer.token, answer.email, answer.accountId)
                 // A "pair again" replaces the expired token, and it is given back too, whether the new
                 // one is kept or not (issue #952). Best effort only: the backend refuses an expired token
                 // (401 token_expired) before its revoke runs, and ends it by idle expiry (ADR 0002), so
@@ -166,7 +175,7 @@ object PairingMachine {
      */
     private fun late(s: State, origin: String, answer: Poll.Ok): Step {
         if (s is State.Paired && s.record.token == answer.token) return Step(s)
-        return Step(s, listOf(Effect.Revoke(PairingRecord(origin, answer.token, answer.email))))
+        return Step(s, listOf(Effect.Revoke(PairingRecord(origin, answer.token, answer.email, answer.accountId))))
     }
 
     fun step(s: State, e: Event, now: Long): Step =
@@ -214,12 +223,25 @@ object PairingMachine {
     private fun checked(s: State, e: Event.Checked): Step {
         if (s !is State.Paired || s.attempt != e.attempt) return Step(s)
         return when (e.answer) {
-            is Device.Ok -> Step(s.copy(deviceName = e.answer.name, expired = false))
+            is Device.Ok -> known(s.copy(deviceName = e.answer.name, expired = false), e.answer.accountId)
             Device.Expired -> Step(s.copy(expired = true))
             // Revoked on the site or unknown to the backend: the token is deleted. A network error or
             // a server fault ("unknown") changes nothing.
             Device.Gone -> unpaired(s.attempt + 1, Notice.REVOKED_ON_SITE, listOf(Effect.Forget))
             Device.Unknown -> Step(s)
         }
+    }
+
+    /**
+     * The backend answered for the token held, naming account [id] (null: it named none it can be known
+     * by, which changes nothing). The first id is kept with the pairing. A token never changes account,
+     * so a different one is an error: everything stored is wiped and the new id is kept. The id goes
+     * first: stopped in between, the next start wipes what is still bound to the old one.
+     */
+    private fun known(s: State.Paired, id: String?): Step {
+        val had = s.record.accountId
+        if (id == null || id == had) return Step(s)
+        val record = s.record.withAccount(id)
+        return Step(s.copy(record = record), listOfNotNull(Effect.Keep(record), Effect.ForgetCache.takeIf { had != null }))
     }
 }

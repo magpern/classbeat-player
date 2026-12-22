@@ -4,6 +4,7 @@ import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
 import org.classbeat.player.classes.ClassSync.Outcome
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses
@@ -22,12 +23,12 @@ import org.junit.Test
 
 class ClassSyncTest {
     private val backend = FakeBackend()
-    private var record: PairingRecord? = PairingRecord(ORIGIN, Secrets.token(), null)
+    private var record: PairingRecord? = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A)
 
     /** Already the paired account's, so what a test puts in it before a sync is kept. */
-    private val cache = MemoryCache().apply { account = accountKey(record!!) }
+    private val cache = MemoryCache().apply { account = Accounts.A }
     private val refusals = mutableListOf<PairingProtocol.Refusal>()
-    private val sync = ClassSync(backend, cache, { record }, { refusals += it })
+    private val sync = ClassSync(backend, cache, { record }, { refusals += it }, { _, _ -> error("the account is known") })
 
     private val a = doc("Alpha")
     private val b = doc("Bravo")
@@ -62,8 +63,8 @@ class ClassSyncTest {
 
     @Test
     fun `a class whose hash is unchanged is not fetched, a removal removes`() {
-        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
-        cache.put(id(2), FakeClasses.hash(b), CanonicalJson.write(b))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.put(Accounts.A, id(2), FakeClasses.hash(b), CanonicalJson.write(b))
         serve(mapOf(0L to page(4, false, change(id(1), 2, a), change(id(2), 3))))
         assertEquals(Outcome.UP_TO_DATE, run())
         assertEquals(setOf(id(1)), cache.held().keys)
@@ -79,7 +80,7 @@ class ClassSyncTest {
 
     @Test
     fun `revoked forgets through the pairing, expired keeps the cache`() {
-        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
         serve(mapOf(0L to FakeBackend.error(401, "token_expired")))
         assertEquals(Outcome.EXPIRED, run())
         assertEquals(listOf(PairingProtocol.Refusal.EXPIRED), refusals)
@@ -101,7 +102,7 @@ class ClassSyncTest {
 
     @Test
     fun `a resync walks from the start and then removes what it did not see`() {
-        cache.put(id(9), FakeClasses.hash(b), CanonicalJson.write(b))
+        cache.put(Accounts.A, id(9), FakeClasses.hash(b), CanonicalJson.write(b))
         cache.position = 50
         serve(
             mapOf(
@@ -151,7 +152,7 @@ class ClassSyncTest {
 
     @Test
     fun `an unusable class is noted by id with the page's cursor, and a held copy is kept`() {
-        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
         serve(mapOf(0L to page(4, false, change(id(1), 2, b))), mapOf(id(1) to classAnswer(id(1), a, FakeClasses.hash(b))))
         assertEquals(Outcome.UP_TO_DATE, run())
         assertEquals(skipped(id(1)), cache.skipped())
@@ -180,7 +181,7 @@ class ClassSyncTest {
 
     @Test
     fun `a class already held and verified at the same hash clears its marker`() {
-        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
         cache.skippedIds = skipped(id(1))
         serve(mapOf(0L to page(4, false, change(id(1), 2, a))))
         assertEquals(Outcome.UP_TO_DATE, run())
@@ -190,7 +191,7 @@ class ClassSyncTest {
 
     @Test
     fun `a crash after a copy was kept but before the cursor write leaves the next sync to clear the marker`() {
-        cache.put(id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
         cache.skippedIds = skipped(id(1))
         serve(mapOf(0L to page(4, false, change(id(1), 2, b))), mapOf(id(1) to classAnswer(id(1), b)))
         cache.failsCommit = true
@@ -219,7 +220,7 @@ class ClassSyncTest {
 
     @Test
     fun `a completed resync clears the markers of ids it did not list, with or without a held copy`() {
-        cache.put(id(2), FakeClasses.hash(b), CanonicalJson.write(b))
+        cache.put(Accounts.A, id(2), FakeClasses.hash(b), CanonicalJson.write(b))
         cache.skippedIds = skipped(id(1), id(2), id(3))
         cache.position = 50
         serve(

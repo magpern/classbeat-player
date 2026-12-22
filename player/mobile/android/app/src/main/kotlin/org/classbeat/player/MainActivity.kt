@@ -52,6 +52,9 @@ class MainActivity : BridgeActivity(), ModeHost {
     /** The rider's session: the rider token in memory only, dropped when the activity goes. */
     private var rider: RiderSession? = null
 
+    /** The classes and the pairing behind them: closed with the activity, so nothing of it writes later. */
+    private var classes: InstructorIntents? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate: the bridge is built from these, and the lockdown takes both off it.
         registerPlugin(RiderModePlugin::class.java)
@@ -73,7 +76,8 @@ class MainActivity : BridgeActivity(), ModeHost {
         val cache = FileClassCache(noBackupFilesDir)
         val ports = AndroidPairingPorts(this, cache)
         val pairing = PairingService(origin, BuildConfig.DEBUG, BuildConfig.VERSION_NAME, transport, KeystoreSecretStore(this), ports)
-        val intents = InstructorIntents(pairing, cache, ClassSync(transport, cache, pairing::credential, pairing::refused))
+        val intents = InstructorIntents(pairing, cache, ClassSync(transport, cache, pairing::credential, pairing::refused, pairing::checked))
+        classes = intents
         // The music app's media session (#653), read only while the instructor follows. Built dropped
         // (Follower's init): nothing follows at start-up and the listener stays off.
         val follower = Follower(SessionReader(AndroidSessions(this)), AndroidListenerAccess(this), SystemClock::elapsedRealtime)
@@ -99,8 +103,13 @@ class MainActivity : BridgeActivity(), ModeHost {
         super.onStop()
     }
 
-    /** Leaving the app for good ends the rider's session: the link closes and the token goes. */
+    /**
+     * The activity goes, for good or to be made anew: the rider's session ends (the link closes and the
+     * token goes), and a sync or a pairing still running stops before the next activity starts its own.
+     */
     override fun onDestroy() {
+        classes?.close()
+        classes = null
         modes?.destroyed()
         rider?.drop()
         rider = null

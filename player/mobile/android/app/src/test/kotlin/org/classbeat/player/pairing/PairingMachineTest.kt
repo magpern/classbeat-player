@@ -1,5 +1,6 @@
 package org.classbeat.player.pairing
 
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingMachine.Effect
@@ -53,7 +54,7 @@ class PairingMachineTest {
     fun `a token nobody waits for is given back, never kept`() {
         val cancelled = PairingMachine.step(PairingMachine.step(waiting(), Event.PollDue(1), 0).state, Event.Unpair, 0)
         assertEquals(State.Unpaired(2, null), cancelled.state)
-        val late = PairingMachine.step(cancelled.state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null)), 0)
+        val late = PairingMachine.step(cancelled.state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null, Accounts.A)), 0)
         assertEquals(cancelled.state, late.state)
         val revoke = late.effects.single() as Effect.Revoke
         assertEquals(Secrets.token(), revoke.record.token)
@@ -62,7 +63,7 @@ class PairingMachineTest {
     @Test
     fun `a failed save forgets and gives back`() {
         val polling = PairingMachine.step(waiting(), Event.PollDue(1), 0).state
-        val paired = PairingMachine.step(polling, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null)), 0)
+        val paired = PairingMachine.step(polling, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null, Accounts.A)), 0)
         assertTrue(paired.effects.single() is Effect.Save)
         val failed = PairingMachine.step(paired.state, Event.Saved(1, false), 0)
         assertEquals(State.Unpaired(1, Notice.SAVE_FAILED), failed.state)
@@ -72,22 +73,22 @@ class PairingMachineTest {
 
     @Test
     fun `a pair again's new token is saved and the expired one given back, never kept`() {
-        val expired = State.Paired(1, PairingRecord(ORIGIN, Secrets.token(), null), null, true)
+        val expired = State.Paired(1, PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A), null, true)
         val begin = PairingMachine.step(expired, Event.Begin(ORIGIN, true), 0)
         val code = PairingMachine.step(begin.state, Event.Started(2, started), 0)
         val polling = PairingMachine.step(code.state, Event.PollDue(2), 5_500).state
-        val ok = PairingMachine.step(polling, Event.Polled(2, ORIGIN, Poll.Ok(Secrets.token('C'), null)), 5_600)
-        val record = PairingRecord(ORIGIN, Secrets.token('C'), null)
+        val ok = PairingMachine.step(polling, Event.Polled(2, ORIGIN, Poll.Ok(Secrets.token('C'), null, Accounts.A)), 5_600)
+        val record = PairingRecord(ORIGIN, Secrets.token('C'), null, Accounts.A)
         assertEquals(State.Paired(2, record, null, false), ok.state)
         assertEquals(listOf(Effect.Save(2, record), Effect.Revoke(expired.record)), ok.effects)
         // A first pairing has nothing to give back.
-        val first = PairingMachine.step(PairingMachine.step(waiting(), Event.PollDue(1), 0).state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null)), 0)
+        val first = PairingMachine.step(PairingMachine.step(waiting(), Event.PollDue(1), 0).state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null, Accounts.A)), 0)
         assertTrue(first.effects.single() is Effect.Save)
     }
 
     @Test
     fun `begin is ignored while pairing or paired, and allowed when expired`() {
-        val record = PairingRecord(ORIGIN, Secrets.token(), null)
+        val record = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A)
         val live = State.Paired(1, record, null, false)
         assertEquals(live, PairingMachine.step(live, Event.Begin(ORIGIN, true), 0).state)
         val w = waiting()
@@ -108,7 +109,7 @@ class PairingMachineTest {
         val poll = PairingMachine.step(code.state, Event.PollDue(1), 5_500)
         val pending = PairingMachine.step(poll.state, Event.Polled(1, ORIGIN, Poll.Refused(PairingProtocol.PENDING)), 5_600)
         val again = PairingMachine.step(pending.state, Event.PollDue(1), 11_100)
-        val ok = PairingMachine.step(again.state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null)), 11_200)
+        val ok = PairingMachine.step(again.state, Event.Polled(1, ORIGIN, Poll.Ok(Secrets.token(), null, Accounts.A)), 11_200)
         val kinds = listOf(begin, code, poll, pending, again, ok).flatMap { it.effects }.map { it::class.simpleName }
         assertEquals(listOf("StartCall", "Wake", "PollCall", "Wake", "PollCall", "Save"), kinds)
     }

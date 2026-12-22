@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses
@@ -38,7 +39,7 @@ class AccountChangeTest {
 
     private val tokenA = Secrets.token('A')
     private val tokenB = Secrets.token('C')
-    private val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, A).text())
+    private val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, A.email, Accounts.A).text())
     private val alpha = doc("Alpha of A")
     private val bravo = doc("Bravo of B")
 
@@ -48,7 +49,7 @@ class AccountChangeTest {
     private lateinit var intents: InstructorIntents
 
     /** Who approves the next pairing, and whether the class calls reach the backend. */
-    private var approves: String? = B
+    private var approves = B
     private var online = true
 
     /** Deletes one cached file; a test makes it fail or stop the app. */
@@ -56,6 +57,9 @@ class AccountChangeTest {
     private var forgets = true
 
     private class Stopped : Error()
+
+    /** An account as the backend answers it: what is shown, and what tells it apart. */
+    private data class Who(val email: String?, val id: String)
 
     private fun launch() {
         backend = FakeBackend()
@@ -68,7 +72,7 @@ class AccountChangeTest {
             }
         }
         pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, edge)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused))
+        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
         backend.route = ::route
         pairing.load()
         backend.flush()
@@ -77,8 +81,8 @@ class AccountChangeTest {
     /** Account A: one class kept, one it could not check, cursor 4. Account B: one class of its own. */
     private fun route(r: BackendRequest): HttpAnswer = when {
         r.path == "/api/pairing/start" -> FakeBackend.started()
-        r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, approves)
-        r.path == "/api/player/device" -> FakeBackend.device()
+        r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, approves.email, approves.id)
+        r.path == "/api/player/device" -> FakeBackend.device(accountId = if (r.token == tokenA) Accounts.A else approves.id)
         !online -> HttpAnswer.Unreachable
         r.path.contains("after=0") && r.token == tokenA -> page(4, false, change(id(1), 2, alpha), change(id(2), 4, bravo))
         r.path.contains("after=0") -> page(9, false, change(id(3), 9, bravo))
@@ -103,8 +107,8 @@ class AccountChangeTest {
         assertEquals("expired", sync()["status"])
     }
 
-    private fun pairAs(email: String?) {
-        approves = email
+    private fun pairAs(who: Who) {
+        approves = who
         pairing.begin()
         backend.flush()
         ports.fireNext()
@@ -208,11 +212,26 @@ class AccountChangeTest {
     }
 
     @Test
-    fun `accounts with no email never share a cache`() {
-        store.text = PairingRecord(ORIGIN, tokenA, null).text()
+    fun `two accounts with the same email, or with none, never share a cache`() {
+        for (email in listOf(A.email, null)) {
+            tmp.root.listFiles()!!.forEach { it.deleteRecursively() }
+            store.text = PairingRecord(ORIGIN, tokenA, email, Accounts.A).text()
+            online = true
+            expiredA()
+            pairAs(Who(email, Accounts.B))
+            assertEquals("the email is for display only", email, (pairing.view() as PairingView.Paired).email)
+            assertEquals("syncing", list()["status"])
+            onlyB()
+        }
+    }
+
+    @Test
+    fun `one account whose email changed keeps its classes`() {
         expiredA()
-        pairAs(null)
-        onlyB()
+        pairAs(Who("renamed@example.test", Accounts.A))
+        assertEquals("renamed@example.test", (pairing.view() as PairingView.Paired).email)
+        online = false
+        assertEquals(listOf("Alpha of A"), titles(sync()))
     }
 
     @Test
@@ -245,7 +264,7 @@ class AccountChangeTest {
         var stops = 0
         for (at in 0..20) {
             tmp.root.listFiles()!!.forEach { it.deleteRecursively() }
-            store.text = PairingRecord(ORIGIN, tokenA, A).text()
+            store.text = PairingRecord(ORIGIN, tokenA, A.email, Accounts.A).text()
             online = true
             delete = File::delete
             expiredA()
@@ -282,19 +301,28 @@ class AccountChangeTest {
     }
 
     @Test
-    fun `a cache of an earlier version, with no account, is wiped and fetched again`() {
+    fun `a cache of an earlier version, bound to an email's key or to nothing, is wiped once and fetched again`() {
         launch()
         sync()
-        File(tmp.root, "cursor").writeText("4\n${id(2)}")
-        launch()
-        nothingOfA(list())
-        backend.sent.clear()
-        assertEquals(listOf("Alpha of A"), titles(sync()))
-        assertTrue(backend.sent.first().path.contains("after=0"))
+        for (old in listOf("4\n${id(2)}", "${"7b".repeat(32)}\n4\n${id(2)}")) {
+            File(tmp.root, "cursor").writeText(old)
+            launch()
+            nothingOfA(list())
+            assertFalse(File(tmp.root, "classes/${id(1)}.json").exists())
+            backend.sent.clear()
+            assertEquals(listOf("Alpha of A"), titles(sync()))
+            assertTrue(backend.sent.first().path.contains("after=0"))
+            // Once: the next start keeps what was fetched, and goes on from its cursor.
+            launch()
+            assertEquals(listOf("Alpha of A"), titles(list()))
+            backend.sent.clear()
+            sync()
+            assertTrue(backend.sent.first().path.contains("after=4"))
+        }
     }
 
     private companion object {
-        const val A = "coach@example.test"
-        const val B = "other@example.test"
+        val A = Who("coach@example.test", Accounts.A)
+        val B = Who("other@example.test", Accounts.B)
     }
 }

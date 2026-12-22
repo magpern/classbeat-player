@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses
@@ -34,7 +35,7 @@ class IncompleteListTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text())
+    private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text())
     private val v1 = doc("Alpha one")
     private val v2 = doc("Alpha two SECRETTITLE")
     private val v3 = doc("Alpha three")
@@ -56,7 +57,7 @@ class IncompleteListTest {
             override fun forgetCache() = cache.clear()
         }
         pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused))
+        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
         backend.route = { r: BackendRequest ->
             val after = Regex("after=(\\d+)").find(r.path)?.groupValues?.get(1)?.toLong()
             when {
@@ -219,9 +220,9 @@ class IncompleteListTest {
         pages[0] = page(4, false, change(id(1), 4, v2))
         classes[id(1)] = unusable(1, v2)
         launch()
-        cache.bind(accountKey(pairing.holder()!!))
+        cache.bind(Accounts.A)
         val bad = mapOf("class" to 1.0)
-        cache.put(id(1), FakeClasses.hash(bad), CanonicalJson.write(bad))
+        cache.put(Accounts.A, id(1), FakeClasses.hash(bad), CanonicalJson.write(bad))
         val list = sync()
         assertTrue(rows(list).isEmpty())
         assertEquals(true, list["incomplete"])

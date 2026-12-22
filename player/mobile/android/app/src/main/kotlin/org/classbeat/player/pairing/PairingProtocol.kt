@@ -13,6 +13,7 @@ object PairingProtocol {
     private val DEVICE_CODE = Regex("^cbp_dc_$SECRET$")
     private val DEVICE_TOKEN = Regex("^cbp_dev_$SECRET$")
     private val USER_CODE = Regex("^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$")
+    private val ACCOUNT_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     private val HIDDEN = Regex("[\\p{C}\\u2028\\u2029]")
 
     const val MIN_INTERVAL_S = 5
@@ -22,6 +23,15 @@ object PairingProtocol {
     const val MAX_LABEL = 40
 
     fun isDeviceToken(v: Any?): Boolean = v is String && DEVICE_TOKEN.matches(v)
+
+    /**
+     * The account's stable id (schema/pairing-api/v1): a random UUID, version 4, in lower case. Opaque,
+     * compared as exact text, never shown and never logged.
+     */
+    fun isAccountId(v: Any?): Boolean = v is String && ACCOUNT_ID.matches(v)
+
+    /** The answer's `account_id`; null when it is missing (an older server) or malformed: the account is unknown. */
+    private fun accountId(body: Any?): String? = (field(body, "account_id") as? String)?.takeIf(::isAccountId)
 
     fun field(body: Any?, key: String): Any? = (body as? Map<*, *>)?.get(key)
 
@@ -67,7 +77,7 @@ object PairingProtocol {
     }
 
     sealed class Poll {
-        class Ok(val token: String, val email: String?) : Poll() {
+        class Ok(val token: String, val email: String?, val accountId: String?) : Poll() {
             override fun toString() = "Ok"
         }
 
@@ -98,7 +108,7 @@ object PairingProtocol {
         if (!body.containsKey("email")) return Poll.Unexpected
         val raw = body["email"]
         val email = if (raw == null) null else shownText(raw, MAX_EMAIL) ?: return Poll.Unexpected
-        return if (token is String && isDeviceToken(token)) Poll.Ok(token, email) else Poll.Unexpected
+        return if (token is String && isDeviceToken(token)) Poll.Ok(token, email, accountId(body)) else Poll.Unexpected
     }
 
     enum class Refusal { GONE, EXPIRED }
@@ -114,7 +124,10 @@ object PairingProtocol {
     }
 
     sealed class Device {
-        data class Ok(val name: String) : Device()
+        /** [accountId] is null when the answer holds none, or none of the right form. */
+        data class Ok(val name: String, val accountId: String?) : Device() {
+            override fun toString() = "Ok($name)"
+        }
 
         object Gone : Device()
 
@@ -131,6 +144,6 @@ object PairingProtocol {
         }
         if (a !is HttpAnswer.Http || a.status != 200) return Device.Unknown
         val name = shownText(field(field(a.body, "device"), "name"), MAX_LABEL)
-        return if (name == null) Device.Unknown else Device.Ok(name)
+        return if (name == null) Device.Unknown else Device.Ok(name, accountId(a.body))
     }
 }

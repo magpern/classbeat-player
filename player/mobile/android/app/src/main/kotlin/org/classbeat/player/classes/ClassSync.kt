@@ -6,51 +6,16 @@ import org.classbeat.player.classes.ClassAnswers.FetchResult
 import org.classbeat.player.classes.ClassAnswers.ListResult
 import org.classbeat.player.classes.ClassAnswers.Refusal
 import org.classbeat.player.pairing.PairingProtocol
+import org.classbeat.player.pairing.PairingProtocol.Device
 import org.classbeat.player.pairing.PairingRecord
 
 /**
- * The phone's copy of one account's classes, in native storage the web view cannot reach. Each
- * write is durable before it returns and throws if it could not be made.
- */
-interface ClassCache {
-    /**
-     * Makes the cache [account]'s (an [accountKey]). Called with the current pairing before anything
-     * is read, served or synced. A cache of another account, or of none on record, is wiped first
-     * (issue #1132); true when it was. Throws when that could not be done: nothing may be read then.
-     */
-    fun bind(account: String): Boolean
-
-    /** The last place synced to; 0 for none. */
-    fun cursor(): Long
-
-    /** Every class held, by id, with the content hash of its stored document. */
-    fun held(): Map<String, String>
-
-    /** The stored document, as canonical JSON text, only when it still matches its hash; else null. */
-    fun document(id: String): String?
-
-    fun put(id: String, hash: String, text: String)
-
-    fun remove(id: String)
-
-    /**
-     * The ids whose newer version was rejected as unusable and not yet replaced or removed. Only ids:
-     * nothing of the rejected document is kept (docs/design/class-list.md, "What each client keeps").
-     */
-    fun skipped(): Set<String>
-
-    /** Stores the cursor and the skipped ids in one write, so a restart never has one without the other. */
-    fun commit(cursor: Long, skipped: Set<String>)
-
-    /** Deletes every class, the cursor, the skipped ids and the account they were bound to. */
-    fun clear()
-}
-
-/**
  * Brings the cache up to date with the account, page by page (ADR 0002 §7), as the desktop's sync
- * does. Pure: the transport, the cache and the pairing are ports. One sync runs at a time: a sync
- * asked for while one runs of the same pairing gets that one's outcome. After a new pairing it starts
- * afresh, and the one running ends as [Outcome.SUPERSEDED]. Not thread-safe: main thread only.
+ * does. Pure: the transport, the cache and the pairing are ports. The cache belongs to an account id,
+ * so a sync of a pairing that has none yet asks for it first, and reads and writes nothing until it
+ * has it (issue #1137). One sync runs at a time: a sync asked for while one runs of the same pairing
+ * gets that one's outcome. After a new pairing it starts afresh, and the one running ends as
+ * [Outcome.SUPERSEDED]. Not thread-safe: main thread only.
  *
  * The cursor moves only after a page's classes are stored, so a sync cut short repeats work and
  * never skips a class. A resync (the backend no longer has the cursor's history) walks the whole
@@ -63,8 +28,13 @@ class ClassSync(
     private val credential: () -> PairingRecord?,
     /** A 401 that ends or pauses the pairing. */
     private val refused: (PairingProtocol.Refusal) -> Unit,
+    /** `GET /api/player/device` was answered for the pairing with this token: the pairing keeps the account id. */
+    private val checked: (String, Device) -> Unit,
 ) {
     enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE,
+
+        /** The backend answered, and named no account (an older one): nothing was read or stored. */
+        ACCOUNT_UNKNOWN,
 
         /**
          * This sync ended because its pairing is no longer the one held: a newer pairing replaced it, or
@@ -82,14 +52,27 @@ class ClassSync(
     /** The pairing the running sync started with; null when none runs. */
     private var running: PairingRecord? = null
 
+    private var stopped = false
+
+    /**
+     * The activity that made this is being destroyed: the sync running writes nothing more, asks for
+     * nothing more and answers nobody (the page that asked goes too), and no other starts.
+     */
+    fun stop() {
+        stopped = true
+        waiting = null
+        running = null
+    }
+
     fun run(done: (Outcome) -> Unit) {
+        if (stopped) return
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
         // Joined only while the pairing is the one the running sync started with. After a new pairing
         // that sync is let go (its answers are ignored, below) and this one starts afresh, so the new
         // pairing never takes the old one's outcome (issue #1138).
         var letGo: List<(Outcome) -> Unit> = emptyList()
         waiting?.let { joined ->
-            if (running?.token == record.token) {
+            if (running?.continues(record) == true) {
                 joined += done
                 return
             }
@@ -99,12 +82,37 @@ class ClassSync(
         waiting = mutableListOf(done)
         running = record
         letGo.forEach { it(Outcome.SUPERSEDED) }
-        guarded(record) {
-            cache.bind(accountKey(record))
-            skipped = cache.skipped().toMutableSet()
-            page(record, cache.cursor(), null)
+        guarded(record) { if (record.accountId == null) identify(record) else start(record) }
+    }
+
+    /** Asks whose pairing this is, and goes on once that is known. Nothing is cached or read before. */
+    private fun identify(record: PairingRecord) {
+        transport.send(Calls.device(record.origin, record.token)) { answer ->
+            guarded(record) {
+                val device = PairingProtocol.parseDevice(answer)
+                if (device !is Device.Ok) return@guarded refuse(ClassAnswers.refusal(answer))
+                checked(record.token, device)
+                val known = credential()
+                when {
+                    known == null || !record.continues(known) -> finish(Outcome.SUPERSEDED)
+                    known.accountId == null -> finish(Outcome.ACCOUNT_UNKNOWN)
+                    else -> {
+                        running = known
+                        start(known)
+                    }
+                }
+            }
         }
     }
+
+    private fun start(record: PairingRecord) {
+        cache.bind(record.account())
+        skipped = cache.skipped().toMutableSet()
+        page(record, cache.cursor(), null)
+    }
+
+    /** The account every write is for: known, since only [start] leads to one. */
+    private fun PairingRecord.account(): String = checkNotNull(accountId) { "no account" }
 
     private fun finish(outcome: Outcome) {
         val all = waiting ?: return
@@ -114,7 +122,7 @@ class ClassSync(
     }
 
     /** The pairing this sync started with is still the one held; else nothing more is written. */
-    private fun current(record: PairingRecord) = credential()?.token == record.token
+    private fun current(record: PairingRecord) = record.continues(credential())
 
     /** Runs [step], turning a cache that could not be written into [Outcome.STORAGE]. */
     private fun guarded(record: PairingRecord, step: () -> Unit) {
@@ -123,12 +131,15 @@ class ClassSync(
         if (!current(record)) return finish(Outcome.SUPERSEDED)
         try {
             step()
+        } catch (e: ClassCache.NotThisAccount) {
+            // The cache is another account's by now: this sync has nothing left to bring up to date.
+            finish(Outcome.SUPERSEDED)
         } catch (e: Exception) {
             finish(Outcome.STORAGE)
         }
     }
 
-    private fun stop(why: Refusal) {
+    private fun refuse(why: Refusal) {
         when (why) {
             Refusal.GONE -> refused(PairingProtocol.Refusal.GONE)
             Refusal.EXPIRED -> refused(PairingProtocol.Refusal.EXPIRED)
@@ -152,7 +163,7 @@ class ClassSync(
                 when (val r = ClassAnswers.parseChanges(answer, after)) {
                     // A resync that asks for a resync again is not an answer to trust.
                     ListResult.Resync -> if (seen == null) page(record, 0, HashSet()) else finish(Outcome.UNEXPECTED)
-                    is ListResult.Refused -> stop(r.why)
+                    is ListResult.Refused -> refuse(r.why)
                     is ListResult.Page -> apply(record, r, r.changes.iterator(), cache.held(), seen)
                 }
             }
@@ -165,7 +176,7 @@ class ClassSync(
             val c = rest.next()
             if (c.removed) {
                 seen?.remove(c.id)
-                cache.remove(c.id)
+                cache.remove(record.account(), c.id)
                 skipped.remove(c.id)
                 continue
             }
@@ -179,18 +190,18 @@ class ClassSync(
         }
         when {
             page.more -> {
-                if (seen == null) cache.commit(page.cursor, skipped)
+                if (seen == null) cache.commit(record.account(), page.cursor, skipped)
                 page(record, page.cursor, seen)
             }
             seen != null -> {
-                cache.held().keys.filter { it !in seen }.forEach(cache::remove)
+                cache.held().keys.filter { it !in seen }.forEach { cache.remove(record.account(), it) }
                 // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
                 skipped.retainAll(seen)
-                cache.commit(page.cursor, skipped)
+                cache.commit(record.account(), page.cursor, skipped)
                 finish(Outcome.UP_TO_DATE)
             }
             else -> {
-                cache.commit(page.cursor, skipped)
+                cache.commit(record.account(), page.cursor, skipped)
                 finish(Outcome.UP_TO_DATE)
             }
         }
@@ -201,12 +212,12 @@ class ClassSync(
             guarded(record) {
                 when (val r = ClassAnswers.parseClass(answer, id)) {
                     is FetchResult.Class -> {
-                        cache.put(id, r.hash, r.text)
+                        cache.put(record.account(), id, r.hash, r.text)
                         skipped.remove(id)
                         next()
                     }
                     FetchResult.NotFound -> {
-                        cache.remove(id)
+                        cache.remove(record.account(), id)
                         skipped.remove(id)
                         next()
                     }
@@ -216,7 +227,7 @@ class ClassSync(
                         skipped.add(id)
                         next()
                     }
-                    is FetchResult.Refused -> stop(r.why)
+                    is FetchResult.Refused -> refuse(r.why)
                 }
             }
         }

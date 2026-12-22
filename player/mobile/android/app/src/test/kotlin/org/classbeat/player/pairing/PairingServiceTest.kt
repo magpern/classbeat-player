@@ -3,6 +3,7 @@ package org.classbeat.player.pairing
 import org.classbeat.player.backend.HttpAnswer
 import org.classbeat.player.backend.Method
 import org.classbeat.player.backend.OfflineTransport
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakePorts
@@ -137,7 +138,7 @@ class PairingServiceTest {
     @Test
     fun `revoked or unknown on the site deletes the token and the cache`() {
         for (code in listOf("token_revoked", "token_unknown")) {
-            val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), null).text())
+            val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A).text())
             val ports = FakePorts()
             val backend = FakeBackend().apply { route = { FakeBackend.error(401, code) } }
             val s = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
@@ -154,7 +155,7 @@ class PairingServiceTest {
 
     @Test
     fun `the revoked plate is held when the pairing screen opens, and only Start again begins`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), null).text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A).text()
         backend.route = { r -> if (r.path == "/api/player/device") FakeBackend.error(401, "token_revoked") else FakeBackend.started() }
         val s = service()
         s.load()
@@ -174,7 +175,7 @@ class PairingServiceTest {
 
     @Test
     fun `a plate seen and left is not shown again`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), null).text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A).text()
         backend.route = { FakeBackend.error(401, "token_revoked") }
         val s = service()
         s.load()
@@ -188,7 +189,7 @@ class PairingServiceTest {
 
     @Test
     fun `a pair again holds the expired token as a secret too`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), null).text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A).text()
         backend.route = { r -> if (r.path == "/api/player/device") FakeBackend.error(401, "token_expired") else FakeBackend.started() }
         val s = service()
         s.load()
@@ -202,7 +203,7 @@ class PairingServiceTest {
 
     @Test
     fun `an expired token keeps the cache and asks to pair again`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text()
         backend.route = { FakeBackend.error(401, "token_expired") }
         val s = service()
         s.load()
@@ -222,7 +223,7 @@ class PairingServiceTest {
      * network.
      */
     private fun pairAgain(offline: Boolean = false): PairingService {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text()
         if (!offline) backend.expired = setOf(Secrets.token())
         backend.route = { r ->
             when (r.path) {
@@ -297,7 +298,7 @@ class PairingServiceTest {
 
     @Test
     fun `a pair again that is cancelled returns to the expired pairing`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text()
         backend.route = { r -> if (r.path == "/api/player/device") FakeBackend.error(401, "token_expired") else FakeBackend.started() }
         val s = service()
         s.load()
@@ -313,7 +314,7 @@ class PairingServiceTest {
 
     @Test
     fun `a pair again that fails says why and keeps the expired pairing`() {
-        store.text = PairingRecord(ORIGIN, Secrets.token(), null).text()
+        store.text = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A).text()
         backend.route = { r -> if (r.path == "/api/player/device") FakeBackend.error(401, "token_expired") else FakeBackend.error(429, "too_many") }
         val s = service()
         s.load()
@@ -361,7 +362,7 @@ class PairingServiceTest {
 
     @Test
     fun `a stored pairing for another backend or unreadable is deleted, never used`() {
-        for (text in listOf(PairingRecord("https://other.test", Secrets.token(), null).text(), "{not json")) {
+        for (text in listOf(PairingRecord("https://other.test", Secrets.token(), null, Accounts.A).text(), "{not json")) {
             val store = FakeStore(text = text)
             val ports = FakePorts()
             val s = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)

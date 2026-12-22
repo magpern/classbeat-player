@@ -66,25 +66,32 @@ class MemoryCache : ClassCache {
         return true
     }
 
+    private fun mine(account: String) {
+        if (this.account != account) throw ClassCache.NotThisAccount()
+    }
+
     override fun cursor() = position
 
     override fun held() = docs.mapValues { it.value.first }
 
     override fun document(id: String) = docs[id]?.second
 
-    override fun put(id: String, hash: String, text: String) {
+    override fun put(account: String, id: String, hash: String, text: String) {
+        mine(account)
         if (fails) error("disk full")
         docs[id] = hash to text
     }
 
-    override fun remove(id: String) {
+    override fun remove(account: String, id: String) {
+        mine(account)
         if (fails) error("disk full")
         docs.remove(id)
     }
 
     override fun skipped() = skippedIds
 
-    override fun commit(cursor: Long, skipped: Set<String>) {
+    override fun commit(account: String, cursor: Long, skipped: Set<String>) {
+        mine(account)
         if (fails || failsCommit) error("disk full")
         position = cursor
         skippedIds = skipped.toSet()

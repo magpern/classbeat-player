@@ -4,6 +4,7 @@ import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
 import org.classbeat.player.classes.ClassSync.Outcome
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses.change
@@ -22,12 +23,12 @@ import org.junit.Test
 /** A sync still running when the phone is paired again, to another account or to the same one (issue #1138). */
 class SyncInFlightTest {
     private val backend = FakeBackend()
-    private val first = PairingRecord(ORIGIN, Secrets.token('A'), "first@example.test")
-    private val second = PairingRecord(ORIGIN, Secrets.token('C'), "second@example.test")
+    private val first = PairingRecord(ORIGIN, Secrets.token('A'), "first@example.test", Accounts.A)
+    private val second = PairingRecord(ORIGIN, Secrets.token('C'), "second@example.test", Accounts.B)
     private var record: PairingRecord? = first
-    private val cache = MemoryCache().apply { account = accountKey(first) }
+    private val cache = MemoryCache().apply { account = Accounts.A }
     private val refusals = mutableListOf<PairingProtocol.Refusal>()
-    private val sync = ClassSync(backend, cache, { record }, { refusals += it })
+    private val sync = ClassSync(backend, cache, { record }, { refusals += it }, { _, _ -> error("the account is known") })
     private val a = doc("Alpha")
 
     private fun isList(r: BackendRequest) = "after=" in r.path
@@ -44,7 +45,7 @@ class SyncInFlightTest {
         assertEquals(listOf(Outcome.SUPERSEDED, Outcome.UP_TO_DATE), outs)
         assertTrue(refusals.isEmpty())
         assertEquals(3L, cache.position)
-        assertEquals(accountKey(second), cache.account)
+        assertEquals(Accounts.B, cache.account)
     }
 
     @Test
@@ -93,8 +94,28 @@ class SyncInFlightTest {
         assertTrue(cache.docs.isEmpty())
         assertTrue(cache.document(id(1)) == null)
         assertEquals(1L, cache.position)
-        assertEquals(accountKey(second), cache.account)
+        assertEquals(Accounts.B, cache.account)
         assertTrue(CanonicalJson.write(a) !in cache.docs.values.map { it.second })
+    }
+
+    @Test
+    fun `another account id for the same token ends the running sync, asks for nothing more of it and is not joined`() {
+        backend.route = { page(4, false, change(id(1), 2, a)) }
+        val outs = mutableListOf<Outcome>()
+        sync.run { outs += it }
+        record = first.withAccount(Accounts.B)
+        backend.flush()
+        assertEquals(listOf(Outcome.SUPERSEDED), outs)
+        assertEquals(1, backend.sent.size)
+
+        record = first
+        sync.run { outs += it }
+        record = first.withAccount(Accounts.B)
+        backend.route = { page(1, false) }
+        sync.run { outs += it }
+        backend.flush()
+        assertEquals(listOf(Outcome.SUPERSEDED, Outcome.SUPERSEDED, Outcome.UP_TO_DATE), outs)
+        assertEquals(Accounts.B, cache.account)
     }
 
     @Test
