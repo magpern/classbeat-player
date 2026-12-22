@@ -63,17 +63,78 @@ Do not rely on any of this until you have reported what you saw.
 
 ## What to check and report back
 
-Say for each line: works, does not work, or not tried, and what you saw. Lines marked *later*
-need a feature that issues #895 to #898 have not built yet; until they land, report them as
-"not built".
+Nothing below has been rehearsed yet. This file lists what to try; it records no result. Send
+what you saw back for each line (works, does not work, or not tried) and leave out Apple IDs and
+team names. Results go to the owner's notes and the pull request or issue you report in, never into
+this checklist.
 
-- [ ] The app starts in the simulator and shows the start page. On the iPhone, the same.
-- [ ] The mode switch between rider and instructor. *Later (#895 to #898).*
-- [ ] The screen lock: what the screen does when the phone locks during a class. *Later.*
-- [ ] Keep-awake: the screen stays on during a class. *Later.*
-- [ ] An external display: connect one by cable or AirPlay and say what appears on it and on the
-  phone. *Later.*
-- [ ] Bluetooth with a bike or heart-rate sensor, on the iPhone only. Not tested before
-  (plan section 14). *Later.*
+The iOS build has no backend yet (ADR 0016 section 4): the origin is nil, the pairing transport and
+rider transport are the offline stand-ins (`OfflineTransport`, `OfflineRiderTransport` in
+`ShellViewController.swift`), and the phone never becomes paired. The unit tests (#895 to #898)
+run on fakes of the screen lock, the Keychain, the transport and the display. They show the logic
+is right, not that a device, the backend or Bluetooth works. Each line says where it can run:
+
+- **Simulator**: run it on the iOS simulator from Xcode.
+- **Device only**: needs a physical iPhone (or iPad); the simulator cannot show it.
+- **Fakes only**: built and tested on fakes; it cannot be rehearsed end to end until a backend
+  transport exists, so report "not reachable" rather than a result.
+
+### Ready to rehearse
+
+- [ ] **Simulator and device.** The app starts and shows the start page.
+- [ ] **Simulator and device.** The mode switch from the start page. Rider mode opens its page and
+  you can leave it with the page's own "Leave" (iOS has no Back button). Asking for instructor
+  mode on this unpaired phone opens the native pairing screen, not the instructor page. Say what
+  you see, including whether the pairing screen can be closed again.
+- [ ] **Device only.** Keep-awake. The rule is in `KeepAwakePolicy.swift`: the screen stays on only
+  while the app is in the foreground and either instructor mode shows its class page
+  (`/room.html`) or a rider is joined. Both need a paired phone or a joined rider, which the
+  offline build cannot reach, so on this build expect the screen to dim and lock as usual in every
+  state you can reach. Report whether it does. Do not report keep-awake as passed. The idle-timer
+  call is not checked by the simulator.
+
+### Fakes only, not reachable yet
+
+- [ ] **Screen lock (#895).** `DeviceLock.swift` asks for Face ID, Touch ID or the passcode
+  (`deviceOwnerAuthentication`) before instructor mode opens. It is asked only for a paired phone,
+  so this build cannot reach it. Tested with a fake `ScreenLock` (`ModeControllerTests.swift`).
+  The real prompt needs a device with a passcode and a paired phone; the simulator's Face ID can
+  be enrolled from the Features menu but still needs the pairing. Report "not reachable".
+- [ ] **Pairing and the Keychain (#896).** The Keychain store (`KeychainSecretStore.swift`) runs
+  against the real Keychain only on a device or simulator that has stored a token, and the
+  pairing transport is offline, so no token is ever stored. Real pairing and sync with the backend
+  are not tested by the fake transport. Report "not reachable".
+- [ ] **Rider mode traffic (#898).** The join request and live link run on a fake transport
+  (`RiderFakes.swift`); the app wires `OfflineRiderTransport`, so every join answers "unreachable".
+  Try joining from rider mode and report what the page says. A real join is not tested.
+- [ ] **Bluetooth with a bike or heart-rate sensor.** No iOS Bluetooth code exists in the app and
+  the Info.plist has no Bluetooth usage text, so there is nothing to try. Not tested before (plan
+  section 14). Report "not built".
+
+### External display (#897, #913)
+
+The display scenes and the web view that shows the room screen are written
+(`ExternalDisplay.swift`, `DisplayScene.swift`) and tested on a fake display source and room
+surface (`ExternalDisplayTests.swift`). Rehearse with the owner's procedure, which is the owner's
+to run: [docs/owner.md, "iOS external display (#913)"](../owner.md#tasks-only-the-owner-can-run).
+It covers connecting an AirPlay receiver or a cable display, starting a class in instructor mode,
+checking that the room screen is on the external display and the screen stays awake, and then
+**disconnecting the display during the class**: the phone shows the "display lost" state and the
+class keeps running on the phone. Check that playback continues on the phone after the
+disconnect.
+
+- [ ] **Device only.** Connect a display by cable or AirPlay. Before any class, say what appears on
+  it: it should be a black window, never the phone's screen. Say what is on the phone too.
+- [ ] **Device only, and needs a paired phone.** The full procedure above. With the offline build,
+  instructor mode and so a class cannot start; report that, and run the rest once a backend
+  transport exists.
+- [ ] **Device only.** Disconnect the display and reconnect it. Say what the phone and the display
+  show each time.
+
+Whether the simulator can stand in for an external display is **to be checked on the first run**.
+It does not replace the device run: AirPlay and a cable behave differently.
+
+### Always
+
 - [ ] Which Xcode, macOS and iOS versions you used, and any message Xcode or the phone showed.
   Leave out Apple IDs and team names.
