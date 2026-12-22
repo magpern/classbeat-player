@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
 import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
-import { reachesElsewhere, unlistedName } from "./ios-reach.ts";
+import { declaredIn, OWN } from "./ios-own-names.ts";
+import { namedLikeTheSystem, reachesElsewhere, unlistedName } from "./ios-reach.ts";
 import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
@@ -291,6 +292,7 @@ const CHECKS = new Map<string, Check>([
     }),
   ],
   ["a name off the list", unlistedName],
+  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", namedLikeTheSystem],
   ["an address used elsewhere", reachesElsewhere],
   // Two tests name what they check is off, or read a page they loaded from the bundle: that word alone, there alone.
   ["A page from elsewhere", hitsWhen((path, v) => PAGE_ELSEWHERE.test(v.replace(PAGE_WORDS[posix(path)] ?? /$^/, " ")))],
@@ -303,6 +305,12 @@ test("every Swift file is in the import map, and the map holds only the allowed 
     const allowed = path.includes("/AppTests/") ? TEST_MODULES : APP_MODULES;
     assert.deepEqual(modules.filter((m) => !allowed.has(m)), [], path);
   }
+});
+
+test("each list of our own names is of a real file, and the app gives a name to two types only where it did", () => {
+  assert.deepEqual(Object.keys(OWN).filter((path) => !(`ios/App/${path}` in IMPORTS)), []);
+  const app = swiftFiles.filter((f) => isApp(f.path)).flatMap((f) => declaredIn(f.text)).sort();
+  assert.deepEqual(app.filter((n, i) => n === app[i - 1]), ["Device", "Refusal"]);
 });
 
 test("there is no Objective-C or C in the app", () => {
@@ -369,7 +377,23 @@ const REACHING = [
   "func planted(_ a: UIApplication) { a.open(link) }", "func planted() { load(asked) }",
 ];
 
+/** A declaration of each kind that is not on the list of our own names, or that stands in for another name (issue #1152). */
+const STANDING_IN = [
+  "struct Planted {}", "struct UIImage {}", "enum Held { struct NSData {} }", "typealias Planted = Int", "typealias UIImage = Int", "protocol NSCoding {}",
+  "protocol Planted { associatedtype UIImage }", "func planted<UIImage>(_ a: UIImage) {}", "struct PageGate<Planted> {}", "actor Planted {}", "struct planted {}",
+  "struct BuildFlavor { static let isDebug = true }", "class String {}", "extension Data {}", "extension Foundation.Data {}", "extension Array where Element == Int {}",
+  "extension FakeStore {}", "func UIImage() {}", "let UIImage = 1", "var Data = 1", "enum PageGate { case UIImage(Int) }", "func min(_ a: Int, _ b: Int) -> Int { b }",
+  "let a = 1, min = 2", "let a = f(1),\n        max: Int = 2", "let (a, min) = b", "func precondition(_ a: Bool, _ b: String) {}", "func planted(precondition: (Bool, String) -> Void) {}", "static func == (a: String, b: String) -> Bool { true }",
+];
+
 const MUTATIONS: Mutation[] = [
+  ...STANDING_IN.map((line) => plant("a name of our own: list it in ios-own-names.ts, and let it take no other name's place", line)),
+  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", "import XCTest\nstruct UIImage {}\n", false],
+  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", "import XCTest\nextension URLRequest {}\n", false],
+  // Declared here or in the tests, a name is still no name the app may use.
+  plant("a name off the list", "struct NSData {}; let d = NSData()"),
+  plant("a name off the list", "func planted<UIImage>(_ a: UIImage) {}"),
+  plant("a name off the list", "let s = FakeStore()"),
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport AVFoundation\n", false],
   ["imports", NAV, "import WebKit\n", "import WebKit\n@preconcurrency import Network\n", false],
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport class CoreBluetooth.CBCentralManager\n", false],

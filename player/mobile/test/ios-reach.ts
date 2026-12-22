@@ -3,7 +3,8 @@
 // it is added here on purpose. The network's own types stay with ios-transport-rules.ts.
 import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
-import { isSwift, swiftFiles } from "./ios-sources.ts";
+import { ownNames, ownNamesOff } from "./ios-own-names.ts";
+import { isSwift } from "./ios-sources.ts";
 import { BACKEND_TRANSPORT } from "./ios-transport-rules.ts";
 import { swiftCode, swiftSource } from "./swift-lex.ts";
 
@@ -18,7 +19,7 @@ export const APP_NAMES = new Set(
     "CapacitorRouter CaseIterable CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
     "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
     "Int64 JSONSerialization LAContext LaunchOptionsKey Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
-    "NSNumber NSObject NSRange NSRegularExpression NSString Names NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
+    "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
     "SecItemAdd SecItemCopyMatching SecItemDelete Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
     "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
     "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt8 URL URLComponents " +
@@ -40,15 +41,15 @@ export const TEST_NAMES = new Set(
   ).split(" "),
 );
 
-const DECLARES = /\b(?:class|struct|enum|protocol|typealias|associatedtype|actor)\s+([A-Z]\w*)/g;
-const declared = new Set(swiftFiles.flatMap((f) => [...swiftCode(f.text).matchAll(DECLARES)].map((m) => m[1]!)));
+/** A name declared off the list of our own, or in the place of the system's (issue #1152). */
+export const namedLikeTheSystem = ownNamesOff((n) => APP_NAMES.has(n) || TEST_NAMES.has(n));
 
 /** A system name off the list. It reads the code alone, so the words of a string are no names. */
 export function unlistedNames(path: string, text: string): string[] {
   const code = swiftCode(text).replace(/\bimport\s+[\w.]+/g, "");
   const names = new Set([...code.matchAll(/\b[A-Z]\w*/g)].map((m) => m[0]));
   const app = posix(path).startsWith(APP);
-  return [...names].filter((n) => !declared.has(n) && !APP_NAMES.has(n) && (app || !TEST_NAMES.has(n)));
+  return [...names].filter((n) => !ownNames(path).has(n) && !APP_NAMES.has(n) && (app || !TEST_NAMES.has(n)));
 }
 export const unlistedName: Check = (path, text) => isSwift(path) && unlistedNames(path, text).length > 0;
 
