@@ -95,8 +95,8 @@ Android (#649, 2026-11-26) names one Kotlin file. On 2026-12-22 the owner approv
 exception for iOS (docs/owner.md): one Swift file for the calls (`BackendTransport.swift`:
 `URLSession` with an ephemeral configuration, only the backend origin fixed in the build, no
 redirects, a 64 KiB answer limit, a 10 s timeout, no relaxed certificate or host checks) and one
-Swift file holding the rider socket to the same origin. The guards name those two files; every
-other Swift file keeps the full network check.
+Swift file holding the rider socket to the same origin. The guards will name those two files,
+in #1143 and #1144; every other Swift file keeps the full network check.
 
 The calls are built in #1143, the rider socket in #1144 and class sync in #1133. Until they land the
 iOS app pairs nothing and syncs no classes: it is built and tested with the native transport faked,
@@ -148,7 +148,8 @@ The checks of ADR 0011 section 8 are extended to all Swift and Objective-C under
   `AVAudioRecorder`, `AudioQueue`, `AVCaptureSession`, `AVCaptureDevice`,
   `UIImagePickerController`, `SFSpeechRecognizer`, `MPMusicPlayerController`, `SpotifyiOS`,
   `spotify:` links (rules 3 and 12); `URLSession`, `URLSessionWebSocketTask`, `NWConnection`,
-  `CFStream`, `Data(contentsOf:` and `String(contentsOf:` (network, until section 4 is decided);
+  `CFStream`, `Data(contentsOf:` and `String(contentsOf:` (network, except in the
+  two files section 4 names, each allowed only when #1143 and #1144 land);
   `writeValue` (rule 2); and a `WKWebView(` created anywhere but the one factory that applies
   section 2. The Info.plist and
 entitlement allowlists of section 2 are guards too. These are only additions; no existing check is
