@@ -27,12 +27,25 @@ class InstructorIntents(
     private var status = "syncing"
 
     /**
+     * The pairing [status] came from (its token, kept in memory only, never stored or logged). The word
+     * belongs to that pairing: a new pairing, of the same account too, starts at "syncing" with the
+     * cache kept, so "expired" of the pairing before never shows for a valid one (issue #1138).
+     */
+    private var statusOf: String? = null
+
+    private fun say(word: String) {
+        status = word
+        statusOf = pairing.holder()?.token
+    }
+
+    /**
      * Makes the cache the paired account's before anything is read from it: another account's classes,
      * markers and last sync's word go first. False when no pairing says whose it is: nothing is served.
      */
     private fun open(): Boolean {
         val record = pairing.holder() ?: return false
-        if (cache.bind(accountKey(record))) status = "syncing"
+        val another = cache.bind(accountKey(record))
+        if (another || record.token != statusOf) say("syncing")
         return true
     }
 
@@ -67,10 +80,12 @@ class InstructorIntents(
         answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
     }
 
-    /** Syncs now, then answers as [listClasses]. A sync already running is joined, not doubled. */
+    /** Syncs now, then answers as [listClasses]. A running sync of the same pairing is joined, not doubled. */
     fun syncNow(reply: Reply) {
         sync.run { outcome ->
-            status = word(outcome)
+            // A sync let go for a newer pairing says nothing about the pairing held: the list shows
+            // that pairing's own state, "syncing" until its own sync settles (issue #1138).
+            say(if (outcome == ClassSync.Outcome.SUPERSEDED) "syncing" else word(outcome))
             listClasses(reply)
         }
     }
@@ -106,5 +121,6 @@ class InstructorIntents(
         ClassSync.Outcome.EXPIRED, ClassSync.Outcome.NOT_PAIRED -> "expired"
         ClassSync.Outcome.GONE -> "unpaired"
         ClassSync.Outcome.STORAGE -> "unavailable"
+        ClassSync.Outcome.SUPERSEDED -> "syncing"
     }
 }

@@ -48,8 +48,9 @@ interface ClassCache {
 
 /**
  * Brings the cache up to date with the account, page by page (ADR 0002 §7), as the desktop's sync
- * does. Pure: the transport, the cache and the pairing are ports. One sync runs at a time; a sync
- * asked for while one runs gets that one's outcome. Not thread-safe: main thread only.
+ * does. Pure: the transport, the cache and the pairing are ports. One sync runs at a time: a sync
+ * asked for while one runs of the same pairing gets that one's outcome. After a new pairing it starts
+ * afresh, and the one running ends as [Outcome.SUPERSEDED]. Not thread-safe: main thread only.
  *
  * The cursor moves only after a page's classes are stored, so a sync cut short repeats work and
  * never skips a class. A resync (the backend no longer has the cursor's history) walks the whole
@@ -63,17 +64,41 @@ class ClassSync(
     /** A 401 that ends or pauses the pairing. */
     private val refused: (PairingProtocol.Refusal) -> Unit,
 ) {
-    enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE }
+    enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE,
+
+        /**
+         * This sync ended because its pairing is no longer the one held: a newer pairing replaced it, or
+         * the phone was unpaired or the pairing expired in the middle of it. Says nothing of the pairing
+         * held: never a status.
+         */
+        SUPERSEDED,
+    }
 
     private var waiting: MutableList<(Outcome) -> Unit>? = null
 
     /** The skipped ids this sync works on: loaded from the cache at its start, stored with each cursor. */
     private var skipped: MutableSet<String> = HashSet()
 
+    /** The pairing the running sync started with; null when none runs. */
+    private var running: PairingRecord? = null
+
     fun run(done: (Outcome) -> Unit) {
-        waiting?.let { it += done; return }
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
+        // Joined only while the pairing is the one the running sync started with. After a new pairing
+        // that sync is let go (its answers are ignored, below) and this one starts afresh, so the new
+        // pairing never takes the old one's outcome (issue #1138).
+        var letGo: List<(Outcome) -> Unit> = emptyList()
+        waiting?.let { joined ->
+            if (running?.token == record.token) {
+                joined += done
+                return
+            }
+            letGo = joined
+        }
+        // The new sync is recorded before anyone is answered, so a waiter that asks again joins it.
         waiting = mutableListOf(done)
+        running = record
+        letGo.forEach { it(Outcome.SUPERSEDED) }
         guarded(record) {
             cache.bind(accountKey(record))
             skipped = cache.skipped().toMutableSet()
@@ -84,6 +109,7 @@ class ClassSync(
     private fun finish(outcome: Outcome) {
         val all = waiting ?: return
         waiting = null
+        running = null
         all.forEach { it(outcome) }
     }
 
@@ -92,7 +118,9 @@ class ClassSync(
 
     /** Runs [step], turning a cache that could not be written into [Outcome.STORAGE]. */
     private fun guarded(record: PairingRecord, step: () -> Unit) {
-        if (!current(record)) return finish(Outcome.NOT_PAIRED)
+        // A sync let go by a newer one writes, serves and reports nothing.
+        if (running !== record) return
+        if (!current(record)) return finish(Outcome.SUPERSEDED)
         try {
             step()
         } catch (e: Exception) {

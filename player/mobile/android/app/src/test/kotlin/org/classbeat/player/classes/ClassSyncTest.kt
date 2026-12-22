@@ -123,7 +123,7 @@ class ClassSyncTest {
         sync.run { out = it }
         record = null
         backend.flush()
-        assertEquals(Outcome.NOT_PAIRED, out)
+        assertEquals(Outcome.SUPERSEDED, out)
         assertTrue(cache.docs.isEmpty())
         assertEquals(0L, cache.position)
     }
