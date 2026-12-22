@@ -98,7 +98,7 @@ every code. That is accepted, because the pairing code alone collects nothing (s
 | Session token `cbp_ses_` | Site, on sign-in by link or passkey | The site's API for one account | 14 days idle, 60 days absolute | Hash, in `sessions` | Cookie `__Host-cbp_session` | Sign out, "sign out everywhere", account deletion, expiry |
 | Pairing device code `cbp_dc_` | Site, when the app starts pairing | Collect one device token for one pending pairing | 10 minutes, single use | Hash, in `pairings` | App memory only | Use, expiry, denial on the site |
 | Pairing user code (short) | Same call | Lets a signed-in user approve that pending pairing | 10 minutes, single use | Hash, in `pairings` | Shown on the app's screen | Use, expiry |
-| Device token `cbp_dev_` | Site, on the first poll after approval | Read one account's classes and changes; start live sessions for that account. No write to stored data | No fixed end; ends after 180 days without use | Hash, in `devices` | Operating system keychain | The user on the site, account deletion, idle expiry; the app can revoke its own |
+| Device token `cbp_dev_` | Site, on the first poll after approval | Read one account's classes and changes, and that account's opaque id (amended 2026-12-22, #1147); start live sessions for that account. No write to stored data | No fixed end; ends after 180 days without use | Hash, in `devices` | Operating system keychain | The user on the site, account deletion, idle expiry; the app can revoke its own |
 | Source link code `cbp_lc_` | Site, when the user approves a link | Exchange once for a source token | 60 seconds, single use | Hash, in `source_link_codes` | In the redirect to the source | Use, expiry |
 | Source token `cbp_src_` | Site, on the code exchange | Publish and remove classes for one account; read its own publication numbers. Reads no class content, devices or account data | No fixed end; ends after 365 days without use | Hash, in `source_links` | Encrypted in the source's own store | The user on the site, the source itself, account deletion, idle expiry |
 | Host token `cbp_hst_` | Live process, when a device starts a live session | Be the host of that one session | The session | Hash, in memory | App memory only | Session end; device revoked; account deleted |
@@ -330,6 +330,15 @@ direction is enough, and the plan describes this one.
   `auth_collect_pairing` returns. A new passkey and an approved source link send one too, from
   the signed-in request that added the passkey or approved the link. (Amended by ADR 0010,
   section 7: sent to the account's verified display email, and shown on the account page.)
+- **The account id (amended 2026-12-22, #1147; contract #1134).** The answer that completes a
+  pairing carries `account_id`, and so does `GET /api/player/device`, so that a device paired
+  earlier learns it without pairing again. It is the account's row id: a random UUID that never
+  changes, is never reused and says nothing about the person. The app binds everything it stores for
+  an account to this id (built in #1135, #1136, #1137 and, for iOS, #1133). The email cannot serve: it can be null, it can change, and it is not unique
+  (ADR 0010, section 8). The id is an identifier, not a credential: no endpoint accepts it as proof
+  of anything, and row-level security takes its account from the token's row, never from a client.
+  It is not shown on a screen or written to a log by the app. An app that gets no id, or a malformed
+  one, treats the account as unknown.
 - The token is not rotated (see Alternatives).
 
 ### 7. The source API
@@ -684,7 +693,7 @@ Adding one is a security-critical change.
 | `auth_start_pairing(device_code_hash, user_code_hash, platform, version)` | Writes a pending pairing | Nothing |
 | `auth_find_pairing(user_code_hash)` | For the account already set only: looks up a pending pairing that has not expired. Changes nothing about it. A code that matches none counts as a wrong code for the account; while the form is closed it finds nothing | The pairing's platform and version, or nothing |
 | `auth_decide_pairing(user_code_hash, approve, name)` | For the account already set only: approves or denies that pending pairing. Counts a wrong code the same way. Refuses an approval above 10 active devices (approved and not yet collected count) | True when decided, false for a wrong code, nothing (`NULL`) when refused at the cap |
-| `auth_collect_pairing(device_code_hash, device_token_hash)` | Poll: if approved, creates the device row and uses up the pairing | The state, and on success the account's email, or null when it has none (amended by ADR 0010, section 8) |
+| `auth_collect_pairing(device_code_hash, device_token_hash)` | Poll: if approved, creates the device row and uses up the pairing | The state, and on success the account's id (amended 2026-12-22, #1147) and its email, or null when it has none (amended by ADR 0010, section 8) |
 | `auth_new_link_code(code_hash, source, redirect, challenge)` | For the account already set only: stores a source link code. It writes no event (it takes no client); the exchange writes `source.linked` or `source.link_refused`. (Amended by ADR 0010, section 10: it takes `client`, `login_hint` and `issuer`; for a `classbeat` link to any account but the one named it writes `source.link_refused` (`wrong_account`) and returns `wrong_account`, storing no code; it stores the set account's `(issuer, subject)`.) | Nothing (amended by ADR 0010: null, or `wrong_account`) |
 | `auth_exchange_link_code(code_hash, source, redirect, verifier, token_hash)` | Checks the bindings and the PKCE verifier, uses up the code, creates the source link. Refuses above 5 links per account | True or false. (Amended by ADR 0010, section 10: `NULL` on a refusal, else the link's `(issuer, subject)`.) |
 | `rate_limit_hit(key_hash, window, limit)` | Counts one event in a fixed window | True when over the limit |
@@ -1005,7 +1014,7 @@ the database's log is covered too:
 
 | Threat | Answer |
 |---|---|
-| **A stolen device token** | It is read-only on stored data and reaches one account's classes only. It cannot read the account, its devices or its sources, cannot publish and cannot reach the site's API. The user sees the device and its last use on the site and revokes it; that takes effect on the next request and ends its live sessions within 30 seconds. It ends after 180 days without use. On the device it sits in the operating system's secret store, never in a plain file |
+| **A stolen device token** | It is read-only on stored data and reaches one account's classes only. Of the account itself it can read only the opaque id (amended 2026-12-22, #1147), which opens nothing. It cannot read its devices or its sources, cannot publish and cannot reach the site's API. The user sees the device and its last use on the site and revokes it; that takes effect on the next request and ends its live sessions within 30 seconds. It ends after 180 days without use. On the device it sits in the operating system's secret store, never in a plain file |
 | A stolen device token used to reach riders' data | It cannot attach to a running session: only the host token does, and that is given once to the device that started the session and never stored. The thief can only start a session of their own, which has no riders unless people scan the thief's own screen |
 | A second host connection taking over a session | Needs the host token. A new host connection replaces the old one, so there is always exactly one receiver of rider data |
 | **A guessed pairing code** | 2.6 × 10^10 values, 10 minutes, 5 wrong tries per account per 15 minutes, and a signed-in session is needed to try at all. A hit only attaches someone else's waiting device to the guesser's own account; the token goes to the holder of the device code. The app shows which account it joined |
