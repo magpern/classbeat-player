@@ -60,16 +60,16 @@ test("a first sync pages through the changes, applies each in order and commits 
   assert.deepEqual(r.fetched(ID_A, kept()), [{ do: "keep", run: 1, account: ACCOUNT, id: ID_A, hash: H1, publishedAt: STAMP, document: DOC }]);
   // A removal deletes the cached document at once, before the cursor passes it.
   assert.deepEqual(r.written(), [{ do: "remove", run: 1, ids: [ID_B] }]);
-  assert.deepEqual(r.written(), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 2 }]);
+  assert.deepEqual(r.written(), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 2, skipped: [] }]);
   assert.equal(r.state.cursor, 0, "the cursor moves only once it is on disk");
   assert.deepEqual(r.written(), [{ do: "list", run: 1, after: 2 }]);
   assert.equal(r.state.cursor, 2);
   assert.deepEqual(r.listed(pageOf([cls(ID_C, 3)], 3)), [{ do: "fetch", run: 1, id: ID_C }]);
   r.fetched(ID_C, kept(H2));
-  assert.deepEqual(r.written(), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 3 }]);
+  assert.deepEqual(r.written(), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 3, skipped: [] }]);
   assert.deepEqual(r.written(), [{ do: "wake", at: r.now + SYNC_EVERY_MS }]);
   assert.deepEqual(r.held(), { [ID_A]: H1, [ID_C]: H2 });
-  assert.deepEqual(syncView(r.state), { status: "synced", unavailable: null, wiping: false, classes: 2, notUpdated: [], pinned: null });
+  assert.deepEqual(syncView(r.state), { status: "synced", unavailable: null, wiping: false, classes: 2, notUpdated: [], incomplete: false, pinned: null });
   assert.equal(r.state.account, ACCOUNT);
 });
 
@@ -88,7 +88,7 @@ test("an incremental sync asks after the stored cursor and fetches only what cha
 test("an empty page still commits its cursor, then the sync is done", () => {
   const r = rig([[ID_A, H1]], 4);
   r.send({ type: "due", credential: PAIRED });
-  assert.deepEqual(r.listed(pageOf([], 4)), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 4 }]);
+  assert.deepEqual(r.listed(pageOf([], 4)), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 4, skipped: [] }]);
   assert.deepEqual(r.written(), [{ do: "wake", at: r.now + SYNC_EVERY_MS }]);
 });
 
@@ -99,7 +99,7 @@ test("a class removed between the page and its fetch is deleted; one that cannot
   assert.deepEqual(r.fetched(ID_A, { kind: "not_found" }), [{ do: "remove", run: 1, ids: [ID_A] }]);
   assert.deepEqual(r.written(), [{ do: "fetch", run: 1, id: ID_B }]);
   // Not kept, and the cached copy is not deleted for it.
-  assert.deepEqual(r.fetched(ID_B, { kind: "unusable" }), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 3 }]);
+  assert.deepEqual(r.fetched(ID_B, { kind: "unusable" }), [{ do: "commit", run: 1, account: ACCOUNT, cursor: 3, skipped: [ID_B] }]);
   r.written();
   assert.deepEqual(r.held(), { [ID_B]: H1 });
 });
@@ -114,7 +114,7 @@ test("resync_required starts a full resync from 0; its cursor is committed at it
   assert.deepEqual(r.listed(pageOf([gone(ID_B, 2)], 2)), [{ do: "remove", run: 2, ids: [ID_B] }]);
   // C was not listed at all: it is not this account's any more.
   assert.deepEqual(r.written(), [{ do: "remove", run: 2, ids: [ID_C] }]);
-  assert.deepEqual(r.written(), [{ do: "commit", run: 2, account: ACCOUNT, cursor: 2 }]);
+  assert.deepEqual(r.written(), [{ do: "commit", run: 2, account: ACCOUNT, cursor: 2, skipped: [] }]);
   r.written();
   assert.deepEqual(r.held(), { [ID_A]: H1 });
   assert.equal(r.state.cursor, 2);

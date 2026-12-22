@@ -9,10 +9,10 @@ import { mixLineEl, mixPlateEl } from "./mix-paint.ts";
 export function slotsPainter(slot: (id: string) => HTMLElement, act: Act): (s: Screen) => void {
   const shown = { status: "", mix: "", files: "", file: "" };
   return (s) => {
-    const status = JSON.stringify([s.status, s.plate]);
+    const status = JSON.stringify([s.status, s.plate, s.second]);
     if (status !== shown.status) {
       shown.status = status;
-      slot("status-slot").replaceChildren(...(s.plate !== null ? [plateEl(s.plate, act, "status", false)] : s.status !== null ? [statusEl(s.status)] : []));
+      slot("status-slot").replaceChildren(...(s.plate !== null ? [plateEl(s.plate, act, "status", false)] : s.status !== null ? [statusEl(s.status)] : []), ...(s.second !== null ? [statusEl(s.second, true)] : []));
     }
     const mix = JSON.stringify([s.mixLine, s.mixPlate]);
     if (mix !== shown.mix) {

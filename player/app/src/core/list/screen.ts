@@ -11,7 +11,7 @@ import { updatedText } from "../sync/updated-text.ts";
 import { filterRows, FILTER_FROM } from "./filter.ts";
 import type { ListRow } from "./rows.ts";
 import { keepSelection } from "./selection.ts";
-import { FIRST_SYNC, headOf, NO_CLASSES, NO_MATCH } from "./states.ts";
+import { FIRST_SYNC, headOf, INCOMPLETE_EMPTY, NO_CLASSES, NO_MATCH } from "./states.ts";
 import type { Button, Panel, Plate, StatusLine } from "./states.ts";
 import type { ListUi, ListView } from "./view.ts";
 
@@ -65,6 +65,8 @@ export interface Screen {
   readonly count: string | null;
   readonly status: StatusLine | null;
   readonly plate: Plate | null;
+  /** "List incomplete" under the status line or the plate, when the status keeps its own words. */
+  readonly second: StatusLine | null;
   /** The second plate: a class file that did not open. */
   readonly filePlate: Plate | null;
   /** The Swedebeat line, or its plate in its place (docs/design/swedebeat.md). */
@@ -144,7 +146,7 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
   } else if (mix.panel !== null) {
     body = { kind: "panel", panel: mix.panel };
   } else if (v.rows.length === 0) {
-    body = { kind: "panel", panel: v.sync.status === "syncing" || v.sync.status === "unpaired" ? FIRST_SYNC : NO_CLASSES };
+    body = { kind: "panel", panel: v.sync.status === "syncing" || v.sync.status === "unpaired" ? FIRST_SYNC : v.sync.incomplete ? INCOMPLETE_EMPTY : NO_CLASSES };
   } else {
     withFilter = allowed;
     const sel = pinned ? playingRow : shown.find((r) => r.id === selectedId);
@@ -186,6 +188,7 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
     count: head.counted ? countText(cached) : null,
     status: head.status,
     plate: head.plate,
+    second: head.second,
     filePlate,
     mixLine: mix.line,
     mixPlate: mix.plate,
@@ -194,6 +197,6 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
     body,
     selectedId,
     // The music files line is a polite live region (music-files.md): a screen reader hears "Finding music files…" and then the result.
-    announce: mix.plate?.headline ?? filesPlate?.headline ?? filesLine?.text ?? head.status?.text ?? head.plate?.headline ?? "",
+    announce: mix.plate?.headline ?? filesPlate?.headline ?? filesLine?.text ?? head.say ?? head.status?.text ?? head.plate?.headline ?? "",
   };
 }

@@ -151,7 +151,7 @@ export function createSyncService(d: SyncDeps): SyncService {
       case "remove":
         return write(e.run, () => d.cache.remove(e.ids));
       case "commit":
-        return write(e.run, () => d.cache.commit(e.account, e.cursor));
+        return write(e.run, () => d.cache.commit(e.account, e.cursor, e.skipped));
       case "wipe": {
         // Done only when the cache says so; otherwise tried again later and at every start.
         try {

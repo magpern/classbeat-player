@@ -176,7 +176,7 @@ test("a cache that cannot be read at start is kept: sync is unavailable, and the
   credential = credentialOf(ANN);
   const s = service(classCache(dir, rmSync, read));
   s.start();
-  assert.deepEqual(s.view(), { status: "unavailable", unavailable: "passing", wiping: false, classes: 0, notUpdated: [], pinned: null });
+  assert.deepEqual(s.view(), { status: "unavailable", unavailable: "passing", wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null });
   assert.equal(s.pin(ID_A), null);
   assert.deepEqual(timers.map((t) => t.ms), [FIRST_BACKOFF_MS]);
   // Still failing at the next try: the wait doubles, nothing is asked, nothing is deleted.
@@ -193,7 +193,7 @@ test("a cache that cannot be read at start is kept: sync is unavailable, and the
   fireTimer();
   await settle();
   assert.deepEqual(asked.map((r) => r.path), ["/api/player/changes?after=3&limit=100"]);
-  assert.deepEqual(s.view(), { status: "synced", unavailable: null, wiping: false, classes: 1, notUpdated: [], pinned: null });
+  assert.deepEqual(s.view(), { status: "synced", unavailable: null, wiping: false, classes: 1, notUpdated: [], incomplete: false, pinned: null });
   assert.ok(s.pin(ID_A) !== null);
   assert.deepEqual(logged, []);
 });
@@ -204,7 +204,7 @@ test("a cache shown to hold classes with no cursor is wiped at start, paired or 
   const s = service();
   s.start();
   assert.equal(existsSync(dir), false);
-  assert.deepEqual(s.view(), { status: "unpaired", unavailable: null, wiping: false, classes: 0, notUpdated: [], pinned: null });
+  assert.deepEqual(s.view(), { status: "unpaired", unavailable: null, wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null });
   assert.equal(asked.length, 0);
 });
 
@@ -225,7 +225,7 @@ test("a wipe that reports success but leaves the classes behind stays pending: n
   s.forgotten();
   assert.equal(existsSync(join(dir, CLASSES_DIR, `${ID_A}.json`)), true);
   assert.equal(existsSync(join(dir, WIPE_FILE)), true);
-  assert.deepEqual(s.view(), { status: "unpaired", unavailable: null, wiping: true, classes: 0, notUpdated: [], pinned: null });
+  assert.deepEqual(s.view(), { status: "unpaired", unavailable: null, wiping: true, classes: 0, notUpdated: [], incomplete: false, pinned: null });
   // Bob pairs: the wipe is tried again first, nothing is asked, nothing plays.
   credential = credentialOf(BOB);
   s.syncNow();

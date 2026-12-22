@@ -1,4 +1,4 @@
-// The 20 states of the class list (docs/design/class-list.md, "States") and the Swedebeat states of
+// The 20 states of the class list (and the incomplete-list ones of incomplete-states.ts) (docs/design/class-list.md, "States") and the Swedebeat states of
 // docs/design/swedebeat.md, as the views the shell would send, with the classes of the reference mock-ups. The screenshot run renders each at every size.
 import type { ListRow } from "../../src/core/list/rows.ts";
 import type { ListView } from "../../src/core/list/view.ts";
@@ -7,6 +7,7 @@ import type { MixView } from "../../src/core/mix/view.ts";
 import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
 import { PAIRED, row, SYNCED, view } from "../unit/list-fixtures.ts";
 import { FILES_STATES } from "./files-states.ts";
+import { incompleteStates } from "./incomplete-states.ts";
 import { NEEDS_NEWER_STATES } from "./newer-states.ts";
 
 /** The window sizes of the spec: 1920x1080, 1280x800, and 1000x720 (the default and the smallest). */
@@ -106,4 +107,5 @@ export const STATES: readonly State[] = [
   { name: "not-updated", view: view({ rows: TWELVE.map((r) => (r.title.startsWith("Hill") ? { ...r, notUpdated: true } : r)), sync: synced(TWELVE, { notUpdated: [TWELVE[3].id] }) }) },
   ...FILES_STATES,
   ...NEEDS_NEWER_STATES,
+  ...incompleteStates(TWELVE),
 ];

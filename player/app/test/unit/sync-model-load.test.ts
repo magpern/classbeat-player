@@ -46,13 +46,13 @@ test("a cache that cannot be read is kept: sync is unavailable and the read is t
   const r = fresh();
   // No wipe, no write, no request: only a later wake.
   assert.deepEqual(r.send({ type: "unreadable", lasting: false }), [{ do: "wake", at: NOW + FIRST_BACKOFF_MS }]);
-  assert.deepEqual(syncView(r.state), { status: "unavailable", unavailable: "passing", wiping: false, classes: 0, notUpdated: [], pinned: null });
+  assert.deepEqual(syncView(r.state), { status: "unavailable", unavailable: "passing", wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null });
   assert.equal(r.state.wipePending, false);
   assert.deepEqual(r.send({ type: "due", credential: PAIRED }), [{ do: "load" }]);
   assert.deepEqual(r.send({ type: "unreadable", lasting: false }), [{ do: "wake", at: NOW + 2 * FIRST_BACKOFF_MS }]);
   // Read at last: held as it is on disk, and synced on from its cursor.
   assert.deepEqual(r.send(loaded()), []);
-  assert.deepEqual(syncView(r.state), { status: "unpaired", unavailable: null, wiping: false, classes: 1, notUpdated: [], pinned: null });
+  assert.deepEqual(syncView(r.state), { status: "unpaired", unavailable: null, wiping: false, classes: 1, notUpdated: [], incomplete: false, pinned: null });
   assert.deepEqual(r.send({ type: "due", credential: PAIRED }), [{ do: "list", run: 1, after: 4 }]);
   // Once read, a stray fault report changes nothing.
   assert.deepEqual(r.send({ type: "unreadable", lasting: false }), []);
