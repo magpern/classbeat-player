@@ -190,15 +190,17 @@ class InstructorIntentsTest {
         assertEquals(emptyList<Any>(), answered()!!["classes"])
         assertEquals(emptyList<String>(), cues())
 
-        // The same account paired again, before its first sync: the word is still "unpaired".
+        // The same account paired again, before its first sync: a new pairing starts at "syncing", not at the
+        // word of the one before (issue #1138). Its account's classes and markers are the same account's.
         backend.route = { r -> if (r.path == "/api/pairing/start") FakeBackend.started() else FakeBackend.token() }
         pairing.begin()
         backend.flush()
         fakePorts.fireNext()
         backend.flush()
         listNow()
-        assertEquals("unpaired", answered()!!["status"])
+        assertEquals("syncing", answered()!!["status"])
         assertEquals(2, (answered()!!["classes"] as List<*>).size)
-        assertEquals(emptyList<String>(), cues())
+        // The pairing is usable again and the account is the same: its cues are kept.
+        assertEquals(listOf("incomplete", "notUpdated"), cues().sorted())
     }
 }

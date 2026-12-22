@@ -48,8 +48,9 @@ interface ClassCache {
 
 /**
  * Brings the cache up to date with the account, page by page (ADR 0002 §7), as the desktop's sync
- * does. Pure: the transport, the cache and the pairing are ports. One sync runs at a time; a sync
- * asked for while one runs gets that one's outcome. Not thread-safe: main thread only.
+ * does. Pure: the transport, the cache and the pairing are ports. One sync runs at a time: a sync
+ * asked for while one runs of the same pairing gets that one's outcome. After a new pairing it starts
+ * afresh, and the one running ends as [Outcome.SUPERSEDED]. Not thread-safe: main thread only.
  *
  * The cursor moves only after a page's classes are stored, so a sync cut short repeats work and
  * never skips a class. A resync (the backend no longer has the cursor's history) walks the whole
@@ -65,7 +66,11 @@ class ClassSync(
 ) {
     enum class Outcome { UP_TO_DATE, NOT_PAIRED, OFFLINE, RETRY, EXPIRED, GONE, UNEXPECTED, STORAGE,
 
-        /** This sync was let go for a newer pairing's. Says nothing of the pairing held: never a status. */
+        /**
+         * This sync ended because its pairing is no longer the one held: a newer pairing replaced it, or
+         * the phone was unpaired or the pairing expired in the middle of it. Says nothing of the pairing
+         * held: never a status.
+         */
         SUPERSEDED,
     }
 

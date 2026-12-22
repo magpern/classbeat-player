@@ -72,7 +72,7 @@ class PairedAgainInFlightTest {
                 r.path == "/api/player/device" -> FakeBackend.device()
                 r.path.contains("after=0") && r.token == tokenA -> page(4, false, change(id(1), 2, alpha))
                 r.path.contains("after=0") -> page(9, false, change(id(3), 9, bravo))
-                r.path.contains("after=") -> page(r.path.substringAfter("after=").toLong(), false)
+                r.path.contains("after=") -> page(Regex("after=(\\d+)").find(r.path)!!.groupValues[1].toLong(), false)
                 r.path.endsWith(id(1)) -> classAnswer(id(1), alpha)
                 else -> classAnswer(id(3), bravo)
             }
