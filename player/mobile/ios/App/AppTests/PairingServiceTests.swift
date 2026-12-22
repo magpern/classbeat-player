@@ -265,8 +265,11 @@ final class PairingServiceTests: XCTestCase {
         XCTAssertEqual(rig.backend.requests.count, asked)
     }
 
+    /// The setting as committed holds no address: the build pairs nothing and says so.
     func testTheShippedBuildHasNoBackendSoItNeverPairs() {
-        let rig = PairingRig(origin: nil)
+        let origin = OriginPolicy.parseBackendOrigin(BackendSetting.backendOrigin, allowLoopbackHttp: BuildFlavor.isDebug)
+        XCTAssertNil(origin)
+        let rig = PairingRig(origin: origin)
         rig.service.begin()
         XCTAssertEqual(rig.backend.requests.count, 0)
         XCTAssertEqual(rig.service.view(), .unpaired(notice: .noServer))

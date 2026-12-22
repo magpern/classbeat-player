@@ -99,7 +99,7 @@ enum PairingScreenModel {
             words = ("This phone cannot be paired.", "Pairing needs a passcode to keep it safe. Set one in Settings, then start again. Rider mode works without it.")
         case .denied: words = ("Refused on the website.", "Nothing was kept on this phone.")
         case .codeExpired: words = ("The code ran out.", "It was not confirmed in time. Start again for a new code.")
-        // Every iOS build has no server address yet (ADR 0016 section 4): to the user it is unreachable.
+        // A build with no server address (BackendSetting): to the user it is unreachable.
         case .unreachable, .noServer: words = ("The server could not be reached.", "Check the connection, then start again.")
         case .tooMany: words = ("Too many pairings were started.", "Try again in an hour.")
         case .unexpected: words = ("The answer was not understood.", "The app could not read the server's answer. Try again later.")

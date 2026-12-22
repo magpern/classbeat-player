@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { join, sep } from "node:path";
 import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
+import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
 import { swiftSource } from "./swift-lex.ts";
 
@@ -19,6 +20,7 @@ const TEST_MODULES = new Set([...APP_MODULES, "XCTest", "@testable App"]);
 const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/AlertScreens.swift": ["UIKit"],
   "ios/App/App/AppDelegate.swift": ["UIKit"],
+  "ios/App/App/BackendTransport.swift": ["Foundation"],
   "ios/App/App/BridgeFilter.swift": ["WebKit"],
   "ios/App/App/ClassCacheFolder.swift": ["Foundation"],
   "ios/App/App/DefaultsModeStore.swift": ["Foundation"],
@@ -47,6 +49,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/PairingUi.swift": [],
   "ios/App/App/PhonePairingPorts.swift": ["UIKit"],
   "ios/App/App/Policy/AnswerPolicy.swift": ["Foundation"],
+  "ios/App/App/Policy/BackendSetting.swift": [],
   "ios/App/App/Policy/BuildFlavor.swift": [],
   "ios/App/App/Policy/Calls.swift": [],
   "ios/App/App/Policy/SwedebeatSetting.swift": [],
@@ -69,6 +72,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/RiderTransport.swift": [],
   "ios/App/App/Policy/RiderWire.swift": ["Foundation"],
   "ios/App/App/Policy/ScreenLine.swift": [],
+  "ios/App/App/Policy/TransportBodies.swift": ["Foundation"],
   "ios/App/App/Policy/TransportContract.swift": [],
   "ios/App/App/Policy/WholeMatch.swift": ["Foundation"],
   "ios/App/App/SceneDelegate.swift": ["UIKit"],
@@ -76,11 +80,14 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/UnpairQuestion.swift": [],
   "ios/App/App/WebViewFactory.swift": ["UIKit", "WebKit", "Capacitor"],
   "ios/App/AppTests/AnswerPolicyTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/BackendPairingTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/BackendTransportTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassCacheFolderTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/DefaultsModeStoreTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/DisplayTests.swift": ["XCTest", "WebKit", "@testable App"],
   "ios/App/AppTests/ExternalDisplayPolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ExternalDisplayTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/FakeHttp.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/FirstLaunchTests.swift": ["XCTest", "Security", "@testable App"],
   "ios/App/AppTests/IntentAnswersTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/IntentPolicyTests.swift": ["XCTest", "@testable App"],
@@ -143,7 +150,7 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["MPMusicPlayerController", /\bMPMusicPlayerController/, "MPMusicPlayerController.systemMusicPlayer"],
   // Spotify by any name, as on Android: its SDK, its links, its hosts (ADR 0016 section 5).
   ["Spotify", /spotify/i, `URL(string: "https://open.${"spotify" + ".com"}/track/1")`],
-  ["URLSession", /\b(NS)?URLSession/, "URLSession.shared"],
+  ["URLSession", URL_SESSION, "URLSession.shared"],
   [`URLSession${SOCKET}Task`, new RegExp(`\\b(NS)?URLSession${SOCKET}Task`), `URLSession${SOCKET}Task.self`],
   ["NWConnection", /\bNWConnection/, 'NWConnection(host: "h", port: 1, using: .tcp)'],
   ["CFStream", /\bCFStream/, "CFStreamCreatePairWithSocketToHost"],
@@ -238,6 +245,8 @@ const CHECKS = new Map<string, Check>([
     }),
   ],
   ...BANNED.map(([name, re]): [string, Check] => [name, bans(re)]),
+  // The one exception (owner, 2026-12-22): the backend transport, for this check and by type name alone.
+  ["URLSession", networkOutside],
   [
     "WKWebView( only in the factory",
     hitsWhen((path, v) => {
@@ -315,6 +324,8 @@ const PLANTED_M = join("ios", "App", "App", "Planted.m");
 const OBJC_BASE = "#import <Foundation/Foundation.h>\n\n@implementation Planted\n@end\n";
 const objc = (check: string, to: string, hidden = false): Mutation => [check, PLANTED_M, "@end\n", `${to}\n@end\n`, hidden];
 const FACTORY_PATH = join(...FACTORY.split("/"));
+const TRANSPORT = join(...BACKEND_TRANSPORT.split("/"));
+const inTransport = (check: string, line: string): Mutation => [check, TRANSPORT, "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
 
 const MUTATIONS: Mutation[] = [
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport AVFoundation\n", false],
@@ -345,6 +356,13 @@ const MUTATIONS: Mutation[] = [
   plant("Data(contentsOf:", 'let s = "\\"//"; let d = try? Data(contentsOf: url)', true),
   objc("AVPlayer", "- (void)p { [[AVPlayer alloc] init]; }"),
   objc("URLSession", '- (void)p { NSString *s = @"//"; [NSURLSession sharedSession]; }', true),
+  // In the transport itself: every session type the exception does not name, and every other check.
+  inTransport("URLSession", `let t: URLSession${SOCKET}Task? = nil`),
+  inTransport("URLSession", "let t: URLSessionStreamTask? = nil"),
+  inTransport("URLSession", "let t: URLSessionDownloadTask? = nil"),
+  inTransport("URLSession", "let t: URLSessionUploadTask? = nil"),
+  inTransport("URLSession", "let t: NSURLSession? = nil"),
+  ...BANNED.filter(([name]) => name !== "URLSession").map(([name, , snippet]) => inTransport(name, `_ = ${snippet}`)),
   objc(WRITE, `- (void)p { [peripheral ${WRITE}:d forCharacteristic:c type:0]; }`),
   objc("Loading by name", '- (void)p { dlopen("x", 0); }'),
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),

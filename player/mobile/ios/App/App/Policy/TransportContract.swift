@@ -1,14 +1,15 @@
-// The one way the phone's native code would reach the backend (issue #896, ADR 0016 section 4), as
-// a contract: the Swift twin of Android's TransportContract.kt. Pure: no import at all. The rules
-// every transport keeps are here; the I/O would live in an implementation.
+// The one way the phone's native code reaches the backend (issue #896, ADR 0016 section 4), as a
+// contract: the Swift twin of Android's TransportContract.kt. Pure: no import at all. The rules
+// every transport keeps are here (its JSON in TransportBodies.swift); the I/O lives in an implementation.
 //
 // A transport calls only the origin fixed in the build, only the fixed paths in Calls, carries the
 // token only in `Authorization: Bearer`, never follows a redirect, gives up after `timeoutMs`,
 // reads at most the request's body cap, never throws and never logs: every failure is
 // `.unreachable`. It answers on the main thread, later, never from inside `call`.
 //
-// iOS has no network transport yet: it waits for the owner (ADR 0016 section 4), so the app wires
-// OfflineTransport and the tests a fake backend.
+// The real one is HttpsBackendTransport (BackendTransport.swift, issue #1143), the only Swift file the
+// network guard lets call the backend (owner, 2026-12-22); a build with no backend address wires
+// OfflineTransport, and most tests a fake backend.
 
 protocol BackendTransport: AnyObject {
     func call(_ request: BackendRequest, answer: @escaping (HttpAnswer) -> Void)
@@ -80,7 +81,7 @@ enum TransportContract {
     }
 }
 
-/// The stand-in for a build with no transport: every call is "offline", answered on a later turn.
+/// The stand-in for a build with no backend address: every call is "offline", answered on a later turn.
 final class OfflineTransport: BackendTransport {
     private let post: (@escaping () -> Void) -> Void
 
