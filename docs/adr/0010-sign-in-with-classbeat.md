@@ -268,8 +268,9 @@ events. An account with no verified email gets the page notices only.
   `player_auth`, section 9). The unique index becomes partial, for `kind = follower` only.
   `player_app` still has no `UPDATE` on `accounts`. Where an email used to be shown, a null one
   shows "your classbeat account": `auth_collect_pairing` returns the email or null, and the app
-  then shows that text after pairing. (Decided in #1147, to be built in #1135: it will also return the
-  account id, which the app binds its stored state to. See ADR 0002, section 6.)
+  then shows that text after pairing. (Decided in #1147; as built in #1135, `auth_collect_pairing` also returns the
+  account id, with the state `ok` alone. The apps will bind their stored state to it, which is still to
+  come: #1136, #1137 and #1133. See ADR 0002, section 6.)
 - **An event that never arrives.** If `account-deleted` is never delivered, the account cannot
   be signed in to, but a paired device in use keeps syncing its classes, since it never reaches
   its idle limit. The deploy runbook gives the operator `admin account delete <account id>`

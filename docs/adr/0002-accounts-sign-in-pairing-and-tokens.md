@@ -331,10 +331,11 @@ direction is enough, and the plan describes this one.
   `auth_collect_pairing` returns. A new passkey and an approved source link send one too, from
   the signed-in request that added the passkey or approved the link. (Amended by ADR 0010,
   section 7: sent to the account's verified display email, and shown on the account page.)
-- **The account id (decided 2026-12-22, #1147; contract #1134; not built yet: the backend in
-  #1135, the apps in #1136, #1137 and #1133).** The answer that completes a pairing will carry
-  `account_id`, and so will `GET /api/player/device`, so that a device paired
-  earlier learns it without pairing again. It is the account's row id: a random UUID that never
+- **The account id (decided 2026-12-22, #1147; contract #1134; the backend serves it as built,
+  #1135; the apps' part is still to come: #1136, #1137 and #1133).** The answer that completes a
+  pairing carries `account_id`, and so does `GET /api/player/device`, so that a device paired
+  earlier learns it without pairing again. Both read it from the token's own row. The apps do not
+  bind anything to it yet, and the iOS app's parser passes over the field without keeping it. It is the account's row id: a random UUID that never
   changes, is never reused and says nothing about the person. The app binds everything it stores for
   an account to this id. The email cannot serve: it can be null, it can change, and it is not unique
   (ADR 0010, section 8). The id is an identifier, not a credential: no endpoint accepts it as proof
