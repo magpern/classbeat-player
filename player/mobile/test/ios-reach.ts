@@ -52,9 +52,10 @@ export function unlistedNames(path: string, text: string): string[] {
 }
 export const unlistedName: Check = (path, text) => isSwift(path) && unlistedNames(path, text).length > 0;
 
-/** An address made, taken apart or opened, text with attributes, the bundle, and a load with an argument. */
+/** An address made, taken apart or opened, text with attributes, the bundle, and any call of a load or an
+ * open with an argument, whatever it is called on (issue #1152). ios-readable.ts refuses a kept or split one. */
 const REACHES =
-  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b/;
+  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL)?)\s*\((?!\s*\))/;
 /** Each such line of the app, by file and in order. The transport's own are pinned in ios-transport-shape.ts. */
 export const LINES: Readonly<Record<string, readonly string[]>> = {
   "ClassCacheFolder.swift": [
@@ -65,6 +66,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCacheFolder?) {",
   ],
   "DisplayScene.swift": [
+    "load(page)",
     "guard let url = URL(string: NavigationPolicy.appOrigin + page) else { return }",
     "webView?.load(URLRequest(url: url))",
   ],
@@ -78,7 +80,14 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "urlSchemeTask.didFailWithError(URLError(.unsupportedURL))",
   ],
   "ModeController.swift": [
+    "pairing.open(instructor: false) { [weak self] made in self?.pairingLeft(made) }",
+    "pairing.open(instructor: true) { [weak self] made in self?.pairingLeft(made) }",
+    "opener.open(mode)",
     "loader.load(path)",
+  ],
+  "ModeHolder.swift": [
+    "effects.open(.rider)",
+    "effects.open(target)",
   ],
   "PageOpener.swift": [
     "steps.load(Self.blank)",
@@ -99,6 +108,12 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "private static func hasUser(_ url: URLComponents) -> Bool {",
     "guard let parts = URLComponents(string: url) else { return false }",
     'guard let parts = URLComponents(string: url), parts.scheme == "https" else { return .refuse }',
+  ],
+  "Policy/RiderSession.swift": [
+    "let opened = transport.open(events)",
+  ],
+  "RiderBridge.swift": [
+    'case "open": session.open(reply)',
   ],
   "ShellViewController.swift": [
     'let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"',

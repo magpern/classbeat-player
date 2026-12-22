@@ -365,6 +365,8 @@ const REACHING = [
   'let u = URL(string: "https://other.test")', "func planted(_ w: WKWebView, _ r: WKNavigationAction) { w.load(r.request) }",
   "func planted(_ u: URL) {}", "let c = URLComponents()", "let b = Bundle.main.bundleURL", "let a = UIApplication.shared",
   "let a = UIApplication\n        .shared", 'let u = anchor ?? .init(string: "x")', "func planted(_ a: UIApplication) { a.open(link, options: [:]) }",
+  // Issue #1152: with nothing after the address, and on the object itself.
+  "func planted(_ a: UIApplication) { a.open(link) }", "func planted() { load(asked) }",
 ];
 
 const MUTATIONS: Mutation[] = [
