@@ -27,7 +27,8 @@ class InstructorIntentsTest {
     private val backend = FakeBackend()
     private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text())
     private val cache = MemoryCache()
-    private val ports = object : org.classbeat.player.pairing.PairingPorts by FakePorts() {
+    private val fakePorts = FakePorts()
+    private val ports = object : org.classbeat.player.pairing.PairingPorts by fakePorts {
         override fun forgetCache() = cache.clear()
     }
     private val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
@@ -147,5 +148,57 @@ class InstructorIntentsTest {
         intents.getClass(id(2)) { answers += it }
         assertNotNull(answered())
         assertEquals(FakeClasses.hash(b), FakeClasses.hash(answered()!!["document"]))
+    }
+
+    /** The keys that carry a cue, anywhere in the last answer: the list's and the rows'. */
+    private fun cues(): List<String> {
+        val list = answered()!!
+        val rows = (list["classes"] as List<*>).flatMap { (it as Map<*, *>).keys }
+        return (list.keys + rows).map { it as String }.filter { it == "incomplete" || it == "notUpdated" }
+    }
+
+    private fun listNow() = intents.listClasses { answers += it }
+
+    @Test
+    fun `no cue goes with a list that is unavailable`() {
+        serve()
+        syncNow()
+        // One marker with a row, one without: both cues show while the list is usable.
+        cache.skippedIds = setOf(id(1), id(7))
+        listNow()
+        assertEquals(listOf("incomplete", "notUpdated"), cues().sorted())
+        cache.fails = true
+        syncNow()
+        assertEquals("unavailable", answered()!!["status"])
+        assertEquals(2, (answered()!!["classes"] as List<*>).size)
+        assertEquals(emptyList<String>(), cues())
+    }
+
+    @Test
+    fun `no cue goes with a list that is unpaired, also when the cache could not be cleared`() {
+        serve()
+        syncNow()
+        val docs = cache.docs.toMap()
+        backend.route = { FakeBackend.error(401, "token_revoked") }
+        syncNow()
+        // As a clear that failed leaves it: still the account's, with its markers.
+        cache.bind(accountKey(PairingRecord(ORIGIN, Secrets.token(), "coach@example.test")))
+        cache.docs.putAll(docs)
+        cache.skippedIds = setOf(id(1), id(7))
+        listNow()
+        assertEquals("unpaired", answered()!!["status"])
+        assertEquals(emptyList<Any>(), answered()!!["classes"])
+        assertEquals(emptyList<String>(), cues())
+
+        // The same account paired again, before its first sync: the word is still "unpaired".
+        backend.route = { r -> if (r.path == "/api/pairing/start") FakeBackend.started() else FakeBackend.token() }
+        pairing.begin()
+        backend.flush()
+        fakePorts.fireNext()
+        backend.flush()
+        listNow()
+        assertEquals("unpaired", answered()!!["status"])
+        assertEquals(2, (answered()!!["classes"] as List<*>).size)
+        assertEquals(emptyList<String>(), cues())
     }
 }

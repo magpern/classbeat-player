@@ -219,6 +219,7 @@ class IncompleteListTest {
         pages[0] = page(4, false, change(id(1), 4, v2))
         classes[id(1)] = unusable(1, v2)
         launch()
+        cache.bind(accountKey(pairing.holder()!!))
         val bad = mapOf("class" to 1.0)
         cache.put(id(1), FakeClasses.hash(bad), CanonicalJson.write(bad))
         val list = sync()

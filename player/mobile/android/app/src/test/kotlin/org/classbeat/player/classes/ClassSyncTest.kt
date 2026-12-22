@@ -22,8 +22,10 @@ import org.junit.Test
 
 class ClassSyncTest {
     private val backend = FakeBackend()
-    private val cache = MemoryCache()
     private var record: PairingRecord? = PairingRecord(ORIGIN, Secrets.token(), null)
+
+    /** Already the paired account's, so what a test puts in it before a sync is kept. */
+    private val cache = MemoryCache().apply { account = accountKey(record!!) }
     private val refusals = mutableListOf<PairingProtocol.Refusal>()
     private val sync = ClassSync(backend, cache, { record }, { refusals += it })
 

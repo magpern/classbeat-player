@@ -47,6 +47,8 @@ object FakeClasses {
 
 /** The class cache in memory; [fails] makes every write throw, as a full disk would. */
 class MemoryCache : ClassCache {
+    /** Whose classes these are; null for none on record. */
+    var account: String? = null
     val docs = linkedMapOf<String, Pair<String, String>>()
     var position = 0L
     var fails = false
@@ -56,6 +58,13 @@ class MemoryCache : ClassCache {
 
     /** Makes only the cursor commit throw: the app stopping after a class was kept, before the cursor moved. */
     var failsCommit = false
+
+    override fun bind(account: String): Boolean {
+        if (this.account == account) return false
+        clear()
+        this.account = account
+        return true
+    }
 
     override fun cursor() = position
 
@@ -82,6 +91,7 @@ class MemoryCache : ClassCache {
     }
 
     override fun clear() {
+        account = null
         docs.clear()
         position = 0
         skippedIds = emptySet()

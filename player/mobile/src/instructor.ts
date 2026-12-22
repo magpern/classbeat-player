@@ -68,8 +68,8 @@ function render(list: ClassList): void {
   if (words.plate !== undefined) {
     shownPlate = plate(words.line, words.plate);
     if (list.status === "expired") {
-      // The question "Pair again" opens is native; on success the page is reloaded with the list.
-      shownPlate.append(key("key", "pair_again", PAIR_AGAIN, () => void once(() => native.pairAgain())));
+      // The question "Pair again" opens is native; on success the list is read anew and synced.
+      shownPlate.append(key("key", "pair_again", PAIR_AGAIN, () => void pairAgain()));
     }
     status.after(shownPlate);
   }
@@ -85,6 +85,18 @@ function render(list: ClassList): void {
       ]),
     ),
   );
+}
+
+/**
+ * After pairing again the last sync's word is the old pairing's, and another account's list starts
+ * empty (issue #1132), so a sync follows the list.
+ */
+async function pairAgain(): Promise<void> {
+  let answer: unknown = null;
+  await once(async () => {
+    answer = await native.pairAgain();
+  });
+  if ((answer as { result?: unknown } | null)?.result === "paired") void native.syncNow().then(show, () => undefined);
 }
 
 /** One native question at a time: a switch replaces this page, any other end leaves it as it was. */

@@ -15,7 +15,8 @@ typealias Reply = (Map<String, Any?>?) -> Unit
  * The page names no path, address or token: each intent is one fixed native call, the device token
  * is added in native code (ClassSync), and every answer passes [AnswerPolicy] before it is sent. A
  * class reaches the page only from the cache, whose documents were checked against their content
- * hash. Pure: the pairing, the cache and the sync are given. Main thread only.
+ * hash, and only once the cache is bound to the account now paired ([open]). Pure: the pairing,
+ * the cache and the sync are given. Main thread only.
  */
 class InstructorIntents(
     private val pairing: PairingService,
@@ -24,6 +25,16 @@ class InstructorIntents(
 ) {
     /** The last sync's outcome in the class list's words (docs/design/class-list.md, "Status"). */
     private var status = "syncing"
+
+    /**
+     * Makes the cache the paired account's before anything is read from it: another account's classes,
+     * markers and last sync's word go first. False when no pairing says whose it is: nothing is served.
+     */
+    private fun open(): Boolean {
+        val record = pairing.holder() ?: return false
+        if (cache.bind(accountKey(record))) status = "syncing"
+        return true
+    }
 
     /**
      * `{classes: [{id, title, minutes, songs, notUpdated?}], status, incomplete?}`: every cached class
@@ -36,8 +47,10 @@ class InstructorIntents(
         val rows: List<ClassRows.Row>
         val skipped: Set<String>
         try {
-            rows = cache.held().keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
-            skipped = cache.skipped()
+            val mine = open()
+            val held = if (mine) cache.held().keys else emptySet()
+            rows = held.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+            skipped = if (mine) cache.skipped() else emptySet()
         } catch (e: Exception) {
             return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
         }
@@ -66,7 +79,7 @@ class InstructorIntents(
     fun getClass(id: String, reply: Reply) {
         if (!Calls.isClassId(id)) return reply(null)
         val text = try {
-            cache.document(id)
+            if (open()) cache.document(id) else null
         } catch (e: Exception) {
             null
         }

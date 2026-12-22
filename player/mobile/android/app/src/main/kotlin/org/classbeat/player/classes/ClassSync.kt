@@ -9,10 +9,17 @@ import org.classbeat.player.pairing.PairingProtocol
 import org.classbeat.player.pairing.PairingRecord
 
 /**
- * The phone's copy of the account's classes, in native storage the web view cannot reach. Each
+ * The phone's copy of one account's classes, in native storage the web view cannot reach. Each
  * write is durable before it returns and throws if it could not be made.
  */
 interface ClassCache {
+    /**
+     * Makes the cache [account]'s (an [accountKey]). Called with the current pairing before anything
+     * is read, served or synced. A cache of another account, or of none on record, is wiped first
+     * (issue #1132); true when it was. Throws when that could not be done: nothing may be read then.
+     */
+    fun bind(account: String): Boolean
+
     /** The last place synced to; 0 for none. */
     fun cursor(): Long
 
@@ -35,7 +42,7 @@ interface ClassCache {
     /** Stores the cursor and the skipped ids in one write, so a restart never has one without the other. */
     fun commit(cursor: Long, skipped: Set<String>)
 
-    /** Deletes every class, the cursor and the skipped ids. */
+    /** Deletes every class, the cursor, the skipped ids and the account they were bound to. */
     fun clear()
 }
 
@@ -68,6 +75,7 @@ class ClassSync(
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
         waiting = mutableListOf(done)
         guarded(record) {
+            cache.bind(accountKey(record))
             skipped = cache.skipped().toMutableSet()
             page(record, cache.cursor(), null)
         }
