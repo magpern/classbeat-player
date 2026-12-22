@@ -180,7 +180,9 @@ states that need the instructor (the system's only alert form, as on the room sc
 | Filter with no match | filter text, no rows | unchanged | Panel "No class matches “*text*”": "Check the spelling, or press Esc to clear the filter." | [no match](mockups/class-list-no-match.html) |
 | Long titles | 80-character titles, wide capitals, one unbroken word | unchanged | Rows grow to the lines they need; footer clamps to two lines | [long titles](mockups/class-list-long-titles.html) |
 | Class playing | `SyncView.pinned` is set | As the state of the sync | The pinned row, in its own A to Z place, marked "Playing now" and carrying the bar and outline of the selection (it is not moved to the top), with "Newer version after this class" when `after: "newer"` or "Removed: plays to the end" when `after: "removed"`; every other row greyed (light-2) and not startable; the footer button reads "Back to the class" and the line under the title "Other classes can start when this one has ended" | [class playing](mockups/class-list-pinned-newer.html) |
-| Class could not be updated | The server answered `unusable` for the class (#113): it is skipped, the older cached copy stays and nothing is marked newer (`SyncView` has no flag for it today, see "Data") | Unchanged ("Up to date": sync itself went well) | That row's second line carries the outlined tag "Could not be updated: older copy shown"; the class still starts, as the copy it is. The tag goes when a later sync keeps a version. No ranking, no rider data, no count of failures | [not updated](mockups/class-list-not-updated.html) |
+| Class could not be updated | The server answered `unusable` for the class (#113) and a verified copy of it is cached: it is skipped, the older copy stays and nothing is marked newer. The cue is kept across a restart (see "Data") | Unchanged ("Up to date": sync itself went well) | That row's second line carries the outlined tag "Could not be updated: older copy shown"; the class still starts, as the copy it is. The tag goes when a later sync keeps a verified version of that class, or the server removes it, or the cache is wiped, unpaired or changes account. It does not go on an empty change page, nor on a restart. No ranking, no rider data, no count of failures | [not updated](mockups/class-list-not-updated.html) |
+| List incomplete, with classes | A class the server returned was rejected as `unusable` and **no verified copy of it is cached**, and at least one other class is listed. Shown whatever else is listed and whatever the status, see "A list that is incomplete" | Hollow square, **"List incomplete"**, detail "Not every class could be loaded. The classes shown still play." It takes the place of "Up to date"; it is never shown with it | The rows, footer and Start exactly as without it. No row, tag, title, id or count stands for the class that failed | [incomplete](mockups/class-list-incomplete.html) |
+| List incomplete, no classes | As above, and no class is listed | Hollow square, **"List incomplete"**, detail "Paired as *email*, “*device*”" | Panel **"The class list is incomplete"**: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." and "Open a class file…". It takes the place of "No classes yet", which is only for a list that is empty and complete | [incomplete, no classes](mockups/class-list-incomplete-empty.html) |
 | Class needs a newer player | The class has a music source or a format major this player does not know (#917, #931; the same tests that stop the class playing, so the list never offers what Start cannot do) | Unchanged ("Up to date") | That row's meta line (the second line, where the source and song count usually are) reads "This class needs a newer version of the player", in the same 16 px light-2 type, with no tag and no marker. The row stays selectable and keeps its title, length and date. When it is selected, the footer detail reads the same sentence and Start is disabled (see "A class that needs a newer player"). Nothing else on the screen changes | [needs newer](mockups/class-list-needs-newer.html) |
 | Class file not opened | a failed read | A **second plate** under the status: the message (`INVALID_MESSAGE`, `NOT_JSON_MESSAGE`, `TOO_LARGE_MESSAGE` or `NEWER_VERSION_MESSAGE`), the file's name, up to five `details` lines, "Close" (Esc) | The list as it was | [file error](mockups/class-list-file-error.html) |
 
@@ -195,6 +197,43 @@ Notes on the states:
   simply shows its newest cached version.
 - Status changes are written into one live region (`role="status"`, polite) so a screen reader
   says "Up to date" or "Offline" once; the file-error plate is `role="alert"`.
+
+### A list that is incomplete
+
+The state is a fact about the library, not about a row. It has one cue on the screen: the status
+line, plus, with no rows, the panel. It is not a plate: the instructor has nothing to do in the
+player, so the marker is the hollow square of "away" and the words carry the meaning (L5).
+
+- **When it holds.** Whenever at least one skipped class has no verified copy, with rows or without,
+  and in every paired status that shows the list or the empty panel.
+- **Status "synced".** "List incomplete" replaces "Up to date". The line "Up to date" is never on
+  screen while the state holds. With rows the detail is "Not every class could be loaded. The classes
+  shown still play."; with no rows the detail is the usual "Paired as *email*, “*device*”", because the
+  panel below carries the sentence.
+- **Other statuses.** "Syncing", "Offline" and "Sync is waiting" keep their own words, which make no
+  claim that the list is current. The same line, hollow square and "List incomplete" with the rows
+  detail, sits directly under the status line as a second status line (the plate of "Pairing ran
+  out" keeps its place and the line sits under it). The words are never written twice: with no rows
+  and a status other than "Syncing" the panel carries them and there is no second line; with no rows
+  while "Syncing", "Getting your classes" stays and the second line shows (the panel replaces
+  "No classes yet" and "Getting your classes" only once the sync has ended).
+- **Never shown.** No title, id, length, date, source or any other content of the rejected class; no
+  placeholder or dimmed row; no count of failures, so the words say "not every" and never "a class"
+  or "2 classes". The header count stays the number of cached classes.
+- **Placement.** Status line and panel sit where the states they replace sit, at every size
+  (1920×1080, 1280×800, 1000×720): the status line is the second block under the header, the panel
+  is the body. With rows nothing moves: the same rows are fully visible as without the line, and at
+  1000×720 the second status line costs the plate's budget (five whole rows, L3).
+- **Focus.** Initial focus follows the existing rule: the list with rows; with none, the panel's
+  button "Open a class file…". The state never takes the focus.
+- **Screen reader.** The status line is in the polite live region (`role="status"`), so "List
+  incomplete. Not every class could be loaded." is said once when the state starts and not again
+  until it ends; the marker is `aria-hidden`. The panel's heading is a level 2 heading and its text
+  an ordinary paragraph; nothing is `role="alert"`. When the state ends the region says the new
+  status ("Up to date"), once.
+- **It clears** only when the affected class is verified by a later sync, or removed by the server,
+  or on wipe, unpairing or an account change. An empty change page does not clear it, and neither
+  does a restart (see "Data").
 
 ### A class that needs a newer player
 
@@ -230,6 +269,23 @@ The state is a fact about one class, so it follows the selection and changes not
   uses no white plate and no marker; the sentence is the whole cue (L5). A class file opened
   from disk that needs a newer player is not this state: it is refused with
   `NEWER_VERSION_MESSAGE` on the file-error plate.
+
+### The phone's class list (Android)
+
+The Android app's instructor page is this list laid out for the phone ([app-modes.md](app-modes.md),
+"Instructor mode"; it has no spec of its own for the list). Both cues use the same words as above;
+the layout is the page's one column at the sizes of [app.md](app.md).
+
+| State | Status row | Body | Mock-up |
+|---|---|---|---|
+| List incomplete, with classes | Hollow square and **"List incomplete"** in the status row, in place of "Up to date"; "Unpair this phone" keeps its place. Directly under the row one line of detail: "Not every class could be loaded. The classes shown still play." | The class keys as without it, nothing for the failed class | [instructor, incomplete](mockups/app-instructor-start-incomplete.html) |
+| List incomplete, no classes | The same status row | One line of detail in place of the keys: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." No key and no placeholder for a class. The mode strip stays | [instructor, incomplete, no classes](mockups/app-instructor-start-incomplete-empty.html) |
+| Class could not be updated | Unchanged ("Up to date") | That class's key carries one more line under "45 min · 11 songs": "Could not be updated: older copy shown", at the key's label tier, in `--light-2`. The key still opens the class | [instructor, older copy](mockups/app-instructor-start-older-copy.html) |
+
+The status words and the detail are in the page's live region, read once when they change. Both cues
+clear when a later sync verifies the affected class, when the server removes it, or on unpairing or
+account change; an empty change page and a restart do not clear them. The checks of
+[app.md](app.md) (A1 to A13) apply unchanged; the mock-ups pass them at the six phone sizes.
 
 ### A class from Swedebeat in the iOS app
 
@@ -271,7 +327,7 @@ is still there); with no classes, the primary button of the panel.
 ## Measurable criteria
 
 Checked by the mock-up checks in [mockups/measure.js](mockups/measure.js) on every state at
-every window size below (60 renderings: 20 states at three sizes); the product's CI screenshots are
+every window size below (66 renderings: 22 states at three sizes); the product's CI screenshots are
 held to the same
 numbers.
 
@@ -320,10 +376,33 @@ fields below, no account key. The gaps this spec first listed were closed by #13
 | Rows | `classListView` in `core/sync/class-list.ts`: `{id, hash, title, lengthMs, sport, source, songs, updated, playing, newer, notUpdated}`, only those fields, sorted A to Z |
 | Row: updated | `published_at` kept with each cached class (an optional field in the cache file), in the row's `updated`, shown through `updatedText` in `core/sync/updated-text.ts` |
 | "Needs a newer player" | The row's meta line and the footer's `aria-describedby` detail, from the same check that disables Start (#917, #931) |
-| "Could not be updated" tag | `SyncView.notUpdated` and the row's `notUpdated`, cleared for an id when a version is kept again or the class is removed |
+| "Could not be updated" tag | The row's `notUpdated`, from `SyncView.notUpdated` (the skipped ids that still have a held copy) |
+| "List incomplete" | One boolean in `SyncView` (`incomplete`): true while any skipped id has no held copy. It carries no id, title or count; the renderer never learns which class |
 | Cache being wiped | `SyncView.wiping` |
 | Start | `pin` event (`id`, `hash`): the pin is of the version the instructor saw |
 | Open a class file | `readPicked`, `readClassText`, and the four messages in `core/class-file.ts` |
+
+### What each client keeps for the two cues
+
+The two cues are one fact each, kept per class id and not per document: "this class's newer version
+was rejected as `unusable`". Neither client keeps the rejected document, and the screen is built
+from the id's skip marker plus whether a verified copy is held.
+
+| | Older-copy tag on a row | List incomplete |
+|---|---|---|
+| Is | A skip marker for an id that has a verified copy | A skip marker for an id with no verified copy |
+| Shown when | The marker's id has a row | Any marker has no row |
+| Desktop today | `SyncState.notUpdated` is set on `unusable` (`sync-model.ts`, `fetched`) and `SyncView.notUpdated` lists the held ids. It is memory only: the cache file holds `account` and `cursor` (`commit` in `main/sync/cache.ts`), so after a restart the cursor is past the skipped change, an empty page brings nothing back, and the tag is lost | `syncView` drops a marker with no held copy ("a class skipped that was never cached has no row to tag"), so the list shows "No classes yet" and "Up to date" |
+| Android today | Nothing: `FetchResult.Unusable -> next()` in `ClassSync.kt` keeps the old copy and records nothing; the list reply is `{classes, status}` with a strict shape (`classes.ts`) | Nothing: the outcome is `UP_TO_DATE`, the word is "synced", an empty cache reads as an empty list |
+| Needs, desktop | The marker is written to the cache with the cursor, so a fresh service on the same cache has both; `SyncView.notUpdated` unchanged | The marker survives without a row; `SyncView.incomplete`, true while any marker has no held copy |
+| Needs, Android | The marker kept in the cache beside the cursor; one boolean on each row of the list reply for the tag | The same stored markers; one boolean `incomplete` in the list reply; the status word is not "synced" while it is true |
+| Clears for an id | A verified copy of that id is kept (`set`), or the server removes it (`drop`), or the cache is wiped, unpaired or the account changes | The same three, nothing else |
+| Does not clear | An empty change page; a page with only other ids; a restart; a later `unusable` for the same id (it stays) | The same |
+
+A marker whose id is not in the next full walk of the library (Android's resync) is dropped with the
+copy it belongs to: the server no longer lists the class. A marker is never shown for an id that is
+not this account's: a wipe, an unpairing or an account change drops every marker with the cache.
+Neither cue changes the cursor's progress, the integrity checks or the payload limits.
 
 ## What the screen never shows (plan section 3)
 
