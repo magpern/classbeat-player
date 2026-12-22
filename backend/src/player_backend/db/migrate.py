@@ -125,6 +125,9 @@ def apply_migrations(db: Handle) -> list[str]:
     with _step(db, done, "0017_purge_counts.sql") as pending:
         if pending:
             db.rows(q.M0017_PURGE_COUNTS)
+    with _step(db, done, "0018_pairing_account_id.sql") as pending:
+        if pending:
+            db.rows(q.M0018_PAIRING_ACCOUNT_ID)
     return done
 
 

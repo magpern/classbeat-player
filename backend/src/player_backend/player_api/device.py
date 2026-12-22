@@ -1,7 +1,9 @@
 """The device's own row, for the app (ADR 0002, sections 3 and 6).
 
-A device token reads its own name and may revoke itself. It reads nothing else of the account
-here: not the account, not its other devices, not its sources.
+A device token reads its own row and the opaque id of the account it is paired to, and may revoke
+itself. It reads nothing else of the account here: not its email, not its other devices, not its
+sources. The id is the one `auth_enter_device` took from the token's own row, never from the
+request. It is an identifier, not a credential: nothing accepts it as proof, and it is not logged.
 """
 
 from __future__ import annotations
@@ -29,7 +31,8 @@ def own_device(context: DeviceToken) -> JSONResponse:
                 "platform": device.platform,
                 "version": device.version,
                 "paired_at": device.paired_at.isoformat(),
-            }
+            },
+            "account_id": str(context.account_id),
         }
     )
 

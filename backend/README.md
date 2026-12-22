@@ -142,11 +142,11 @@ deploy files run it as the `purge` service of `docker/compose.backend.yml`; see
 | Route | Credential | Does |
 |---|---|---|
 | `POST /api/pairing/start` `{platform, version}` | None | Returns `device_code`, `user_code` (`XXXX-XXXX`), `verification_uri` (`<site>/pair`, without the code), `expires_in: 600`, `interval: 5`. `429` over 10 starts an hour per address |
-| `POST /api/pairing/token` `{device_code}` | The device code, in the body | `200 {device_token, email}` once, on the first poll after approval. Otherwise `400` with `authorization_pending`, `slow_down`, `access_denied` or `expired_token` (also for a used or unknown code, and for anything that is not a `cbp_dc_` token, which is refused before any lookup) |
+| `POST /api/pairing/token` `{device_code}` | The device code, in the body | `200 {device_token, email, account_id}` once, on the first poll after approval. Otherwise `400` with `authorization_pending`, `slow_down`, `access_denied` or `expired_token` (also for a used or unknown code, and for anything that is not a `cbp_dc_` token, which is refused before any lookup) |
 | `POST /api/site/pairing/find` `{code}` | Session cookie | `200 {platform, version}` of the pending pairing; changes nothing. `404 pairing_not_found` for a wrong code, an ended or decided pairing and a closed form alike |
 | `POST /api/site/pairing/decide` `{code, approve, name}` | Session cookie | `200 {"status": "approved" or "denied"}`. `404 pairing_not_found` as above; `409 too_many_devices` for an approval at 10 active devices, pairings that are approved and not collected yet included; `422 invalid_name` |
 | `GET /api/site/devices`, `DELETE /api/site/devices/{id}` | Session cookie | List the devices that are not revoked (`last_used_at: null` is "never used"); revoke one |
-| `GET /api/player/device`, `DELETE /api/player/device` | `Authorization: Bearer cbp_dev_…` | The device's own name, platform, version and paired date; the app revokes its own token |
+| `GET /api/player/device`, `DELETE /api/player/device` | `Authorization: Bearer cbp_dev_…` | `{device, account_id}`: the device's own name, platform, version and paired date, and its account's id; the app revokes its own token |
 
 - Migration `0006` gives `auth_start_pairing`, `auth_find_pairing`, `auth_decide_pairing`,
   `auth_collect_pairing` and `auth_enter_device` their bodies, with ADR 0002's numbers as
@@ -154,7 +154,11 @@ deploy files run it as the `purge` service of `docker/compose.backend.yml`; see
   `auth_device_active` has its body from migration `0013` (below). Migration `0007` replaces the body of
   `auth_decide_pairing`: an approval refused at the cap returns `NULL` (not `false`, which is a
   wrong code or a closed form), so the site can answer `409` whatever fills the cap. The cap
-  is checked by the function alone.
+  is checked by the function alone. Migration `0018` makes `auth_collect_pairing` return the
+  account's id too, as its last column.
+- `account_id` in both answers is the account's row id, an opaque random UUID (section 6, "The
+  account id"; `schema/pairing-api/v1`). It comes from the pairing's or the token's own row, no
+  route takes one, and it is not logged (`tests/test_paired_account_id.py`).
 - `/api/pairing/start` and `/api/pairing/token` take no credential and are for the desktop
   app alone (`app_only`, `player_api/deps.py`): a request with a `Sec-Fetch-Site` header that
   is not `none` (a page in a browser) is `403 cross_site_request`, and a body that is not sent
@@ -388,8 +392,8 @@ added to `QUERY_MODULES`. A new dependency is sorted into drivers or not in
 
 `./ci.sh` runs install from the lockfile, `ruff check`, `ruff format --check`, `pyright` (strict)
 and `pytest`. It needs `PLAYER_TEST_DATABASE_URL`, a superuser URL of a **throwaway**
-PostgreSQL 17: the tests drop and create the three roles and a database `player_test` there, and
-fail (not skip) when it is missing.
+PostgreSQL 17: the tests drop and create the three roles and the databases `player_test` and
+`player_test_upgrade` there, and fail (not skip) when it is missing.
 
 - CI (infra lane): a `postgres:17` service container with `POSTGRES_PASSWORD` set from a
   throwaway value, port 5432, and

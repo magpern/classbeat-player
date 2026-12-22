@@ -51,6 +51,8 @@ def _reset_cluster(admin: Conn) -> None:
     assert isinstance(version, int) and 170000 <= version < 180000, "PostgreSQL 17 is required"
     assert superuser is True, "PLAYER_TEST_DATABASE_URL must be a superuser of a throwaway server"
     admin.execute("DROP DATABASE IF EXISTS player_test WITH (FORCE)")
+    # Left by an interrupted run of tests/test_pairing_account_id_upgrade.py: it holds the roles.
+    admin.execute("DROP DATABASE IF EXISTS player_test_upgrade WITH (FORCE)")
     for role in ROLES:
         admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
     admin.execute("CREATE DATABASE player_test")

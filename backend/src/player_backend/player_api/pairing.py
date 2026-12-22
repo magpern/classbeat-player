@@ -9,6 +9,7 @@ returned once, by the first poll after the approval, and is never stored in the 
 from __future__ import annotations
 
 import time
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -98,17 +99,25 @@ def token(body: PairingPoll, request: Request, who: TheCaller) -> JSONResponse:
     state = site_state(request)
     # Made for every poll and kept by nobody unless this poll is the one that collects.
     device_token = new_token("dev")
-    outcome, email = pairing.collect(
+    outcome, email, account_id = pairing.collect(
         state.pool,
         device_code_hash=token_hash(body.device_code),
         device_token_hash=token_hash(device_token),
         client=who.info,
     )
-    if outcome != POLL_OK or not (email is None or isinstance(email, str)):
+    if (
+        outcome != POLL_OK
+        or not (email is None or isinstance(email, str))
+        or not isinstance(account_id, UUID)
+    ):
         return error_response(400, poll_refusal(outcome))
     # ADR 0010, section 8: an instructor classbeat gave no email has none here (null); the app
     # shows "your classbeat account" in its place, and there is no address to tell.
-    response = JSONResponse({"device_token": device_token, "email": email})
+    # The account id (ADR 0002, section 6) is what the app binds its stored data to. It is an
+    # identifier, not a credential, and it is not logged.
+    response = JSONResponse(
+        {"device_token": device_token, "email": email, "account_id": str(account_id)}
+    )
     if email is not None:
         # Section 6: the account is told, after the response.
         mail = paired_mail(state.settings.site_origin, email)

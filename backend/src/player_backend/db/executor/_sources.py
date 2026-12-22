@@ -48,4 +48,5 @@ SQL_FILES: Final = (
     "0015_close_email_link_and_passkeys.sql",
     "0016_classbeat_events.sql",
     "0017_purge_counts.sql",
+    "0018_pairing_account_id.sql",
 )

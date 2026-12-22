@@ -86,7 +86,7 @@ def test_the_whole_pairing_gives_the_token_once_with_the_accounts_email(site: Si
     assert collected.status_code == 200
     assert collected.headers["cache-control"] == "no-store"
     body = collected.json()
-    assert set(body) == {"device_token", "email"} and body["email"] == EMAIL
+    assert set(body) == {"device_token", "email", "account_id"} and body["email"] == EMAIL
     assert is_token("dev", body["device_token"])
     # The clear token is not stored, and the pairing is used up.
     stored = site.su.execute("SELECT d::text FROM player.devices d").fetchall()
@@ -163,7 +163,7 @@ def test_what_is_not_a_device_code_is_refused_before_any_lookup(
 
     def counted(
         pool: Pool, *, device_code_hash: bytes, device_token_hash: bytes, client: ClientInfo
-    ) -> tuple[object, object]:
+    ) -> tuple[object, object, object]:
         lookups.append(device_code_hash)
         return collect(
             pool,
