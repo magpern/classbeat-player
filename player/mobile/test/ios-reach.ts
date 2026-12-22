@@ -1,57 +1,14 @@
-// What the iOS app's Swift may reach (issue #1143, ADR 0016 section 8), as allowlists: the system names it
-// may use, and every line that makes an address, opens one or loads a page. Anything new fails until
-// it is added here on purpose. The network's own types stay with ios-transport-rules.ts.
+// What the iOS app's Swift may reach (issue #1143, ADR 0016 section 8), as an allowlist: every line that
+// makes an address, opens one or loads a page. Anything new fails until it is added here on purpose. The
+// names it may use are in ios-system-names.ts, and the network's own types in ios-transport-rules.ts.
 import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
-import { ownNames, ownNamesOff } from "./ios-own-names.ts";
 import { isSwift } from "./ios-sources.ts";
 import { BACKEND_TRANSPORT } from "./ios-transport-rules.ts";
-import { swiftCode, swiftSource } from "./swift-lex.ts";
+import { swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
 const APP = "ios/App/App/";
-
-/** Every name with a capital that the app uses and does not declare: types, C functions and constants. */
-export const APP_NAMES = new Set(
-  (
-    "Any AnyClass AnyObject Array Bool Bundle CAPBridgeViewController CAPBridgedPlugin CAPPlugin CAPPluginCall CAPPluginMethod " +
-    "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
-    "CapacitorRouter CaseIterable CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
-    "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
-    "Int64 JSONSerialization LAContext LaunchOptionsKey Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
-    "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
-    "SecItemAdd SecItemCopyMatching SecItemDelete Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
-    "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
-    "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt8 URL URLComponents " +
-    "URLError URLRequest URLResourceValues URLResponse URLSession URLSessionConfiguration URLSessionDataDelegate URLSessionDataTask " +
-    "URLSessionTask UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
-    "WKNavigationDelegate WKPermissionDecision WKScriptMessage WKScriptMessageHandler WKSecurityOrigin WKUIDelegate WKURLSchemeHandler " +
-    "WKURLSchemeTask WKUserContentController WKWebView WKWebViewConfiguration WKWebsiteDataStore WKWindowFeatures WebViewAssetHandler " +
-    "WebViewDelegationHandler"
-  ).split(" "),
-);
-
-/** What the tests use besides. */
-export const TEST_NAMES = new Set(
-  (
-    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory NSLock ObjCBool RunLoop Selector StaticString Thread " +
-    "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
-    "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
-    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase"
-  ).split(" "),
-);
-
-/** A name declared off the list of our own, or in the place of the system's (issue #1152). */
-export const namedLikeTheSystem = ownNamesOff((n) => APP_NAMES.has(n) || TEST_NAMES.has(n));
-
-/** A system name off the list. It reads the code alone, so the words of a string are no names. */
-export function unlistedNames(path: string, text: string): string[] {
-  const code = swiftCode(text).replace(/\bimport\s+[\w.]+/g, "");
-  const names = new Set([...code.matchAll(/\b[A-Z]\w*/g)].map((m) => m[0]));
-  const app = posix(path).startsWith(APP);
-  return [...names].filter((n) => !ownNames(path).has(n) && !APP_NAMES.has(n) && (app || !TEST_NAMES.has(n)));
-}
-export const unlistedName: Check = (path, text) => isSwift(path) && unlistedNames(path, text).length > 0;
 
 /** An address made, taken apart or opened, text with attributes, the bundle, and any call of a load or an
  * open with an argument, whatever it is called on (issue #1152). ios-readable.ts refuses a kept or split one. */
@@ -126,15 +83,64 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     'precondition(config.serverURL.absoluteString == NavigationPolicy.appOrigin, "classbeat: server URL")',
   ],
 };
-export const reachingLines = (text: string): string[] =>
+/** The tests' own: a load or an open with an argument, a request, the app itself, and the real transport. */
+const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL)?)\s*\((?!\s*\))|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns)\b/;
+/** Each such line of the tests (issue #1152): a test loads the bundled page or uses FakeHttp, never the network. */
+export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
+  "BackendPairingTests.swift": [
+    'origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: HttpsBackendTransport.onFakeHttp(),',
+  ],
+  "BackendTransportTests.swift": [
+    "private func call(_ transport: HttpsBackendTransport, _ request: BackendRequest) -> HttpAnswer? {",
+    "XCTAssertEqual(HttpsBackendTransport(buildOrigin: origin, allowLoopbackHttp: false) { _ in }.timeoutMs, 10_000)",
+    "let transport = HttpsBackendTransport.onFakeHttp()",
+    "XCTAssertTrue(ShellViewController.backendTransport(origin: nil, debug: true) is OfflineTransport)",
+    "XCTAssertTrue(ShellViewController.backendTransport(origin: origin, debug: false) is HttpsBackendTransport)",
+  ],
+  "DisplayTests.swift": [
+    "webView.load(URLRequest(url: try XCTUnwrap(URL(string: NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage))))",
+    "fakeRequest = URLRequest(url: URL(string: url)!)",
+  ],
+  "FakeHttp.swift": [
+    "client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: next), redirectResponse: response)",
+    "extension HttpsBackendTransport {",
+    ") -> HttpsBackendTransport {",
+    "HttpsBackendTransport(",
+    "timeoutMs: timeoutMs, standIns: [FakeHttp.self]",
+  ],
+  "PageOpenerTests.swift": [
+    "opener.open(.instructor)",
+    "opener.open(.instructor)",
+    "opener.open(.rider)",
+    "opener.open(.rider)",
+    "opener.open(.rider)",
+  ],
+  "PairingUiTests.swift": [
+    "ui.open(instructor: instructor) { [unowned self] made in self.left.append(made) }",
+    "open(instructor: instructor)",
+  ],
+  "RiderSessionTests.swift": [
+    "session.open(reply)",
+    "session.open(reply)",
+    "let link = OfflineRiderTransport { posted.append($0) }.open(heard)",
+    "OfflineRiderTransport { posted.append($0) }.open(shut).close()",
+  ],
+  "ShellTests.swift": [
+    "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+    "init(_ url: String) { request = URLRequest(url: URL(string: url)!) }",
+    "fakeRequest = URLRequest(url: URL(string: url)!)",
+  ],
+};
+export const reachingLines = (text: string, re = REACHES): string[] =>
   // A line that only carries a chain on belongs to the one before it.
   swiftSource(text)
     .replace(/\s*\n\s*(?=\??\.\s*\w)/g, "")
     .split("\n")
-    .filter((l) => REACHES.test(l))
+    .filter((l) => re.test(l))
     .map((l) => l.trim());
 export const reachesElsewhere: Check = (path, text) => {
   const p = posix(path);
-  if (!isSwift(path) || !p.startsWith(APP) || p === BACKEND_TRANSPORT) return false;
+  if (isSwift(path) && !p.startsWith(APP)) return JSON.stringify(reachingLines(text, TEST_REACHES)) !== JSON.stringify(TEST_LINES[p.replace(/^.*\//, "")] ?? []);
+  if (!isSwift(path) || p === BACKEND_TRANSPORT) return false;
   return JSON.stringify(reachingLines(text)) !== JSON.stringify(LINES[p.slice(APP.length)] ?? []);
 };

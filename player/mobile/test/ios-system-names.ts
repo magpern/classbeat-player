@@ -1,0 +1,78 @@
+// The names of the system's that the iOS app's Swift and its tests may use (issue #1143, ADR 0016 section 8).
+// Anything new fails until it is added here on purpose. Data only; ios-names.ts holds the check.
+
+/** Every name with a capital that the app uses and does not declare: types, C functions and constants. */
+export const APP_NAMES = new Set(
+  (
+    "Any AnyClass AnyObject Array Bool Bundle CAPBridgeViewController CAPBridgedPlugin CAPPlugin CAPPluginCall CAPPluginMethod " +
+    "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
+    "CapacitorRouter CaseIterable CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
+    "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
+    "Int64 JSONSerialization LAContext LaunchOptionsKey Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
+    "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
+    "SecItemAdd SecItemCopyMatching SecItemDelete Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
+    "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
+    "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt8 URL URLComponents " +
+    "URLError URLRequest URLResourceValues URLResponse URLSession URLSessionConfiguration URLSessionDataDelegate URLSessionDataTask " +
+    "URLSessionTask UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
+    "WKNavigationDelegate WKPermissionDecision WKScriptMessage WKScriptMessageHandler WKSecurityOrigin WKUIDelegate WKURLSchemeHandler " +
+    "WKURLSchemeTask WKUserContentController WKWebView WKWebViewConfiguration WKWebsiteDataStore WKWindowFeatures WebViewAssetHandler " +
+    "WebViewDelegationHandler"
+  ).split(" "),
+);
+
+/** What the tests use besides. */
+export const TEST_NAMES = new Set(
+  (
+    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory NSLock ObjCBool RunLoop Selector StaticString Thread " +
+    "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
+    "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
+    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase"
+  ).split(" "),
+);
+
+/** The app's words in small letters that nothing of ours declares (issue #1152): functions and constants. */
+export const APP_WORDS = new Set(
+  (
+    "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
+    "kSecAttrAccount kSecAttrService kSecAttrSynchronizable kSecAttrSynchronizableAny kSecClass kSecClassCertificate kSecClassGenericPassword " +
+    "kSecClassIdentity kSecClassInternetPassword kSecClassKey kSecMatchLimit kSecMatchLimitOne kSecReturnData kSecValueData max min newValue " +
+    "precondition preconditionFailure zip"
+  ).split(" "),
+);
+
+/** What the app uses of the system's types after a dot, where nothing of ours has the name. */
+export const APP_MEMBERS = new Set(
+  (
+    "absoluteString accessibilityAttributedLabel accessibilityIdentifier accessibilityLabel accessibilitySpeechSpellOut accessibilityTraits " +
+    "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview adjustsFontForContentSizeCategory " +
+    "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
+    "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
+    "appStartPath append appendingPathComponent applicationSupportDirectory async asyncAfter attributedText autoresizingMask axis backgroundColor " +
+    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy centerYAnchor cgColor children " +
+    "compactMap constraint contains contentEdgeInsets cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
+    "default defaultLow delegateClass deny destructive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
+    "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst edges elementsEqual enumerated ephemeral " +
+    "errorPath evaluatePolicy expectedContentLength fileExists fileWriteUnknown fill fillEqually filter finishTasksAndInvalidate first " +
+    "firstBaseline firstIndex firstMatch flatMap flexibleHeight flexibleWidth font forEach foregroundColor formResubmitted formSubmitted " +
+    "fragmentsAllowed getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header height heightAnchor horizontal " +
+    "httpBody httpCookieAcceptPolicy httpCookieStorage httpMethod httpShouldHandleCookies httpShouldSetCookies id indices init invalidate " +
+    "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey " +
+    "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque " +
+    "isReduceMotionEnabled isSubset isUserInteractionEnabled isValidJSONObject isWebDebuggable javaScriptCanOpenWindowsAutomatically jsonObject " +
+    "kern layer layoutMarginsGuide leadingAnchor length limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
+    "makeKeyAndVisible max maxConcurrentOperationCount mediaTypesRequiringUserActionForPlayback milliseconds navigationDelegate navigationType " +
+    "never nonPersistent normal numberOfLines options percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
+    "preferences preferredAction preferredFont presentingViewController primaryActionTriggered protocolClasses range rawValue recognized " +
+    "registerPluginInstance regularExpression reject reloadIgnoringLocalCacheData remove removeAll removeAllCachedResourceValues removeData " +
+    "removeFirst removeFromSuperview removeItem removeLast removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +
+    "reversed rootViewController rounded safeAreaLayoutGuide scheduledTimer screenChanged scrollView serverURL set setAssetPath " +
+    "setContentCompressionResistancePriority setContentHuggingPriority setCustomSpacing setResourceValues setTitle setTitleColor " +
+    "setURLSchemeHandler setValue sorted sortedKeys spacing split standard statusCode stopLoading substring suppressesIncrementalRendering " +
+    "systemBackground systemFont targetFrame textAlignment textColor timeoutIntervalForRequest timeoutIntervalForResource title2 titleLabel " +
+    "topAnchor trailingAnchor translatesAutoresizingMaskIntoConstraints trimmingCharacters uiDelegate underlyingQueue unicodeScalars union " +
+    "unsupportedURL urlCache urlCredentialStorage urlHostname urlScheme urlSchemeHandler userDomainMask utf16 utf8 vertical waitsForConnectivity " +
+    "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines width widthAnchor willEnterForegroundNotification " +
+    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes"
+  ).split(" "),
+);

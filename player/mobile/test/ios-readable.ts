@@ -25,6 +25,11 @@ export function keptOrSplit(code: string): Refusal[] {
     const dot = before.endsWith(".");
     if (/\bfunc +$/.test(before) || (name === "init" && !dot)) continue;
     if (dot && name !== "init" && NO_VALUE_BEFORE.test(before.slice(0, -1)) && !/^\s*\(/.test(after)) continue;
+    if (name === "init" && !/(?<![\w$.])(?:self|super)\.$|(?<!\w)(?!Self\.$)[A-Z]\w*\.$/.test(before)) {
+      const fix = "write the type's name in front, Name(…), so that the guards see what is made";
+      refusals.push({ at: m.index, what: "init: made without the name of its type", fix, listable: false });
+      continue;
+    }
     const refuse = (what: string, fix: string): void => void refusals.push({ at: m.index, what: `${name}: ${what}`, fix, listable: true });
     if (after[0] !== "(" || /^\(\s*(\w+\s*:\s*)+\)/.test(after)) {
       refuse("a way to load, open or make something, kept or handed on", "call it where it is needed, name( on one line; give a value of ours another name");
@@ -82,7 +87,7 @@ export function unreadable(path: string, text: string): string[] {
   return [...refusals, ...keptOrSplit(code)]
     .filter((r) => !r.listable || !listed.includes(lineOf(text, r.at)))
     .map((r) => {
-      const last = r.listable ? "or list the line in EXCEPTIONS (test/ios-readable.ts)" : "it cannot be listed, for the guards cannot read on after it";
+      const last = r.listable ? "or list the line in EXCEPTIONS (test/ios-readable.ts)" : "this cannot be listed";
       return `${posix(path)}:${text.slice(0, r.at).split("\n").length}: ${r.what}. To do: ${r.fix}; ${last}. Line: ${lineOf(text, r.at)}`;
     });
 }

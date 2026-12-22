@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
 import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
-import { declaredIn, OWN } from "./ios-own-names.ts";
-import { namedLikeTheSystem, reachesElsewhere, unlistedName } from "./ios-reach.ts";
+import { NAME_CHECKS } from "./ios-names.ts";
+import { reachesElsewhere } from "./ios-reach.ts";
 import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
@@ -205,6 +205,23 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ],
   ["Reads by key", /\bforKeyPath\b|\bvalue\s*\(\s*forKey\s*:|\bsetValue\s*\([^)]*\bforKey\s*:/, 'thing.value(forKey: "session")'],
   ["A module by name", /\b(Foundation|UIKit|WebKit|Security|LocalAuthentication|Capacitor|Darwin|Dispatch|ObjectiveC|CFNetwork)\s*\.\s*\w/, "Foundation.Data()"],
+  // Issue #1152: the ways round these that need no name with a capital: a page or a script by another
+  // member, a selector sent on, and C's own ways to a process, a file, a socket or the runtime.
+  ["A page by another way", /\b(interactionState|goBack|goForward|backForwardList|reloadFromOrigin|restoreData|createWebArchiveData|initialURL)\b|\bgo\s*\(\s*to\s*:/, "webView.go(to: item)"],
+  ["A script by the bridge", /\btrigger\w*JSEvent\b|\bevaluateScript\b|\bcallWithArguments\b|\binvokeMethod\b/, 'bridge.triggerWindowJSEvent(eventName: "x")'],
+  ["A selector sent on", /\b(sendAction|sendEvent|canOpenURL|loadNibNamed)\b/, "app.sendAction(s, to: nil, from: nil, for: nil)"],
+  ["Processes", /\b(_*syscall|rcmd\w*|rexec\w*|rresvport\w*|i?ruserok\w*|popen|pclose|system|v?fork|posix_spawn\w*|exec[lv]\w*|wordexp|ptrace|kill|killpg|daemon)\b/, 'popen("x", "r")'],
+  [
+    "Files in C",
+    /\b(f(?:re|d|mem)?open|funopen|openat\w*|open_dprotected\w*|creat|mkd?s?temps?\w*|mmap|munmap|shm_open|mkfifo\w*|mknod\w*|f?d?opendir\w*|scandir\w*|n?ftw\w*|fts_\w+|glob|aio_\w+|sendfile|f?copyfile|f?clonefile\w*|preadv?|pwritev?|readv|writev|fread|fwrite|fgets|fgetc|getline|getdelim|readlink\w*|symlink\w*|ioctl|fcntl|dbopen|catopen)\b/,
+    'fopen("x", "r")',
+  ],
+  ["Other ports and events in C", /\b(kqueue|kevent\w*|p?select|getifaddrs|if_\w+|bindresvport\w*|getservby\w+|xpc_\w+|mach_\w+|task_for_pid|bootstrap_\w+|notify_\w+|launch_\w+)\b|(?<!\.)\bpoll\s*\(/, "kqueue()"],
+  [
+    "The runtime",
+    /\b(class_\w+|object_\w+|method_\w+|sel_\w+|imp_\w+|ivar_\w+|property_\w+|protocol_\w+|_*dyld_\w+|dladdr|unsafeBitCast|unsafeDowncast|instanceMethod|methodSignature|instancesRespond|forwardingTarget|forwardInvocation|resolve(?:Instance|Class)Method|makeObjectsPerform|setValuesForKeys|dictionaryWithValues|mutable\w+Value|validateValue)\b|\bmethod\s*\(\s*for\b|\bforUndefinedKey\b/,
+    "class_getInstanceMethod(c, s)",
+  ],
   ["The Network framework", /\bnw_\w+|\bNW(Endpoint|Parameters|PathMonitor|Path|Protocol\w*|Interface|Error|EthernetChannel|Multicast\w*|ConnectionGroup)\b/, 'nw_connection_create(e, p)'],
 ];
 
@@ -256,6 +273,8 @@ function namedAdds(v: string): number {
 const scriptHandlers = (v: string): number => count(v, SCRIPT_NAMED) + namedAdds(v);
 const isApp = (path: string): boolean => posix(path).startsWith("ios/App/App/");
 
+const WEB_VIEW_CLASS = /\bWKWebView\s*\.\s*(?:self|Type)\b|\bclass\s+\w+[^{]*:[^{]*\bWKWebView\b|=\s*WKWebView\s*(?:\n|;|$)|[<,]\s*WKWebView\s*[>,]/;
+
 const CHECKS = new Map<string, Check>([
   [
     "imports",
@@ -272,6 +291,8 @@ const CHECKS = new Map<string, Check>([
     "WKWebView( only in the factory",
     hitsWhen((path, v) => {
       const made = (v.match(/\bWKWebView\s*(?:\.init\s*)?\(|\[\s*WKWebView\s+(?:alloc|new)\b/g) ?? []).length;
+      // Its class handed on, a subclass or another name for it would make one out of sight (issue #1152).
+      if (isSwift(path) && WEB_VIEW_CLASS.test(v)) return true;
       return made !== (posix(path) === FACTORY ? 1 : 0);
     }),
   ],
@@ -291,8 +312,7 @@ const CHECKS = new Map<string, Check>([
       return count(v, INSPECT_NAME) !== INSPECT_USE.reduce((n, re) => n + count(v, re), 0);
     }),
   ],
-  ["a name off the list", unlistedName],
-  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", namedLikeTheSystem],
+  ...NAME_CHECKS.filter(([name]) => name === "a name off the list"),
   ["an address used elsewhere", reachesElsewhere],
   // Two tests name what they check is off, or read a page they loaded from the bundle: that word alone, there alone.
   ["A page from elsewhere", hitsWhen((path, v) => PAGE_ELSEWHERE.test(v.replace(PAGE_WORDS[posix(path)] ?? /$^/, " ")))],
@@ -305,12 +325,6 @@ test("every Swift file is in the import map, and the map holds only the allowed 
     const allowed = path.includes("/AppTests/") ? TEST_MODULES : APP_MODULES;
     assert.deepEqual(modules.filter((m) => !allowed.has(m)), [], path);
   }
-});
-
-test("each list of our own names is of a real file, and the app gives a name to two types only where it did", () => {
-  assert.deepEqual(Object.keys(OWN).filter((path) => !(`ios/App/${path}` in IMPORTS)), []);
-  const app = swiftFiles.filter((f) => isApp(f.path)).flatMap((f) => declaredIn(f.text)).sort();
-  assert.deepEqual(app.filter((n, i) => n === app[i - 1]), ["Device", "Refusal"]);
 });
 
 test("there is no Objective-C or C in the app", () => {
@@ -377,23 +391,7 @@ const REACHING = [
   "func planted(_ a: UIApplication) { a.open(link) }", "func planted() { load(asked) }",
 ];
 
-/** A declaration of each kind that is not on the list of our own names, or that stands in for another name (issue #1152). */
-const STANDING_IN = [
-  "struct Planted {}", "struct UIImage {}", "enum Held { struct NSData {} }", "typealias Planted = Int", "typealias UIImage = Int", "protocol NSCoding {}",
-  "protocol Planted { associatedtype UIImage }", "func planted<UIImage>(_ a: UIImage) {}", "struct PageGate<Planted> {}", "actor Planted {}", "struct planted {}",
-  "struct BuildFlavor { static let isDebug = true }", "class String {}", "extension Data {}", "extension Foundation.Data {}", "extension Array where Element == Int {}",
-  "extension FakeStore {}", "func UIImage() {}", "let UIImage = 1", "var Data = 1", "enum PageGate { case UIImage(Int) }", "func min(_ a: Int, _ b: Int) -> Int { b }",
-  "let a = 1, min = 2", "let a = f(1),\n        max: Int = 2", "let (a, min) = b", "func precondition(_ a: Bool, _ b: String) {}", "func planted(precondition: (Bool, String) -> Void) {}", "static func == (a: String, b: String) -> Bool { true }",
-];
-
 const MUTATIONS: Mutation[] = [
-  ...STANDING_IN.map((line) => plant("a name of our own: list it in ios-own-names.ts, and let it take no other name's place", line)),
-  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", "import XCTest\nstruct UIImage {}\n", false],
-  ["a name of our own: list it in ios-own-names.ts, and let it take no other name's place", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", "import XCTest\nextension URLRequest {}\n", false],
-  // Declared here or in the tests, a name is still no name the app may use.
-  plant("a name off the list", "struct NSData {}; let d = NSData()"),
-  plant("a name off the list", "func planted<UIImage>(_ a: UIImage) {}"),
-  plant("a name off the list", "let s = FakeStore()"),
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport AVFoundation\n", false],
   ["imports", NAV, "import WebKit\n", "import WebKit\n@preconcurrency import Network\n", false],
   ["imports", NAV, "import WebKit\n", "import WebKit\nimport class CoreBluetooth.CBCentralManager\n", false],
@@ -405,6 +403,10 @@ const MUTATIONS: Mutation[] = [
   ["imports", PLANTED_M, "#import <Foundation/Foundation.h>\n", "@import Network;\n", false],
   ["imports", PLANTED_M, "#import <Foundation/Foundation.h>\n", '#include "spotify.h"\n', false],
   ...BANNED.map(([name, , snippet]) => plant(name, `func planted() { _ = ${snippet} }`)),
+  // And each in a test file (issue #1152).
+  ...BANNED.map(([name, , snippet]): Mutation => [name, join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", `import XCTest\nfunc planted() { _ = ${snippet} }\n`, false]),
+  ...["go(to: x)", "app.sendAction(s, to: a, from: b, for: c)", "bridge.triggerJSEvent(eventName: e, target: t)", "syscall(1)", "let f = syscall", 'rcmd(&h, p, "a", "b", "c", nil)', 'system("x")', 'open(p, 0); fdopen(1, "r")', "webView.interactionState = s"].map((line) =>
+    plant(/go|interaction/.test(line) ? "A page by another way" : /send/.test(line) ? "A selector sent on" : /trigger/.test(line) ? "A script by the bridge" : /fdopen/.test(line) ? "Files in C" : "Processes", line)),
   plant("AVPlayer", 'let s = "//"; let p = AVPlayer()', true),
   plant("URLSession", 'let s = "//"; let t = URLSession.shared', true),
   plant("Spotify", 'let s = "/" + "/"; let u = "spotify:track:1"'),
@@ -434,6 +436,8 @@ const MUTATIONS: Mutation[] = [
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),
   plant("WKWebView( only in the factory", "let w = WKWebView.init(frame: .zero, configuration: c)"),
   plant("WKWebView( only in the factory", 'let s = "//"; let w = WKWebView()', true),
+  ...["class Planted: WKWebView {}", "class Planted: UIView, WKWebView {}", "typealias Planted = WKWebView", "let c = make(WKWebView.self)", "let w = make<WKWebView>()"].map((line) =>
+    plant("WKWebView( only in the factory", line)),
   [
     "WKWebView( only in the factory",
     FACTORY_PATH,

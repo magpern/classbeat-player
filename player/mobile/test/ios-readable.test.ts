@@ -103,8 +103,15 @@ const CASES: ReadonlyArray<[says: RegExp, swift: string]> = [
   [/open: .*split/, "func planted(_ a: UIApplication) { a.open(\n        link, options: [:]\n    ) }"],
   [/open: .*split/, "func planted(_ a: UIApplication) { a.open(link, options: [:], completionHandler: { _ in\n    }) }"],
   [/load: .*split/, "func planted(_ w: WKWebView) { w.load(\n        r) }"],
-  [/init: .*kept/, "let make = type(of: known).init"],
-  [/init: .*split/, 'let u = known ?? .init(\n        string: "x")'],
+  [/init: .*kept/, "let make = String.init"],
+  [/init: .*split/, 'let u = String.init(\n        "x")'],
+  // Made without a type's name beside it.
+  ...[
+    "let make = type(of: known).init", 'let u = known ?? .init(\n        string: "x")', "return .init(frame: .zero, configuration: configuration)", "let w: UIView = .init(frame: .zero)",
+    "let w: UIView =\n        .init(frame: .zero)", "_ = type(of: w).init(frame: .zero)", "label.attributedText = try? .init(data: d, options: [:], documentAttributes: nil)",
+    "button.setImage(.init(data: d), for: .normal)", "_ = UIView.self.init(frame: .zero)", "_ = kind.init(frame: .zero)", "_ = Self.init()", "_ = [String].init()", "_ = String?.init(nil)", "f(\n        .init(a)\n    )",
+    "let all: [UIView] = [.init()]", "func planted(_ a: UIView = .init()) {}", "{ .init(a) }()", "let a = b ? .init(c) : d", 'let s = "\\(.init(a))"',
+  ].map((swift): [RegExp, string] => [/init: made without the name of its type/, swift]),
 ];
 
 test("each refusal fails on a planted example, in an app file and in a test file, and says what to do", () => {
@@ -120,7 +127,7 @@ test("what the guards can read is let through", () => {
   const fine = [
     "let a = b / c // a /b/ comment", 'let s = "https://a.test/b/c"', 'let s = #"^\\d\\. "#', 'let s = #"{"a":"\\#(b)"}"#', 'let s = "\\(f("a)", b: (1)))"',
     'let s = """\n  a "b" \\(c)\n  """', 'let s = "\u25cf \\u{25CF} \u2013"', "let r = 0...3", "let k: [Way] = [.open, a ? .load : .refuse]", "case .load where a:",
-    "func load(\n        _ path: String\n    ) {}", "store.load()", "a.open(b) { _ in\n    }", "if #available(iOS 16.4, *) {}", "@objc func a() {}", "init(\n        a: Int\n    ) {}",
+    "func load(\n        _ path: String\n    ) {}", "store.load()", "a.open(b) { _ in\n    }", "if #available(iOS 16.4, *) {}", "@objc func a() {}", "init(\n        a: Int\n    ) {}", "self.init(a: 1)", "super.init(frame: a)", "let a = String.init(b)",
     "a\n        .b()",
   ];
   for (const swift of fine) assert.deepEqual(unreadable("a.swift", `${swift}\n`), [], swift);
@@ -142,5 +149,5 @@ test("nothing is read after a place the reader cannot be sure of, and no excepti
   const { refusals, code } = strictRead('let a = /b"/\nlet c = 1\n');
   assert.deepEqual(refusals.map((r) => r.listable), [false]);
   assert.doesNotMatch(code, /\bc\b/);
-  assert.match(unreadable("a.swift", 'let a = /b"/\n')[0]!, /it cannot be listed/);
+  assert.match(unreadable("a.swift", 'let a = /b"/\n')[0]!, /this cannot be listed/);
 });
