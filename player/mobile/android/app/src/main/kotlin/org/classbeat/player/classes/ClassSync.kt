@@ -70,10 +70,24 @@ class ClassSync(
     /** The skipped ids this sync works on: loaded from the cache at its start, stored with each cursor. */
     private var skipped: MutableSet<String> = HashSet()
 
+    /** The pairing the running sync started with; null when none runs. */
+    private var running: PairingRecord? = null
+
     fun run(done: (Outcome) -> Unit) {
-        waiting?.let { it += done; return }
         val record = credential() ?: return done(Outcome.NOT_PAIRED)
+        waiting?.let { joined ->
+            // Joined only while the pairing is the one the running sync started with. After a new pairing
+            // that sync is let go (its answers are ignored, below) and this one starts afresh, so the
+            // new pairing never takes the old one's outcome (issue #1138).
+            if (running?.token == record.token) {
+                joined += done
+                return
+            }
+            waiting = null
+            joined.forEach { it(Outcome.NOT_PAIRED) }
+        }
         waiting = mutableListOf(done)
+        running = record
         guarded(record) {
             cache.bind(accountKey(record))
             skipped = cache.skipped().toMutableSet()
@@ -84,6 +98,7 @@ class ClassSync(
     private fun finish(outcome: Outcome) {
         val all = waiting ?: return
         waiting = null
+        running = null
         all.forEach { it(outcome) }
     }
 
@@ -92,6 +107,8 @@ class ClassSync(
 
     /** Runs [step], turning a cache that could not be written into [Outcome.STORAGE]. */
     private fun guarded(record: PairingRecord, step: () -> Unit) {
+        // A sync let go by a newer one writes, serves and reports nothing.
+        if (running !== record) return
         if (!current(record)) return finish(Outcome.NOT_PAIRED)
         try {
             step()
