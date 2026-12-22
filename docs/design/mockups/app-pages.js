@@ -63,6 +63,17 @@ add('instructor-start-expired-incomplete', 'app-modes.md', 'App: instructor mode
     + p('Not every class could be loaded. The classes shown still play.', true),
     `<div class="rows">${CLASSES.slice(0, 1).map(row).join('')}</div>` + strip('Switch to rider mode')), { form: true });
 
+// The pairing ran out with no class saved (class-list.md "A pairing that ran out"): the plate's detail does not say saved classes still play, and no class key stands under it.
+const ranOut = (detail) => plate('The pairing has run out', detail).replace(/<\/div>$/, key('pair_again', 'Pair again') + '</div>');
+add('instructor-start-expired-empty', 'app-modes.md', 'App: instructor mode, pairing ran out, no classes', 'State: the pairing ran out and no class is saved on the phone. The plate says so in its detail instead of "Saved classes still play"; there is no class key. Spec: docs/design/class-list.md.',
+  page(mode('Instructor mode') + h1('Classes') + `<div class="status">${unpairKey}</div>` + ranOut('Pair again to get your classes. No classes are saved on this phone.'),
+    strip('Switch to rider mode')));
+
+add('instructor-start-expired-incomplete-empty', 'app-modes.md', 'App: instructor mode, pairing ran out, list incomplete, no classes', 'State: the pairing ran out, a class could not be loaded and none is shown: the plate keeps its place with the shorter detail, and the one detail line of the incomplete list sits under it, so the two do not say the same thing twice. Spec: docs/design/class-list.md.',
+  page(mode('Instructor mode') + h1('Classes') + `<div class="status">${unpairKey}</div>` + ranOut('Pair again to get your classes.')
+    + p('Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly.', true),
+    strip('Switch to rider mode')), { form: true });
+
 // A class was rejected as unusable and no verified copy exists (class-list.md "List incomplete"): the status line says so in place of "Up to date".
 const incompleteStatus = `<div class="status">${T('label', 'List incomplete', 1, ' class="away"')}${unpairKey}</div>`;
 add('instructor-start-incomplete', 'app-modes.md', 'App: instructor mode, list incomplete', 'State: a class could not be loaded and no verified copy exists; the saved classes stay. The status line reads "List incomplete" with one line of detail, in place of "Up to date". Nothing of the rejected class is shown.',

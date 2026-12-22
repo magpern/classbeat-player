@@ -165,17 +165,17 @@ states that need the instructor (the system's only alert form, as on the room sc
 | Up to date | `status: synced` | Filled circle, "Up to date" (the class list is in sync; it says nothing about the player's own version, which the update notice reports separately, [updates.md](updates.md)), detail "Paired as *email*, “*device*”" (the device name only when there is one) | List, footer | [synced](mockups/class-list-synced.html) |
 | Syncing, with classes | `status: syncing`, `classes > 0` | Hollow circle, "Syncing", detail "Checking for new and changed classes" | List, footer: classes start while syncing | [syncing](mockups/class-list-syncing.html) |
 | First sync | `status: syncing`, `classes: 0` | Hollow circle, "Syncing", detail "Paired as *email*, “*device*”" | Panel "Getting your classes" | [first sync](mockups/class-list-first-sync.html) |
-| Offline | `status: offline` | Hollow square, "Offline", detail "Showing the classes saved on this computer. Trying again later." Not a plate: offline is a normal state (plan, "Offline") | List, footer | [offline](mockups/class-list-offline.html) |
-| Refused or failing | `status: waiting` (a 429 with its Retry-After, a 5xx, or an answer the player does not understand) | Hollow square, "Sync is waiting", detail "The server is busy or not answering well. Trying again later. Saved classes still play." No number of seconds is shown | List, footer | [waiting](mockups/class-list-waiting.html) |
+| Offline | `status: offline` | Hollow square, "Offline", detail "Showing the classes saved on this computer. Trying again later." (with no class listed the first sentence changes, see "Saved classes in a status line"). Not a plate: offline is a normal state (plan, "Offline") | List, footer; with none, the panel of the list | [offline](mockups/class-list-offline.html), [no classes](mockups/class-list-offline-empty.html), [no classes, incomplete](mockups/class-list-offline-incomplete-empty.html) |
+| Refused or failing | `status: waiting` (a 429 with its Retry-After, a 5xx, or an answer the player does not understand) | Hollow square, "Sync is waiting", detail "The server is busy or not answering well. Trying again later. Saved classes still play." (with no class listed the last sentence goes, see "Saved classes in a status line"). No number of seconds is shown | List, footer; with none, the panel of the list | [waiting](mockups/class-list-waiting.html), [no classes](mockups/class-list-waiting-empty.html) |
 | Saved classes cannot be read | `status: unavailable` (a local disk fault reading the cache; the files are kept and the read is retried with the fault backoff, #121); `classes: 0` | **Plate** "The saved classes could not be read", detail "They are still on this computer. Trying again soon. You can still open a class file." | Panel "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works. It never says "no classes" or offers pairing: the classes are there | [unavailable](mockups/class-list-unavailable.html) |
 | Saved classes cannot be reached (lasting) | `status: unavailable` with `SyncView.unavailable: "lasting"`: the read failed with a fault that reading again finds unchanged (`ENOTDIR`, `EISDIR`; `core/sync/fault-policy.ts`), shown from the first failed read; the read is still retried; `classes: 0` | **Plate** "The saved classes cannot be reached", detail "They are still on this computer, but the player cannot reach them. Restart the app; if it keeps happening, reinstall it." | Same panel as above: "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works | unavailable-lasting (screenshot state) |
-| Pairing ran out | `status: expired`; `PairingView.paired.pairAgain` | **Plate** "The pairing with *email* has run out", detail "Pair again to get new and changed classes. Saved classes still play.", button "Pair again" | List, footer (the cache is kept) | [expired](mockups/class-list-expired.html) |
+| Pairing ran out | `status: expired`; `PairingView.paired.pairAgain` | **Plate** "The pairing with *email* has run out", detail by whether a class is listed, see "A pairing that ran out" (with a class: "Pair again to get new and changed classes. Saved classes still play."), button "Pair again" | With a class: list, footer (the cache is kept). With none: the panel of the list, see "A pairing that ran out" | [expired](mockups/class-list-expired.html), [no classes](mockups/class-list-expired-empty.html), [no classes, incomplete](mockups/class-list-expired-incomplete-empty.html) |
 | Not paired | `PairingView.unpaired`, no message | Hollow square, "Not paired", detail "Your classes are on the player website. Pair this computer to bring them here." | Panel "No classes on this computer", primary "Pair this computer" | [not paired](mockups/class-list-not-paired.html) |
 | Asking for a code | `PairingView.starting` | Hollow circle, "Asking the server for a code…" | Panel, Cancel (Esc) | [asking](mockups/class-list-pairing-start.html) |
 | Pairing | `PairingView.waiting` | Hollow circle, "Waiting for the code to be confirmed on the website", detail "The pairing page was opened in your browser" | The code at 76 px (it is typed on another device), the page address, three steps, "The code runs out in m:ss" from `secondsLeft`, "Open the page again", Cancel (Esc) | [pairing](mockups/class-list-pairing.html) |
 | Unpaired on the website | `PairingView.unpaired` with `message` (`revoked_on_site`, or any other `NOTICE_TEXT`) | **Plate** with the notice text verbatim from `NOTICE_TEXT`; for `revoked_on_site` and `unpaired` a detail "The classes saved here were removed." | Panel "Pair this computer to get your classes", primary "Pair this computer" | [revoked](mockups/class-list-revoked.html) |
 | Cache being wiped | `wipePending` | Hollow circle, "Clearing the saved classes", detail "This computer was unpaired. The classes saved here are being removed." | Panel "One moment": "Nothing can start until this is done. You can still open a class file." No list, no Start, no pairing button until it is done | [wiping](mockups/class-list-wiping.html) |
-| Empty | `status: synced`, `classes: 0` | As "Up to date" | Panel "No classes yet": "Classes you send to the player appear here. The list checks again every 5 minutes." (`SYNC_EVERY_MS`), "Open a class file…" | [empty](mockups/class-list-empty.html) |
+| Empty | `status: synced`, `classes: 0` | As "Up to date" | Panel "No classes yet": "Classes you send to the player appear here." and, only while the status is "Up to date", "The list checks again every 5 minutes." (`SYNC_EVERY_MS`, see "Saved classes in a status line"), "Open a class file…" | [empty](mockups/class-list-empty.html) |
 | Long list | `classes ≥ 8` | As the state of the sync | Filter, scrolling list, a scroll bar that is always visible | [long list](mockups/class-list-long-list.html) |
 | Filter with no match | filter text, no rows | unchanged | Panel "No class matches “*text*”": "Check the spelling, or press Esc to clear the filter." | [no match](mockups/class-list-no-match.html) |
 | Long titles | 80-character titles, wide capitals, one unbroken word | unchanged | Rows grow to the lines they need; footer clamps to two lines | [long titles](mockups/class-list-long-titles.html) |
@@ -214,7 +214,7 @@ shows nothing):
 | synced | Status line "List incomplete", detail "Not every class could be loaded. The classes shown still play." | Status line "List incomplete", detail "Paired as …"; panel "The class list is incomplete" |
 | syncing | "Syncing" as it is; second line "List incomplete" with the rows detail | "Syncing" and the panel "Getting your classes", exactly as without the state; **no cue at all**; the marker is kept, and the cue appears when the sync settles |
 | offline, waiting | Own status line; second line with the rows detail | Own status line; panel "The class list is incomplete"; no second line |
-| expired | The plate in its place; second line under it with the rows detail | The plate; panel "The class list is incomplete"; no second line |
+| expired | The plate in its place; second line under it with the rows detail | The plate (its detail with no rows: "A pairing that ran out"); panel "The class list is incomplete"; no second line |
 
 No marker: every cell is the existing state ("Up to date", "No classes yet" and so on).
 "The classes shown still play" is written only where a row is shown.
@@ -236,6 +236,108 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
   change. An empty change page does not clear it, and neither does a restart (see "Data").
+
+### A pairing that ran out
+
+The plate's heading ("The pairing with *email* has run out", "The pairing has run out" on the phone)
+and its key ("Pair again") never change. Only the detail does, because "Saved classes still play"
+is true only where a class is listed. **The sentence about saved classes appears only when at least
+one class is listed** (`ListView.rows` on the desktop, `ClassList.classes` on the phone; a filter that matches
+none does not count: the classes are still saved).
+
+The detail has three forms. `{place}` is "computer" on the desktop and "phone" on Android.
+
+| Detail | When |
+|---|---|
+| "Pair again to get new and changed classes. Saved classes still play." | At least one class is listed (as today) |
+| "Pair again to get your classes. No classes are saved on this {place}." | No class is listed and the list is complete |
+| "Pair again to get your classes." | No class is listed and the list is incomplete: the incomplete cue already says that none is shown, so the plate does not say it again |
+
+**One answer for each combination** (status `expired`, or `PairingView.paired.pairAgain`; the plate
+takes the place of the status line on both):
+
+| Class listed | List incomplete | Plate detail | Incomplete cue | Desktop body | Android page |
+|---|---|---|---|---|---|
+| yes | no | with classes | none | The list and footer | Class keys |
+| yes | yes | with classes | Second line under the plate, "List incomplete" with the rows detail ("A list that is incomplete") | The list and footer | Detail line under the plate, the rows detail; class keys |
+| no | no | "...No classes are saved on this {place}." | none | Panel "No classes yet" as it is | The plate alone, no class key |
+| no | yes | "Pair again to get your classes." | Desktop: no second line, the panel carries it. Android: the detail line under the plate, the no-classes detail | Panel "The class list is incomplete" | Plate, then the no-classes detail line; no class key |
+
+What the apps show today, from `core/list/states.ts` and `core/list/screen.ts` (desktop) and
+`modes/classes.ts` and `instructor.ts` (Android):
+
+- **Both apps** already give the right answer for the plate's heading and key and for the incomplete
+  cue in all four rows (the second line or detail line, the panel, and "no second line" with no
+  rows). The desktop did not handle the no-class rows before this change: its plate detail is the
+  one constant "Pair again to get new and changed classes. Saved classes still play." in every row,
+  over the empty panel. The Android page does the same with its one `plate` string.
+- **Both apps change**: the plate detail in the two "no" rows.
+- The panel of the desktop's "no / no" row is "No classes yet" without the sentence about checking
+  again: while the pairing has run out the app does not ask (see "Saved classes in a status line").
+
+The screen reader says the plate's heading as before (`role="alert"` on the plate, the status live
+region on the phone); the detail is read with the plate. The status "List incomplete" is still said
+once, as in "A list that is incomplete".
+
+Mock-ups, only where the look differs: [no classes](mockups/class-list-expired-empty.html) and
+[no classes, incomplete](mockups/class-list-expired-incomplete-empty.html) on the desktop,
+[no classes](mockups/app-instructor-start-expired-empty.html) and
+[no classes, incomplete](mockups/app-instructor-start-expired-incomplete-empty.html) on the phone.
+With classes, the existing [expired](mockups/class-list-expired.html),
+[expired, incomplete](mockups/app-instructor-start-expired-incomplete.html) and
+[expired, phone](mockups/app-instructor-start-expired.html) stand unchanged.
+
+**Other plates and lines that mention saved classes, checked for the same fault** (a sentence about
+saved classes written over a list that may have none):
+
+| Where | Words | Same fault? |
+|---|---|---|
+| Desktop, Offline | "Showing the classes saved on this computer. Trying again later." | Yes, with no class listed. Fixed in "Saved classes in a status line" |
+| Desktop, Refused or failing | "...Trying again later. Saved classes still play." | Yes, with no class listed. Fixed in "Saved classes in a status line" |
+| Desktop, panel "No classes yet" | "The list checks again every 5 minutes." | Yes: true only while the status is "Up to date". Fixed in "Saved classes in a status line" |
+| Android, Offline and Sync is waiting | Own words, no detail about saved classes (`STATUS_WORDS`) | No |
+| Desktop and Android, List incomplete | "The classes shown still play." | No: written only where a row or key is shown (already in the spec and the code) |
+| Desktop and Android, Saved classes cannot be read | "They are still on this computer / phone." | No: the classes exist; the state says "never no classes" |
+| Desktop, Unpaired on the website; Cache being wiped; Android, Unpair this phone? and Unpaired on the website | "The classes saved here were removed / are being removed", "The classes saved on this phone are removed..." | No: they say what was done or will be done, not what is held |
+| Desktop, Swedebeat plates | "The mixes saved on this computer..." | No: another subject (mixes), see swedebeat.md |
+| Website, Account deleted | "Devices remove their saved classes the next time they connect" | No: a fact about devices in general (site.md) |
+
+### Saved classes in a status line
+
+The same rule as for the plate that ran out: **a sentence about saved classes is written only where a
+class is listed**. This section settles the desktop's Offline and Refused or failing details and the
+panel "No classes yet". `{place}` is "computer". Android has no such words (`STATUS_WORDS` has no
+detail for offline and waiting, and the page has no "No classes yet" panel), so it does not change.
+
+**Offline and refused or failing, by whether a class is listed and the list is incomplete:**
+
+| Class listed | List incomplete | Offline detail | Sync is waiting detail | Body |
+|---|---|---|---|---|
+| yes | no | "Showing the classes saved on this computer. Trying again later." | "The server is busy or not answering well. Trying again later. Saved classes still play." | The list |
+| yes | yes | As above, and the second line of "A list that is incomplete" | As above, and the second line | The list |
+| no | no | "No classes are saved on this computer. Trying again later." | "The server is busy or not answering well. Trying again later." | Panel "No classes yet" (below) |
+| no | yes | "Trying again later." (the panel says that none is shown, so the detail does not say that none is saved) | "The server is busy or not answering well. Trying again later." (nothing about saved classes was in it to drop) | Panel "The class list is incomplete"; no second line |
+
+Only the first sentence of the offline detail changes, and only the last sentence of the waiting
+detail goes: "Trying again later." stays because the app does ask again (below). Nothing is left
+empty, so the fallback "No classes are saved on this computer." is not needed.
+
+**The panel "No classes yet"** (status "Up to date", offline, waiting or expired, no class, list
+complete) always says "Classes you send to the player appear here." and has "Open a class file…". Its
+second sentence, "The list checks again every 5 minutes.", is written **only when the status is
+"Up to date"**. Whether the app asks again by itself, from `core/sync/sync-model.ts` and
+`backoff-policy.ts`:
+
+| Status | Asks again by itself? | When | Panel sentence |
+|---|---|---|---|
+| Up to date (`synced`) | Yes | Every 5 minutes (`SYNC_EVERY_MS`) | "The list checks again every 5 minutes." |
+| Offline (no answer) | Yes | After 30 s, doubling to 30 minutes at most (`backoffMs`) | None: not every 5 minutes. The status line says "Trying again later." |
+| Sync is waiting, a 5xx or an answer not understood | Yes | The same doubling backoff | None, as above |
+| Sync is waiting, a 429 | Yes | After its Retry-After, held between 1 second and 1 hour (`retryWaitMs`); the doubling backoff when it gave none | None, as above |
+| Pairing ran out (`expired`) | **No** | The timer fires every 5 minutes, but `due()` finds the token expired and shows "expired" again without asking the server, until the person pairs again | None: the plate asks for "Pair again" |
+
+"List incomplete" panel: its text ("A class appears here once it loads correctly") makes no promise
+about when, so it is unchanged in every status.
 
 ### A class that needs a newer player
 
@@ -289,7 +391,7 @@ landscape: it ends the row). The page has no panel, so the detail line stands in
 | synced | Status row "List incomplete" (hollow square, in place of "Up to date"); detail line "Not every class could be loaded. The classes shown still play." | Status row "List incomplete"; detail line "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." |
 | syncing | "Syncing" as it is; the rows detail line | "Syncing" as it is; **no cue**; the cue appears when the sync settles |
 | offline, waiting | Own status words; the rows detail line | Own status words; the no-classes detail line |
-| expired | The plate in place of the status row, as today; the rows detail line under the plate | The plate; the no-classes detail line under it |
+| expired | The plate in place of the status row; the rows detail line under the plate | The plate; the no-classes detail line under it. The plate's own detail follows "A pairing that ran out": with no class it no longer says "Saved classes still play" |
 | unpaired, unavailable | No cue: the page shows the existing plate or none, and no class | Same |
 
 No marker: the existing page. "The classes shown still play" is written only where a class key is
