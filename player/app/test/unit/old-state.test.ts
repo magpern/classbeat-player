@@ -113,7 +113,7 @@ test("after it a local class shows \"Find music files\", no error, and choosing 
 for (const [name, current] of [["not known yet", null], ["known", accountKey(ORIGIN, ANN_ID)]] as const) {
   test(`the Swedebeat token, key and mixes under the old key go at the start, with the account ${name}`, () => {
     const safe = { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => "gnome_libsecret", encryptString: (t: string) => Buffer.from(t, "utf8"), decryptString: (b: Buffer) => b.toString("utf8") };
-    const vault = keychainVault(safe, r.data, "linux");
+    const vault = keychainVault(safe, r.data, process.platform);
     vault.saveToken(OLD_KEY, "t");
     vault.createKey(OLD_KEY);
     mkdirSync(join(r.data, "mixes", OLD_KEY), { recursive: true });
