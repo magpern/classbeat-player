@@ -1,14 +1,20 @@
 // Paints the class list's four slots above the filter: the sync status or its plate, the Swedebeat
 // line or its plate, the music files failure plate and the class file's error plate. Each slot is
-// rebuilt only when what it shows changed, so a poll that finds nothing new touches nothing.
+// rebuilt only when what it shows changed, so a poll that finds nothing new touches nothing. The live
+// region is written here too, by the rule of core/list/announce.ts.
+import { SILENT, spoken } from "../core/list/announce.ts";
 import type { Screen } from "../core/list/screen.ts";
+import type { ListView } from "../core/list/view.ts";
 import { plateEl, statusEl } from "./list-paint.ts";
 import type { Act } from "./list-paint.ts";
 import { mixLineEl, mixPlateEl } from "./mix-paint.ts";
 
-export function slotsPainter(slot: (id: string) => HTMLElement, act: Act): (s: Screen) => void {
+export function slotsPainter(slot: (id: string) => HTMLElement, act: Act): (s: Screen, v: ListView) => void {
   const shown = { status: "", mix: "", files: "", file: "" };
-  return (s) => {
+  let said = SILENT;
+  return (s, v) => {
+    said = spoken(said, s, v);
+    if (slot("live").textContent !== said.text) slot("live").textContent = said.text;
     const status = JSON.stringify([s.status, s.plate, s.second]);
     if (status !== shown.status) {
       shown.status = status;

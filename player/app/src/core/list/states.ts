@@ -60,8 +60,13 @@ export interface Head {
   readonly counted: boolean;
   /** "List incomplete" under the status line or the plate, where the status keeps its own words. */
   readonly second: StatusLine | null;
-  /** What a screen reader says when the status changes, where it is more than the status text; else null. */
-  readonly say: string | null;
+  /** What a screen reader says for the list incomplete, where the screen shows it; else null. */
+  readonly say: Say | null;
+}
+/** `first`: when the state starts. `again`: at a later change of the status, while the state lasts ("" says nothing). */
+export interface Say {
+  readonly first: string;
+  readonly again: string;
 }
 
 export const INCOMPLETE = "List incomplete";
@@ -117,15 +122,15 @@ function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView):
   const shown = v.rows.length > 0;
   // The second line is for a list with rows and a status that keeps its own words.
   const second = v.sync.incomplete && shown ? INCOMPLETE_LINE : null;
-  const say = (status: string): string | null => (second === null ? null : `${status}. ${INCOMPLETE_SAY}`);
-  const body = (status: StatusLine | null, pl: Plate | null = null, said: string | null = null): Head => ({ status, plate: pl, panel: null, counted: true, second, say: said });
+  const say = (status: string): Say | null => (second === null ? null : { first: `${status}. ${INCOMPLETE_SAY}`, again: status });
+  const body = (status: StatusLine | null, pl: Plate | null = null, said: Say | null = null): Head => ({ status, plate: pl, panel: null, counted: true, second, say: said });
   if (p.pairAgain || v.sync.status === "expired") {
     const headline = `The pairing with ${p.email} has run out`;
     return body(null, plate(headline, "Pair again to get new and changed classes. Saved classes still play.", { id: "pair-again", label: "Pair again", key: null, primary: false }), say(headline));
   }
   switch (v.sync.status) {
     case "synced":
-      if (v.sync.incomplete) return { ...body(shown ? INCOMPLETE_LINE : line("away", INCOMPLETE, paired(p))), second: null, say: INCOMPLETE_SAY };
+      if (v.sync.incomplete) return { ...body(shown ? INCOMPLETE_LINE : line("away", INCOMPLETE, paired(p))), second: null, say: { first: INCOMPLETE_SAY, again: "" } };
       return body(line("ok", "Up to date", paired(p)));
     case "offline":
       return body(line("away", "Offline", "Showing the classes saved on this computer. Trying again later."), null, say("Offline"));

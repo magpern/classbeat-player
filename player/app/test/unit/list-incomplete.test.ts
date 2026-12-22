@@ -3,6 +3,7 @@
 // the failed class shown, and no cue in the states that have a body of their own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SILENT, spoken } from "../../src/core/list/announce.ts";
 import { screenOf } from "../../src/core/list/screen.ts";
 import type { Screen } from "../../src/core/list/screen.ts";
 import type { ListUi, ListView } from "../../src/core/list/view.ts";
@@ -44,7 +45,6 @@ test("syncing: with rows a second line, with none no cue at all", () => {
   const withRows = screenFor("syncing", true);
   assert.equal(withRows.status?.text, "Syncing");
   assert.deepEqual(withRows.second, { marker: "away", text: "List incomplete", detail: DETAIL });
-  assert.equal(withRows.announce, "Syncing. List incomplete. Not every class could be loaded.");
   const none = screenFor("syncing", false);
   assert.deepEqual(none.status, screenFor("syncing", false, false).status);
   assert.equal(none.second, null);
@@ -102,4 +102,49 @@ test("the state is one boolean: the screen never learns which class failed, or h
   assert.ok(!/classes? could not|[0-9] classes? (failed|could)/i.test(JSON.stringify(s.status)));
   assert.equal(s.body.kind === "list" && s.body.rows.length, 3);
   assert.ok(s.body.kind === "list" && s.body.rows.every((r) => r.tags.length === 0));
+});
+
+/** What a screen reader says over a run of views: each change of the live region to words. */
+function said(...views: ListView[]): string[] {
+  let before = SILENT;
+  const out: string[] = [];
+  // Each view is painted twice, as a poll that finds nothing new does.
+  for (const v of views.flatMap((x) => [x, x])) {
+    const next = spoken(before, screenOf(v, UI, NOW), v);
+    if (next.text !== before.text && next.text !== "") out.push(next.text);
+    before = next;
+  }
+  return out;
+}
+const at = (status: SyncView["status"], incomplete = true, over: Partial<ListView> = {}, r = SOME): ListView => view({ rows: r, sync: { status, classes: r.length, incomplete }, ...over });
+const SENTENCE = "List incomplete. Not every class could be loaded.";
+const count = (lines: string[]): number => lines.filter((l) => l.includes("List incomplete")).length;
+
+test("a screen reader hears List incomplete once, however many syncs follow", () => {
+  assert.deepEqual(said(at("synced"), at("syncing"), at("synced"), at("syncing"), at("synced")), [SENTENCE, "Syncing", "Syncing"]);
+  assert.deepEqual(said(at("synced"), at("offline"), at("syncing"), at("waiting"), at("synced")), [SENTENCE, "Offline", "Syncing", "Sync is waiting"]);
+});
+
+test("the state that starts under another status is said with it, once", () => {
+  const out = [["syncing", "Syncing"], ["offline", "Offline"], ["waiting", "Sync is waiting"]] as const;
+  for (const [status, text] of out) assert.deepEqual(said(at(status, false), at(status), at("synced"), at(status)), [text, `${text}. ${SENTENCE}`, text]);
+  const expired = at("expired", true, { pairing: { ...PAIRED, pairAgain: true } });
+  assert.deepEqual(said(expired, at("synced"), expired), [`The pairing with ana@example.com has run out. ${SENTENCE}`, "The pairing with ana@example.com has run out"]);
+});
+
+test("once the state ends the new status is said, and a later start is said again", () => {
+  assert.deepEqual(said(at("synced"), at("syncing"), at("synced", false), at("syncing", false), at("synced")), [SENTENCE, "Syncing", "Up to date", "Syncing", SENTENCE]);
+});
+
+test("with no rows it is said once too, though a sync shows no cue", () => {
+  const none = (status: SyncView["status"]): ListView => at(status, true, {}, []);
+  assert.deepEqual(said(none("syncing"), none("synced"), none("syncing"), none("synced")), ["Syncing", SENTENCE, "Syncing"]);
+  assert.equal(count(said(none("offline"), none("synced"), none("offline"))), 1, "the first status that shows it says it");
+});
+
+test("a pairing of another account hears it for its own list; pairing again as the same one does not repeat it", () => {
+  const other = { pairing: { ...PAIRED, email: "bo@example.com" } };
+  const pairing = at("expired", true, { pairing: { state: "starting" } });
+  assert.equal(count(said(at("synced"), at("syncing", true, other))), 2);
+  assert.equal(count(said(at("synced"), pairing, at("synced"))), 1);
 });
