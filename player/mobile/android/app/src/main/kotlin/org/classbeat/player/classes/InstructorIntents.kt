@@ -15,7 +15,8 @@ typealias Reply = (Map<String, Any?>?) -> Unit
  * The page names no path, address or token: each intent is one fixed native call, the device token
  * is added in native code (ClassSync), and every answer passes [AnswerPolicy] before it is sent. A
  * class reaches the page only from the cache, whose documents were checked against their content
- * hash, and only once the cache is bound to the account now paired ([open]). Pure: the pairing,
+ * hash, and only once the cache is bound to the account id of the pairing held ([open]); while that
+ * id is unknown the list is empty, as before a first sync (issue #1137). Pure: the pairing,
  * the cache and the sync are given. Main thread only.
  */
 class InstructorIntents(
@@ -27,25 +28,27 @@ class InstructorIntents(
     private var status = "syncing"
 
     /**
-     * The pairing [status] came from (its token, kept in memory only, never stored or logged). The word
-     * belongs to that pairing: a new pairing, of the same account too, starts at "syncing" with the
-     * cache kept, so "expired" of the pairing before never shows for a valid one (issue #1138).
+     * The pairing [status] came from, by [PairingService.holding]'s number, which holds nothing of the
+     * pairing; null for none. The word belongs to that pairing: a new pairing, of the same account too,
+     * starts at "syncing" with the cache kept, so "expired" of the pairing before never shows for a
+     * valid one (issue #1138), and with no pairing held there is no word at all ([shownStatus]).
      */
-    private var statusOf: String? = null
+    private var statusOf: Int? = null
 
     private fun say(word: String) {
         status = word
-        statusOf = pairing.holder()?.token
+        statusOf = pairing.holding()
     }
 
     /**
      * Makes the cache the paired account's before anything is read from it: another account's classes,
-     * markers and last sync's word go first. False when no pairing says whose it is: nothing is served.
+     * markers and last sync's word go first. False when no pairing says whose it is, or the one held
+     * does not know its account yet: nothing is served, and the cache is not touched.
      */
     private fun open(): Boolean {
-        val record = pairing.holder() ?: return false
-        val another = cache.bind(accountKey(record))
-        if (another || record.token != statusOf) say("syncing")
+        if (pairing.holding() != statusOf) say("syncing")
+        val account = pairing.holder()?.accountId ?: return false
+        if (cache.bind(account)) say("syncing")
         return true
     }
 
@@ -68,8 +71,8 @@ class InstructorIntents(
             return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
         }
         val status = shownStatus()
-        // No cue while the pairing is not usable: the page shows its plate or none, and no class.
-        val cues = status != "unpaired" && status != "unavailable"
+        // No cue beside the "could not be read" plate. Unpaired, there is no marker to show one for.
+        val cues = status != "unavailable"
         val list = ClassRows.sorted(rows).map {
             val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
             if (cues && it.id in skipped) row + ("notUpdated" to true) else row
@@ -103,9 +106,23 @@ class InstructorIntents(
     }
 
     /** Unpairs this phone: the token and the cache go, and instructor mode closes (the edge's forgotten). */
-    fun unpair() = pairing.unpair()
+    fun unpair() {
+        pairing.unpair()
+        say("syncing")
+    }
+
+    /**
+     * The activity is being destroyed: its sync and its pairing stop, and neither reads, stores or
+     * deletes anything more. The activity made next starts from what is stored.
+     */
+    fun close() {
+        pairing.close()
+        sync.stop()
+    }
 
     private fun shownStatus(): String {
+        // Whatever the last sync said, it said it of a pairing that is gone.
+        if (pairing.holding() == null) return "unpaired"
         val view = pairing.view()
         return if (view is PairingView.Paired && view.expired) "expired" else status
     }
@@ -121,6 +138,7 @@ class InstructorIntents(
         ClassSync.Outcome.EXPIRED, ClassSync.Outcome.NOT_PAIRED -> "expired"
         ClassSync.Outcome.GONE -> "unpaired"
         ClassSync.Outcome.STORAGE -> "unavailable"
-        ClassSync.Outcome.SUPERSEDED -> "syncing"
+        // Whose classes they are is asked again at the next sync; until then the list is as before a first sync.
+        ClassSync.Outcome.SUPERSEDED, ClassSync.Outcome.ACCOUNT_UNKNOWN -> "syncing"
     }
 }

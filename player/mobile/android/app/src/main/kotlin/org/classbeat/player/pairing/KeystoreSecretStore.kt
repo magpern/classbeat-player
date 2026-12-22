@@ -27,7 +27,19 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         false
     }
 
-    override fun save(text: String): Boolean = try {
+    override fun save(text: String): Boolean {
+        val before = try {
+            prefs.getString(ENTRY, null)
+        } catch (e: Exception) {
+            null
+        }
+        val kept = write(text)
+        // Not kept: what was there before stays, so a pairing held is not lost with it.
+        if (!kept) if (before == null) removeEntry() else restore(before)
+        return kept
+    }
+
+    private fun write(text: String): Boolean = try {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
@@ -36,7 +48,15 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         prefs.edit().putString(ENTRY, value).commit() && load() == text
     } catch (e: Exception) {
         false
-    }.also { kept -> if (!kept) removeEntry() }
+    }
+
+    private fun restore(before: String) {
+        try {
+            prefs.edit().putString(ENTRY, before).commit()
+        } catch (e: Exception) {
+            // Nothing more to do: a value that cannot be read back is an empty store.
+        }
+    }
 
     override fun load(): String? = try {
         val value = prefs.getString(ENTRY, null)

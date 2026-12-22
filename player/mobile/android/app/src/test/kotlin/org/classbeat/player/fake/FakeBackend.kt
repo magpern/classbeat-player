@@ -14,6 +14,12 @@ object Secrets {
     fun deviceCode(c: Char = 'B') = "cbp_" + "dc_" + c.toString().repeat(43)
 }
 
+/** Two accounts' stable ids (schema/pairing-api/v1). */
+object Accounts {
+    const val A = "aaaaaaaa-1111-4111-8111-111111111111"
+    const val B = "bbbbbbbb-2222-4222-9222-222222222222"
+}
+
 /**
  * The fake backend every native test uses: never the network. Each call is checked against the
  * transport contract (the build's origin, a fixed path, no `Sec-Fetch-Site`) and answered later, on
@@ -75,9 +81,14 @@ class FakeBackend(val origin: String = ORIGIN) : BackendTransport {
             ),
         )
 
-        fun token(token: String = Secrets.token(), email: String? = "coach@example.test") = ok(mapOf("device_token" to token, "email" to email))
+        /** [accountId] null is an older server's answer, with no account_id. */
+        fun token(token: String = Secrets.token(), email: String? = "coach@example.test", accountId: Any? = Accounts.A) =
+            ok(mapOf("device_token" to token, "email" to email) + account(accountId))
 
-        fun device(name: String = "Pixel") = ok(mapOf("device" to mapOf("name" to name)))
+        /** [accountId] null is an older server's answer, with no account_id. */
+        fun device(name: String = "Pixel", accountId: Any? = Accounts.A) = ok(mapOf("device" to mapOf("name" to name)) + account(accountId))
+
+        private fun account(id: Any?): Map<String, Any?> = if (id == null) emptyMap() else mapOf("account_id" to id)
     }
 }
 

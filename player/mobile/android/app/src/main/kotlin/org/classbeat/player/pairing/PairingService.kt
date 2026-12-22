@@ -65,6 +65,9 @@ class PairingService(
     private val queue = ArrayDeque<Event>()
     private var running = false
 
+    /** The activity is gone ([close]). */
+    private var closed = false
+
     /** Reads the stored pairing once, at start. A record that cannot be read or is for another backend is deleted. */
     fun load() {
         val text = store.load()
@@ -96,12 +99,32 @@ class PairingService(
         dispatch(Event.Checked(s.attempt, if (refusal == PairingProtocol.Refusal.GONE) Device.Gone else Device.Expired))
     }
 
+    /**
+     * `GET /api/player/device` was answered for the pairing with [token]: a sync asks it to learn the
+     * account. An answer about any other pairing changes nothing.
+     */
+    fun checked(token: String, answer: Device) {
+        val s = state as? State.Paired ?: return
+        if (s.record.token == token) dispatch(Event.Checked(s.attempt, answer))
+    }
+
+    /**
+     * The activity that made this is being destroyed, and the next one reads the store itself. From here
+     * no answer changes, stores or deletes anything, no pairing is held, and a token that still arrives
+     * is given back. Not an unpair: the store and the classes stay.
+     */
+    fun close() {
+        closed = true
+        changed = {}
+        forgotten = {}
+    }
+
     /** Whether a pairing is held, expired or not: instructor mode may open, and shows "pair again" when expired. */
     fun paired(): Boolean = state is State.Paired
 
     /** The record to call the backend with: paired, not expired, and for the build's backend. Null otherwise. */
     fun credential(): PairingRecord? {
-        val s = state as? State.Paired ?: return null
+        val s = (state as? State.Paired)?.takeIf { !closed } ?: return null
         return s.record.takeIf { !s.expired && it.origin == origin }
     }
 
@@ -109,12 +132,20 @@ class PairingService(
      * The pairing whose account's classes may be shown: the one held, expired or not, also while a
      * "pair again" from it runs. Null when none is held, so nothing cached is shown.
      */
-    fun holder(): PairingRecord? = when (val s = state) {
-        is State.Paired -> s.record
-        is State.Waiting -> s.back?.record
-        is State.Starting -> s.back?.record
+    fun holder(): PairingRecord? = held()?.record
+
+    /**
+     * Tells the pairing of [holder] from any other this service held, also one of the same account; null
+     * when none is held. A number that says nothing of the pairing.
+     */
+    fun holding(): Int? = held()?.attempt
+
+    private fun held(): State.Paired? = when (val s = state) {
+        is State.Paired -> s
+        is State.Waiting -> s.back
+        is State.Starting -> s.back
         is State.Unpaired -> null
-    }
+    }.takeIf { !closed }
 
     /** Every secret this phone holds now, for the answer guard: the tokens (one kept in `back`) and the device code. */
     fun secrets(): List<String> = when (val s = state) {
@@ -133,6 +164,10 @@ class PairingService(
 
     /** Events queue: an effect that answers at once (the store) never re-enters the machine. */
     private fun dispatch(event: Event) {
+        if (closed) {
+            val late = (event as? Event.Polled)?.answer as? PairingProtocol.Poll.Ok ?: return
+            return run(Effect.Revoke(PairingRecord(event.origin, late.token, late.email, late.accountId)))
+        }
         queue.addLast(event)
         if (running) return
         running = true
@@ -161,6 +196,9 @@ class PairingService(
             is Effect.Check -> transport.send(Calls.device(effect.record.origin, effect.record.token)) {
                 dispatch(Event.Checked(effect.attempt, PairingProtocol.parseDevice(it)))
             }
+            // Not kept is no failure here (Effect.Keep), and the answer needs no event.
+            is Effect.Keep -> store.save(effect.record.text())
+            Effect.ForgetCache -> ports.forgetCache()
             Effect.Forget -> {
                 store.delete()
                 ports.forgetCache()

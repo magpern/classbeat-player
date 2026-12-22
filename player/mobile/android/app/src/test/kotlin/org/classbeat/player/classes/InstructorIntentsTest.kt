@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses
@@ -25,14 +26,14 @@ import org.junit.Test
 
 class InstructorIntentsTest {
     private val backend = FakeBackend()
-    private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test").text())
+    private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text())
     private val cache = MemoryCache()
     private val fakePorts = FakePorts()
     private val ports = object : org.classbeat.player.pairing.PairingPorts by fakePorts {
         override fun forgetCache() = cache.clear()
     }
     private val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-    private val sync = ClassSync(backend, cache, pairing::credential, pairing::refused)
+    private val sync = ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked)
     private val intents = InstructorIntents(pairing, cache, sync)
 
     private val a = doc("bravo", lengthMs = 2_730_000.0, songs = 3)
@@ -102,6 +103,16 @@ class InstructorIntentsTest {
         syncNow()
         assertEquals(emptyList<Any>(), answered()!!["classes"])
         assertNull(store.text)
+    }
+
+    @Test
+    fun `the last sync's word goes with the pairing`() {
+        serve()
+        syncNow()
+        assertEquals("synced", answered()!!["status"])
+        intents.unpair()
+        intents.listClasses { answers += it }
+        assertEquals(mapOf("classes" to emptyList<Any>(), "status" to "unpaired"), answered())
     }
 
     @Test
@@ -182,7 +193,7 @@ class InstructorIntentsTest {
         backend.route = { FakeBackend.error(401, "token_revoked") }
         syncNow()
         // As a clear that failed leaves it: still the account's, with its markers.
-        cache.bind(accountKey(PairingRecord(ORIGIN, Secrets.token(), "coach@example.test")))
+        cache.bind(Accounts.A)
         cache.docs.putAll(docs)
         cache.skippedIds = setOf(id(1), id(7))
         listNow()

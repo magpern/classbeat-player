@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.Calls
 import org.classbeat.player.backend.Json
+import org.classbeat.player.pairing.PairingProtocol
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -27,9 +28,10 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
     private class Stored(val account: String, val cursor: Long, val skipped: Set<String>)
 
     /**
-     * The state file: the account's key, the cursor, then one skipped class id per line. One file, so
-     * one rename commits all three. Null when there is none, or when it is not exactly this (the
-     * earlier format, with no account, too). Throws when it is there and cannot be read: nothing is
+     * The state file: the account id, the cursor, then one skipped class id per line. One file, so one
+     * rename commits all three. Null when there is none, or when it is not exactly this: the earlier
+     * formats, with no account or with a key made from its email, too, so what they hold is never
+     * adopted and the next [bind] wipes it. Throws when it is there and cannot be read: nothing is
      * decided about it then.
      */
     private fun stored(): Stored? {
@@ -37,14 +39,17 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         val lines = stateFile.readText().split("\n")
         val cursor = lines.getOrNull(1)?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
         val ids = lines.drop(2)
-        if (!KEY.matches(lines[0]) || !ids.all(Calls::isClassId)) return null
+        if (!PairingProtocol.isAccountId(lines[0]) || !ids.all(Calls::isClassId)) return null
         return Stored(lines[0], cursor, ids.toSet())
     }
 
     private fun save(s: Stored) = write(stateFile, (listOf(s.account, s.cursor.toString()) + s.skipped.sorted()).joinToString("\n"))
 
+    /** The state, only when it is [account]'s: every write asks this first. */
+    private fun mine(account: String): Stored = stored()?.takeIf { it.account == account } ?: throw ClassCache.NotThisAccount()
+
     override fun bind(account: String): Boolean {
-        require(KEY.matches(account)) { "not an account key" }
+        require(PairingProtocol.isAccountId(account)) { "not an account id" }
         if (stored()?.account == account) return false
         clear()
         save(Stored(account, 0, emptySet()))
@@ -75,22 +80,23 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         return read(File(classes, id + SUFFIX))
     }
 
-    override fun put(id: String, hash: String, text: String) {
+    override fun put(account: String, id: String, hash: String, text: String) {
         require(Calls.isClassId(id)) { "not a class id" }
         check(hashOf(text) == hash) { "the text is not the class" }
-        checkNotNull(stored()) { "no account" }
+        mine(account)
         write(File(classes, id + SUFFIX), text)
     }
 
-    override fun remove(id: String) {
+    override fun remove(account: String, id: String) {
+        mine(account)
         val f = File(classes, id + SUFFIX)
         if (f.exists() && !f.delete()) throw IOException("a class was not removed")
     }
 
-    override fun commit(cursor: Long, skipped: Set<String>) {
+    override fun commit(account: String, cursor: Long, skipped: Set<String>) {
         require(cursor >= 0) { "cursor out of range" }
         require(skipped.all(Calls::isClassId)) { "not a class id" }
-        save(Stored(checkNotNull(stored()) { "no account" }.account, cursor, skipped))
+        save(Stored(mine(account).account, cursor, skipped))
     }
 
     override fun clear() {
@@ -131,7 +137,6 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
 
     private companion object {
         const val SUFFIX = ".json"
-        val KEY = Regex("^[0-9a-f]{64}$")
 
         /** The content hash of canonical text: sha256 over its UTF-8 bytes, as [CanonicalJson.contentHash]. */
         fun hashOf(text: String): String {

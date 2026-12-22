@@ -2,6 +2,7 @@ package org.classbeat.player.classes
 
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
 import org.classbeat.player.fake.FakeClasses.change
@@ -35,16 +36,16 @@ class ExpiredThenPairedAgainTest {
     private val ports = object : PairingPorts by fake {
         override fun forgetCache() = cache.clear()
     }
-    private val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test").text())
+    private val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test", Accounts.A).text())
     private val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-    private val intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused))
-    private var approves = "a@example.test"
+    private val intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+    private var approves = Accounts.A
     private var online = true
 
     private fun route(r: BackendRequest): HttpAnswer = when {
         r.path == "/api/pairing/start" -> FakeBackend.started()
-        r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, approves)
-        r.path == "/api/player/device" -> FakeBackend.device()
+        r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, "a@example.test", approves)
+        r.path == "/api/player/device" -> FakeBackend.device(accountId = if (r.token == tokenA) Accounts.A else approves)
         !online -> HttpAnswer.Unreachable
         r.path.contains("after=0") && r.token == tokenA -> page(4, false, change(id(1), 2, alpha))
         r.path.contains("after=0") -> page(9, false, change(id(3), 9, bravo))
@@ -77,8 +78,8 @@ class ExpiredThenPairedAgainTest {
         assertEquals("expired", sync()["status"])
     }
 
-    private fun pairAgain(email: String, unpairFirst: Boolean = false) {
-        approves = email
+    private fun pairAgain(account: String, unpairFirst: Boolean = false) {
+        approves = account
         if (unpairFirst) pairing.unpair()
         pairing.begin()
         backend.flush()
@@ -87,9 +88,9 @@ class ExpiredThenPairedAgainTest {
         assertEquals(tokenB, pairing.credential()!!.token)
     }
 
-    private fun check(email: String, unpairFirst: Boolean, offline: Boolean, kept: List<String>, after: List<String>) {
+    private fun check(account: String, unpairFirst: Boolean, offline: Boolean, kept: List<String>, after: List<String>) {
         expired()
-        pairAgain(email, unpairFirst)
+        pairAgain(account, unpairFirst)
         val first = list()
         assertEquals("syncing", first["status"])
         assertEquals(kept, titles(first))
@@ -103,17 +104,17 @@ class ExpiredThenPairedAgainTest {
     }
 
     @Test
-    fun `the same account paired again after expiring starts at syncing, online`() = check("a@example.test", false, false, listOf("Alpha"), listOf("Alpha"))
+    fun `the same account paired again after expiring starts at syncing, online`() = check(Accounts.A, false, false, listOf("Alpha"), listOf("Alpha"))
 
     @Test
-    fun `the same account paired again after expiring starts at syncing, offline, classes kept`() = check("a@example.test", false, true, listOf("Alpha"), listOf("Alpha"))
+    fun `the same account paired again after expiring starts at syncing, offline, classes kept`() = check(Accounts.A, false, true, listOf("Alpha"), listOf("Alpha"))
 
     @Test
-    fun `another account after expiring starts at syncing with none of the first's classes, online`() = check("b@example.test", false, false, emptyList(), listOf("Bravo"))
+    fun `another account after expiring starts at syncing with none of the first's classes, online`() = check(Accounts.B, false, false, emptyList(), listOf("Bravo"))
 
     @Test
-    fun `another account after expiring starts at syncing, offline`() = check("b@example.test", false, true, emptyList(), emptyList())
+    fun `another account after expiring starts at syncing, offline`() = check(Accounts.B, false, true, emptyList(), emptyList())
 
     @Test
-    fun `unpaired then paired again starts at syncing`() = check("a@example.test", true, false, emptyList(), listOf("Bravo"))
+    fun `unpaired then paired again starts at syncing`() = check(Accounts.A, true, false, emptyList(), listOf("Bravo"))
 }
