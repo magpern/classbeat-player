@@ -160,6 +160,20 @@ def test_a_device_gets_only_its_own_accounts_id_whatever_it_sends(site: Site) ->
     assert (paired["email"], paired["account_id"]) == (A, a_id)
 
 
+def test_each_accounts_pairing_and_device_answers_carry_its_own_id(site: Site) -> None:
+    emails = [A, B, "c@example.test"]
+    browsers = {email: _signed_in(site, email) for email in emails}
+    ids = {email: _row_id(site, email) for email in emails}
+    assert len(set(ids.values())) == len(emails)
+    # The middle account, then the first, then the last, so neither the oldest nor the newest
+    # account's id (nor the first or last one paired) can pass for every answer.
+    for email in (B, A, "c@example.test", B):
+        paired = _valid("token", _collect(site, browsers[email]))
+        assert (paired["email"], paired["account_id"]) == (email, ids[email])
+        own = _valid("device", _own(site, paired["device_token"]))
+        assert own["account_id"] == ids[email]
+
+
 def test_a_revoked_device_gets_no_id(site: Site) -> None:
     browser = _signed_in(site, A)
     paired = _collect(site, browser).json()
