@@ -101,7 +101,7 @@ const room = createRoomWindow({
 // The room window's phone-remote slot: absent until the live client is set up, then joined to it
 // (#202). Its Phone remote button is the instructor's request; nothing starts it by itself.
 let remote: RoomRemote = NO_REMOTE;
-const pinned = (): boolean => (sync?.view().pinned ?? null) !== null;
+const pinned = (): boolean => sync?.playing() ?? false;
 // Whether the main window is on the class list, as the shell asked for it: set when the shell starts
 // a page load, so a command right after "Class list" already sees the list (the URL changes only
 // when the load commits). A navigation the shell did not ask for updates it when it commits.

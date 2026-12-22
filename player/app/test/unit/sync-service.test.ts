@@ -296,7 +296,8 @@ test("the class list gives nothing of one account under another's pairing: Ann's
   credential = credentialOf(BOB);
   s.syncNow();
   await settle();
-  assert.equal(s.view().classes, 1, "Ann's class is still held for the snapshot that plays");
+  assert.equal(s.playing(), true, "Ann's class still plays");
+  assert.deepEqual([s.view().classes, s.view().pinned], [0, null], "and nothing of it is in Bob's view");
   assert.deepEqual(s.list(), []);
   s.unpin();
   assert.deepEqual(s.list(), []);

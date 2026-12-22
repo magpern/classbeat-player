@@ -60,8 +60,13 @@ interface Run {
 }
 
 export interface SyncState {
-  /** Whose classes the cache holds, or null. */
+  /** Whose classes the cache on disk holds, or null: set by the cursor on disk. */
   readonly account: string | null;
+  /**
+   * Whose everything here is, also before a first cursor is on disk: the loaded cache's account, then
+   * the last run's. Null only while nothing here is any account's. `account`, when set, is the same.
+   */
+  readonly owner: string | null;
   /** The cursor on disk. */
   readonly cursor: number;
   /** The cached classes: id to content hash. */
@@ -93,20 +98,20 @@ export interface SyncState {
 const EMPTY: ReadonlyMap<string, string> = new Map();
 const NONE: ReadonlySet<string> = new Set();
 const NO_STAMPS: ReadonlyMap<string, string> = new Map();
-export const INITIAL: SyncState = { account: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, lasting: false, run: null, runs: 0, failures: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
+export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, lasting: false, run: null, runs: 0, failures: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
 
 const stay = (state: SyncState): Step => ({ state, effects: [] });
 const later = (state: SyncState, at: number, effects: readonly Effect[] = []): Step => ({ state, effects: [...effects, { do: "wake", at }] });
 
-/** The cache emptied: nothing held, no account, no cursor. The pin and the counters stay. */
-const emptied = (s: SyncState): SyncState => ({ ...s, account: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, run: null, wipeAfterPin: false });
+/** The cache emptied: nothing held, no account, no cursor, no status of a sync. The pin and the counters stay. */
+const emptied = (s: SyncState): SyncState => ({ ...s, account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, run: null, status: "unpaired", wipeAfterPin: false });
 
 /** Forget the cache now and ask the edge to delete it; it counts as gone only once `wiped` says so. */
 const wiping = (s: SyncState): Step => ({ state: { ...emptied(s), wipePending: true }, effects: [{ do: "wipe" }] });
 
 function newRun(s: SyncState, account: string, full: boolean): Step {
   const run: Run = { id: s.runs + 1, account, full, after: full ? 0 : s.cursor, page: null, todo: [], committed: false, seen: new Set(), wait: { for: "list" } };
-  return { state: { ...s, runs: run.id, run, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
+  return { state: { ...s, owner: account, runs: run.id, run, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
 }
 
 function due(s: SyncState, c: Credential | null, now: number): Step {
@@ -117,8 +122,10 @@ function due(s: SyncState, c: Credential | null, now: number): Step {
   if (s.unread) return { state: s, effects: [{ do: "load" }] };
   if (c === null) return later({ ...s, status: "unpaired" }, now + SYNC_EVERY_MS);
   if (c.expired) return later({ ...s, status: "expired" }, now + SYNC_EVERY_MS);
-  // A cache of another account (or of none recorded) is never shown to this one.
-  if (s.account !== c.account && (s.account !== null || s.held.size > 0)) {
+  // What is here is another account's (or classes of none recorded): never shown to this one, nor
+  // saved as its own. The owner is asked, not the cursor's account: a run that stopped before its
+  // first cursor leaves skip markers and classes that no account is on disk for.
+  if (s.owner !== c.account && (s.owner !== null || s.held.size > 0)) {
     if (s.pinned !== null) return stay({ ...s, wipeAfterPin: true, status: "unpaired" });
     // Synced from 0 once the wipe is reported done.
     return wiping(s);
@@ -236,7 +243,7 @@ export function step(s: SyncState, e: SyncEvent, now: number): Step {
       const read: SyncState = { ...s, unread: false, status: "unpaired", failures: 0, lasting: false };
       // A wipe asked before the cache was read, or left unfinished on disk, holds nothing.
       if (s.wipePending || e.wipePending) return stay({ ...emptied(read), wipePending: true });
-      return stay({ ...read, account: e.account, cursor: e.cursor, held: e.held, published: e.published, notUpdated: e.skipped ?? NONE });
+      return stay({ ...read, account: e.account, owner: e.account, cursor: e.cursor, held: e.held, published: e.published, notUpdated: e.skipped });
     }
     case "unreadable": {
       // The files stay as they are; the read is tried again after the fault backoff.

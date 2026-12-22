@@ -6,13 +6,14 @@ import { test } from "node:test";
 import type { Change, FetchResult, ListResult } from "../../src/core/sync/answers.ts";
 import { INITIAL, step } from "../../src/core/sync/sync-model.ts";
 import type { Credential, Effect, SyncEvent, SyncState } from "../../src/core/sync/sync-model.ts";
-import { syncView } from "../../src/core/sync/view.ts";
+import { syncView, viewFor } from "../../src/core/sync/view.ts";
 import { ID_A, ID_B, ID_C, STAMP } from "./sync-fixtures.ts";
 
 const ACCOUNT = "a".repeat(64);
 const H1 = `sha256:${"1".repeat(64)}`;
 const H2 = `sha256:${"2".repeat(64)}`;
 const PAIRED: Credential = { account: ACCOUNT, expired: false };
+const OTHER: Credential = { account: "b".repeat(64), expired: false };
 const cls = (id: string, position: number, hash = H1): Change => ({ id, removed: false, hash, publishedAt: STAMP, position });
 const gone = (id: string, position: number): Change => ({ id, removed: true, hash: null, publishedAt: STAMP, position });
 const pageOf = (changes: Change[], cursor: number, more = false): ListResult => ({ kind: "page", changes, cursor, more });
@@ -20,7 +21,7 @@ const unusable: FetchResult = { kind: "unusable" };
 const kept = (hash: string): FetchResult => ({ kind: "class", hash, document: { format_version: "1.0" } });
 
 /** The model at rest after a load: `held` classes and `skipped` markers on disk at `cursor`. */
-function rig(held: [string, string][], skipped: string[], cursor = 1) {
+function rig(held: [string, string][], skipped: string[], cursor = 1, account: string | null = ACCOUNT) {
   let state: SyncState = INITIAL;
   let effects: readonly Effect[] = [];
   const send = (e: SyncEvent): readonly Effect[] => {
@@ -51,7 +52,7 @@ function rig(held: [string, string][], skipped: string[], cursor = 1) {
     },
     view: () => syncView(state),
   };
-  send({ type: "loaded", account: ACCOUNT, cursor, held: new Map(held), published: new Map(), skipped: new Set(skipped), wipePending: false });
+  send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), skipped: new Set(skipped), wipePending: false });
   send({ type: "due", credential: PAIRED });
   return r;
 }
@@ -171,7 +172,39 @@ test("a wipe, the pairing ending and another account's cache clear every marker"
   forgotten.send({ type: "forgotten" });
   assert.equal(forgotten.state.notUpdated.size, 0);
   assert.equal(forgotten.view().incomplete, false);
-  const other = rig([[ID_A, H1]], [ID_B]);
-  other.send({ type: "forgotten" });
-  assert.equal(other.view().incomplete, false);
+  const other = rig([[ID_A, H1]], [ID_A, ID_B]);
+  other.listed(pageOf([], 1));
+  other.drain();
+  assert.deepEqual([...other.state.notUpdated], [ID_A, ID_B]);
+  assert.deepEqual(other.send({ type: "due", credential: OTHER }), [{ do: "wipe" }]);
+  assert.equal(other.state.notUpdated.size, 0);
+  assert.equal(other.state.held.size, 0);
+  other.send({ type: "wiped", ok: true });
+  assert.deepEqual(other.send({ type: "due", credential: OTHER }), [{ do: "list", run: 2, after: 0 }]);
+  assert.deepEqual(other.listed(pageOf([], 0)), [{ do: "commit", run: 2, account: OTHER.account, cursor: 0, skipped: [] }]);
+});
+
+for (const [how, answer] of [["a page", pageOf([], 0)], ["no answer", { kind: "offline" }]] as const)
+  test(`markers of a first page that stopped before its cursor never pass to another account (${how})`, () => {
+    const r = rig([], [], 0, null);
+    r.listed(pageOf([cls(ID_A, 1), cls(ID_B, 2)], 2));
+    r.fetched(ID_A, unusable);
+    r.fetched(ID_B, { kind: "expired" });
+    assert.deepEqual([r.state.account, r.state.owner, [...r.state.notUpdated]], [null, ACCOUNT, [ID_A]]);
+    // Expired, then no pairing at all, then another account's: the markers go before its first run.
+    r.send({ type: "due", credential: null });
+    assert.deepEqual(r.send({ type: "due", credential: OTHER }), [{ do: "wipe" }]);
+    assert.deepEqual([r.state.owner, r.state.status, r.state.notUpdated.size], [null, "unpaired", 0]);
+    r.send({ type: "wiped", ok: true });
+    r.send({ type: "due", credential: OTHER });
+    const out = r.listed(answer);
+    if (answer.kind === "page") assert.deepEqual(out, [{ do: "commit", run: 2, account: OTHER.account, cursor: 0, skipped: [] }]);
+    assert.equal(r.view().incomplete, false);
+  });
+
+test("another account's view of the state is that of a sync not begun; the account's own, and no pairing's, are the state's", () => {
+  const r = rig([[ID_A, H1]], [ID_A, ID_B]);
+  assert.deepEqual(viewFor(r.state, OTHER.account), syncView(INITIAL));
+  assert.deepEqual(viewFor(r.state, ACCOUNT), r.view());
+  assert.deepEqual(viewFor(r.state, null), r.view());
 });

@@ -12,7 +12,7 @@ import type { NamedMixes } from "../../core/sync/named-policy.ts";
 import { classListView } from "../../core/sync/class-list.ts";
 import type { ClassRow } from "../../core/sync/class-list.ts";
 import { lastingFault } from "../../core/sync/fault-policy.ts";
-import { syncView } from "../../core/sync/view.ts";
+import { viewFor } from "../../core/sync/view.ts";
 import type { SyncView } from "../../core/sync/view.ts";
 import type { HttpAnswer } from "../../core/pairing/protocol.ts";
 import type { BackendCall, BackendRequest } from "../pairing/http.ts";
@@ -52,7 +52,10 @@ export interface SyncService {
   syncNow(): void;
   /** The pairing ended (its token is already deleted): the cache is wiped, after any class being played. */
   forgotten(): void;
+  /** What the window may know, for the account paired now: nothing of another account's (core/sync/view.ts). */
   view(): SyncView;
+  /** A class is being played, whoever is paired: for the shell's own decisions (the room window, the update gate), never for a window. */
+  playing(): boolean;
   /** The class list's rows: one per cached class that reads back with its hash, in title order. */
   list(): readonly ClassRow[];
   /** The Swedebeat mix ids the class list's classes name (core/mix/keep-policy.ts); nothing else of a document leaves. */
@@ -100,11 +103,23 @@ export function createSyncService(d: SyncDeps): SyncService {
     const c = d.credential();
     return c !== null && !c.expired && state.run?.id === run && state.run.account === c.account ? c : null;
   };
-  const ask = (c: SyncCredential, req: Omit<BackendRequest, "origin" | "token" | "method">, then: (a: HttpAnswer) => SyncEvent): void => {
+  /** Another pairing has taken the place of the one a request was sent with. */
+  const replaced = (sent: SyncCredential): boolean => {
+    const c = d.credential();
+    return c !== null && (c.account !== sent.account || c.token !== sent.token);
+  };
+  const ask = (run: number, c: SyncCredential, req: Omit<BackendRequest, "origin" | "token" | "method">, then: (a: HttpAnswer) => SyncEvent): void => {
     void d
       .call({ ...req, origin: c.origin, method: "GET", token: c.token })
       .catch((): HttpAnswer => ({ kind: "unreachable" }))
-      .then((a) => dispatch(then(a)));
+      .then((a) => {
+        if (!replaced(c)) return dispatch(then(a));
+        // The answer is about the old pairing: nothing of it is kept, and what it says of its token
+        // is not reported, since the report would be taken as the new one's. Sync starts again at once.
+        if (state.run?.id !== run) return;
+        dispatch(then({ kind: "unreachable" }));
+        due();
+      });
   };
   /** A write to the cache; its result goes back in as `written`. */
   const write = (run: number, fn: () => void): void => {
@@ -139,12 +154,12 @@ export function createSyncService(d: SyncDeps): SyncService {
       case "list": {
         const c = credentialFor(e.run);
         if (c === null) return dispatch({ type: "listed", run: e.run, answer: { kind: "unexpected" } });
-        return ask(c, { path: `/api/player/changes?after=${e.after}&limit=${PAGE_SIZE}`, maxBodyBytes: MAX_PAGE_ANSWER_BYTES }, (a) => ({ type: "listed", run: e.run, answer: parseChanges(a, e.after) }));
+        return ask(e.run, c, { path: `/api/player/changes?after=${e.after}&limit=${PAGE_SIZE}`, maxBodyBytes: MAX_PAGE_ANSWER_BYTES }, (a) => ({ type: "listed", run: e.run, answer: parseChanges(a, e.after) }));
       }
       case "fetch": {
         const c = credentialFor(e.run);
         if (c === null || !isClassId(e.id)) return dispatch({ type: "fetched", run: e.run, id: e.id, answer: { kind: "unexpected" } });
-        return ask(c, { path: `/api/player/classes/${e.id}`, maxBodyBytes: MAX_CLASS_ANSWER_BYTES }, (a) => ({ type: "fetched", run: e.run, id: e.id, answer: parseClass(a, e.id, classSchema) }));
+        return ask(e.run, c, { path: `/api/player/classes/${e.id}`, maxBodyBytes: MAX_CLASS_ANSWER_BYTES }, (a) => ({ type: "fetched", run: e.run, id: e.id, answer: parseClass(a, e.id, classSchema) }));
       }
       case "keep":
         return write(e.run, () => d.cache.keep(e.account, e.id, e.hash, e.document, e.publishedAt));
@@ -233,7 +248,8 @@ export function createSyncService(d: SyncDeps): SyncService {
     forgotten() {
       dispatch({ type: "forgotten" });
     },
-    view: () => syncView(state),
+    view: () => viewFor(state, d.credential()?.account ?? null),
+    playing: () => state.pinned !== null,
     list: () => classListView(state, listed()),
     mixes: () => mixesNamed(listed().values()),
     named: () => namedMixes(state, d.credential()?.account ?? null, listed),

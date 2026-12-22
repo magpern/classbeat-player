@@ -21,7 +21,7 @@ export type Effect =
 
 export type SyncEvent =
   /** The cache on disk at start; `wipePending` when an earlier wipe did not finish. */
-  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped?: ReadonlySet<string>; readonly wipePending: boolean }
+  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly wipePending: boolean }
   /** The cache could not be read: a disk fault, not a cache shown to be another account's. */
   | { readonly type: "unreadable"; readonly lasting: boolean }
   | { readonly type: "due"; readonly credential: Credential | null }

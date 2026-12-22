@@ -49,7 +49,7 @@ function rig(held: [string, string][] = [], cursor = 0, account: string | null =
     wiped: (ok = true) => r.send({ type: "wiped", ok }),
     held: () => Object.fromEntries(state.held),
   };
-  r.send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), wipePending });
+  r.send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), skipped: new Set(), wipePending });
   return r;
 }
 
@@ -246,7 +246,7 @@ test("a wipe left unfinished on disk, or asked before the cache was read, is don
   assert.deepEqual(r.send({ type: "due", credential: PAIRED }), [{ do: "list", run: 1, after: 0 }]);
   // The pairing ended before the cache was read: what is on disk is not loaded as held.
   let state = step(INITIAL, { type: "forgotten" }, 0).state;
-  state = step(state, { type: "loaded", account: ACCOUNT, cursor: 3, held: new Map([[ID_A, H1]]), published: new Map(), wipePending: false }, 0).state;
+  state = step(state, { type: "loaded", account: ACCOUNT, cursor: 3, held: new Map([[ID_A, H1]]), published: new Map(), skipped: new Set(), wipePending: false }, 0).state;
   assert.equal(state.held.size, 0);
   assert.equal(state.wipePending, true);
   assert.deepEqual(step(state, { type: "due", credential: PAIRED }, 0).effects, [{ do: "wipe" }]);
@@ -336,6 +336,6 @@ test("answers for another run, another class or nothing asked are ignored; one s
   r.listed(pageOf([cls(ID_A, 1)], 1));
   assert.deepEqual(r.fetched(ID_B, kept()), []);
   assert.deepEqual(r.written(), []);
-  assert.deepEqual(r.send({ type: "loaded", account: OTHER, cursor: 9, held: new Map(), published: new Map(), wipePending: false }), []);
+  assert.deepEqual(r.send({ type: "loaded", account: OTHER, cursor: 9, held: new Map(), published: new Map(), skipped: new Set(), wipePending: false }), []);
   assert.equal(r.state.cursor, 0);
 });

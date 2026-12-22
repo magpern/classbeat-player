@@ -1,5 +1,6 @@
 // What the window may know about class sync. Pure. No token, no document, no account key. While
 // the status is "unavailable" the cache could not be read: its files are kept, none is shown.
+import { INITIAL } from "./sync-model.ts";
 import type { Status, SyncState } from "./sync-model.ts";
 
 export interface SyncView {
@@ -44,3 +45,10 @@ export function syncView(s: SyncState): SyncView {
     pinned: p === null ? null : { id: p.id, after },
   };
 }
+
+/**
+ * The view for the account paired now (`paired`, or null when there is none to tell otherwise). While
+ * the state is still another account's, before sync has wiped it, the view is the one of a sync that
+ * has not begun: no field of it comes from that state.
+ */
+export const viewFor = (s: SyncState, paired: string | null): SyncView => syncView(paired !== null && s.owner !== null && s.owner !== paired ? INITIAL : s);

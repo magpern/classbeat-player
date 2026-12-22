@@ -28,7 +28,7 @@ function fresh() {
     },
   };
 }
-const loaded = (wipePending = false): SyncEvent => ({ type: "loaded", account: ACCOUNT, cursor: 4, held: new Map([[ID_A, H1]]), published: new Map(), wipePending });
+const loaded = (wipePending = false): SyncEvent => ({ type: "loaded", account: ACCOUNT, cursor: 4, held: new Map([[ID_A, H1]]), published: new Map(), skipped: new Set(), wipePending });
 
 test("before the cache is read nothing is asked of the server and nothing plays: the cache is read first", () => {
   const r = fresh();
