@@ -46,12 +46,32 @@ add('no-lock', 'app-modes.md', 'App: a screen lock is needed', 'State: "Switch t
   stack(key('set_lock', 'Set a screen lock', { main: true, full: true }), key('stay_rider', 'Stay in rider mode', { full: true })))));
 
 const CLASSES = [['Tempo builder', '45 min · 11 songs'], ['Hill repeats', '50 min · 12 songs'], ['Friday recovery ride', '30 min · 8 songs']];
-const row = ([t, f]) => `<button class="key row" data-action="open_class"><span class="kl" data-tier="minor" data-lines="2">${A.esc(t)}</span><span class="kh" data-tier="label">${A.esc(f)}</span></button>`;
+const row = ([t, f, extra]) => `<button class="key row" data-action="open_class"><span class="kl" data-tier="minor" data-lines="2">${A.esc(t)}</span><span class="kh" data-tier="label">${A.esc(f)}</span>${extra ? `<span class="kh" data-tier="label" data-lines="3">${A.esc(extra)}</span>` : ''}</button>`;
 // "Unpair this phone": an outlined key (64 px high, words at --c-minor) on the status row.
 const unpairKey = '<button class="key quiet" data-action="unpair"><span class="kl" data-tier="minor" data-lines="2">Unpair this phone</span></button>';
 add('instructor-start', 'app-modes.md', 'App: instructor mode', 'State: instructor mode after the screen lock, the class list (class-list.md, laid out for the phone) and the mode strip. "Unpair this phone" is on the status row. No strip while a class is open.',
   page(mode('Instructor mode') + h1('Classes') + `<div class="status">${T('label', 'Up to date', 1, ' class="ok"')}${unpairKey}</div>`,
     `<div class="rows">${CLASSES.map(row).join('')}</div>` + strip('Switch to rider mode')));
+
+add('instructor-start-older-copy', 'app-modes.md', 'App: instructor mode, older copy shown', 'State: a newer version of one class was rejected and a verified copy is cached: the key carries one more line, the status stays "Up to date", the class still opens.',
+  page(mode('Instructor mode') + h1('Classes') + `<div class="status">${T('label', 'Up to date', 1, ' class="ok"')}${unpairKey}</div>`,
+    `<div class="rows">${[CLASSES[0], [...CLASSES[1], 'Could not be updated: older copy shown'], CLASSES[2]].map(row).join('')}</div>` + strip('Switch to rider mode')));
+
+add('instructor-start-expired-incomplete', 'app-modes.md', 'App: instructor mode, pairing ran out, list incomplete', 'State: the pairing ran out and a class could not be loaded with no verified copy: the plate keeps its place and the one detail line sits under it. The status line stays hidden.',
+  page(mode('Instructor mode') + h1('Classes') + `<div class="status">${unpairKey}</div>`
+    + plate('The pairing has run out', 'Pair again to get new and changed classes. Saved classes still play.').replace(/<\/div>$/, key('pair_again', 'Pair again') + '</div>')
+    + p('Not every class could be loaded. The classes shown still play.', true),
+    `<div class="rows">${CLASSES.slice(0, 1).map(row).join('')}</div>` + strip('Switch to rider mode')), { form: true });
+
+// A class was rejected as unusable and no verified copy exists (class-list.md "List incomplete"): the status line says so in place of "Up to date".
+const incompleteStatus = `<div class="status">${T('label', 'List incomplete', 1, ' class="away"')}${unpairKey}</div>`;
+add('instructor-start-incomplete', 'app-modes.md', 'App: instructor mode, list incomplete', 'State: a class could not be loaded and no verified copy exists; the saved classes stay. The status line reads "List incomplete" with one line of detail, in place of "Up to date". Nothing of the rejected class is shown.',
+  page(mode('Instructor mode') + h1('Classes') + incompleteStatus + p('Not every class could be loaded. The classes shown still play.', true),
+    `<div class="rows">${CLASSES.slice(0, 2).map(row).join('')}</div>` + strip('Switch to rider mode')));
+
+add('instructor-start-incomplete-empty', 'app-modes.md', 'App: instructor mode, list incomplete, no classes', 'State: as the one above with no class to show: the words say what is wrong where an empty list would otherwise say nothing. No placeholder row.',
+  page(mode('Instructor mode') + h1('Classes') + incompleteStatus + p('Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly.', true),
+    strip('Switch to rider mode')));
 
 // The pairing ran out (class-list.md "Pairing ran out"): the plate stands in for the status line.
 add('instructor-start-expired', 'app-modes.md', 'App: instructor mode, pairing ran out', 'State: the saved classes stay; the server said the token expired. The plate carries the words and "Pair again"; the status line is hidden. The mock-up shows two classes so that it fits at every size; with three classes at 360x640 the page scrolls (app-modes.md, A8 note).',
