@@ -280,8 +280,8 @@ test("revoked while a class plays: the wipe waits for the class to end, and noth
   const r = rig([[ID_A, H1]], 1);
   r.send({ type: "pin", id: ID_A, hash: H1 });
   r.send({ type: "due", credential: PAIRED });
-  assert.deepEqual(r.listed({ kind: "gone" }), [{ do: "report", kind: "gone" }]);
-  assert.deepEqual(r.send({ type: "forgotten" }), []);
+  assert.deepEqual(r.listed({ kind: "gone" }), [{ do: "report", kind: "gone" }, { do: "mark" }]);
+  assert.deepEqual(r.send({ type: "forgotten" }), [{ do: "mark" }]);
   assert.deepEqual(r.send({ type: "due", credential: PAIRED }), []);
   // Nothing new is pinned while the wipe waits.
   r.send({ type: "pin", id: ID_A, hash: H1 });
@@ -296,7 +296,7 @@ test("revoked while a class plays: the wipe waits for the class to end, and noth
 test("another account's pairing while a class plays: wiped once it ends, then synced from 0", () => {
   const r = rig([[ID_A, H1]], 1);
   r.send({ type: "pin", id: ID_A, hash: H1 });
-  assert.deepEqual(r.send({ type: "due", credential: { account: OTHER, expired: false } }), []);
+  assert.deepEqual(r.send({ type: "due", credential: { account: OTHER, expired: false } }), [{ do: "mark" }]);
   assert.deepEqual(r.send({ type: "unpin" }), [{ do: "wipe" }]);
   // Not synced until the wipe is done.
   assert.deepEqual(r.send({ type: "due", credential: { account: OTHER, expired: false } }), [{ do: "wipe" }]);

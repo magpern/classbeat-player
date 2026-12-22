@@ -111,6 +111,9 @@ const emptied = (s: SyncState): SyncState => ({ ...s, account: null, owner: null
 /** Forget the cache now and ask the edge to delete it; it counts as gone only once `wiped` says so. */
 const wiping = (s: SyncState): Step => ({ state: { ...emptied(s), wipePending: true }, effects: [{ do: "wipe" }] });
 
+/** The same while a class plays: it goes on, and the wipe follows its end, or comes first at the next start. */
+const wipeLater = (s: SyncState): Step => ({ state: { ...s, wipeAfterPin: true }, effects: [{ do: "mark" }] });
+
 function newRun(s: SyncState, account: string, full: boolean): Step {
   const run: Run = { id: s.runs + 1, account, full, after: full ? 0 : s.cursor, page: null, todo: [], committed: false, seen: new Set(), wait: { for: "list" } };
   return { state: { ...s, owner: account, runs: run.id, run, asks: 0, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
@@ -130,7 +133,7 @@ function due(s: SyncState, c: Credential | null, now: number): Step {
   // saved as its own. The owner is asked, not the cursor's account: a run that stopped before its
   // first cursor leaves skip markers and classes that no account is on disk for.
   if (s.owner !== c.account && (s.owner !== null || s.held.size > 0)) {
-    if (s.pinned !== null) return stay({ ...s, wipeAfterPin: true, status: "unpaired" });
+    if (s.pinned !== null) return wipeLater({ ...s, status: "unpaired" });
     // Synced from 0 once the wipe is reported done.
     return wiping(s);
   }
@@ -140,7 +143,7 @@ function due(s: SyncState, c: Credential | null, now: number): Step {
 /** The pairing is gone: wipe now, or once the class being played has ended. */
 function forgotten(s: SyncState): Step {
   const ended: SyncState = { ...s, run: null, status: "unpaired" };
-  if (s.pinned !== null) return stay({ ...ended, wipeAfterPin: true });
+  if (s.pinned !== null) return wipeLater(ended);
   return wiping(ended);
 }
 

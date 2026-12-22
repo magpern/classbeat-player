@@ -5,7 +5,6 @@
 // unfinished. No network beyond 127.0.0.1, and nothing is logged.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import type { RmOptions } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { recordText } from "../../src/core/pairing/record.ts";
+import { deleteInside } from "../../src/main/safe-delete.ts";
 import { classCache, CLASSES_DIR, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { createBackendCall } from "../../src/main/pairing/http.ts";
 import { memoryStore } from "../../src/main/pairing/keychain.ts";
@@ -108,7 +108,7 @@ function pairAs(email: string | null): void {
 }
 
 /** A new app on the same folder, as after a restart: a new pairing (see `pairAs`) and sync, not started. */
-function freshApp(email: string | null = "ann@example.test", remove?: (path: string, options?: RmOptions) => void): void {
+function freshApp(email: string | null = "ann@example.test", remove?: (root: string, path: string) => void): void {
   sync?.stop();
   pairAs(email);
   sync = createSyncService({
@@ -292,9 +292,9 @@ test("offline: the server gone away deletes nothing and the cache still plays", 
 
 /** Deleting the cached classes fails while `locked` is set, as a file held open does on Windows. */
 const lock = { locked: false };
-const lockable = (path: string, options?: RmOptions): void => {
+const lockable = (root: string, path: string): void => {
   if (lock.locked && path.endsWith(CLASSES_DIR)) throw new Error("EBUSY");
-  rmSync(path, options);
+  deleteInside(root, path);
 };
 /** What sync asked of the server (the pairing's own device check aside). */
 const synced = (): string[] => [...listedAfter(), ...fetchedIds()];

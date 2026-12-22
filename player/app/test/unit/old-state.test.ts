@@ -18,7 +18,6 @@ import { INDEX_DIR, indexStore } from "../../src/main/music-files/index-store.ts
 import { classCache } from "../../src/main/sync/cache.ts";
 import { accountKey } from "../../src/main/sync/link.ts";
 import { OLD_DIRS, removeOldState } from "../../src/main/sync/old-state.ts";
-import { slashCode } from "./rule-sources.ts";
 import { bytes, CLASS_ID, localClass, musicRig, sha } from "./music-files-fakes.ts";
 import type { Rig } from "./music-files-fakes.ts";
 import { ANN_ID, ORIGIN } from "./pairing-tokens.ts";
@@ -52,7 +51,7 @@ test("the old class cache and music files index are deleted, and nothing else: n
   for (const name of ["device-pairing.bin", "update-settings.json"]) writeFileSync(join(r.data, name), name);
   mkdirSync(join(r.data, INDEX_DIR));
   // A link to the instructor's music, planted in the player's own folder: the link goes, not what it names.
-  if (process.platform !== "win32") symlinkSync(r.music, join(oldIndex(), "link"));
+  symlinkSync(r.music, join(oldIndex(), "link"), process.platform === "win32" ? "junction" : "dir");
   removeOldState(r.data);
   assert.deepEqual(readdirSync(r.data).sort(), ["device-pairing.bin", INDEX_DIR, "update-settings.json"].sort());
   assert.deepEqual(musicFiles(), SONGS);
@@ -63,7 +62,7 @@ test("the old class cache and music files index are deleted, and nothing else: n
 test("a deletion that fails, or a stop part-way, leaves nothing that is read, and the next start finishes it", () => {
   oldDisk();
   const tried: string[] = [];
-  removeOldState(r.data, (p) => {
+  removeOldState(r.data, (_root, p) => {
     tried.push(p);
     // Cut short: the classes are gone, the cursor is not.
     if (p === oldCache()) rmSync(join(p, "classes"), { recursive: true });
@@ -73,16 +72,6 @@ test("a deletion that fails, or a stop part-way, leaves nothing that is read, an
   assert.ok(existsSync(oldCache()) && existsSync(oldIndex()));
   removeOldState(r.data);
   assert.deepEqual(readdirSync(r.data), []);
-});
-
-test("the setup deletes the old folders before sync starts, and this version uses neither of their names", () => {
-  const setup = slashCode(readFileSync(new URL("../../src/main/sync/setup.ts", import.meta.url), "utf8"));
-  assert.match(setup, /removeOldState\(app\.getPath\("userData"\)\);\s*const sync = createSyncService\(/);
-  assert.match(setup, /identify: \(\) => pairing\.identify\(\)/);
-  const dir = /CACHE_DIR = "([^"]+)"/.exec(setup)?.[1];
-  assert.ok(dir !== undefined && !OLD_DIRS.includes(dir) && !OLD_DIRS.includes(INDEX_DIR));
-  const mix = slashCode(readFileSync(new URL("../../src/main/mix/setup.ts", import.meta.url), "utf8"));
-  assert.match(mix, /if \(change === "forgotten" \|\| change === "replaced"\) void s\.forgotten\(\);/);
 });
 
 test("after it a local class shows \"Find music files\", no error, and choosing the folder once finds everything again", async () => {

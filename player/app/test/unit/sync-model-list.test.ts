@@ -129,6 +129,7 @@ test("a wipe waiting for the class being played to end is not shown as wiping: t
   r.send({ type: "pin", id: ID_A, hash: H1 });
   r.send({ type: "forgotten" });
   assert.equal(r.state.wipeAfterPin, true);
+  assert.deepEqual(r.effects, [{ do: "mark" }], "recorded on disk at once, for a start before the class ends");
   assert.equal(syncView(r.state).wiping, false);
   assert.equal(syncView(r.state).status, "unpaired");
 });

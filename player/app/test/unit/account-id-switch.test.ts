@@ -3,7 +3,7 @@
 // memory and a manual timer. A device paired before the id existed, an older server, two accounts
 // with one email, another id for the same token, and a stop part-way. No network, no real account.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -19,7 +19,7 @@ import { memoryStore } from "../../src/main/pairing/keychain.ts";
 import type { SecretStore } from "../../src/main/pairing/keychain.ts";
 import { createPairingService } from "../../src/main/pairing/service.ts";
 import type { PairingChange, PairingService } from "../../src/main/pairing/service.ts";
-import { classCache } from "../../src/main/sync/cache.ts";
+import { classCache, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { accountKey, credentialOf, linkAndStart } from "../../src/main/sync/link.ts";
 import { createSyncService } from "../../src/main/sync/service.ts";
 import type { SyncService } from "../../src/main/sync/service.ts";
@@ -313,6 +313,63 @@ test("another id that the keychain refuses: everything stored is wiped all the s
   const a = await start();
   assert.deepEqual([a.changes, a.words(), existsSync(cacheDir()), existsSync(indexDir())], [["replaced"], FIRST_SYNC, false, false]);
   store = real;
+});
+
+/** Another id arrives while Ann's class plays, the keychain refuses it, and the app quits with the class still playing. */
+async function refusedWhilePlaying(fault: () => unknown): Promise<void> {
+  const token = await annsEarlierRun();
+  fault();
+  let release = (): void => undefined;
+  gate = new Promise((r) => (release = r));
+  const real = store;
+  store = { ...real, save: () => assert.fail("locked") };
+  const a = await start();
+  const playing = a.sync.pin(ID_A);
+  assert.ok(playing !== null);
+  holders.set(token, { id: BOB_ID, title: null });
+  release();
+  await settle();
+  await a.wake();
+  assert.deepEqual([a.changes, kept()], [["replaced"], ANN_ID], "the record still names Ann");
+  assert.equal(a.sync.playing(), true, "the class goes on");
+  assert.match(JSON.stringify(playing), /Ann's class/);
+  assert.match(cacheText(), /Ann's class/, "nothing is deleted while it plays");
+  a.quit();
+  store = real;
+  gate = null;
+}
+for (const [name, fault] of [["", () => undefined], [", and the mark cannot be written", () => mkdirSync(join(cacheDir(), `${WIPE_FILE}.tmp`))]] as const) {
+  test(`another id that the keychain refuses while a class plays, then a quit${name}: the next offline start serves nothing of the old one and wipes it`, async () => {
+    await refusedWhilePlaying(fault);
+    online = false;
+    const b = await start();
+    assert.doesNotMatch(b.shown(), /Ann's class/);
+    assert.deepEqual([b.sync.pin(ID_A), b.sync.document(ID_A), b.sync.list()], [null, null, []]);
+    assert.deepEqual([existsSync(cacheDir()), existsSync(indexDir())], [false, false], "and it is wiped at once");
+    b.quit();
+    online = true;
+    const c = await start();
+    await c.wake();
+    assert.equal(kept(), BOB_ID, "learned and kept at the next check");
+    assert.doesNotMatch(c.shown(), /Ann's class/);
+    assert.ok(cacheText().includes(BOB) && !cacheText().includes(ANN));
+  });
+}
+
+test("unpaired while a class plays, and the keychain does not let the pairing go: the next offline start serves nothing either", async () => {
+  await annsEarlierRun();
+  const real = store;
+  store = { ...real, clear: () => assert.fail("locked") };
+  const a = await start();
+  assert.ok(a.sync.pin(ID_A) !== null);
+  a.pairing.unpair();
+  assert.equal(a.sync.playing(), true);
+  a.quit();
+  store = real;
+  online = false;
+  const b = await start();
+  assert.doesNotMatch(b.shown(), /Ann's class/);
+  assert.equal(existsSync(cacheDir()), false);
 });
 
 test("stopped after the new id was kept and before the wipe: the next start serves nothing of the old one and wipes it", async () => {

@@ -4,10 +4,11 @@
 // never past a cap, and written whole or not at all. Nothing here logs, and no error leaves it
 // with a path: a fault reads as an empty index or reports false.
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { EMPTY_INDEX, parseIndex, serializeIndex } from "../../core/music-files/index-model.ts";
 import type { MusicIndex } from "../../core/music-files/index-model.ts";
 import { readCapped } from "../capped-read.ts";
+import { deleteInside } from "../safe-delete.ts";
 
 /** Not the name an older version used (main/sync/old-state.ts). */
 export const INDEX_DIR = "music-index-2";
@@ -75,7 +76,7 @@ export function indexStore(dir: string): IndexStore {
     },
     wipe() {
       try {
-        rmSync(dir, { recursive: true, force: true });
+        deleteInside(dirname(dir), dir);
         return true;
       } catch {
         return false;

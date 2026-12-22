@@ -13,6 +13,7 @@ import { closeSync, constants, fsyncSync, lstatSync, openSync, readdirSync, rmSy
 import { join } from "node:path";
 import { keychainFile } from "../pairing/keychain.ts";
 import type { SafeStorageLike, SecretStore } from "../pairing/keychain.ts";
+import { deleteInside } from "../safe-delete.ts";
 
 /** The longest token kept; a longer answer from a source is refused, not cut. */
 export const MAX_TOKEN_BYTES = 8192;
@@ -113,8 +114,8 @@ export function keychainVault(safe: SafeStorageLike, dir: string, platform: stri
       rmSync(`${keyFile(a)}.tmp`, { force: true });
     },
     removeFolder(a) {
-      // A link planted in the folder's place is removed itself; its target is never followed.
-      rmSync(join(mixes, checked(a)), { recursive: true, force: true });
+      // A link planted in the folder's place, or inside it, is removed itself and never entered.
+      deleteInside(dir, join(mixes, checked(a)));
     },
     markEnding(a) {
       const file = endFile(a);

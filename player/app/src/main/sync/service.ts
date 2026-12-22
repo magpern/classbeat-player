@@ -88,6 +88,15 @@ export const MAX_PAGE_ANSWER_BYTES = 1024 * 1024;
 /** An answer with a class document: a document is at most 1 MiB (ADR 0002, section 7). */
 export const MAX_CLASS_ANSWER_BYTES = 2 * 1024 * 1024;
 
+/** Runs `fn`; a fault in it stops nothing here. */
+const attempt = (fn: () => void): void => {
+  try {
+    fn();
+  } catch {
+    // Its own to deal with.
+  }
+};
+
 /** What the class list shows depends on these; a new Map or object means a change (the model never edits one in place). */
 const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting];
 const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean => a.every((x, i) => x === b[i]);
@@ -171,11 +180,7 @@ export function createSyncService(d: SyncDeps): SyncService {
         return write(e.run, () => d.cache.commit(e.account, e.cursor, e.skipped));
       case "wipe": {
         // Done only when the cache says so; otherwise tried again later and at every start.
-        try {
-          d.onWipe?.();
-        } catch {
-          // Its own fault; the cache is wiped all the same.
-        }
+        attempt(() => d.onWipe?.());
         let ok = true;
         try {
           d.cache.wipe();
@@ -184,15 +189,14 @@ export function createSyncService(d: SyncDeps): SyncService {
         }
         return dispatch({ type: "wiped", ok });
       }
+      case "mark":
+        // Not marked, the wipe still follows the class being played.
+        return attempt(() => d.cache.mark());
       case "identify":
         return d.identify();
       case "report":
-        try {
-          d.report(e.kind);
-        } catch {
-          // The pairing acts on it or not; sync has already stopped.
-        }
-        return;
+        // The pairing acts on it or not; sync has already stopped.
+        return attempt(() => d.report(e.kind));
       case "wake":
         if (timer !== null) d.clearTimer(timer);
         timer = d.setTimer(

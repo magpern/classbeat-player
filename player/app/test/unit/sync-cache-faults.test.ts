@@ -3,12 +3,12 @@
 // past what a double holds exactly. A fault decides nothing and deletes nothing.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import type { RmOptions } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { contentHash } from "classformat/src/index.ts";
 import { readCapped } from "../../src/main/capped-read.ts";
+import { deleteInside } from "../../src/main/safe-delete.ts";
 import { classCache, CLASSES_DIR, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { document, ID_A, ID_B, STAMP } from "./sync-fixtures.ts";
 
@@ -52,9 +52,9 @@ test("a delete that leaves a class behind without saying so: the wipe throws and
   const doc = document();
   const leaky = { on: true };
   // Reports success for the class folder and the cache folder, and deletes neither.
-  const remove = (path: string, options?: RmOptions): void => {
+  const remove = (root: string, path: string): void => {
     if (leaky.on && (path.endsWith(CLASSES_DIR) || path === dir)) return;
-    rmSync(path, options);
+    deleteInside(root, path);
   };
   const cache = classCache(dir, remove);
   cache.keep(ACCOUNT, ID_A, contentHash(doc), doc, STAMP);
@@ -76,7 +76,7 @@ test("a delete that leaves a class behind without saying so: the wipe throws and
 test("the cursor file cannot be read: the load throws, and every file stays until it can", () => {
   const before = filled();
   const { fault, read } = faultyReader((f) => f.endsWith(SYNC_FILE));
-  const cache = classCache(dir, rmSync, read);
+  const cache = classCache(dir, undefined, read);
   assert.throws(() => cache.load(), /EIO/);
   assert.deepEqual(snapshot(), before);
   assert.equal(existsSync(join(dir, WIPE_FILE)), false);
@@ -87,7 +87,7 @@ test("the cursor file cannot be read: the load throws, and every file stays unti
 test("a class file cannot be read: the load throws, and the file is not dropped", () => {
   const before = filled();
   const { fault, read } = faultyReader((f) => f === classFile(ID_A));
-  const cache = classCache(dir, rmSync, read);
+  const cache = classCache(dir, undefined, read);
   assert.throws(() => cache.load(), /EIO/);
   assert.deepEqual(snapshot(), before);
   // Read for play it is simply not there; nothing is deleted for it either.
