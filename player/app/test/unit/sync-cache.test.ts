@@ -4,11 +4,11 @@
 // its account, and the wipe, which keeps a marker on disk until nothing else is left.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import type { RmOptions } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { contentHash } from "classformat/src/index.ts";
+import { deleteInside } from "../../src/main/safe-delete.ts";
 import { classCache, CLASSES_DIR, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { document, ID_A, ID_B, STAMP } from "./sync-fixtures.ts";
 
@@ -120,9 +120,9 @@ test("a cache that is not one account's is never loaded: another account's class
 /** A delete that fails for the class files while `locked` is set, as a file held open does on Windows. */
 function lockable() {
   const lock = { locked: true };
-  const remove = (path: string, options?: RmOptions): void => {
+  const remove = (root: string, path: string): void => {
     if (lock.locked && (path.endsWith(CLASSES_DIR) || path.endsWith(".json")) && !path.endsWith(SYNC_FILE)) throw new Error("EBUSY");
-    rmSync(path, options);
+    deleteInside(root, path);
   };
   return { lock, remove };
 }

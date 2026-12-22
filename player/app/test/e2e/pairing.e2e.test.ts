@@ -4,7 +4,7 @@
 // and the token never reach the page, its console, the app's output or a file on disk.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { lstatSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
+import { ANN_ID } from "../unit/pairing-tokens.ts";
 import { closeApp, launch, sleep } from "./launch.ts";
 
 /** Each test's own limit, so a hang fails that test by name (#156 review). */
@@ -42,9 +43,9 @@ function fakeBackend(): Server {
       if (route === "POST /api/pairing/start") return send(200, { device_code: DEVICE_CODE, user_code: USER_CODE, verification_uri: `${origin}/pair`, expires_in: 600, interval: 5 });
       if (route === "POST /api/pairing/token") {
         polls += 1;
-        return polls < 2 ? send(400, { error: "authorization_pending" }) : send(200, { device_token: TOKEN, email: "ann@example.test" });
+        return polls < 2 ? send(400, { error: "authorization_pending" }) : send(200, { device_token: TOKEN, email: "ann@example.test", account_id: ANN_ID });
       }
-      if (route === "GET /api/player/device") return req.headers.authorization === `Bearer ${TOKEN}` ? send(200, { device: { name: "Studio" } }) : send(401, { error: "invalid_token" });
+      if (route === "GET /api/player/device") return req.headers.authorization === `Bearer ${TOKEN}` ? send(200, { device: { name: "Studio" }, account_id: ANN_ID }) : send(401, { error: "invalid_token" });
       if (route === "DELETE /api/player/device") return send(204);
       send(404, { error: "not_found" });
     });
@@ -55,10 +56,15 @@ let app: ElectronApplication;
 let closed = false;
 let page: Page;
 const userData = mkdtempSync(join(tmpdir(), "player-e2e-pairing-"));
+const outside = mkdtempSync(join(tmpdir(), "player-e2e-outside-"));
 const output: string[] = [];
 const consoleLines: string[] = [];
 
 before(async () => {
+  // What an older version left, with links to a folder outside: in one folder's place and inside the other.
+  writeFileSync(join(outside, "song.mp3"), "music");
+  mkdirSync(join(userData, "class-cache"));
+  for (const at of [join("class-cache", "link"), "music-index"]) symlinkSync(outside, join(userData, at), process.platform === "win32" ? "junction" : "dir");
   server = fakeBackend();
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -95,6 +101,11 @@ async function waitFor(cond: () => Promise<boolean>, ms: number, what: string): 
   }
   assert.fail(`timed out waiting for ${what}`);
 }
+
+test("at the start, in Electron's own runtime: an older version's state is gone, and a folder it linked to is untouched", T, () => {
+  for (const d of ["class-cache", "music-index"]) assert.equal(lstatSync(join(userData, d), { throwIfNoEntry: false }), undefined, d);
+  assert.equal(readFileSync(join(outside, "song.mp3"), "utf8"), "music");
+});
 
 test("pair this computer: the code is shown, the page opened, and the account shown once confirmed", T, async () => {
   assert.equal(await text("pairing-status"), "Not paired");

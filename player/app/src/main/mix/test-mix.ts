@@ -3,9 +3,9 @@
 // generated tone from memory, slowly, and a vault in memory that already holds a token. Nothing
 // here reaches the network or the keychain, and a packaged build never honours the switch.
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { MixSource } from "../../core/mix/source.ts";
+import { deleteInside } from "../safe-delete.ts";
 import type { MixVault } from "./vault.ts";
 
 export const TEST_MIX_SWITCH = "test-fake-mix";
@@ -93,7 +93,7 @@ export function testMixVault(dir: string): MixVault {
       return k;
     },
     clearKey: (a) => void keys.delete(a),
-    removeFolder: (a) => rmSync(join(dir, "mixes", a), { recursive: true, force: true }),
+    removeFolder: (a) => deleteInside(dir, join(dir, "mixes", a)),
     markEnding: (a) => void ending.add(a),
     isEnding: (a) => ending.has(a),
     clearEnding: (a) => void ending.delete(a),

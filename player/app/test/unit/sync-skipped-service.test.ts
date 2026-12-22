@@ -63,6 +63,7 @@ function service(cache: ClassCache = classCache(dir)): SyncService {
     },
     cache,
     credential: () => credential,
+    identify: () => undefined,
     report: () => assert.fail("nothing to report"),
     setTimer: () => undefined,
     clearTimer: () => undefined,

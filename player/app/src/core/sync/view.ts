@@ -47,8 +47,9 @@ export function syncView(s: SyncState): SyncView {
 }
 
 /**
- * The view for the account paired now (`paired`, or null when there is none to tell otherwise). While
- * the state is still another account's, before sync has wiped it, the view is the one of a sync that
- * has not begun: no field of it comes from that state.
+ * The view for the pairing now (null when there is none). While its account is not known, or the state
+ * is still another account's, before sync has wiped it, the view is the one of a sync that has not
+ * begun: no field of it comes from that state.
  */
-export const viewFor = (s: SyncState, paired: string | null): SyncView => syncView(paired !== null && s.owner !== null && s.owner !== paired ? INITIAL : s);
+export const viewFor = (s: SyncState, paired: { readonly account: string | null } | null): SyncView =>
+  syncView(paired !== null && (paired.account === null || (s.owner !== null && s.owner !== paired.account)) ? INITIAL : s);

@@ -5,7 +5,6 @@
 // files behind stays pending. No network at all, and nothing is logged.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { RmOptions } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -16,6 +15,7 @@ import { readCapped } from "../../src/main/capped-read.ts";
 import type { BackendRequest } from "../../src/main/pairing/http.ts";
 import { indexStore, INDEX_DIR } from "../../src/main/music-files/index-store.ts";
 import { createMusicFiles } from "../../src/main/music-files/service.ts";
+import { deleteInside } from "../../src/main/safe-delete.ts";
 import { classCache, CLASSES_DIR, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import { createSyncService } from "../../src/main/sync/service.ts";
 import type { SyncCredential, SyncService } from "../../src/main/sync/service.ts";
@@ -63,6 +63,7 @@ function service(cache = classCache(dir), onWipe?: () => void): SyncService {
     },
     cache,
     credential: () => credential,
+    identify: () => undefined,
     report: () => assert.fail("nothing to report"),
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => undefined,
@@ -90,11 +91,10 @@ function annsCache(): string {
 test("a class is not pinned while the pairing is another account's, before sync has wiped the cache", () => {
   annsCache();
   const s = service();
-  // Unpaired at start: the cache is Ann's and plays as hers (no pairing to tell otherwise).
+  // Unpaired at start: there is no account to match, so nothing of the cache is served (#1136).
   s.start();
   assert.equal(asked.length, 0);
-  assert.ok(s.pin(ID_A) !== null);
-  s.unpin();
+  assert.deepEqual([s.pin(ID_A), s.document(ID_A), s.list()], [null, null, []]);
   // Bob is paired now, and no sync has run since: the cache and the file both still say Ann.
   credential = credentialOf(BOB);
   assert.equal(s.pin(ID_A), null);
@@ -174,7 +174,7 @@ test("a cache that cannot be read at start is kept: sync is unavailable, and the
     return readCapped(f, max);
   };
   credential = credentialOf(ANN);
-  const s = service(classCache(dir, rmSync, read));
+  const s = service(classCache(dir, undefined, read));
   s.start();
   assert.deepEqual(s.view(), { status: "unavailable", unavailable: "passing", wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null });
   assert.equal(s.pin(ID_A), null);
@@ -211,9 +211,9 @@ test("a cache shown to hold classes with no cursor is wiped at start, paired or 
 test("a wipe that reports success but leaves the classes behind stays pending: nothing plays or syncs until it is done", async () => {
   annsCache();
   const leaky = { on: true };
-  const remove = (path: string, options?: RmOptions): void => {
+  const remove = (root: string, path: string): void => {
     if (leaky.on && (path.endsWith(CLASSES_DIR) || path === dir)) return;
-    rmSync(path, options);
+    deleteInside(root, path);
   };
   credential = credentialOf(ANN);
   const s = service(classCache(dir, remove));
@@ -272,7 +272,7 @@ test("a folder in a class file's place, or a file in the class folder's, is a la
     const read = (): Buffer | null => {
       throw Object.assign(new Error(code), { code });
     };
-    const s = service(classCache(dir, rmSync, read));
+    const s = service(classCache(dir, undefined, read));
     s.start();
     assert.equal(s.view().status, "unavailable", code);
     assert.equal(s.view().unavailable, kind, code);

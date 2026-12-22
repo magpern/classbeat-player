@@ -41,10 +41,12 @@ export function setupMix(paired: PairingService, plays: Plays): MixSetup {
     },
   });
   const s = service;
-  // Unpairing and deleting the account both end here: key, token, then the mixes, for every account.
+  // Unpairing, deleting the account and another account's id for the same token all end here: key,
+  // token, then the mixes, for every account.
   paired.watch((change) => {
-    if (change === "forgotten") void s.forgotten();
+    if (change === "forgotten" || change === "replaced") void s.forgotten();
   });
+  // Also what an older version kept under a key made from the email (main/sync/old-state.ts).
   s.sweep();
   return { service: s, cache, account };
 }

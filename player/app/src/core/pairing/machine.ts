@@ -34,6 +34,10 @@ export type Effect =
   | { readonly do: "poll"; readonly attempt: number; readonly origin: string; readonly deviceCode: string }
   | { readonly do: "save"; readonly attempt: number; readonly record: PairingRecord }
   | { readonly do: "check"; readonly attempt: number; readonly record: PairingRecord }
+  /** Keep the record with the account's id; `replaced`: another id was known for this token before. */
+  | { readonly do: "save_id"; readonly attempt: number; readonly record: PairingRecord; readonly replaced: boolean }
+  /** The account's id is known now, and in the keychain. */
+  | { readonly do: "identified" }
   | { readonly do: "forget" }
   | { readonly do: "revoke"; readonly record: PairingRecord };
 
@@ -46,6 +50,7 @@ export type PairingEvent =
   | { readonly type: "polled"; readonly attempt: number; readonly origin: string; readonly answer: PollAnswer }
   | { readonly type: "saved"; readonly attempt: number; readonly ok: boolean }
   | { readonly type: "checked"; readonly attempt: number; readonly answer: DeviceAnswer }
+  | { readonly type: "id_saved"; readonly attempt: number; readonly record: PairingRecord; readonly ok: boolean }
   | { readonly type: "unpair" };
 
 export interface Step {
@@ -75,7 +80,7 @@ function wait(s: Waiting, now: number, waitMs: number): Step {
 function polled(s: Waiting, answer: PollAnswer, now: number): Step {
   switch (answer.kind) {
     case "ok": {
-      const record: PairingRecord = { origin: s.origin, token: answer.token, email: answer.email };
+      const record: PairingRecord = { origin: s.origin, token: answer.token, email: answer.email, accountId: answer.accountId };
       return { state: { kind: "paired", attempt: s.attempt, record, deviceName: null, expired: false }, effects: [{ do: "save", attempt: s.attempt, record }] };
     }
     case "authorization_pending":
@@ -112,6 +117,21 @@ function started(s: Extract<PairingState, { kind: "starting" }>, answer: StartAn
   return { state: next.state, effects: [{ do: "open_page", page: answer.page }, ...next.effects] };
 }
 
+type Paired = Extract<PairingState, { kind: "paired" }>;
+
+/**
+ * The server's answer to the device check. An id once known for a token stays: an answer without one
+ * changes nothing. A new id counts only once it is in the keychain (`id_saved`): until then the
+ * account is unknown and nothing is stored under it, so a restart never finds state the record does
+ * not name. Another id for the same token is an error of the server's: `replaced` wipes everything.
+ */
+function working(s: Paired, name: string | null, accountId: string | null): Step {
+  const now: Paired = { ...s, deviceName: name ?? s.deviceName, expired: false };
+  const known = s.record.accountId;
+  if (accountId === null || accountId === known) return stay(now);
+  return { state: { ...now, record: { ...s.record, accountId: null } }, effects: [{ do: "save_id", attempt: s.attempt, record: { ...s.record, accountId }, replaced: known !== null }] };
+}
+
 /**
  * A token that arrives when nothing waits for it (after Cancel, or for an older attempt) is never
  * kept and never shown: it is given back to the server that issued it, as a failed save is, so no
@@ -119,7 +139,7 @@ function started(s: Extract<PairingState, { kind: "starting" }>, answer: StartAn
  */
 function late(s: PairingState, origin: string, answer: Extract<PollAnswer, { kind: "ok" }>): Step {
   if (s.kind === "paired" && s.record.token === answer.token) return stay(s);
-  return { state: s, effects: [{ do: "revoke", record: { origin, token: answer.token, email: answer.email } }] };
+  return { state: s, effects: [{ do: "revoke", record: { origin, token: answer.token, email: answer.email, accountId: answer.accountId } }] };
 }
 
 export function step(s: PairingState, e: PairingEvent, now: number): Step {
@@ -151,11 +171,15 @@ export function step(s: PairingState, e: PairingEvent, now: number): Step {
       return unpaired(s.attempt, "save_failed", [{ do: "revoke", record: s.record }]);
     case "checked":
       if (s.kind !== "paired" || s.attempt !== e.attempt) return stay(s);
-      if (e.answer.kind === "ok") return stay({ ...s, deviceName: e.answer.name, expired: false });
+      if (e.answer.kind === "ok") return working(s, e.answer.name, e.answer.accountId);
       if (e.answer.kind === "expired") return stay({ ...s, expired: true });
       // Revoked on the site or unknown to the server: the token is deleted. A network error or a
       // server fault ("unknown") changes nothing.
       return e.answer.kind === "gone" ? unpaired(s.attempt + 1, "revoked_on_site", [{ do: "forget" }]) : stay(s);
+    case "id_saved":
+      // Not kept: still unknown, and asked again at the next sync.
+      if (s.kind !== "paired" || s.attempt !== e.attempt || !e.ok) return stay(s);
+      return { state: { ...s, record: e.record }, effects: [{ do: "identified" }] };
     case "unpair":
       if (s.kind === "unpaired") return stay(s);
       // Deleted here first, then given back to the server; offline, it is deleted all the same.

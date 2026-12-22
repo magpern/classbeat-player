@@ -8,6 +8,7 @@ import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { readCapped } from "../capped-read.ts";
+import { deleteInside } from "../safe-delete.ts";
 import { MAX_HEADER_BYTES } from "../../core/mix/cache-header.ts";
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -27,6 +28,8 @@ function privateDir(path: string): void {
 }
 
 export interface AccountFolder {
+  /** The app data folder it is in. */
+  readonly root: string;
   readonly dir: string;
   /** Creates the folder (and `mixes/`) if missing, this user's only. */
   ensure(): void;
@@ -50,6 +53,7 @@ export function accountFolder(root: string, account: string): AccountFolder {
   const hdr = (t: string): string => join(dir, `${hex(t, "mix tag")}.hdr`);
   const data = (t: string): string => join(dir, `${hex(t, "mix tag")}.mix`);
   return {
+    root,
     dir,
     ensure() {
       privateDir(mixes);
@@ -110,8 +114,8 @@ export function accountFolder(root: string, account: string): AccountFolder {
   };
 }
 
-/** Removes one stray name from the folder (a leftover temporary file, or anything planted there); a link itself, never its target. */
+/** Removes one stray name from the folder (a leftover temporary file, or anything planted there); a link itself, which is never entered. */
 export function removeStray(folder: AccountFolder, name: string): void {
   if (name.includes("/") || name.includes("\\") || name === "." || name === "..") return;
-  rmSync(join(folder.dir, name), { recursive: true, force: true });
+  deleteInside(folder.root, join(folder.dir, name));
 }

@@ -14,6 +14,10 @@ export type Effect =
   | { readonly do: "load" }
   /** Delete every cached class and the cursor; the result goes back in as `wiped`. */
   | { readonly do: "wipe" }
+  /** A wipe waits for the class being played: record it on disk now, so that a start before it wipes first. */
+  | { readonly do: "mark" }
+  /** Ask the pairing to learn whose account the token reads; it tells sync when it has. */
+  | { readonly do: "identify" }
   /** Tell the pairing what the server said about its token. */
   | { readonly do: "report"; readonly kind: "gone" | "expired" }
   /** Send `due` at `at` (the edge's one timer; a new wake replaces the last). */

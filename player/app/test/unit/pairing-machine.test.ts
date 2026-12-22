@@ -7,7 +7,7 @@ import { INITIAL, POLL_MARGIN_MS, step } from "../../src/core/pairing/machine.ts
 import type { Effect, PairingEvent, PairingState } from "../../src/core/pairing/machine.ts";
 import type { PollAnswer } from "../../src/core/pairing/protocol.ts";
 import { pairingView } from "../../src/core/pairing/view.ts";
-import { newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
+import { ANN_ID, newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
 
 const OK_ORIGIN = { ok: true, origin: ORIGIN } as const;
 const DEVICE_CODE = newToken("dc");
@@ -101,8 +101,8 @@ test("access_denied, expired_token and an unexpected answer end the pairing, and
 
 test("the token: saved with the server and the email, and shown as paired with that email only", () => {
   const token = newToken("dev");
-  const r = run([[{ type: "poll_due", attempt: 1 }, 5500], [polledWith({ kind: "ok", token, email: "ann@example.test" }), 5600], [{ type: "saved", attempt: 1, ok: true }, 5600]], waitingAt0());
-  const record = { origin: ORIGIN, token, email: "ann@example.test" };
+  const r = run([[{ type: "poll_due", attempt: 1 }, 5500], [polledWith({ kind: "ok", token, email: "ann@example.test", accountId: ANN_ID }), 5600], [{ type: "saved", attempt: 1, ok: true }, 5600]], waitingAt0());
+  const record = { origin: ORIGIN, token, email: "ann@example.test", accountId: ANN_ID };
   assert.deepEqual(r.effects[1], [{ do: "save", attempt: 1, record }]);
   assert.deepEqual(r.effects[2], []);
   assert.deepEqual(pairingView(r.state, 5600), { state: "paired", email: "ann@example.test", deviceName: null, pairAgain: false });
@@ -110,8 +110,8 @@ test("the token: saved with the server and the email, and shown as paired with t
 
 test("a token that cannot be saved is given back to the server and the user is told", () => {
   const token = newToken("dev");
-  const r = run([[{ type: "poll_due", attempt: 1 }, 5500], [polledWith({ kind: "ok", token, email: "a@example.test" }), 5600], [{ type: "saved", attempt: 1, ok: false }, 5600]], waitingAt0());
-  assert.deepEqual(r.effects[2], [{ do: "revoke", record: { origin: ORIGIN, token, email: "a@example.test" } }]);
+  const r = run([[{ type: "poll_due", attempt: 1 }, 5500], [polledWith({ kind: "ok", token, email: "a@example.test", accountId: ANN_ID }), 5600], [{ type: "saved", attempt: 1, ok: false }, 5600]], waitingAt0());
+  assert.deepEqual(r.effects[2], [{ do: "revoke", record: { origin: ORIGIN, token, email: "a@example.test", accountId: ANN_ID } }]);
   assert.deepEqual(r.state, { kind: "unpaired", attempt: 1, notice: "save_failed" });
 });
 
@@ -138,21 +138,21 @@ test("a token that arrives after Cancel is given back to its server, never kept 
     [
       [{ type: "poll_due", attempt: 1 }, 5500],
       [{ type: "unpair" }, 5600],
-      [polledWith({ kind: "ok", token, email: "a@example.test" }), 5700],
+      [polledWith({ kind: "ok", token, email: "a@example.test", accountId: ANN_ID }), 5700],
       [{ type: "poll_due", attempt: 1 }, 11_000],
     ],
     waitingAt0(),
   );
-  assert.deepEqual(r.effects.slice(1), [[], [{ do: "revoke", record: { origin: ORIGIN, token, email: "a@example.test" } }], []]);
+  assert.deepEqual(r.effects.slice(1), [[], [{ do: "revoke", record: { origin: ORIGIN, token, email: "a@example.test", accountId: ANN_ID } }], []]);
   assert.deepEqual(r.state, { kind: "unpaired", attempt: 2, notice: null });
   assert.ok(!JSON.stringify(r.state).includes(token) && !JSON.stringify(pairingView(r.state, 5700)).includes(token));
 });
 
 test("a token for an attempt nobody waits for is given back, whatever the state; only the held token is kept", () => {
   const token = newToken("dev");
-  const held = { origin: ORIGIN, token: newToken("dev"), email: "held@example.test" };
-  const ok = { kind: "ok", token, email: "late@example.test" } as const;
-  const revoke = [{ do: "revoke", record: { origin: ORIGIN, token, email: "late@example.test" } }];
+  const held = { origin: ORIGIN, token: newToken("dev"), email: "held@example.test", accountId: ANN_ID };
+  const ok = { kind: "ok", token, email: "late@example.test", accountId: ANN_ID } as const;
+  const revoke = [{ do: "revoke", record: { origin: ORIGIN, token, email: "late@example.test", accountId: ANN_ID } }];
   const states: PairingState[] = [
     INITIAL,
     { kind: "unpaired", attempt: 1, notice: "code_expired" },
@@ -168,27 +168,27 @@ test("a token for an attempt nobody waits for is given back, whatever the state;
   }
   // The same token the state holds (a repeated answer) is never given back.
   const paired: PairingState = { kind: "paired", attempt: 1, record: held, deviceName: null, expired: false };
-  assert.deepEqual(step(paired, polledWith({ kind: "ok", token: held.token, email: held.email }), 7000), { state: paired, effects: [] });
+  assert.deepEqual(step(paired, polledWith({ kind: "ok", token: held.token, email: held.email, accountId: ANN_ID }), 7000), { state: paired, effects: [] });
 });
 
 test("a second start while one runs, or while paired, does nothing", () => {
   assert.deepEqual(run([[startEvent, 1]], waitingAt0()).effects, [[]]);
-  const paired: PairingState = { kind: "paired", attempt: 1, record: { origin: ORIGIN, token: newToken("dev"), email: "a@example.test" }, deviceName: null, expired: false };
+  const paired: PairingState = { kind: "paired", attempt: 1, record: { origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID }, deviceName: null, expired: false };
   assert.deepEqual(run([[startEvent, 1]], paired).effects, [[]]);
 });
 
 test("unpair: the token is deleted here first, then given back to the server", () => {
-  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test" };
+  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID };
   const r = run([[{ type: "unpair" }, 0]], { kind: "paired", attempt: 3, record, deviceName: "Studio", expired: false });
   assert.deepEqual(r.effects, [[{ do: "forget" }, { do: "revoke", record }]]);
   assert.deepEqual(r.state, { kind: "unpaired", attempt: 4, notice: "unpaired" });
 });
 
 test("startup: a saved pairing is checked with its own server; the answer sets the name, or ends it", () => {
-  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test" };
+  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID };
   const loaded = run([[{ type: "loaded", record }, 0]]);
   assert.deepEqual(loaded.effects, [[{ do: "check", attempt: 1, record }]]);
-  const named = run([[{ type: "checked", attempt: 1, answer: { kind: "ok", name: "Studio" } }, 1]], loaded.state);
+  const named = run([[{ type: "checked", attempt: 1, answer: { kind: "ok", name: "Studio", accountId: ANN_ID } }, 1]], loaded.state);
   assert.deepEqual(pairingView(named.state, 1), { state: "paired", email: "a@example.test", deviceName: "Studio", pairAgain: false });
   const gone = run([[{ type: "checked", attempt: 1, answer: { kind: "gone" } }, 1]], loaded.state);
   assert.deepEqual(gone.effects, [[{ do: "forget" }]]);
@@ -198,7 +198,7 @@ test("startup: a saved pairing is checked with its own server; the answer sets t
 });
 
 test("an expired token keeps the pairing, shows 'pair again', and a new pairing may start", () => {
-  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test" };
+  const record = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID };
   const loaded = run([[{ type: "loaded", record }, 0], [{ type: "checked", attempt: 1, answer: { kind: "expired" } }, 1]]);
   assert.deepEqual(loaded.effects[1], []);
   assert.deepEqual(pairingView(loaded.state, 1), { state: "paired", email: "a@example.test", deviceName: null, pairAgain: true });
@@ -211,8 +211,8 @@ test("the view never carries the device code or the token, in any state", () => 
     INITIAL,
     run([[startEvent, 0]]).state,
     waitingAt0(),
-    { kind: "paired", attempt: 1, record: { origin: ORIGIN, token, email: "a@example.test" }, deviceName: "x", expired: false },
-    { kind: "paired", attempt: 1, record: { origin: ORIGIN, token, email: "a@example.test" }, deviceName: null, expired: true },
+    { kind: "paired", attempt: 1, record: { origin: ORIGIN, token, email: "a@example.test", accountId: ANN_ID }, deviceName: "x", expired: false },
+    { kind: "paired", attempt: 1, record: { origin: ORIGIN, token, email: "a@example.test", accountId: ANN_ID }, deviceName: null, expired: true },
   ];
   for (const s of states) {
     const text = JSON.stringify(pairingView(s, 0));

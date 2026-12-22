@@ -143,7 +143,8 @@ test("with no rows it is said once too, though a sync shows no cue", () => {
 });
 
 test("a pairing of another account hears it for its own list; pairing again as the same one does not repeat it", () => {
-  const other = { pairing: { ...PAIRED, email: "bo@example.com" } };
+  // The same email shown: only the account tells them apart (#1136).
+  const other = { listNo: 2 };
   const pairing = at("expired", true, { pairing: { state: "starting" } });
   assert.equal(count(said(at("synced"), at("syncing", true, other))), 2);
   assert.equal(count(said(at("synced"), pairing, at("synced"))), 1);

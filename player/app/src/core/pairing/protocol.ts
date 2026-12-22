@@ -10,6 +10,12 @@ const DEVICE_CODE = new RegExp(`^cbp_dc_${SECRET}$`);
 const DEVICE_TOKEN = new RegExp(`^cbp_dev_${SECRET}$`);
 const USER_CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 
+/** The contract's form (schema/pairing-api/v1): a random UUID in lower case. Compared as exact text. */
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The account's stable id as the server gives it, or null (unknown) for anything not exactly of its form. Never shown, never logged. */
+export const accountIdOf = (v: unknown): string | null => (typeof v === "string" && v.length === 36 && ACCOUNT_ID.test(v) ? v : null);
+
 export const isDeviceToken = (v: unknown): v is string => typeof v === "string" && DEVICE_TOKEN.test(v);
 
 export const MIN_INTERVAL_S = 5;
@@ -60,7 +66,7 @@ export function parseStartAnswer(a: HttpAnswer, origin: string): StartAnswer {
 }
 
 export type PollAnswer =
-  | { readonly kind: "ok"; readonly token: string; readonly email: string | null }
+  | { readonly kind: "ok"; readonly token: string; readonly email: string | null; readonly accountId: string | null }
   | { readonly kind: "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "unexpected" }
   /** No answer, a server fault or a rate limit: ask again later. */
   | { readonly kind: "retry"; readonly afterMs: number | null };
@@ -77,11 +83,14 @@ export function parsePollAnswer(a: HttpAnswer): PollAnswer {
   if (a.status !== 200) return { kind: "unexpected" };
   const token = field(a.body, "device_token");
   const email = accountEmail(field(a.body, "email"));
-  return isDeviceToken(token) && email !== undefined ? { kind: "ok", token, email } : { kind: "unexpected" };
+  return isDeviceToken(token) && email !== undefined ? { kind: "ok", token, email, accountId: accountIdOf(field(a.body, "account_id")) } : { kind: "unexpected" };
 }
 
-/** `GET /api/player/device`: the token works, is gone for good, ran out, or nothing is known. */
-export type DeviceAnswer = { readonly kind: "ok"; readonly name: string } | { readonly kind: "gone" | "expired" | "unknown" };
+/**
+ * `GET /api/player/device`: the token works, is gone for good, ran out, or nothing is known. The name
+ * and the account's id are read apart: a bad one is null and does not spoil the other.
+ */
+export type DeviceAnswer = { readonly kind: "ok"; readonly name: string | null; readonly accountId: string | null } | { readonly kind: "gone" | "expired" | "unknown" };
 
 const tokenRefusal = (a: HttpAnswer): "gone" | "expired" | null => {
   if (a.kind !== "http" || a.status !== 401) return null;
@@ -95,5 +104,6 @@ export function parseDeviceAnswer(a: HttpAnswer): DeviceAnswer {
   if (refused !== null) return { kind: refused };
   if (a.kind !== "http" || a.status !== 200) return { kind: "unknown" };
   const name = shownText(field(field(a.body, "device"), "name"), MAX_LABEL);
-  return name === null ? { kind: "unknown" } : { kind: "ok", name };
+  const accountId = accountIdOf(field(a.body, "account_id"));
+  return name === null && accountId === null ? { kind: "unknown" } : { kind: "ok", name, accountId };
 }

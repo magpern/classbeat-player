@@ -27,6 +27,8 @@ let asked: { path: string; token: string }[];
 let reported: string[];
 let timer: (() => void) | null;
 let services: SyncService[];
+let identified: number;
+let waits: number[];
 
 beforeEach(() => {
   dir = join(mkdtempSync(join(tmpdir(), "cbp-other-account-")), "class-cache");
@@ -35,6 +37,8 @@ beforeEach(() => {
   reported = [];
   timer = null;
   services = [];
+  identified = 0;
+  waits = [];
 });
 afterEach(() => {
   for (const s of services) s.stop();
@@ -51,8 +55,9 @@ function service(): SyncService {
     },
     cache: classCache(dir),
     credential: () => credential,
+    identify: () => void (identified += 1),
     report: (kind) => void reported.push(kind),
-    setTimer: (fn) => (timer = fn),
+    setTimer: (fn, ms) => (waits.push(ms), (timer = fn)),
     clearTimer: () => undefined,
   });
   services.push(s);
@@ -200,4 +205,33 @@ test("the same account paired again: the old token's late answer is not taken as
   assert.deepEqual(reported, []);
   assert.deepEqual([s.view().status, s.view().classes, s.view().incomplete], ["synced", 1, true]);
   assert.equal(asked.at(-1)?.token, credentialOf(ANN, "n").token);
+});
+
+for (const [who, account] of [["the same account", ANN], ["another account", BOB]] as const) {
+  test(`paired again while a class plays, the account not known yet: the class goes on and nothing is wiped; then it is ${who}`, async () => {
+    const { s, end } = await annsInFlight();
+    credential = { ...credentialOf(ANN, "n"), account: null };
+    await end(OFFLINE);
+    s.syncNow();
+    assert.deepEqual([s.view(), s.list(), s.document(ID_A), s.playing()], [NOT_BEGUN, [], null, true]);
+    assert.ok(existsSync(join(dir, SYNC_FILE)));
+    assert.ok(identified > 0, "the pairing is asked to learn it");
+    credential = { ...credentialOf(ANN, "n"), account };
+    answer = emptyPage;
+    s.syncNow();
+    await settle();
+    assert.equal(s.playing(), true);
+    s.unpin();
+    assert.equal(existsSync(dir), account === ANN, "only another account's classes go, once the class has ended");
+  });
+}
+
+test("while the account is not known it is asked again as often as a sync, sooner at first", async () => {
+  credential = { ...credentialOf(ANN), account: null };
+  answer = () => assert.fail("nothing is asked of the player API");
+  const s = service();
+  s.start();
+  for (let i = 0; i < 6; i++) timer?.();
+  assert.deepEqual(waits, [30_000, 60_000, 120_000, 240_000, 300_000, 300_000, 300_000]);
+  assert.equal(identified, 7);
 });

@@ -17,12 +17,13 @@
 // every file stays, to be read again later.
 // While the wipe marker is there nothing is loaded, kept, committed or read for play. A class is
 // read for play only when its document still has the hash it was kept with.
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
-import type { RmOptions } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { contentHash } from "classformat/src/index.ts";
 import { isClassId, isStamp } from "../../core/sync/answers.ts";
 import { readCapped } from "../capped-read.ts";
+import { deleteInside } from "../safe-delete.ts";
+import type { DeleteInside } from "../safe-delete.ts";
 
 export interface StoredSync {
   readonly account: string | null;
@@ -56,6 +57,8 @@ export interface ClassCache {
   commit(account: string, cursor: number, skipped?: readonly string[]): void;
   /** The document, only when it still has the hash it was kept with; null otherwise. */
   read(id: string): CachedClass | null;
+  /** Records on disk that the cache must be wiped before it is used again, and deletes no class. Throws when it could not. */
+  mark(): void;
   /** Deletes every class and the cursor. Throws when anything is left; the marker then stays. */
   wipe(): void;
 }
@@ -132,10 +135,10 @@ function writeAtomic(file: string, text: string): void {
 
 /**
  * `account` is an opaque key (64 hex characters), never an address or a token. `remove` deletes a
- * path (`rmSync`; a test stands in a delete that fails, as a locked file does on Windows), and
- * `read` reads a file (`readCapped`; a test stands in a disk fault).
+ * path inside a folder (`deleteInside`; a test stands in a delete that fails, as a locked file does
+ * on Windows), and `read` reads a file (`readCapped`; a test stands in a disk fault).
  */
-export function classCache(dir: string, remove: (path: string, options?: RmOptions) => void = rmSync, read: CacheReader = readCapped): ClassCache {
+export function classCache(dir: string, remove: DeleteInside = deleteInside, read: CacheReader = readCapped): ClassCache {
   const classes = join(dir, CLASSES_DIR);
   const marker = join(dir, WIPE_FILE);
   const unfinished = (): boolean => existsSync(marker);
@@ -160,6 +163,16 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
     if (!isObject(raw) || raw.v !== 1 || typeof raw.account !== "string" || !KEY.test(raw.account) || typeof raw.hash !== "string" || !HASH.test(raw.hash) || !isObject(raw.document)) return null;
     // A missing or malformed time only leaves the time unknown; the class itself is good.
     return { account: raw.account, hash: raw.hash, publishedAt: isStamp(raw.published_at) ? raw.published_at : null, document: raw.document };
+  };
+
+  const mark = (): void => {
+    try {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeAtomic(marker, JSON.stringify({ v: 1 }));
+    } catch {
+      // No room for it, say. Without the cursor the classes are no account's: `load` has them wiped too.
+      remove(dirname(dir), join(dir, SYNC_FILE));
+    }
   };
 
   return {
@@ -220,7 +233,7 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
       writeAtomic(file, JSON.stringify({ v: 1, account, hash, document, published_at: publishedAt }));
     },
     remove(ids) {
-      for (const id of ids) remove(classFile(id), { force: true });
+      for (const id of ids) remove(classes, classFile(id));
     },
     commit(account, cursor, skipped = []) {
       if (!KEY.test(account) || !Number.isSafeInteger(cursor) || cursor < 0) throw new Error("not a cursor");
@@ -237,14 +250,17 @@ export function classCache(dir: string, remove: (path: string, options?: RmOptio
         return null;
       }
     },
+    mark,
     wipe() {
-      // The marker is on disk before anything is deleted, so a wipe cut short is finished later.
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      writeAtomic(marker, JSON.stringify({ v: 1 }));
-      for (const name of readdirSync(dir)) if (name !== WIPE_FILE) remove(join(dir, name), { recursive: true, force: true });
+      const parent = dirname(dir);
+      // A link in the folder's place goes itself: what it names is not the cache's to empty.
+      if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() === true) remove(parent, dir);
+      // The mark is on disk before anything is deleted, so a wipe cut short is finished later.
+      mark();
+      for (const name of readdirSync(dir)) if (name !== WIPE_FILE) remove(parent, join(dir, name));
       if (readdirSync(dir).some((name) => name !== WIPE_FILE)) throw new Error("the cache is not wiped");
-      remove(marker, { force: true });
-      remove(dir, { recursive: true, force: true });
+      remove(parent, marker);
+      remove(parent, dir);
     },
   };
 }
