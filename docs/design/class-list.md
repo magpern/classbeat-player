@@ -427,11 +427,15 @@ from the id's skip marker plus whether a verified copy is held.
 was not listed is cleared, as the server's removal. A resync that fails or stops part-way clears no
 marker.
 
-**Write order.** A marker is committed in the same write as the cursor, so the two never disagree on
-disk. A marker stores the version that was skipped: today it stores none, so it must keep the
-skipped change's `published_at` (the stamp the cache already keeps for a held copy). On load a marker
-is dropped when the held verified copy of that id has a stamp at or after it, so a crash between a
-verified copy being written and the marker being rewritten heals itself.
+**Write order.** A marker holds only the class id. Marker changes are committed in the same write as
+the page's cursor. If the app stops after a verified copy is kept but before that write, the cursor
+has not moved: the next sync gets the same page again, finds the class held at the same hash and
+clears the marker in that page's commit. A stale marker can therefore last only until the next
+successful sync, and no check on load is needed. This relies on one rule: a page entry whose class is
+already held, verified, at the same hash clears that class's marker, exactly as keeping a new copy
+does. Desktop does this in memory today (`sync-model.ts`, "Already held as it is"); the clear must go
+into the page's cursor commit, which is to build. Android does not: `ClassSync.apply` skips such an
+entry with `continue` and keeps no marker, so the clear is to build.
 
 **Wire shape.** The Android list reply is read strictly and the parser is shared with iOS
 (`parseClassList`), so the new keys (`incomplete` on the list, `notUpdated` on a row) are optional
