@@ -67,6 +67,9 @@ test("the rows are read again only when sync says the list changed, or the pairi
   assert.equal(r.listed, 2);
   r.pairing = { ...PAIRED, email: "bob@example.com" };
   controller.view();
+  assert.equal(r.listed, 2, "the email is for display only (#1136)");
+  r.account = "b".repeat(64);
+  controller.view();
   assert.equal(r.listed, 3, "another account");
   r.pairing = { state: "waiting", userCode: "AAAA-BBBB", page: "https://p.example/pair", secondsLeft: 500 };
   controller.view();
@@ -175,9 +178,11 @@ test("the snapshot is never shown under another pairing, nor while the cache is 
   r.listener();
   assert.equal(controller.view().rows.length, 3);
   r.pairing = { ...PAIRED, email: "bob@example.com" };
+  r.account = "b".repeat(64);
   r.rows = [];
   assert.deepEqual(controller.view().rows, [], "Bob sees nothing of Ann's");
   r.pairing = PAIRED;
+  r.account = "a".repeat(64);
   assert.deepEqual(controller.view().rows, [], "and it does not come back");
   const second = rig();
   second.controller.view();

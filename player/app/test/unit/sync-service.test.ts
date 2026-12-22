@@ -63,6 +63,7 @@ function service(cache = classCache(dir), onWipe?: () => void): SyncService {
     },
     cache,
     credential: () => credential,
+    identify: () => undefined,
     report: () => assert.fail("nothing to report"),
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => undefined,
@@ -90,11 +91,10 @@ function annsCache(): string {
 test("a class is not pinned while the pairing is another account's, before sync has wiped the cache", () => {
   annsCache();
   const s = service();
-  // Unpaired at start: the cache is Ann's and plays as hers (no pairing to tell otherwise).
+  // Unpaired at start: there is no account to match, so nothing of the cache is served (#1136).
   s.start();
   assert.equal(asked.length, 0);
-  assert.ok(s.pin(ID_A) !== null);
-  s.unpin();
+  assert.deepEqual([s.pin(ID_A), s.document(ID_A), s.list()], [null, null, []]);
   // Bob is paired now, and no sync has run since: the cache and the file both still say Ann.
   credential = credentialOf(BOB);
   assert.equal(s.pin(ID_A), null);

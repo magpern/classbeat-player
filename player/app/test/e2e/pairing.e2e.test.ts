@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
+import { ANN_ID } from "../unit/pairing-tokens.ts";
 import { closeApp, launch, sleep } from "./launch.ts";
 
 /** Each test's own limit, so a hang fails that test by name (#156 review). */
@@ -42,9 +43,9 @@ function fakeBackend(): Server {
       if (route === "POST /api/pairing/start") return send(200, { device_code: DEVICE_CODE, user_code: USER_CODE, verification_uri: `${origin}/pair`, expires_in: 600, interval: 5 });
       if (route === "POST /api/pairing/token") {
         polls += 1;
-        return polls < 2 ? send(400, { error: "authorization_pending" }) : send(200, { device_token: TOKEN, email: "ann@example.test" });
+        return polls < 2 ? send(400, { error: "authorization_pending" }) : send(200, { device_token: TOKEN, email: "ann@example.test", account_id: ANN_ID });
       }
-      if (route === "GET /api/player/device") return req.headers.authorization === `Bearer ${TOKEN}` ? send(200, { device: { name: "Studio" } }) : send(401, { error: "invalid_token" });
+      if (route === "GET /api/player/device") return req.headers.authorization === `Bearer ${TOKEN}` ? send(200, { device: { name: "Studio" }, account_id: ANN_ID }) : send(401, { error: "invalid_token" });
       if (route === "DELETE /api/player/device") return send(204);
       send(404, { error: "not_found" });
     });

@@ -9,7 +9,7 @@ import type { BackendRequest } from "../../src/main/pairing/http.ts";
 import { memoryStore } from "../../src/main/pairing/keychain.ts";
 import type { SecretStore } from "../../src/main/pairing/keychain.ts";
 import { createPairingService } from "../../src/main/pairing/service.ts";
-import { newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
+import { ANN_ID, newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
 
 const logged: unknown[][] = [];
 const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info, debug: console.debug };
@@ -39,9 +39,9 @@ function rig(over: { store?: SecretStore; answer?: (r: BackendRequest) => HttpAn
       if (r.path === "/api/pairing/start") return { kind: "http", status: 200, body: { device_code: deviceCode, user_code: USER_CODE, verification_uri: PAGE, expires_in: 600, interval: 5 }, retryAfterS: null };
       if (r.path === "/api/pairing/token") {
         polls += 1;
-        return polls < 2 ? { kind: "http", status: 400, body: { error: "authorization_pending" }, retryAfterS: null } : { kind: "http", status: 200, body: { device_token: token, email: "ann@example.test" }, retryAfterS: null };
+        return polls < 2 ? { kind: "http", status: 400, body: { error: "authorization_pending" }, retryAfterS: null } : { kind: "http", status: 200, body: { device_token: token, email: "ann@example.test", account_id: ANN_ID }, retryAfterS: null };
       }
-      if (r.method === "GET") return { kind: "http", status: 200, body: { device: { name: "Studio" } }, retryAfterS: null };
+      if (r.method === "GET") return { kind: "http", status: 200, body: { device: { name: "Studio" }, account_id: ANN_ID }, retryAfterS: null };
       return { kind: "http", status: 204, body: undefined, retryAfterS: null };
     });
   const service = createPairingService({
@@ -86,7 +86,7 @@ test("the whole flow: start, the page opened, polls no faster than 5 s, the toke
   assert.equal(polls.length, 2);
   assert.ok(polls[0].at >= 5000 && polls[1].at - polls[0].at >= 5000, JSON.stringify(polls.map((p) => p.at)));
   assert.deepEqual(r.service.view(), { state: "paired", email: "ann@example.test", deviceName: null, pairAgain: false });
-  assert.equal(r.store.load(), recordText({ origin: ORIGIN, token: r.token, email: "ann@example.test" }));
+  assert.equal(r.store.load(), recordText({ origin: ORIGIN, token: r.token, email: "ann@example.test", accountId: ANN_ID }));
   assert.deepEqual(r.timers, [], "no poll is left once paired");
 });
 
@@ -115,7 +115,7 @@ test("the device code and the token go only to their own server, never to the vi
 
 test("unpair offline: the token is deleted here all the same", async () => {
   const store = memoryStore();
-  store.save(recordText({ origin: ORIGIN, token: newToken("dev"), email: "a@example.test" }));
+  store.save(recordText({ origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID }));
   const r = rig({ store, answer: () => ({ kind: "unreachable" }) });
   r.service.load();
   await flush();
@@ -127,7 +127,7 @@ test("unpair offline: the token is deleted here all the same", async () => {
 
 test("startup: a pairing revoked on the site is deleted; a broken record is deleted and nothing is sent", async () => {
   const store = memoryStore();
-  store.save(recordText({ origin: ORIGIN, token: newToken("dev"), email: "a@example.test" }));
+  store.save(recordText({ origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID }));
   const r = rig({ store, answer: () => ({ kind: "http", status: 401, body: { error: "token_revoked" }, retryAfterS: null }) });
   r.service.load();
   await flush();
@@ -172,7 +172,7 @@ test("Cancel while a poll is out: the token it brings back is given back to its 
       if (q.path === "/api/pairing/start") return { kind: "http", status: 200, body: { device_code: newToken("dc"), user_code: USER_CODE, verification_uri: PAGE, expires_in: 600, interval: 5 }, retryAfterS: null };
       if (q.path === "/api/pairing/token") {
         holder.cancel?.(); // The user clicks Cancel after the poll left and before its answer arrives.
-        return { kind: "http", status: 200, body: { device_token: token, email: "ann@example.test" }, retryAfterS: null };
+        return { kind: "http", status: 200, body: { device_token: token, email: "ann@example.test", account_id: ANN_ID }, retryAfterS: null };
       }
       return { kind: "http", status: 204, body: undefined, retryAfterS: null };
     },
@@ -209,7 +209,7 @@ test("class sync's hooks: the credential while paired, told when saved and when 
   await flush();
   await r.advance(20_000);
   assert.deepEqual(changes, ["paired"]);
-  assert.deepEqual(r.service.credential(), { record: { origin: ORIGIN, token: r.token, email: "ann@example.test" }, expired: false });
+  assert.deepEqual(r.service.credential(), { record: { origin: ORIGIN, token: r.token, email: "ann@example.test", accountId: ANN_ID }, expired: false });
   r.service.tokenRefused("expired");
   assert.equal(r.service.credential()?.expired, true);
   assert.equal(r.store.load() !== null, true, "an expired token is kept");

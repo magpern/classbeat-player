@@ -16,7 +16,7 @@ import type { SyncService } from "../sync/service.ts";
 export interface ListDeps {
   readonly sync: Pick<SyncService, "view" | "list" | "pin" | "unpin" | "watch">;
   readonly pairing: Pick<PairingService, "view">;
-  /** The key of the account the pairing's token reads (not the email), or null when not paired. */
+  /** The key of the account the pairing's token reads (not the email), or null when not paired or not known. */
   readonly account: () => string | null;
   /** Opens a class's document for play (the clock's own open); the snapshot carries the error, if any. */
   readonly open: (name: string, text: string) => Snapshot;
@@ -43,6 +43,8 @@ export function createListController(d: ListDeps): ListController {
   let snapshot: RowSnapshot | null = null;
   let fileError: FileErrorView | null = null;
   let who = "";
+  let lastKey: string | null = null;
+  let listNo = 0;
   const stale = (): void => {
     fresh = false;
   };
@@ -52,10 +54,10 @@ export function createListController(d: ListDeps): ListController {
     view() {
       const sync = d.sync.view();
       const pairing = d.pairing.view();
-      // Another pairing or account, another list: read it again. The key is the account's, not the
-      // email's: a new account with the same email is another account.
+      // Another pairing or account, another list: read it again. The key is the account's
+      // stable id's, never the email's: an account with the same email is another account.
       const key = d.account();
-      const account = pairing.state === "paired" ? `paired:${key ?? ""}:${pairing.email}` : pairing.state;
+      const account = pairing.state === "paired" ? `paired:${key ?? ""}` : pairing.state;
       if (account !== who) {
         who = account;
         stale();
@@ -63,13 +65,17 @@ export function createListController(d: ListDeps): ListController {
         // The snapshot is the account's it was taken under: never shown under another pairing.
         snapshot = null;
       }
+      if (key !== null && key !== lastKey) {
+        lastKey = key;
+        listNo += 1;
+      }
       // It lives only while the class is being played, and not while the cache is being wiped.
       if (sync.pinned === null || sync.wiping) snapshot = null;
       if (!fresh) {
         cached = d.sync.list();
         fresh = true;
       }
-      return { sync, pairing, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
+      return { sync, pairing, listNo, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
     },
     start(id, hash) {
       // One class at a time: the shell refuses, whatever the page shows.

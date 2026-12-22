@@ -204,7 +204,9 @@ for (const [how, answer] of [["a page", pageOf([], 0)], ["no answer", { kind: "o
 
 test("another account's view of the state is that of a sync not begun; the account's own, and no pairing's, are the state's", () => {
   const r = rig([[ID_A, H1]], [ID_A, ID_B]);
-  assert.deepEqual(viewFor(r.state, OTHER.account), syncView(INITIAL));
-  assert.deepEqual(viewFor(r.state, ACCOUNT), r.view());
+  assert.deepEqual(viewFor(r.state, OTHER), syncView(INITIAL));
+  assert.deepEqual(viewFor(r.state, { account: null }), syncView(INITIAL), "nor for a pairing whose account is not known");
+  assert.deepEqual(viewFor({ ...INITIAL, status: "unavailable", lasting: true }, { account: null }), syncView(INITIAL), "nor of what its cache is like");
+  assert.deepEqual(viewFor(r.state, { account: ACCOUNT }), r.view());
   assert.deepEqual(viewFor(r.state, null), r.view());
 });

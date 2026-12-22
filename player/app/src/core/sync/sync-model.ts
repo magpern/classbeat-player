@@ -30,9 +30,9 @@ import type { Effect, Step, SyncEvent } from "./sync-events.ts";
 
 export type { Effect, Step, SyncEvent } from "./sync-events.ts";
 
-/** What the pairing says, without the token: whose account it is (an opaque key) and whether it ran out. */
+/** What the pairing says, without the token: whose account it is (an opaque key, or null while it is not known) and whether it ran out. */
 export interface Credential {
-  readonly account: string;
+  readonly account: string | null;
   readonly expired: boolean;
 }
 
@@ -84,6 +84,8 @@ export interface SyncState {
   readonly run: Run | null;
   readonly runs: number;
   readonly failures: number;
+  /** How often the account's id was asked for since the last sync began. */
+  readonly asks: number;
   readonly status: Status;
   /** The class being played: its id and the hash of the snapshot taken when it started. */
   readonly pinned: { readonly id: string; readonly hash: string } | null;
@@ -98,7 +100,7 @@ export interface SyncState {
 const EMPTY: ReadonlyMap<string, string> = new Map();
 const NONE: ReadonlySet<string> = new Set();
 const NO_STAMPS: ReadonlyMap<string, string> = new Map();
-export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, lasting: false, run: null, runs: 0, failures: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
+export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, lasting: false, run: null, runs: 0, failures: 0, asks: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
 
 const stay = (state: SyncState): Step => ({ state, effects: [] });
 const later = (state: SyncState, at: number, effects: readonly Effect[] = []): Step => ({ state, effects: [...effects, { do: "wake", at }] });
@@ -111,7 +113,7 @@ const wiping = (s: SyncState): Step => ({ state: { ...emptied(s), wipePending: t
 
 function newRun(s: SyncState, account: string, full: boolean): Step {
   const run: Run = { id: s.runs + 1, account, full, after: full ? 0 : s.cursor, page: null, todo: [], committed: false, seen: new Set(), wait: { for: "list" } };
-  return { state: { ...s, owner: account, runs: run.id, run, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
+  return { state: { ...s, owner: account, runs: run.id, run, asks: 0, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
 }
 
 function due(s: SyncState, c: Credential | null, now: number): Step {
@@ -122,6 +124,8 @@ function due(s: SyncState, c: Credential | null, now: number): Step {
   if (s.unread) return { state: s, effects: [{ do: "load" }] };
   if (c === null) return later({ ...s, status: "unpaired" }, now + SYNC_EVERY_MS);
   if (c.expired) return later({ ...s, status: "expired" }, now + SYNC_EVERY_MS);
+  // Not known whose the token is: nothing here is served, kept or wiped; the pairing asks, as often as a sync would.
+  if (c.account === null) return later({ ...s, asks: s.asks + 1, status: "unpaired" }, now + Math.min(backoffMs(s.asks + 1), SYNC_EVERY_MS), [{ do: "identify" }]);
   // What is here is another account's (or classes of none recorded): never shown to this one, nor
   // saved as its own. The owner is asked, not the cursor's account: a run that stopped before its
   // first cursor leaves skip markers and classes that no account is on disk for.

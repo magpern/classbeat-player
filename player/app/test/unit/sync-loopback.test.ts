@@ -21,7 +21,7 @@ import type { PairingService } from "../../src/main/pairing/service.ts";
 import { credentialOf, linkAndStart } from "../../src/main/sync/link.ts";
 import { createSyncService } from "../../src/main/sync/service.ts";
 import type { SyncService } from "../../src/main/sync/service.ts";
-import { newToken } from "./pairing-tokens.ts";
+import { ANN_ID, BOB_ID, newToken } from "./pairing-tokens.ts";
 import { changeOf, classBody, document, ID_A, ID_B, ID_C, page } from "./sync-fixtures.ts";
 
 // --- the fake player API: the account's classes in sync order, answered as the contract says ---
@@ -83,13 +83,15 @@ const tokens: string[] = [];
 
 const call = createBackendCall();
 
+const idOf = (email: string): string => (email.startsWith("ann") ? ANN_ID : BOB_ID);
+
 /** A new pairing with a new token, to `email`'s account, or none for null; sync reads it from now on. */
 function pairAs(email: string | null): void {
   pairing?.stop();
   token = newToken("dev");
   tokens.push(token);
   const store = memoryStore();
-  if (email !== null) store.save(recordText({ origin, token, email }));
+  if (email !== null) store.save(recordText({ origin, token, email, accountId: idOf(email) }));
   pairing = createPairingService({
     now: () => Date.now(),
     call,
@@ -114,6 +116,7 @@ function freshApp(email: string | null = "ann@example.test", remove?: (path: str
     call,
     cache: classCache(dir, remove),
     credential: () => credentialOf(pairing),
+    identify: () => pairing.identify(),
     report: (kind) => (reports.push(kind), pairing.tokenRefused(kind)),
     // The tests sync on demand; the regular wake never fires.
     setTimer: () => null,
@@ -273,6 +276,7 @@ test("offline: the server gone away deletes nothing and the cache still plays", 
     call: async () => ({ kind: "unreachable" }),
     cache: classCache(dir),
     credential: () => credentialOf(pairing),
+    identify: () => undefined,
     report: () => assert.fail("nothing to report"),
     setTimer: () => null,
     clearTimer: () => undefined,

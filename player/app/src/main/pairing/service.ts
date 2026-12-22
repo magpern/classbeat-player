@@ -28,6 +28,12 @@ export interface PairingDeps {
   readonly clearTimer: (handle: unknown) => void;
 }
 
+/**
+ * "paired": saved. "forgotten": deleted. "identified": the account's id is known now, and saved.
+ * "replaced": the server named another account for the same token; everything stored is wiped.
+ */
+export type PairingChange = "paired" | "forgotten" | "identified" | "replaced";
+
 export interface PairingService {
   view(): PairingView;
   start(): PairingView;
@@ -41,8 +47,10 @@ export interface PairingService {
   credential(): { readonly record: PairingRecord; readonly expired: boolean } | null;
   /** What the player API answered to the token: taken as the startup check's answer would be. */
   tokenRefused(kind: "gone" | "expired"): void;
-  /** Called once the pairing is saved in the keychain ("paired") or deleted from it ("forgotten"). */
-  watch(listener: (change: "paired" | "forgotten") => void): void;
+  /** Asks the server for the account's id while it is not known (class sync asks at each sync). */
+  identify(): void;
+  /** Called on each change of the pairing in the keychain (`PairingChange`). */
+  watch(listener: (change: PairingChange) => void): void;
   /** Whether the keychain could hold a pairing now. */
   keychainAvailable(): boolean;
 }
@@ -53,8 +61,10 @@ export function createPairingService(d: PairingDeps): PairingService {
   let stopped = false;
   const queue: PairingEvent[] = [];
   let running = false;
-  const listeners: ((change: "paired" | "forgotten") => void)[] = [];
-  const notify = (change: "paired" | "forgotten"): void => {
+  /** The attempt whose device check is out, so sync does not ask the same twice at once. */
+  let checking: number | null = null;
+  const listeners: ((change: PairingChange) => void)[] = [];
+  const notify = (change: PairingChange): void => {
     for (const l of listeners) {
       try {
         l(change);
@@ -118,11 +128,24 @@ export function createPairingService(d: PairingDeps): PairingService {
         return dispatch({ type: "saved", attempt: e.attempt, ok });
       }
       case "check":
-        return ask({ origin: e.record.origin, method: "GET", path: "/api/player/device", token: e.record.token }, (a) => ({
-          type: "checked",
-          attempt: e.attempt,
-          answer: parseDeviceAnswer(a),
-        }));
+        checking = e.attempt;
+        return ask({ origin: e.record.origin, method: "GET", path: "/api/player/device", token: e.record.token }, (a) => {
+          if (checking === e.attempt) checking = null;
+          return { type: "checked", attempt: e.attempt, answer: parseDeviceAnswer(a) };
+        });
+      case "save_id": {
+        let ok = true;
+        try {
+          d.store.save(recordText(e.record));
+        } catch {
+          ok = false;
+        }
+        // The new id is on disk first: a stop here leaves state the record no longer names, which is wiped.
+        if (e.replaced) notify("replaced");
+        return dispatch({ type: "id_saved", attempt: e.attempt, record: e.record, ok });
+      }
+      case "identified":
+        return notify("identified");
       case "forget":
         try {
           d.store.clear();
@@ -193,6 +216,9 @@ export function createPairingService(d: PairingDeps): PairingService {
     },
     tokenRefused(kind) {
       if (state.kind === "paired") dispatch({ type: "checked", attempt: state.attempt, answer: { kind } });
+    },
+    identify() {
+      if (state.kind === "paired" && state.record.accountId === null && checking !== state.attempt) run({ do: "check", attempt: state.attempt, record: state.record });
     },
     watch(listener) {
       listeners.push(listener);

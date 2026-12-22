@@ -18,11 +18,11 @@ import type { HttpAnswer } from "../../core/pairing/protocol.ts";
 import type { BackendCall, BackendRequest } from "../pairing/http.ts";
 import type { ClassCache } from "./cache.ts";
 
-/** The pairing as sync needs it. `account` is an opaque key for whose account the token reads. */
+/** The pairing as sync needs it. `account` is an opaque key for whose account the token reads, or null while that is not known. */
 export interface SyncCredential {
   readonly origin: string;
   readonly token: string;
-  readonly account: string;
+  readonly account: string | null;
   readonly expired: boolean;
 }
 
@@ -31,6 +31,8 @@ export interface SyncDeps {
   readonly call: BackendCall;
   readonly cache: ClassCache;
   readonly credential: () => SyncCredential | null;
+  /** Asks the server whose account the token reads; the pairing then has sync run (main/sync/link.ts). */
+  readonly identify: () => void;
   /** What the server said about the token, for the pairing to act on. */
   readonly report: (kind: "gone" | "expired") => void;
   readonly setTimer: (fn: () => void, ms: number) => unknown;
@@ -182,6 +184,8 @@ export function createSyncService(d: SyncDeps): SyncService {
         }
         return dispatch({ type: "wiped", ok });
       }
+      case "identify":
+        return d.identify();
       case "report":
         try {
           d.report(e.kind);
@@ -225,12 +229,16 @@ export function createSyncService(d: SyncDeps): SyncService {
     dispatch({ type: "due", credential: c === null ? null : { account: c.account, expired: c.expired } });
   };
 
+  /**
+   * Whether anything cached may be shown or played: only under the pairing of the account it is of,
+   * and never while a wipe waits. With no pairing, or while its account is not known, nothing is.
+   */
+  const serves = (): boolean => state.account !== null && !state.wipeAfterPin && !state.wipePending && d.credential()?.account === state.account;
+
   /** The documents the class list shows, by class id. */
   const listed = (): Map<string, Readonly<Record<string, unknown>>> => {
     const documents = new Map<string, Readonly<Record<string, unknown>>>();
-    // The same guards as pin(): nothing while a wipe waits, or under another account's pairing.
-    const c = d.credential();
-    if (state.account === null || state.wipeAfterPin || state.wipePending || (c !== null && c.account !== state.account)) return documents;
+    if (!serves()) return documents;
     for (const [id, hash] of state.held) {
       // Only the paired account's document that still has the hash it was kept with is listed.
       const found = d.cache.read(id);
@@ -248,7 +256,7 @@ export function createSyncService(d: SyncDeps): SyncService {
     forgotten() {
       dispatch({ type: "forgotten" });
     },
-    view: () => viewFor(state, d.credential()?.account ?? null),
+    view: () => viewFor(state, d.credential()),
     playing: () => state.pinned !== null,
     list: () => classListView(state, listed()),
     mixes: () => mixesNamed(listed().values()),
@@ -258,10 +266,8 @@ export function createSyncService(d: SyncDeps): SyncService {
       // The version the instructor saw: a class that changed since is refused.
       if (seen !== undefined && seen !== hash) return null;
       const account = state.account;
-      if (hash === undefined || account === null || state.wipeAfterPin || state.wipePending) return null;
       // Only the paired account's class, from a file that says it is that account's.
-      const c = d.credential();
-      if (c !== null && c.account !== account) return null;
+      if (hash === undefined || !serves()) return null;
       const found = d.cache.read(id);
       if (found === null || found.hash !== hash || found.account !== account) return null;
       dispatch({ type: "pin", id, hash });
@@ -273,8 +279,7 @@ export function createSyncService(d: SyncDeps): SyncService {
     document(id) {
       // The guards of listed(), for one class.
       const hash = state.held.get(id);
-      const c = d.credential();
-      if (hash === undefined || state.account === null || state.wipeAfterPin || state.wipePending || (c !== null && c.account !== state.account)) return null;
+      if (hash === undefined || !serves()) return null;
       const found = d.cache.read(id);
       return found !== null && found.hash === hash && found.account === state.account ? found.document : null;
     },

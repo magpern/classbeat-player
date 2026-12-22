@@ -18,6 +18,8 @@ export interface FileErrorView {
 export interface ListView {
   readonly sync: SyncView;
   readonly pairing: PairingView;
+  /** A count that moves when the list becomes another account's, so the window can tell one list from the next: no key, no id. */
+  readonly listNo: number;
   readonly rows: readonly ListRow[];
   readonly fileError: FileErrorView | null;
   /** Swedebeat: a state and field names only (core/mix/view.ts). */

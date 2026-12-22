@@ -7,7 +7,7 @@ import { pairingPageOn, parseBackendOrigin } from "../../src/core/pairing/origin
 import { parseDeviceAnswer, parsePollAnswer, parseStartAnswer } from "../../src/core/pairing/protocol.ts";
 import type { HttpAnswer } from "../../src/core/pairing/protocol.ts";
 import { parseRecord, recordText } from "../../src/core/pairing/record.ts";
-import { newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
+import { ANN_ID, newToken, ORIGIN, PAGE, USER_CODE } from "./pairing-tokens.ts";
 
 const http = (status: number, body: unknown, retryAfterS: number | null = null): HttpAnswer => ({ kind: "http", status, body, retryAfterS });
 
@@ -70,7 +70,7 @@ test("poll: the four codes, the token, and retries", () => {
   assert.deepEqual(parsePollAnswer(http(400, { error: "other" })), { kind: "unexpected" });
   assert.deepEqual(parsePollAnswer(http(400, { error: "__proto__" })), { kind: "unexpected" });
   const token = newToken("dev");
-  assert.deepEqual(parsePollAnswer(http(200, { device_token: token, email: "ann@example.test" })), { kind: "ok", token, email: "ann@example.test" });
+  assert.deepEqual(parsePollAnswer(http(200, { device_token: token, email: "ann@example.test" })), { kind: "ok", token, email: "ann@example.test", accountId: null });
   assert.deepEqual(parsePollAnswer(http(200, { device_token: newToken("dc"), email: "a@example.test" })), { kind: "unexpected" });
   assert.deepEqual(parsePollAnswer(http(200, { device_token: token })), { kind: "unexpected" });
   assert.deepEqual(parsePollAnswer({ kind: "unreachable" }), { kind: "retry", afterMs: null });
@@ -82,11 +82,11 @@ test("poll: the four codes, the token, and retries", () => {
 test("poll: control and bidi characters are taken out of the email before it is shown", () => {
   const token = newToken("dev");
   const r = parsePollAnswer(http(200, { device_token: token, email: "ann‮@exa\u0000mple.test " }));
-  assert.deepEqual(r, { kind: "ok", token, email: "ann@example.test" });
+  assert.deepEqual(r, { kind: "ok", token, email: "ann@example.test", accountId: null });
 });
 
 test("device: its name, gone for good, expired, or not known", () => {
-  assert.deepEqual(parseDeviceAnswer(http(200, { device: { name: "Studio", platform: "linux", version: "1", paired_at: "x" } })), { kind: "ok", name: "Studio" });
+  assert.deepEqual(parseDeviceAnswer(http(200, { device: { name: "Studio", platform: "linux", version: "1", paired_at: "x" } })), { kind: "ok", name: "Studio", accountId: null });
   assert.deepEqual(parseDeviceAnswer(http(401, { error: "token_revoked" })), { kind: "gone" });
   assert.deepEqual(parseDeviceAnswer(http(401, { error: "token_unknown" })), { kind: "gone" });
   assert.deepEqual(parseDeviceAnswer(http(401, { error: "token_expired" })), { kind: "expired" });
@@ -97,7 +97,7 @@ test("device: its name, gone for good, expired, or not known", () => {
 });
 
 test("record: written and read back; anything else is refused", () => {
-  const r = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test" };
+  const r = { origin: ORIGIN, token: newToken("dev"), email: "a@example.test", accountId: ANN_ID };
   assert.deepEqual(parseRecord(recordText(r), false), r);
   assert.equal(parseRecord(recordText({ ...r, origin: "http://127.0.0.1:8000" }), false), null);
   assert.deepEqual(parseRecord(recordText({ ...r, origin: "http://127.0.0.1:8000" }), true), { ...r, origin: "http://127.0.0.1:8000" });

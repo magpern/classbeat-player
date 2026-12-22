@@ -9,7 +9,8 @@ import { EMPTY_INDEX, parseIndex, serializeIndex } from "../../core/music-files/
 import type { MusicIndex } from "../../core/music-files/index-model.ts";
 import { readCapped } from "../capped-read.ts";
 
-export const INDEX_DIR = "music-index";
+/** Not the name an older version used (main/sync/old-state.ts). */
+export const INDEX_DIR = "music-index-2";
 /** Well above 20 000 entries of long paths. */
 export const MAX_INDEX_BYTES = 64 * 1024 * 1024;
 const KEY = /^[0-9a-f]{64}$/;

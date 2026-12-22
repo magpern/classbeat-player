@@ -3,24 +3,25 @@
 // the address would be, and never lets two such accounts share a cache. Every other shape of the
 // field is still refused.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { headOf } from "../../src/core/list/states.ts";
 import type { PairingState } from "../../src/core/pairing/machine.ts";
-import { accountEmail, parsePollAnswer } from "../../src/core/pairing/protocol.ts";
+import { parsePollAnswer } from "../../src/core/pairing/protocol.ts";
 import type { HttpAnswer } from "../../src/core/pairing/protocol.ts";
 import { parseRecord, recordText } from "../../src/core/pairing/record.ts";
 import type { PairingRecord } from "../../src/core/pairing/record.ts";
 import { NO_EMAIL, pairingView } from "../../src/core/pairing/view.ts";
 import { accountKey } from "../../src/main/sync/link.ts";
 import { view } from "./list-fixtures.ts";
-import { newToken, ORIGIN } from "./pairing-tokens.ts";
+import { ANN_ID, BOB_ID, newToken, ORIGIN } from "./pairing-tokens.ts";
 
 const ok = (body: unknown): HttpAnswer => ({ kind: "http", status: 200, body, retryAfterS: null });
 
 test("poll: `email: null` is an account with no email, and is accepted", () => {
   const token = newToken("dev");
-  assert.deepEqual(parsePollAnswer(ok({ device_token: token, email: null })), { kind: "ok", token, email: null });
+  assert.deepEqual(parsePollAnswer(ok({ device_token: token, email: null })), { kind: "ok", token, email: null, accountId: null });
 });
 
 test("poll: every other shape of the email is still refused", () => {
@@ -37,7 +38,7 @@ test("poll: every other shape of the email is still refused", () => {
 });
 
 test("record: a null email is kept and read back; a missing or non-string one is refused", () => {
-  const r: PairingRecord = { origin: ORIGIN, token: newToken("dev"), email: null };
+  const r: PairingRecord = { origin: ORIGIN, token: newToken("dev"), email: null, accountId: ANN_ID };
   assert.deepEqual(parseRecord(recordText(r), false), r);
   const base = { v: 1, origin: ORIGIN, token: r.token };
   for (const bad of [base, { ...base, email: 5 }, { ...base, email: "" }, { ...base, email: [] }]) {
@@ -46,7 +47,7 @@ test("record: a null email is kept and read back; a missing or non-string one is
 });
 
 test("shown as \"your classbeat account\" wherever the address would be", () => {
-  const record: PairingRecord = { origin: ORIGIN, token: newToken("dev"), email: null };
+  const record: PairingRecord = { origin: ORIGIN, token: newToken("dev"), email: null, accountId: ANN_ID };
   const paired = (expired: boolean): PairingState => ({ kind: "paired", attempt: 1, record, deviceName: null, expired });
   assert.deepEqual(pairingView(paired(false), 0), { state: "paired", email: NO_EMAIL, deviceName: null, pairAgain: false });
   const now = pairingView(paired(false), 0);
@@ -61,17 +62,12 @@ test("the wording is the backend's own `NO_EMAIL`", () => {
   assert.match(policy, new RegExp(`^NO_EMAIL: Final = "${NO_EMAIL}"$`, "m"));
 });
 
-test("two accounts with no email never share a cache key; an address keeps its key", () => {
-  const [a, b] = [newToken("dev"), newToken("dev")];
-  assert.notEqual(accountKey(ORIGIN, null, a), accountKey(ORIGIN, null, b), "two pairings, two caches");
-  assert.equal(accountKey(ORIGIN, null, a), accountKey(ORIGIN, null, a));
-  assert.notEqual(accountKey(ORIGIN, null, a), accountKey("https://other.example.test", null, a));
-  // Never the key of an address the player keeps, not even the token's own text or the phrase
-  // shown: a kept address has passed `accountEmail`, which leaves no NUL in it.
-  const kept = accountEmail(`\u0000${a}`);
-  assert.equal(kept, a);
-  for (const email of [a, NO_EMAIL, kept]) assert.notEqual(accountKey(ORIGIN, null, a), accountKey(ORIGIN, email ?? "", a), String(email));
-  // Unchanged for an address: the key does not depend on the token.
-  assert.equal(accountKey(ORIGIN, "ann@example.test", a), accountKey(ORIGIN, "ann@example.test", b));
-  assert.match(accountKey(ORIGIN, null, a), /^[0-9a-f]{64}$/);
+test("two accounts with no email never share a cache key; one account keeps its key over its pairings", () => {
+  assert.notEqual(accountKey(ORIGIN, ANN_ID), accountKey(ORIGIN, BOB_ID));
+  assert.equal(accountKey(ORIGIN, ANN_ID), accountKey(ORIGIN, ANN_ID));
+  assert.notEqual(accountKey(ORIGIN, ANN_ID), accountKey("https://other.example.test", ANN_ID), "an id is one server's");
+  assert.match(accountKey(ORIGIN, ANN_ID), /^[0-9a-f]{64}$/);
+  // Never a key an older version made from an email, not even for an address that is the id's own text.
+  const old = (email: string): string => createHash("sha256").update(`${ORIGIN}\n${email}`, "utf8").digest("hex");
+  assert.notEqual(accountKey(ORIGIN, ANN_ID), old(ANN_ID));
 });

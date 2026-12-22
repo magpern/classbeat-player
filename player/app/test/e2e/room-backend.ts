@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { newToken } from "../unit/pairing-tokens.ts";
+import { ANN_ID, newToken } from "../unit/pairing-tokens.ts";
 import { changeOf, classBody, ID_A, page as changesPage } from "../unit/sync-fixtures.ts";
 
 const TOKEN = newToken("dev");
@@ -23,10 +23,10 @@ export function fakeBackend(origin: () => string, doc: Record<string, unknown>, 
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const route = `${req.method} ${url.pathname}`;
       if (route === "POST /api/pairing/start") return send(200, { device_code: DEVICE_CODE, user_code: "BCDF-GHJK", verification_uri: `${origin()}/pair`, expires_in: 600, interval: 5 });
-      if (route === "POST /api/pairing/token") return send(200, { device_token: TOKEN, email: "ann@example.test" });
+      if (route === "POST /api/pairing/token") return send(200, { device_token: TOKEN, email: "ann@example.test", account_id: ANN_ID });
       if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { error: "token_unknown" });
       if (extra?.(route, req, send)) return;
-      if (route === "GET /api/player/device") return send(200, { device: { name: "Studio" } });
+      if (route === "GET /api/player/device") return send(200, { device: { name: "Studio" }, account_id: ANN_ID });
       if (route === "GET /api/player/changes") {
         const after = Number(url.searchParams.get("after"));
         return send(200, after >= 1 ? changesPage([], after) : changesPage([changeOf(ID_A, 1, doc)], 1));
