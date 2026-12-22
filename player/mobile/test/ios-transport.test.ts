@@ -11,6 +11,8 @@ import {
   settingOff, SHELL, URL_SESSION,
 } from "./ios-transport-rules.ts";
 
+import { anotherBody, anotherShape, BODIES, bodyOf, SHAPE } from "./ios-transport-shape.ts";
+
 const at = (path: string): string => join(...path.split("/"));
 const TRANSPORT = at(BACKEND_TRANSPORT);
 const CHECKS = new Map<string, Check>([
@@ -19,6 +21,8 @@ const CHECKS = new Map<string, Check>([
   ["a followed redirect", followsRedirects],
   ["another session", anotherSession],
   ["something kept", keepsMore],
+  ["another declaration", anotherShape],
+  ["another body", anotherBody],
   ["made elsewhere", madeElsewhere],
   ["logging", logs],
   ["the setting", settingOff],
@@ -45,6 +49,14 @@ test("the network exception is one file and five type names", () => {
   }
 });
 
+test("every function of the transport has its body pinned", () => {
+  assert.equal(SHAPE.filter((l) => /\{\}$/.test(l)).length, Object.keys(BODIES).length);
+  for (const [head, body] of Object.entries(BODIES)) {
+    assert.ok(body.length > 0, head);
+    assert.deepEqual(bodyOf(iosText(TRANSPORT), head), body, head);
+  }
+});
+
 // A second Swift file, planted; LockedNavigation, the policies and the shell are real ones.
 const PLANTED = at("ios/App/App/Planted.swift");
 const NAV = at("ios/App/App/LockedNavigation.swift");
@@ -65,6 +77,32 @@ const MUTATIONS: Mutation[] = [
   after("the network in another file", FAKES, "import XCTest\n", "let c = URLSessionConfiguration.ephemeral"),
   after("the network in another file", at(SHELL), "import UIKit\n", 'let s = "//"; let t = URLSession.shared', true),
   after("the network in another file", TRANSPORT, RESUME, "        let t: URLSessionStreamTask? = nil"),
+  // Something in the transport that another file could use to get out: refused where it is declared.
+  after("another declaration", TRANSPORT, "import Foundation\n", "typealias Net = URLSession"),
+  after("another declaration", TRANSPORT, "import Foundation\n", "typealias Kept = URLSessionConfiguration"),
+  after(
+    "another declaration", TRANSPORT, "import Foundation\n",
+    "func start(_ r: URLRequest) { BackendExchange(cap: 1 << 30) { _ in }.begin(r, .ephemeral, timeoutMs: 600_000) }",
+  ),
+  after("another declaration", TRANSPORT, "import Foundation\n", "extension NSObject { static func open() -> URLSession { .init(configuration: .ephemeral) } }"),
+  after("another declaration", TRANSPORT, "import Foundation\n", "let net = URLSession(configuration: .ephemeral)"),
+  after("another declaration", TRANSPORT, "import Foundation\n", "import WebKit"),
+  after("another declaration", TRANSPORT, "    private let cap: Int\n", "    typealias Net = URLSession"),
+  after("another declaration", TRANSPORT, "    private let cap: Int\n", "    static func open(_ url: URL) { }"),
+  after("another declaration", TRANSPORT, "    private let cap: Int\n", "    struct Way { let session: URLSession }"),
+  ["another declaration", TRANSPORT, "    fileprivate func begin(", "    func begin(", false],
+  ["another declaration", TRANSPORT, "    private func urlRequest(", "    func urlRequest(", false],
+  // A brace inside a string opens and closes nothing, so it hides no declaration.
+  after("another declaration", TRANSPORT, RESUME, '        _ = "{" }\n    static func open() -> URLSession { .init(configuration: c) }\n    func rest() { _ = "}"'),
+  // In the functions: another name for what is there, another call on the session, or a limit gone.
+  after("another body", TRANSPORT, "        let configuration = URLSessionConfiguration.ephemeral\n", "        let c = configuration; c.urlCache = other"),
+  after("another body", TRANSPORT, RESUME, "        session.data(from: other)"),
+  after("another body", TRANSPORT, RESUME, "        let again = session.dataTask"),
+  ["another body", TRANSPORT, "var out = URLRequest(url: url,", "var out = URLRequest(url: other,", false],
+  ["another body", TRANSPORT, "min(request.maxBodyBytes, TransportContract.maxBodyBytes)", "request.maxBodyBytes", false],
+  ["another body", TRANSPORT, "            self?.finish(.unreachable)\n", "", false],
+  ["another body", TRANSPORT, "        if bytes.count + data.count > cap {", "        if false {", false],
+  ["another body", TRANSPORT, "        self.answer = nil\n", "        dataTask.resume()\n", false],
   // A loosened certificate check: in the transport, by any of its ways, and in any other file.
   trust("h(.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!))"),
   trust("h(.performDefaultHandling, nil)"),

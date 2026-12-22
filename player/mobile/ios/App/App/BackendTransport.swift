@@ -89,8 +89,9 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
         self.answer = answer
     }
 
-    /// The session is this call's own and ends with it, so nothing is shared between two calls.
-    func begin(_ request: URLRequest, _ configuration: URLSessionConfiguration, timeoutMs: Int) {
+    /// The session is this call's own and ends with it, so nothing is shared between two calls. Only
+    /// the transport above may start one.
+    fileprivate func begin(_ request: URLRequest, _ configuration: URLSessionConfiguration, timeoutMs: Int) {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         queue.underlyingQueue = serial
@@ -115,7 +116,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
 
     /// A redirect is never followed, and is no answer from the backend.
     func urlSession(
-        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        _: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
     ) {
         completionHandler(nil)
@@ -124,7 +125,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(
-        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        _: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
         // A redirect without an address, and anything outside HTTP's codes, is no answer either.
@@ -144,7 +145,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
         completionHandler(.allow)
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard answer != nil, let status = status else { return }
         if bytes.count + data.count > cap {
             // Too long: what came is dropped and the rest is never read.
@@ -155,7 +156,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
         bytes.append(data)
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard error == nil, let status = status else { return finish(.unreachable) }
         finish(.http(status: status, body: TransportContract.readBody(bytes, max: cap), retryAfterS: retryAfterS))
     }

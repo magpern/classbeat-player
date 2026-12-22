@@ -6,7 +6,11 @@
 
 const RAW_OPEN = /#+(?=")/y;
 
-export function swiftSource(src: string): string {
+/** As swiftSource, with the strings' own words out too: only code, interpolations among it. */
+export const swiftCode = (src: string): string => lex(src, false);
+export const swiftSource = (src: string): string => lex(src, true);
+
+function lex(src: string, strings: boolean): string {
   let i = 0;
   const out: string[] = [];
 
@@ -67,9 +71,12 @@ export function swiftSource(src: string): string {
         i += escape.length + 1;
         code(true);
       } else if (src.startsWith(escape, i)) {
-        out.push(src.slice(i, i + escape.length + 1));
+        if (strings) out.push(src.slice(i, i + escape.length + 1));
         i += escape.length + 1;
-      } else out.push(src[i++]!);
+      } else {
+        if (strings) out.push(src[i]!);
+        i++;
+      }
     }
   }
 
