@@ -42,7 +42,7 @@ function following(): { f: Fake; c: ReturnType<typeof createController>; clock: 
   const f = fake();
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", TEXT);
+  c.open("class.json", TEXT, null);
   c.command({ type: "follow" });
   clock.t = 1500;
   f.obs = song(clock.t);
@@ -94,7 +94,7 @@ test("access never given (the first prompt refused, no reading yet): following s
   const f = fake();
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", TEXT);
+  c.open("class.json", TEXT, null);
   c.command({ type: "follow" });
   f.why = "not-permitted";
   clock.t = 2000;
@@ -164,7 +164,7 @@ function realMac(): { c: ReturnType<typeof createController>; answers: Answer[];
     },
   });
   const c = createController(() => clock.t, mac, mac);
-  c.open("class.json", TEXT);
+  c.open("class.json", TEXT, null);
   return { c, answers, poll: () => running.forEach((f) => f()), clock };
 }
 

@@ -11,6 +11,7 @@ import { basename, join } from "node:path";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { MIX_DISABLED } from "../../src/core/mix/view.ts";
 import type { Snapshot } from "../../src/core/snapshot.ts";
+import { accountForClass, watchClassAccount } from "../../src/main/class-account.ts";
 import { createController } from "../../src/main/controller.ts";
 import type { Controller } from "../../src/main/controller.ts";
 import type { LiveService } from "../../src/main/live/live-service.ts";
@@ -153,6 +154,8 @@ interface App {
   /** The URL of each cue the room was sent. */
   readonly cues: { readonly local: (string | null)[]; readonly mix: (string | null)[] };
   readonly live: LiveService;
+  /** How often the open class closed by itself. */
+  closed: number;
   account(): string | null;
   /** The shell's snapshot, `ms` later. */
   tick(ms?: number): Promise<Snapshot>;
@@ -177,24 +180,20 @@ function build(): App {
     plays: localPlays,
     check: async () => ({ status: "done", songs: LOCAL.songs.map(() => "found" as const), limit_reached: false }),
     cancelCheck: () => undefined,
-    account,
+    account: accountForClass(controller, account),
     roomId: () => 9,
     cue: (c) => void cues.local.push(c.slots[0].url),
     align: (ms) => controller.align(ms),
     now: () => Date.now(),
   });
   // As main.ts has it (main-wiring.test.ts pins it there).
-  let playsAccount = account();
-  pairing.watch(() => {
-    if (playsAccount !== null && playsAccount !== account()) localPlays.endAccount(playsAccount);
-    playsAccount = account();
-  });
+  watchClassAccount({ pairing, controller, account, localPlays, closed: () => (app.closed++, sync.unpin()) });
   const mixes = setupMix(pairing, plays);
   const mix = createMixPlayer({
     cache: { download: async () => "complete", open: () => null, played: () => undefined, evict: async () => 0 },
     plays,
     view: () => ({ ...MIX_DISABLED, state: account() !== null && vault().loadToken(account()!) !== null ? "signed_in" : "signed_out" }),
-    account: mixes.account,
+    account: accountForClass(controller, mixes.account),
     roomId: () => 9,
     cue: (c) => void cues.mix.push(c.url),
     align: (ms) => controller.align(ms),
@@ -212,6 +211,7 @@ function build(): App {
     localPlays,
     cues,
     live,
+    closed: 0,
     account,
     async tick(ms = 0) {
       mock.timers.tick(ms);
@@ -358,7 +358,7 @@ async function playing(kind: "local" | "mix", checked = true): Promise<{ token: 
     hold = "/api/player/device";
     app = await start();
   }
-  assert.equal(app.controller.open("a", JSON.stringify(app.sync.pin(ID_A))).error, null);
+  assert.equal(app.controller.open("a", JSON.stringify(app.sync.pin(ID_A)), app.account()).error, null);
   for (let i = 0; i < 3; i++) await app.tick(100);
   app.live.start();
   await flush();
@@ -427,6 +427,103 @@ test("paired to another account with a live session on: the session ends at once
   await app.tick(1000);
   assert.equal(sockets[0]!.sent.length, sent);
   assert.deepEqual(asked.filter((r) => r.path === "/api/live/sessions").map((r) => r.token), [token], "no session is started for the new account");
+});
+
+/** Ann's class from her list, or a class from a file, opened and brought to where the pairing finds it. */
+async function opened(app: App, from: "list" | "file", at: "ready" | "running" | "paused" | "ended"): Promise<void> {
+  assert.equal(app.controller.open("a", JSON.stringify(from === "list" ? app.sync.pin(ID_A) : LOCAL), from === "list" ? app.account() : null).error, null);
+  if (at !== "ready") app.controller.command({ type: "start" });
+  await app.tick(100);
+  if (at === "paused") app.controller.command({ type: "pause" });
+  if (at === "ended") await app.tick(60 * 60_000);
+  assert.equal(app.controller.snapshot().view?.status, at);
+}
+const sessions = (): string[] => asked.filter((r) => r.path === "/api/live/sessions").map((r) => r.token);
+/** The instructor's press, in the presenter or on the room screen. */
+async function phoneRemote(app: App): Promise<string[]> {
+  const before = sessions().length;
+  app.live.start();
+  await flush();
+  return sessions().slice(before);
+}
+
+for (const at of ["running", "paused", "ended"] as const) {
+  test(`paired to another account, the earlier one's class ${at}: it has no phone remote, and it ends once`, async () => {
+    const { token, app } = await annsComputer();
+    await opened(app, "list", at);
+    bobs({ id: null });
+    await pairAgain(app, token);
+    // The account is not known yet: it may be the same one, but nothing is started on a guess.
+    assert.deepEqual([app.live.view().canStart, app.live.roomView(), await phoneRemote(app)], [false, { slot: "absent" }, []]);
+    holders.get(next)!.id = BOB_ID;
+    await app.tick(at === "running" ? 10_000 : 60_000);
+    app.sync.syncNow();
+    await flush();
+    assert.equal(app.account(), BOB);
+    assert.equal(app.controller.snapshot().view?.status, at, "it goes on as it was");
+    assert.deepEqual([app.live.view().canStart, app.live.roomView(), await phoneRemote(app)], [false, { slot: "absent" }, []]);
+    if (at === "paused") app.controller.command({ type: "resume" });
+    await app.tick(60 * 60_000);
+    assert.deepEqual([app.controller.snapshot().view?.status, app.closed], ["ended", 0], "Class Complete stays");
+    assert.deepEqual(await phoneRemote(app), []);
+    // Unpaired since, it is still the earlier account's.
+    app.pairing.unpair();
+    await flush();
+    for (const type of ["previous", "start", "resume", "next", "follow", "undo", "manual"] as const) assert.equal(app.controller.command({ type }).view?.status, "ended", type);
+    assert.equal(app.controller.command({ type: "jump", deltaMs: -5000 }).view?.status, "ended");
+    assert.equal((await app.tick(1000)).view?.status, "ended");
+  });
+}
+
+test("paired to another account, the earlier one's class open and not started: it closes, and everything of that account goes at once", async () => {
+  const { token, app } = await annsComputer();
+  await opened(app, "list", "ready");
+  assert.deepEqual(await phoneRemote(app), [token]);
+  bobs();
+  await pairAgain(app, token);
+  assert.deepEqual([app.closed, app.controller.openClass(), app.controller.snapshot().doc, app.sync.playing()], [1, null, null, false]);
+  assert.deepEqual(anns(), []);
+  assert.equal(app.controller.command({ type: "start" }).view, null);
+  assert.deepEqual(await phoneRemote(app), []);
+  assert.equal(app.live.view().detail, "Open a class first");
+});
+
+test("paired again to the same account: its class stays as it is, with its phone remote", async () => {
+  for (const at of ["ready", "running", "ended"] as const) {
+    const { token, app } = await annsComputer();
+    await opened(app, "list", at);
+    bobs({ id: ANN_ID, doc: document("Ann's class") });
+    await pairAgain(app, token);
+    assert.deepEqual([app.controller.snapshot().view?.status, app.closed], [at, 0]);
+    assert.deepEqual(await phoneRemote(app), [next]);
+    if (at === "ended") assert.equal(app.controller.command({ type: "previous" }).view?.status, "paused");
+    app.quit();
+    await flush();
+    rmSync(data, { recursive: true });
+    mkdirSync(data);
+    asked = [];
+  }
+});
+
+test("paired to another account with a class from a file open: it stays, started or not, and has a phone remote of the account paired now", async () => {
+  const { token, app } = await annsComputer();
+  await opened(app, "file", "ready");
+  bobs();
+  await pairAgain(app, token);
+  assert.deepEqual([app.controller.snapshot().view?.status, app.closed], ["ready", 0]);
+  assert.deepEqual(await phoneRemote(app), [next]);
+});
+
+test("a class started while its files are still being checked: the account paired meanwhile lends it nothing", async () => {
+  const { token, app } = await annsComputer(structuredClone(LOCAL) as unknown as Record<string, unknown>);
+  await opened(app, "list", "ready");
+  await app.tick(100);
+  app.controller.command({ type: "start" });
+  bobs();
+  await pairAgain(app, token);
+  for (let i = 0; i < 3; i++) await app.tick(100);
+  assert.equal(app.controller.snapshot().view?.status, "running");
+  assert.equal(app.cues.local.at(-1) ?? null, null, "no music of the account paired now");
 });
 
 /** The steps of the deletion, in order; a stop can come before the first and after each. */

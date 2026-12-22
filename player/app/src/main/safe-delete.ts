@@ -65,7 +65,11 @@ function ownFolder(path: string, st: BigIntStats, p: Place): boolean {
   }
 }
 
-/** The folder `root` itself, as the place of what is in it. */
+/**
+ * The folder `root` itself, as the place of what is in it. Windows cannot say where a folder is on a disk
+ * its mount manager does not know (some RAM disks): this then throws, so nothing there is deleted and a
+ * wipe stays open. There is no fallback: none is known to tell the junctions that `lstat` hides as surely.
+ */
 function placeIn(look: Look, root: string): Place {
   const parent = look.real(root);
   return { look, parent, disk: diskOf(look.stat(parent)) };

@@ -63,7 +63,7 @@ test("the snapshot carries the labels: interval labels, then song labels once lo
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => self.obs, send: () => undefined };
   const c = createController(() => self.t, reader, reader);
   assert.equal(c.snapshot().controls, null, "no class open");
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   assert.deepEqual(c.snapshot().controls, { next: "Next interval", previous: "Previous interval" });
   c.command({ type: "follow" });
   self.t = 1000;
@@ -76,7 +76,7 @@ test("without a transport the labels say the clock is handed over, and a manual-
   const self = { t: 0, obs: null as Observation | null };
   const reader: MusicReader = { kind: "fake", latest: () => self.obs };
   const c = createController(() => self.t, reader, null);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   self.t = 1000;
   self.obs = { title: first.title, artist: first.artist, lengthMs: first.length_ms, positionMs: 5000, playing: true, at: self.t, seenAt: self.t };
@@ -87,7 +87,7 @@ test("a class with no song timing (manual only) has the plain labels and no link
   const noMusic = readFileSync(join(EXAMPLES, "valid", "short-class-no-music.json"), "utf8");
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => null, send: () => undefined };
   const c = createController(() => 0, reader, reader);
-  const snap = c.open("b.json", noMusic);
+  const snap = c.open("b.json", noMusic, null);
   assert.equal(snap.link?.available, false);
   assert.deepEqual(snap.controls, { next: "Next interval", previous: "Previous interval" });
   const after = c.command({ type: "follow" });

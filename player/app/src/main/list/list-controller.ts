@@ -18,8 +18,8 @@ export interface ListDeps {
   readonly pairing: Pick<PairingService, "view">;
   /** The key of the account the pairing's token reads (not the email), or null when not paired or not known. */
   readonly account: () => string | null;
-  /** Opens a class's document for play (the clock's own open); the snapshot carries the error, if any. */
-  readonly open: (name: string, text: string) => Snapshot;
+  /** Opens a class's document for play, as this account's (the clock's own open); the snapshot carries the error, if any. */
+  readonly open: (name: string, text: string, owner: string) => Snapshot;
   /** The Swedebeat sign-in state (main/mix/service.ts); never a token. */
   readonly mix: () => MixView;
   /** The music files state of the local classes (main/music-files/files-state.ts); absent: no local class is shown. */
@@ -88,12 +88,13 @@ export function createListController(d: ListDeps): ListController {
       if (row !== undefined && row.source === "unknown") return false;
       // A local class waits for its music files check or search: the answer decides local playback or the manual clock.
       if (row !== undefined && row.source === "local" && d.files?.held(id, hash) === true) return false;
-      const document = row === undefined ? null : d.sync.pin(id, hash);
-      if (row === undefined || document === null) {
+      const owner = d.account();
+      const document = row === undefined || owner === null ? null : d.sync.pin(id, hash);
+      if (row === undefined || owner === null || document === null) {
         stale();
         return false;
       }
-      const opened = d.open(row.title, JSON.stringify(document));
+      const opened = d.open(row.title, JSON.stringify(document), owner);
       if (opened.error !== null || opened.doc === null) {
         d.sync.unpin();
         stale();

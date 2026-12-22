@@ -5,6 +5,7 @@
 // schema checker that class-file.ts carries (issue #871).
 import type { Class } from "../../../../schema/generated/ts/class.d.ts";
 import { createClock, moveTo, positionAt, tick } from "./clock/clock.ts";
+import { isOver } from "./class-owner.ts";
 import { applyToClock } from "./clock/apply.ts";
 import type { ClockState } from "./clock/clock.ts";
 import { planFrom } from "./clock/plan.ts";
@@ -42,6 +43,10 @@ export interface Loaded {
   readonly unavailable: boolean;
   /** Whether Start loaded the class playlist (link/playlist-load.ts). */
   readonly playlist: PlaylistLoad;
+  /** The account the class came from; null for a class from a file (class-owner.ts). Never in a snapshot. */
+  readonly owner: string | null;
+  /** Another account is paired since: once ended, the class is not entered again. */
+  readonly sealed: boolean;
 }
 
 export interface PlayerState {
@@ -57,11 +62,11 @@ export const INITIAL: PlayerState = { loaded: null, error: null, loadId: 0 };
  * clock. `following` says a reader exists; with `followAtOnce` false the class opens on the manual
  * clock until the instructor picks Follow.
  */
-export function openDocument(s: PlayerState, fileName: string, doc: Class, now: number, following = false, followAtOnce = following): PlayerState {
+export function openDocument(s: PlayerState, fileName: string, doc: Class, now: number, following = false, followAtOnce = following, owner: string | null = null): PlayerState {
   const plan = planFrom(doc);
   const linkPlan = linkPlanFrom(doc);
   const link = initialLink(following && followAtOnce && !linkPlan.manualOnly);
-  const loaded: Loaded = { fileName, doc, plan, clock: createClock(plan.lengthMs, now), linkPlan, link, following, unavailable: false, playlist: NO_LOAD };
+  const loaded: Loaded = { fileName, doc, plan, clock: createClock(plan.lengthMs, now), linkPlan, link, following, unavailable: false, playlist: NO_LOAD, owner, sealed: false };
   return { loaded, error: null, loadId: s.loadId + 1 };
 }
 
@@ -96,7 +101,7 @@ function routeOf(l: Loaded, cmd: ClockCommand, canSend: boolean): Routed | null 
 
 /** The route a clock control takes now, as the presenter's path takes it (the live intake asks too). */
 export function routeFor(s: PlayerState, cmd: ClockCommand, canSend: boolean): Routed | null {
-  return s.loaded === null ? null : routeOf(s.loaded, cmd, canSend);
+  return s.loaded === null || isOver(s.loaded) ? null : routeOf(s.loaded, cmd, canSend);
 }
 
 /**
@@ -115,7 +120,7 @@ export function transportFor(s: PlayerState, cmd: ClockCommand, canSend: boolean
  */
 export function command(s: PlayerState, cmd: ClockCommand, now: number, canSend = false): PlayerState {
   const l = s.loaded;
-  if (l === null) return s;
+  if (l === null || isOver(l)) return s;
   const viaLink = applyToLink(l, cmd, now);
   if (viaLink) return { ...s, loaded: { ...l, link: viaLink.link, clock: viaLink.clock } };
   const route = routeOf(l, cmd, canSend);
@@ -148,7 +153,7 @@ export function answerLoad(s: PlayerState, loadId: number, outcome: LoadOutcome,
 /** One tick: follow the music (when there is a reader) and advance the clock. */
 export function advance(s: PlayerState, now: number, obs: Observation | null = null): PlayerState {
   const l = s.loaded;
-  if (l === null) return s;
+  if (l === null || isOver(l)) return s;
   const r = step(l.link, l.clock, l.linkPlan, obs, now);
   const playlist = confirmLoad(l.playlist, l.linkPlan, obs, now);
   return { ...s, loaded: { ...l, link: r.link, clock: tick(r.clock, now), playlist } };

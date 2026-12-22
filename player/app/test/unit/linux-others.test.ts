@@ -151,7 +151,7 @@ test("in the shell: another player playing shows Off the list within 3 s, and Sp
   const classSong = PLAYING.replace("Spike Song A", first.title).replace('["Spike Artist"]},"xesam:autoRating', `[${JSON.stringify(first.artist)}]},"xesam:autoRating`).replace("180000000", String(first.length_ms * 1000));
   const b = bus({ spotify: classSong });
   const c = createController(() => b.clock.t, b.linux, b.linux);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   assert.equal(c.snapshot().link?.state, "Locked");
   // Spotify is paused and another player plays the same recording.

@@ -26,7 +26,8 @@
 import type { HostInbound, Slot } from "./host-wire.ts";
 import { placeOf } from "./place-policy.ts";
 import { OFF } from "./session-types.ts";
-import type { EndReason, LiveEffect, LiveEvent, LiveModel, Place, Refusal, Step } from "./session-types.ts";
+import type { EndReason, LiveEffect, LiveEvent, LiveModel, Place, Step } from "./session-types.ts";
+import { startRefusal } from "./start-policy.ts";
 import { oneDisplay } from "./code-cancel.ts";
 import { dropSent, mayDrop, placeTold } from "./drop-policy.ts";
 import { keptOnLoss, welcomedFirst } from "./held-over.ts";
@@ -139,7 +140,7 @@ export function step(m: LiveModel, e: LiveEvent, now: number): Step {
   switch (e.type) {
     case "start": {
       if (m.phase === "starting" || isRunning(m)) return same(m);
-      const refusal: Refusal | null = !e.classOpen ? "no_class" : e.credential === "none" ? "not_paired" : e.credential === "expired" ? "pair_again" : null;
+      const refusal = startRefusal(e.facts);
       if (refusal !== null) return same(rest(m, { phase: "refused", refusal }));
       const request = m.requests + 1;
       return { model: rest(m, { phase: "starting", run: e.run, request, requests: request }), effects: [{ kind: "post_session", request }] };

@@ -13,6 +13,8 @@ import { OFF } from "../../src/core/live/session-types.ts";
 import type { LiveEffect, LiveEvent, LiveModel } from "../../src/core/live/session-types.ts";
 import { RUN } from "./live-rig.ts";
 
+const START_OK = { openClass: { owner: null }, credential: "ok", account: null } as const;
+
 const TOKEN = `cbp_hst_${randomBytes(32).toString("base64url")}`;
 const SESSION = { sessionId: "6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b", joinCode: "BCDF-GHJK", hostToken: TOKEN };
 const id = (n: number): string => `rider${String(n).padStart(6, "0")}`;
@@ -32,7 +34,7 @@ const joined = (n: number, nickname: string, socket = 1): LiveEvent => msg({ typ
 const left = (n: number, reason: "left" | "dropped" = "left", socket = 1): LiveEvent => msg({ type: "rider_left", rider: id(n), reason }, socket);
 const live = (): LiveModel =>
   run([
-    { type: "start", run: RUN, credential: "ok", classOpen: true },
+    { type: "start", run: RUN, facts: START_OK },
     { type: "answer", request: 1, answer: { ok: true, session: SESSION } },
     { type: "open", socket: 1 },
     msg({ type: "welcome" }),
@@ -124,7 +126,7 @@ test("a reconnect greys the list and turns every button off until the replay end
 
 test("a socket lost before the first welcome: the next welcome is a first one, with no replay to wait for", () => {
   const before = run([
-    { type: "start", run: RUN, credential: "ok", classOpen: true },
+    { type: "start", run: RUN, facts: START_OK },
     { type: "answer", request: 1, answer: { ok: true, session: SESSION } },
     { type: "open", socket: 1 },
     { type: "closed", socket: 1, code: 1006 },
@@ -165,7 +167,7 @@ test("join codes off: the count is a dash and Turn on join codes acts only with 
   const v = ridersView(OFF, { now: 0, classOpen: true });
   assert.deepEqual([v.shown, v.on, v.count, v.canTurnOn, v.offLine, v.active], [true, false, "–", true, "Join codes are off", false]);
   assert.equal(ridersView(OFF, { now: 0, classOpen: false }).canTurnOn, false);
-  const starting = run([{ type: "start", run: RUN, credential: "ok", classOpen: true }]).model;
+  const starting = run([{ type: "start", run: RUN, facts: START_OK }]).model;
   assert.deepEqual([view(starting).offLine, view(starting).canTurnOn], ["Turning on join codes", false]);
 });
 

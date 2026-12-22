@@ -135,7 +135,7 @@ test("in the shell: Spotify paused beside four players that never answer stays P
   const r = linuxRig();
   const song = r.out.playing.replace("Spike Song A", first.title).replace('["Spike Artist"]},"xesam:autoRating', `[${JSON.stringify(first.artist)}]},"xesam:autoRating`).replace("180000000", String(first.length_ms * 1000));
   const c = createController(() => r.clock.t, r.reader, r.reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   r.last("read").ok(song);
   assert.equal(c.snapshot().link?.state, "Locked");

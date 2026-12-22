@@ -39,7 +39,7 @@ test("the presenter's snapshot carries the notice when the shell has one, and th
   let current: MusicNotice | null = null;
   const c = createController(() => 0, undefined, null, () => current);
   assert.equal(c.snapshot().music ?? null, null, "no class open: nothing");
-  assert.equal(c.open("class.json", CLASS).error, null);
+  assert.equal(c.open("class.json", CLASS, null).error, null);
   assert.equal(c.snapshot().music ?? null, null, "nothing to say");
   current = notice;
   const s = c.snapshot();

@@ -29,7 +29,7 @@ const fake = (loads = true): Fake => {
 function shell(text = WITH, f = fake()) {
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", text);
+  c.open("class.json", text, null);
   return { f, c, clock };
 }
 
@@ -84,7 +84,7 @@ test("the manual clock never says it", () => {
   const mac = Object.assign(f, { setActive: () => undefined });
   const clock = { t: 1000 };
   const c = createController(() => clock.t, mac, mac);
-  c.open("class.json", WITH);
+  c.open("class.json", WITH, null);
   c.command({ type: "start" });
   check(c, false, "manual clock");
 });

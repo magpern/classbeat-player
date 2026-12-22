@@ -24,7 +24,23 @@ test("Open a class file releases the pin", () => {
 });
 
 test("the list's account key is the credential's, not the pairing email", () => {
-  assert.match(main, /createListController\(\{[^}]*account:\s*\(\)\s*=>\s*credentialOf\(paired\)\?\.account/);
+  assert.match(main, /const accountNow = \(\): string \| null => credentialOf\(paired\)\?\.account \?\? null;/);
+  assert.match(main, /createListController\(\{[^}]*account: accountNow,/);
+});
+
+// Whose the open class is (core/class-owner.ts): said where it is opened, and asked wherever something of the paired account's is used for it.
+test("a class from the list is its account's, a file is nobody's, and both players use the account only for a class that may", () => {
+  assert.match(main, /createListController\(\{[^\n]*open: \(name, text, owner\) => controller\.open\(name, text, owner\)/);
+  assert.match(main, /openClassFile\(\{[^}]*open: \(name, text\) => controller\.open\(name, text, null\)/);
+  assert.equal(main.match(/controller\.open\(/g)?.length, 2);
+  assert.match(slashCode(readFileSync(new URL("../../src/main/ipc-handlers.ts", import.meta.url), "utf8")), /controller\.open\(file\.name, file\.text, null\)/);
+  assert.match(main, /createLocalPlayer\(\{[^\n]*account: accountForClass\(controller, accountNow\)/);
+  const playback = slashCode(readFileSync(new URL("../../src/main/mix/playback-setup.ts", import.meta.url), "utf8"));
+  assert.match(playback, /createMixPlayer\(\{[^}]*account: accountForClass\(controller, mix\.account\)/);
+});
+
+test("a class that closes with its account goes as End class does, and a class list already shown stays", () => {
+  assert.match(main, /function classClosed\(\): void \{\s*if \(!onListPage\(\)\) return endClass\(\);\s*list\?\.release\(\);\s*room\.close\(\);\s*\}/);
 });
 
 test("the music files index is wiped by every wipe of the class cache, from the cache's own hook (#920)", () => {
@@ -65,7 +81,8 @@ test("local playback (#921): the room's two <audio> get the snapshot first, and 
   // The room window closing ends its plays, with or without the player.
   assert.match(main, /if \(localPlayer === null\) localPlays\.endFor\(id\);\s*else localPlayer\.roomClosed\(id\);/);
   // Sign-out or another pairing ends the account's plays.
-  assert.match(main, /paired\.watch\(\(\) => \{\s*const next = accountNow\(\);\s*if \(playsAccount !== null && playsAccount !== next\) localPlays\.endAccount\(playsAccount\);\s*playsAccount = next;\s*\}\);/);
+  assert.match(main, /watchClassAccount\(\{ pairing: paired, controller, account: accountNow, localPlays, closed: classClosed \}\);/);
+  assert.match(slashCode(readFileSync(new URL("../../src/main/class-account.ts", import.meta.url), "utf8")), /d\.pairing\.watch\(\(\) => \{\s*const next = d\.account\(\);\s*if \(before !== null && before !== next\) d\.localPlays\.endAccount\(before\);\s*before = next;/);
   assert.match(main, /^registerSchemes\(\);$/m);
   assert.doesNotMatch(main, /registerMixScheme/);
 });

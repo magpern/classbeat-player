@@ -33,6 +33,7 @@ function rig() {
     unpins: 0,
     pinResult: {} as Record<string, unknown> | null,
     opened: [] as [string, string][],
+    owners: [] as string[],
     openResult: OPENED,
     listener: (): void => undefined,
     account: "a".repeat(64) as string | null,
@@ -48,7 +49,7 @@ function rig() {
     },
     pairing: { view: () => r.pairing },
     account: () => r.account,
-    open: (name, text) => (r.opened.push([name, text]), r.openResult),
+    open: (name, text, owner) => (r.opened.push([name, text]), r.owners.push(owner), r.openResult),
     mix: () => r.mix,
   });
   return { r, controller };
@@ -286,4 +287,16 @@ test("Start is refused for a class with an unknown music source: nothing is pinn
   assert.equal(controller.start(r.rows[0].id, r.rows[0].hash), false);
   assert.deepEqual(r.pins, []);
   assert.deepEqual(r.opened, []);
+});
+
+test("a class opens as the paired account's own; while the account is not known nothing starts", () => {
+  const { r, controller } = rig();
+  const { id, hash } = (controller.view(), r.rows[0]!);
+  r.account = null;
+  assert.equal(controller.start(id, hash), false);
+  assert.deepEqual([r.pins, r.opened], [[], []]);
+  r.account = "b".repeat(64);
+  controller.view();
+  assert.equal(controller.start(id, hash), true);
+  assert.deepEqual(r.owners, ["b".repeat(64)]);
 });
