@@ -56,7 +56,7 @@ final class ClassCacheFolderTests: XCTestCase {
         rig.service.begin()
         XCTAssertFalse(rig.service.paired)
         XCTAssertEqual(rig.backend.requests.count, 0)
-        PhonePairingPorts(cache: ClosedClassCache()).forgetCache()
+        PhonePairingPorts(cache: ClosedClassCache(), browser: FakeBrowser()).forgetCache()
     }
 
     func testALaunchWithAReadyCacheOpensTheStore() throws {
@@ -67,6 +67,19 @@ final class ClassCacheFolderTests: XCTestCase {
         let folder = ClassCacheFolder(base: base)
         XCTAssertTrue(folder.excludedFromBackup())
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("cursor").path))
+    }
+
+    // Issue #1165: the pairing page goes to the browser outside, a web address only.
+    func testThePairingPageOpensOutsideForAWebAddressOnly() {
+        let browser = FakeBrowser()
+        let ports = PhonePairingPorts(cache: ClosedClassCache(), browser: browser)
+        for page in ["https://example.com/pair", "http://example.com/pair"] {
+            XCTAssertTrue(ports.openPage(page), page)
+        }
+        for page in ["", "tel:123", "capacitor://localhost/rider.html", "file:///etc/hosts", "example.com/pair"] {
+            XCTAssertFalse(ports.openPage(page), page)
+        }
+        XCTAssertEqual(browser.opened, ["https://example.com/pair", "http://example.com/pair"])
     }
 
     func testClearDeletesEveryClassAndTheFolderStaysExcluded() throws {
@@ -85,7 +98,7 @@ final class ClassCacheFolderTests: XCTestCase {
         try folder.prepare()
         let file = folder.url.appendingPathComponent("class.json")
         try Data("{}".utf8).write(to: file)
-        PhonePairingPorts(cache: FileClassCache(folder: folder)).forgetCache()
+        PhonePairingPorts(cache: FileClassCache(folder: folder), browser: FakeBrowser()).forgetCache()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertTrue(folder.excludedFromBackup())
     }
