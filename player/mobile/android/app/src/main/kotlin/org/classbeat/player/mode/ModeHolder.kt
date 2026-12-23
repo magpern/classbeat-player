@@ -94,12 +94,16 @@ class ModeHolder(
      * mode (ModePolicy.startMode: still paired, with a secure lock), the screen lock is asked again
      * at once, as for any entry from rider mode (ADR 0011 section 1): a reopen never skips it, and
      * nothing of instructor mode shows before it passes. A switch the app was stopped in the middle
-     * of (killed while the storage wipe ran) is finished first: every part is dropped again before
-     * any page loads, so nothing the last page left survives.
+     * of (killed while the storage wipe ran) is finished first, and an app that ended in instructor
+     * mode switches to rider mode, also when it is no longer paired: every part is dropped before any
+     * page loads, so nothing the last page left survives. The pairing and the classes are no part of
+     * it. An app that ended in rider mode drops nothing: the rider's numbers stay.
      */
     fun start() {
-        reask = ModePolicy.startMode(store.read(), device.paired, device.secureLock) == Mode.INSTRUCTOR
-        if (store.wipePending()) {
+        val cutShort = store.wipePending()
+        val last = store.read()
+        reask = ModePolicy.startMode(last, device.paired, device.secureLock) == Mode.INSTRUCTOR
+        if (cutShort || last == Mode.INSTRUCTOR.stored) {
             switchTo(Mode.RIDER)
             return
         }
@@ -187,19 +191,21 @@ class ModeHolder(
     }
 
     /**
-     * Rider mode is written first, so a switch cut short opens in rider mode next time; instructor
-     * mode only after everything was dropped. Every part is dropped in both directions, and the
-     * page opens only once every drop has finished; if any fails the page is not opened and the app
-     * stops. Returns false if the switch stopped; true if it opened or is still dropping.
+     * The switch is marked first, before anything of it changes, so one cut short from here is
+     * finished at the next start. Rider mode is written before the first drop, instructor mode only
+     * after the last. Every part is dropped in both directions, and the page opens only once every
+     * drop has finished; if any fails the page is not opened and the app stops. Returns false if the
+     * switch stopped; true if it opened or is still dropping.
      */
     private fun switchTo(target: Mode): Boolean {
         current = null
         effects.closeBridge()
         effects.showSwitching(target)
         val failed = mutableListOf<String>()
-        if (target == Mode.RIDER) runCatching { store.write(Mode.RIDER.stored) }.onFailure { failed += STORE }
-        // Before the first drop: a switch cut short from here is finished at the next start.
-        runCatching { store.setWipePending(true) }.onFailure { if (STORE !in failed) failed += STORE }
+        runCatching { store.setWipePending(true) }.onFailure { failed += STORE }
+        if (target == Mode.RIDER) {
+            runCatching { store.write(Mode.RIDER.stored) }.onFailure { if (STORE !in failed) failed += STORE }
+        }
         var left = parts.size
         var stopped = false
         parts.forEach { part ->

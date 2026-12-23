@@ -75,11 +75,12 @@ class ModeHolderTest {
         return ModeHolder(store, device, Effects(), parts) to device
     }
 
-    /** Passes the screen lock a reopen in instructor mode asked for, every drop finishing at once. */
+    /** Reopens in instructor mode and passes the screen lock it asks for, every drop finishing at once. */
     private fun enter(h: ModeHolder) {
         val held = failing.toSet() to later.toSet()
         failing.clear()
         later.clear()
+        h.start()
         assertTrue(h.lockAnswered(true))
         failing += held.first
         later += held.second
@@ -88,7 +89,6 @@ class ModeHolderTest {
 
     private fun instructor(): ModeHolder {
         val (h, _) = holder("instructor", paired = true, lock = true)
-        h.start()
         enter(h)
         state.values.forEach { it += "instructor" }
         log.clear()
@@ -113,11 +113,12 @@ class ModeHolderTest {
         // Rider mode, the safe one, is open under the prompt; instructor mode is not.
         assertEquals(Mode.RIDER, h.current)
         assertEquals(ModeHolder.Pending.LOCK, h.pending)
-        assertEquals(listOf("write rider", "open RIDER", "askLock"), log)
+        val reopened = listOf("close", "switching RIDER", "write rider") + drops() + listOf("open RIDER", "askLock")
+        assertEquals(reopened, log)
         assertTrue(h.lockAnswered(true))
         assertEquals(Mode.INSTRUCTOR, h.current)
         assertEquals("instructor", store.value)
-        assertEquals(listOf("close", "switching INSTRUCTOR") + drops() + listOf("write instructor", "open INSTRUCTOR"), log.drop(3))
+        assertEquals(listOf("close", "switching INSTRUCTOR") + drops() + listOf("write instructor", "open INSTRUCTOR"), log.drop(reopened.size))
     }
 
     @Test
@@ -145,7 +146,7 @@ class ModeHolderTest {
             h.start()
             assertEquals(Mode.RIDER, h.current)
             assertNull(h.pending)
-            assertEquals(listOf("write rider", "open RIDER"), log)
+            assertEquals(listOf("close", "switching RIDER", "write rider") + drops() + "open RIDER", log)
         }
     }
 
@@ -338,7 +339,6 @@ class ModeHolderTest {
         failing.clear()
         val failingStore = Store("instructor", log)
         val (j, _) = holder("instructor", paired = true, lock = true, store = failingStore)
-        j.start()
         enter(j)
         failingStore.fails = true
         j.askRider()
@@ -439,7 +439,6 @@ class ModeHolderTest {
         later += "webStorage"
         val store = Store("instructor", log)
         val (h, _) = holder("instructor", paired = true, lock = true, store = store)
-        h.start()
         enter(h)
         state.values.forEach { it += "instructor" }
         h.askRider()
@@ -462,7 +461,6 @@ class ModeHolderTest {
     fun `a flag that cannot be written stops the switch`() {
         val store = Store("instructor", log)
         val (h, _) = holder("instructor", paired = true, lock = true, store = store)
-        h.start()
         enter(h)
         log.clear()
         store.flagFails = true

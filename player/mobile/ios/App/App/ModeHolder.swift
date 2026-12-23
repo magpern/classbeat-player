@@ -94,11 +94,16 @@ final class ModeHolder {
     /// Opens the app in rider mode and loads its start page. When the last mode used was instructor
     /// mode (ModePolicy.startMode: still paired, with a passcode), the lock is asked again at once,
     /// as for any entry from rider mode: a reopen never skips it, and nothing of instructor mode
-    /// shows before it passes. A switch the app was stopped in the middle of is finished first:
-    /// every part is dropped again before any page loads.
+    /// shows before it passes. A switch the app was stopped in the middle of is finished first, and an app
+    /// that ended in instructor mode switches to rider mode, also when it is no longer paired: every part is
+    /// dropped before any page loads. The pairing and the classes are no part of it. An app that ended in
+    /// rider mode drops nothing: the rider's numbers stay.
     func start() {
-        reask = ModePolicy.startMode(store.read(), paired: device.paired, secureLock: device.secureLock) == .instructor
-        if store.wipePending() {
+        // Asked first: the store reads its defaults from the disk again for it.
+        let cutShort = store.wipePending()
+        let last = store.read()
+        reask = ModePolicy.startMode(last, paired: device.paired, secureLock: device.secureLock) == .instructor
+        if cutShort || last == Mode.instructor.stored {
             _ = switchTo(.rider)
             return
         }

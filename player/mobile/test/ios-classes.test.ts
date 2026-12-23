@@ -71,6 +71,7 @@ const FIRST_LAUNCH: Readonly<Record<string, readonly string[]>> = {
     "case .there: return defaults.bool(forKey: Self.markerKey) || settled() case .unknown: return false case .missing: break } reread() if defaults.bool(forKey: Self.markerKey) { _ = keep() return true } if classesBefore != .missing { return false } guard wipe(), keep() else { return false } defaults.set(true, forKey: Self.markerKey) return true }",
     "try Data().write(to: mark, options: [.noFileProtection]) } catch { return false } return settled() }",
     "private func settled() -> Bool { do { try flush(mark) try flush(base) return true } catch { return false } }",
+    'static let fileName = "opened"',
   ],
   [FOLDER]: ["guard first(root, Presence.of(folder.url)), (try? folder.prepare()) != nil else { return (ClosedSecretStore(), ClosedClassCache()) } return (store(), "],
   [SHELL]: ["first: { FirstLaunch(base: $0, classesBefore: $1).run { KeychainSecretStore.deleteAll(keychain) } },"],
@@ -86,10 +87,14 @@ const SWITCH: Readonly<Record<string, readonly string[]>> = {
     "func wipePending() -> Bool { guard let file = file, Presence.of(file, look) == .missing else { return true } reread() if defaults.bool(forKey: Self.wipeKey) { return true } return defaults.string(forKey: Self.modeKey) == nil && !defaults.bool(forKey: FirstLaunch.markerKey) }",
     "if pending { try? mark() } else if let file = file, Presence.of(file, look) != .missing { try FileManager.default.removeItem(at: file) } }",
     "try Data().write(to: file, options: [.noFileProtection]) try flush(file) try flush(base) }",
+    // Beside FirstLaunch's own mark, and never that one.
+    'static let fileName = "switching"',
   ],
   [HOLDER]: [
     "var failed: [String] = [] do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) } if target == .rider {",
-    "try? store.setWipePending(false) current = target",
+    "func start() { let cutShort = store.wipePending() let last = store.read() reask = ",
+    "if cutShort || last == Mode.instructor.stored { _ = switchTo(.rider) return }",
+    "if !failed.isEmpty { effects.fatal(failed) return false } try? store.setWipePending(false) current = target effects.open(target)",
   ],
   [SHELL]: ["let store = DefaultsModeStore(base: try? ClassCacheFolder.applicationSupport()) try controller.start(device: device, store: store,"],
 };
@@ -109,7 +114,24 @@ const EMPTIED: Readonly<Record<string, readonly string[]>> = {
     "first: { FirstLaunch(base: $0, classesBefore: $1, defaults: defaults).run { KeychainSecretStore.deleteAll(keychain) } },",
   ],
 };
-const emptied = (v: string): string[] => strictRead(v).code.split("\n").filter((l) => /\bdeleteAll\b/.test(l)).map((l) => l.trim());
+/** Every line of the app that names what sets or takes away the mark of a switch, by file and in order: it goes in one place. */
+const MARKED: Readonly<Record<string, readonly string[]>> = {
+  [HOLDER]: [
+    "func setWipePending(_ pending: Bool) throws",
+    "do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) }",
+    "try? store.setWipePending(false)",
+  ],
+  [MODES]: [
+    'static let wipeKey = ""',
+    "if defaults.bool(forKey: Self.wipeKey) { return true }",
+    "func setWipePending(_ pending: Bool) throws {",
+    "defaults.set(pending, forKey: Self.wipeKey)",
+    "guard defaults.bool(forKey: Self.wipeKey) == pending else { throw NotWritten() }",
+  ],
+};
+/** The lines of code that hold a name, each with its strings' words out. */
+const naming = (v: string, name: RegExp): string[] => strictRead(v).code.split("\n").filter((l) => name.test(l)).map((l) => l.trim().replace(/" *"/g, '""'));
+const emptied = (v: string): string[] => naming(v, /\bdeleteAll\b/);
 const flat = (v: string): string => v.replace(/\s+/g, " ");
 /** The one write: the folder is left out of backups first, the file is whole and readable only while the phone is unlocked, and it is
  * flushed before it takes its name (issue #1185). */
@@ -128,6 +150,7 @@ const CHECKS = new Map<string, Check>([
   // The state is written only once the classes it counts, and their names, are on the disk (issue #1185).
   ["a state before its classes", hitsWhen((path, v) => posix(path) === CACHE && !/try flush\(documents\) \} try flush\(folder\.url\) try write\(stateFile, [^;]*?\) try flush\(folder\.url\) \}/.test(code(v)))],
   ["a switch not marked", hitsWhen((path, v) => (SWITCH[posix(path)] ?? []).some((part) => !code(v).includes(part)))],
+  ["a mark set or gone elsewhere", hitsWhen((path, v) => posix(path).startsWith("ios/App/App/") && JSON.stringify(naming(v, /\b(setWipePending|wipeKey)\b/)) !== JSON.stringify(MARKED[posix(path)] ?? []))],
   ["the Keychain emptied elsewhere", hitsWhen((path, v) => JSON.stringify(emptied(v)) !== JSON.stringify(EMPTIED[posix(path)] ?? []))],
   ["a wipe on a doubt", hitsWhen((path, v) => (FIRST_LAUNCH[posix(path)] ?? []).some((part) => !code(v).includes(part)))],
   [
@@ -207,6 +230,15 @@ const MUTATIONS: Mutation[] = [
   swap("a switch not marked", MODES, "        try flush(file)\n", ""),
   swap("a switch not marked", MODES, "        try flush(base)\n", ""),
   swap("a switch not marked", HOLDER, "        do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) }\n", ""),
+  swap("a switch not marked", HOLDER, " || last == Mode.instructor.stored", ""),
+  swap("a switch not marked", HOLDER, "        let cutShort = store.wipePending()\n        let last = store.read()\n", "        let last = store.read()\n        let cutShort = store.wipePending()\n"),
+  swap("a switch not marked", HOLDER, "            effects.fatal(failed)\n            return false\n", "            effects.fatal(failed)\n"),
+  swap("a switch not marked", MODES, 'fileName = "switching"', 'fileName = "opened"'),
+  swap("a wipe on a doubt", FIRST, 'fileName = "opened"', 'fileName = "switching"'),
+  swap("a mark set or gone elsewhere", HOLDER, "        var failed = dropped\n", "        var failed = dropped\n        try? store.setWipePending(false)\n"),
+  swap("a mark set or gone elsewhere", HOLDER, "        var failed = dropped\n", "        var failed = dropped\n        let unmark = store.setWipePending\n"),
+  swap("a mark set or gone elsewhere", MODES, "        reread()\n", "        reread()\n        defaults.removeObject(forKey: Self.wipeKey)\n"),
+  swap("a mark set or gone elsewhere", ANSWERS, ANSWERS_FIRST, `    let planted = UserDefaults.standard.removeObject(forKey: DefaultsModeStore.wipeKey)\n${ANSWERS_FIRST}`),
   swap("a switch not marked", SHELL, "base: try? ClassCacheFolder.applicationSupport()", "base: nil"),
   swap("a wipe on a doubt", FIRST, "        reread()\n", ""),
   swap("a wipe on a doubt", FIRST, "        if classesBefore != .missing { return false }\n", ""),

@@ -128,6 +128,8 @@ class ModeController(
     override fun open(mode: Mode) = opener.open(mode)
 
     override fun askLock() {
+        // The activity went while a start dropped its parts: there is no screen to ask on, and no one to answer.
+        if (activity.isDestroyed) return
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
         // Null means the device has no secure lock after all: the holder treats it as not passed.
         @Suppress("DEPRECATION")
