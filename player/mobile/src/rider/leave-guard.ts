@@ -26,7 +26,7 @@ export class LeaveGuard {
   }
 
   /** Told after each drawing: the "Leave" now shown, by a name of its own; null where none leaves at once. */
-  follow(shown: string | null): void {
+  shows(shown: string | null): void {
     if (shown === this.shown) return;
     this.shown = shown;
     this.since = this.now();

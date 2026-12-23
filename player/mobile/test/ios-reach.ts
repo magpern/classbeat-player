@@ -166,6 +166,7 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   "RiderSessionTests.swift": [
     "session.open(reply)",
     "session.open(reply)",
+    "session.open(reply)",
     "let link = OfflineRiderTransport { posted.append($0) }.open(heard)",
     "OfflineRiderTransport { posted.append($0) }.open(shut).close()",
   ],

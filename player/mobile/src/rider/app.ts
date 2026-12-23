@@ -221,7 +221,7 @@ export class RiderModeApp {
       case "live":
         atOnce = this.drawLive(plate);
     }
-    this.guard.follow(atOnce);
+    this.guard.shows(atOnce);
   }
 
   /** Joining is one page, before and after the join is answered. */
