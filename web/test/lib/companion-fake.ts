@@ -106,6 +106,8 @@ export interface OpenOptions {
   readonly hash?: string;
   /** `GET /api/site/sessions`: 200 when signed in, else 401. */
   readonly signedIn?: boolean;
+  /** `GET /api/site/sessions` answers only once this resolves. */
+  readonly sessionsAfter?: Promise<void>;
   /** POST /api/live/controller and /control answers, in turn (the last one repeats). */
   readonly answers?: Partial<Record<"controller" | "control", readonly Reply[]>>;
   /** A token already in this tab's sessionStorage (a reload). */
@@ -209,6 +211,7 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
     }
     if (url.pathname.startsWith("/api/")) {
       api.push({ method: req.method(), url: req.url(), body: req.postData(), headers: await req.allHeaders() });
+      if (url.pathname === "/api/site/sessions") await o.sessionsAfter;
       if (url.pathname === "/api/site/sessions") return route.fulfill({ status: o.signedIn ? 200 : 401, contentType: "application/json", body: JSON.stringify(o.signedIn ? { sessions: [] } : { error: "not_signed_in" }) });
       const which = url.pathname === "/api/live/controller" ? "controller" : url.pathname === "/api/live/control" ? "control" : null;
       const list = which ? o.answers?.[which] : undefined;

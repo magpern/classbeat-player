@@ -14,8 +14,9 @@ import { normaliseCode } from "./core/codes.ts";
 import type { Fragment } from "./core/codes.ts";
 import { signInAddressFor } from "../site/core/routes.ts";
 import { post, signedIn } from "./net.ts";
-import { connectingPage, droppedPage, endedPage, entryPage, lostPage } from "./render/pages.ts";
+import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
+import { keepSaid } from "./render/said.ts";
 import { LiveSocket } from "./socket.ts";
 import { forgetToken, loadToken, saveToken } from "./store.ts";
 import { ScreenWake } from "./wake.ts";
@@ -38,7 +39,7 @@ export class CompanionApp {
 
   constructor(host: HTMLElement, fragment: Fragment) {
     this.host = host;
-    this.wake = new ScreenWake(() => this.draw(true));
+    this.wake = new ScreenWake(() => this.draw());
     this.entry = initialEntry(fragment.join);
     setInterval(() => this.tick(), TICK_MS);
     addEventListener("resize", () => this.run?.fit());
@@ -143,13 +144,15 @@ export class CompanionApp {
     if (before !== this.entry.error) this.draw();
   }
 
-  private mount(key: string, build: () => HTMLElement, force: boolean): void {
-    if (!force && key === this.shown) return;
+  private mount(key: string, build: () => HTMLElement): void {
+    if (key === this.shown) return;
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.id : "";
     this.shown = key;
     this.run?.release();
     this.run = null;
-    this.host.replaceChildren(build());
+    const next = build();
+    const old = this.host.firstElementChild;
+    if (!old || !keepSaid(old, next)) this.host.replaceChildren(next);
     const again = focused ? document.getElementById(focused) : null;
     if (again instanceof HTMLInputElement) {
       again.focus();
@@ -157,28 +160,29 @@ export class CompanionApp {
     }
   }
 
-  private draw(force = false): void {
+  private draw(): void {
     const live = this.live;
     if (!live) {
       const e = this.entry;
       const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, this.wake.works]);
-      this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }), force);
+      this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }));
       return;
     }
     const v = liveView(live, now());
     switch (v.kind) {
       case "connecting":
-        return this.mount("connecting", () => connectingPage(() => this.backToEntry()), force);
+        return this.mount("connecting", () => connectingPage(() => this.backToEntry()));
       case "dropped":
-        return this.mount("dropped", () => droppedPage(() => this.backToEntry()), force);
+        return this.mount("dropped", () => droppedPage(() => this.backToEntry()));
       case "ended":
-        return this.mount("ended", () => endedPage(() => this.backToEntry()), force);
+        return this.mount("ended", () => endedPage(() => this.backToEntry()));
       case "lost":
-        return this.mount(JSON.stringify(v), () => lostPage(v, () => this.socket?.retryNow()), force);
+        this.mount(JSON.stringify({ ...v, lastSeen: "" }), () => lostPage(v, () => this.socket?.retryNow()));
+        return showLastSeen(this.host, v.lastSeen);
       case "run":
         if (!this.run || this.shown !== "run") {
           const screen = new RunScreen({ press: (a, d) => this.onPress(a, d), now, reducedMotion });
-          this.mount("run", () => screen.root, true);
+          this.mount("run", () => screen.root);
           this.run = screen;
         }
         this.run.update(v);
