@@ -19,7 +19,7 @@ const OUTPUT: readonly RegExp[] = [
   // The page's console is written to the log too, so no script of native code runs there.
   /\bconsole\b|evaluateJavascript|\beval\b|\btrigger\w*Event\b|javascript:/i,
   // The system's own files: a process's open outputs and the devices, as a path or as a part of one.
-  /(?<![\w.-])(?:proc|dev)(?![\w-])/,
+  /(?<![\w.-])(?:proc|dev|sys)(?![\w-])/,
 ];
 const DEFAULTS: readonly RegExp[] = [
   /\b(?:set|clear)Propert(?:y|ies)\b/,
@@ -82,7 +82,7 @@ export const WRITE_FORMS = [
   "Looper.getMainLooper().setMessageLogging(p)", "android.os.Trace.beginSection(text)", 'webView.evaluateJavascript("console.log(1)", null)',
   'webView.evaluateJavascript("console.info(1)", null)', "webView.evaluateJavascript(script, null)", 'webView.loadUrl("javascript:" + script)', "bridge.eval(script, null)", "bridge.triggerWindowJSEvent(script)", 'val s = "console.warn(1)"',
   'java.io.FileOutputStream("/proc/self/fd/1").write(b)', 'java.io.File("/proc/self/fd", n).writeText(text)', 'java.io.File("/proc", n).writeText(text)', 'java.io.File(root, "proc/self/fd/2").writeText(text)',
-  'java.io.File(root, "proc").resolve(n)', 'java.io.FileWriter("/dev/stdout").write(text)', 'java.io.File("/dev/kmsg").appendText(text)', 'java.nio.file.Paths.get("/", "dev", n)',
+  'java.io.File("/sys/kernel/debug", n).writeText(text)', 'java.io.File(root, "proc").resolve(n)', 'java.io.FileWriter("/dev/stdout").write(text)', 'java.io.File("/dev/kmsg").appendText(text)', 'java.nio.file.Paths.get("/", "dev", n)',
 ];
 export const DEFAULT_FORMS = [
   'System.setProperty("https.proxyHost", h)', "System.setProperties(p)", "System.getProperties().setProperty(a, b)", 'java.security.Security.setProperty("x", "y")',
