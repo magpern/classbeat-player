@@ -6,6 +6,7 @@
 //     speed of each second (artifacts/frame-log-browser.csv). The run fails above 30 degrees a second
 //     (with 2 percent for timing), and fails if the transitions were not played.
 // Chrome comes from the machine (CHROME_PATH overrides); WebGL is software (SwiftShader).
+// `npm run test:shots -- flash steady` runs the named stages only (tools/shot-stages.ts); without a name every stage runs.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +27,7 @@ import { reportShared } from "./shared-shots.ts";
 import { RENDER_DIR } from "./tokens-file.ts";
 import { closeBounded, withDeadline } from "./deadline.ts";
 import { progress } from "./watchdog.ts";
+import { chosenStages, stepsOf } from "./shot-stages.ts";
 
 const PAGE = pathToFileURL(join(RENDER_DIR, "dist", "index.html")).href;
 const SHOTS = join(RENDER_DIR, "screenshots");
@@ -174,27 +176,37 @@ async function trapSelfTest(browser: Browser): Promise<void> {
   await page.close();
 }
 
+const names = process.argv.slice(2);
+const stages = chosenStages(names); // an unknown name fails here, before Chrome is launched
 const browser = await withDeadline("Chrome to launch", 2 * 60_000, launch());
-const stage = <T>(what: string, work: () => Promise<T>) => progress.watch(what, IDLE_MS, work);
+const opener = (w: number, h: number, query: string) => open(browser, w, h, query);
+// The stages and their order are in tools/shot-stages.ts.
+const steps = stepsOf({
+  trapSelfTest: () => trapSelfTest(browser),
+  screenshots: () => screenshots(browser),
+  zoneShots: () => zoneShots(opener, SHOTS),
+  worstCase: () => worstCase(opener, SHOTS),
+  pageStylesheet: () => pageStylesheetDoesNotReachTheCue(opener),
+  joinQuality: () => joinStepsTheQuality(browser),
+  lightMeasurement: () => lightMeasurement(opener),
+  beamFloor: () => beamFloor(opener),
+  flashGate: () => reportS6(opener, ARTIFACTS),
+  steadyLight: () => reportSteady(opener, ARTIFACTS),
+  unmaskedText: () => unmaskedTextIsCaught(opener),
+  reducedMotion: () => reducedMotion(opener, SHOTS),
+  frameLog: (query, name) => browserFrameLog(browser, query, name),
+  shared: (gates) => reportShared(opener, ARTIFACTS, gates),
+}, names);
 let failed = false;
 try {
-  await stage("the trap self-test", () => trapSelfTest(browser));
-  await stage("the scene screenshots", () => screenshots(browser));
-  const opener = (w: number, h: number, query: string) => open(browser, w, h, query);
-  await stage("the text shots (zoneShots)", () => zoneShots(opener, SHOTS));
-  await stage("the worst-case text shots", () => worstCase(opener, SHOTS));
-  await stage("the page stylesheet check", () => pageStylesheetDoesNotReachTheCue(opener)); // #823: the plain screen's stylesheet on the same page
-  await stage("the join-quality check", () => joinStepsTheQuality(browser)); // #834: the room window's real mount hands each level the join steps to the renderer
-  await stage("the light measurement", () => lightMeasurement(opener));
-  await stage("the beam floor check", () => beamFloor(opener)); // S5b: the house look's beams keep their floor, and the check fails the look without it
-  await stage("the S6 flash gate", () => reportS6(opener, ARTIFACTS));
-  await stage("the steady-light check", () => reportSteady(opener, ARTIFACTS)); // --scene-steady-max: the haze and the wall, per region, with the motion phase held
-  await stage("the unmasked-text check", () => unmaskedTextIsCaught(opener));
-  await stage("the reduced-motion shots", () => reducedMotion(opener, SHOTS));
-  await stage("the frame log with the budget off", () => browserFrameLog(browser, "&budget=off", "frame-log-browser")); // every run fits: the beams' speed through every burst the scheduler might skip
-  await stage("the frame log with the budget on", () => browserFrameLog(browser, "", "frame-log-browser-budget-on")); // the product's own: the ramps and bursts the scheduler places
-  await stage("the shared-1 check", () => reportShared(opener, ARTIFACTS)); // the shared 1, last so that every other gate has run: the sway, the sweeps and a burst's decay count at most 1 in any second
-  console.log(`scene shots: ${SHOTS_LIST.length * SIZES.length} scene and 45 text screenshots in ${SHOTS}; frame log in ${ARTIFACTS}`);
+  for (const { what, run } of steps) {
+    const from = Date.now();
+    await progress.watch(what, IDLE_MS, run);
+    console.log(`scene shots: ${what} took ${Math.round((Date.now() - from) / 1000)} s`);
+  }
+  console.log(names.length === 0
+    ? `scene shots: ${SHOTS_LIST.length * SIZES.length} scene and 45 text screenshots in ${SHOTS}; frame log in ${ARTIFACTS}`
+    : `scene shots: the stages ${stages.join(", ")} passed`);
 } catch (e) {
   failed = true;
   console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
