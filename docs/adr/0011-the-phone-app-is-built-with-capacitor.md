@@ -56,6 +56,34 @@ defaults the Orchestrator picked; the owner may change them (owner.md).
 - **Rider mode needs no account,** only the join code and a nickname (ADR 0007).
 - **The app starts in the last mode used.** The mode is kept in native storage the web view cannot
   reach. The first launch on an unpaired device is in rider mode.
+  *As built (#1256, 2026-12-23), on both phones; this replaces "the app starts in the last mode
+  used":*
+  - The app always opens in rider mode. If it ended in instructor mode, is still paired and has a
+    screen lock, it asks for the lock at once.
+  - A start after instructor mode, paired or not, or after a switch that was cut short, first makes
+    the whole switch to rider mode: it marks the switch, drops every part, the web view's storage
+    included, removes the mark, stores rider mode, opens the page and, where the point above says
+    so, asks for the lock. Such a start stores rider mode only at its end, so one that is stopped on
+    the way asks for the lock as this one does.
+  - A start after rider mode, with no switch left unfinished, drops nothing, so what "Remember on
+    this phone" holds stays. iOS also drops when it cannot tell (ADR 0016, section 3). The pairing
+    and the saved classes are no part of any drop.
+  - A switch to rider mode goes: mark, store rider mode, drop, remove the mark, open the page. A
+    switch to instructor mode goes: mark, drop, store instructor mode, remove the mark, open the
+    page.
+  - A part that cannot be dropped, or a mode or mark that cannot be stored during a switch, stops
+    the app. The next start drops everything again when the mark is there or instructor mode is
+    still the stored one.
+  - If only the last write of a start fails, the app stops with the mark already removed. Everything
+    was dropped just before.
+  - At a plain start after rider mode, Android stops when the mode cannot be stored, and iOS goes on.
+  - If the activity or the scene goes while a drop runs, the end of the drop opens no page, asks for
+    nothing and stores nothing, and the mark stays. A switch to instructor mode that is cut short
+    this way has to be chosen again.
+  - In the app's pages only rider mode's sources (`player/mobile/src/rider/`) may use the web view's
+    storage. `player/app/test/unit/phone-storage.test.ts` holds that.
+  - Not tried on a real phone: the wipe of a real web view, and an activity or a scene that goes
+    during one.
 - **Entering instructor mode.** On an unpaired device it starts the pairing of section 5. On a
   paired device, every entry into instructor mode from rider mode first asks for the operating
   system's screen-lock confirmation (the device credential or a biometric), so a restart never
@@ -225,6 +253,36 @@ intents** with checked arguments and answers, never a general channel. In partic
     (`player/mobile/src/music-source.ts`) and never shows an unknown word.
   - The desktop also keeps a list of the held classes and their hashes with its cursor, so it notices
     a class file deleted or swapped while it was closed (#1214). The phones do not use that code.
+- *As built (#1231, 2026-12-23), Android; for iOS see ADR 0016, sections 3 and 4:*
+  - Everything that reads or changes the saved classes runs off the main thread, one piece at a time
+    in the order asked for, on one thread for the whole process. So a wipe asked for after a write
+    comes after it. The main thread never waits for it. On iOS the main thread waits for a wipe and
+    for a closing screen.
+  - The pairing is checked when a piece of work starts, at each file of a read and again when the
+    answer is delivered. What was read for an earlier pairing is dropped, and an activity that is
+    gone is not answered.
+  - A file is flushed before it takes its name. The names of the class files, and removals, are
+    flushed before the state that counts them, and the state's own name after it. On a wipe the
+    state goes first, and that is flushed before the first class goes.
+  - A start with no pairing removes the classes, when the secret store says that the last pairing
+    was deleted. A store that cannot be read says nothing, and nothing goes. So an app stopped
+    between deleting the token and the wipe finishes at a later start that can read the store.
+  - One limit is accepted, on both phones: that a wipe has not finished is remembered only by the
+    cache object, which each new activity (on iOS, each new scene) makes afresh. If the state file
+    cannot be deleted, the same account pairs again and the cache object is made anew before a wipe
+    succeeds, that account's earlier classes are used again. It is only ever the same account's own
+    data; another account's pairing wipes first.
+  - Not tried on a phone: the flush of a folder, and the store's word with a real Keystore.
+- *As built (#1245, 2026-12-23), both phones:*
+  - Beside each class lies a small row file with what the list shows of it. A list reads and hashes
+    every class file, and uses the row only when the row file is whole and of this version and was
+    made of those very bytes (their size and SHA-256). Otherwise the class is read in full, as
+    before, and the row file is written again.
+  - A row file that is missing, damaged or cannot be written costs only reading the class in full.
+    Opening a class checks the whole class file.
+  - The row file's version is to be raised whenever another row is made of the same class, and
+    whenever what counts as an acceptable or canonical class changes.
+  - Not run or timed on a real phone.
 - Pairing is the desktop's (ADR 0002, pairing): the app shows a code, the instructor approves it
   on the site while signed in with classbeat (ADR 0010). That sign-in happens in the system
   browser or a Custom Tab, never in the app's own web view.
@@ -318,6 +376,10 @@ only additions; no existing check is loosened.
     (`MainActivity.kt`), what goes out, and what each rider file uses.
   - One test class runs the socket, against loopback servers only. No device and no real backend has
     been tried.
+  As built (#1231): the guard on Kotlin's output lets through one more exact line, once, in
+  `classes/Disk.kt`, which opens a folder to read it and flushes it. As built (#1245):
+  `FileClassCache.kt` may no longer name `java.security.MessageDigest`; it hashes through
+  `CanonicalJson.kt`.
 - **Spotify's media session (#653).** `SpotifySessionReader.kt` may name only the media-session
   types it reads (the session manager, `MediaController`, `MediaMetadata`, `PlaybackState` and its
   `TransportControls`) and the package `com.spotify.music`. Everything else stays banned in that
