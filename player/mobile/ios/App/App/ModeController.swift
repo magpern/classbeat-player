@@ -185,6 +185,11 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         holder?.unpaired()
     }
 
+    /// The scene is gone, though a drop may still be running (ModeHolder.close).
+    func close() {
+        holder?.close()
+    }
+
     // ModeEffects.
 
     func closeBridge() {
