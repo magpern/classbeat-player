@@ -77,13 +77,14 @@ The same on Android and iOS. **The browser page has no "Leave"**: the rider clos
   screen wake lock, disconnects the sensors and opens step 1 with no plate. A late answer or a
   late connection changes nothing, also after the rider has joined again.
 - **Numbers.** The FTP and maximum heart rate never leave the phone; the nickname and the class
-  code are sent, in the join. **Any "Leave" deletes the numbers from the phone**, also before the
+  code are sent, in the join. **Any "Leave" that leaves deletes the numbers from the phone**, also before the
   server has answered the join, as every ending does (below).
 - **No key covers a number or a cue** in the class view: nothing is added over it, and the one key
   added to Class complete takes the place My numbers had.
-- **One rule for every "Leave" that leaves at once** (joining, waiting, Class complete and the one
-  on "Leave the class?"): it ignores a press in the first 500 ms after it appears, appears again
-  or takes another key's place, and the repeats of a held key never count. After that one press
+- **One rule for every "Leave" that leaves at once** (joining, waiting, Class complete, the one on
+  "Leave the class?", and the one in My numbers once the class is complete): it ignores a press in
+  the first 500 ms after it appears, appears again or takes another key's place (in My numbers,
+  after the class completes), and the repeats of a held key never count. After that one press
   works, by touch, keyboard or screen reader.
 - **The two "No connection"** never show together. Until the server answers the join there is one
   try of 10 s, and if it fails the page is rider.md's "No connection" with "Try again". The plate
@@ -112,7 +113,7 @@ table puts the focus in a field and says so.
 |---|---|---|---|
 | Step 1, however it is reached (opening, "Back", "Leave", an ending) | Class code field, keyboard up | Mode tag, heading, plate, hint, field, Continue, mode strip | "Class code", the field; after an ending, its plate once, as an alert. After "Leave", nothing else |
 | Code of the wrong shape | Class code field | As step 1, the error after the field | "Codes are 8 letters.", once, as an alert |
-| Step 2, also after "Try again" | Nickname field, keyboard up | Mode tag, heading, code, privacy line, fields, switch, Forget when shown, Back, Join the class | "Nickname", the field |
+| Step 2, also after "Try again" | Nickname field, keyboard up | Mode tag, heading, code, privacy line, fields, switch, then "Back", "Join the class"; with Forget shown: "Join the class", "Back", "Forget" | "Nickname", the field |
 | Step 2, a field in error | The first field in error | As step 2, each error after its field | That error, as an alert |
 | Step 2, a plate from the server ("Too many tries...", "Something went wrong...") | Nickname field | As step 2, the plate before the privacy line | The plate, once, as an alert |
 | "Could not join", "No connection" page | Its heading | Mode tag, heading, its line, code, "Try again" | The heading and its line |
