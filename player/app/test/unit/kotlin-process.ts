@@ -1,5 +1,5 @@
 // What the phone app's own Kotlin may not touch of the process it runs in (ADR 0011 §8, #1171): it
-// writes no output, and it leaves the process-wide defaults alone. Two checks on every app source,
+// writes no output, runs no script in the page, and leaves the process-wide defaults alone. Two checks on every app source,
 // with two exact exceptions, beside the checks by package in kotlin-network.ts.
 import { join } from "node:path";
 import { type Check, type KtMutation, KT_BACKEND, KT_RIDER, ktViews, MAIN_ACTIVITY, RIDER_SOCKET } from "./rule-sources.ts";
@@ -16,6 +16,10 @@ const OUTPUT: readonly RegExp[] = [
   /Log(?![a-z])|\blog\b/,
   /logg(?:er|ing)|logcat|timber|slf4j|napier|kermit|crashlytics/i,
   /StrictMode|\bTrace\b|\bDebug\b/,
+  // The page's console is written to the log too, so no script of native code runs there.
+  /\bconsole\b|evaluateJavascript|\beval\b|\btrigger\w*Event\b|javascript:/i,
+  // The system's own files: a process's open outputs and the devices, as a path or as a part of one.
+  /(?<![\w.-])(?:proc|dev)(?![\w-])/,
 ];
 const DEFAULTS: readonly RegExp[] = [
   /\b(?:set|clear)Propert(?:y|ies)\b/,
@@ -76,6 +80,9 @@ export const WRITE_FORMS = [
   "FileOutputStream(FileDescriptor.out).write(b)", "PrintStream(o)", "Throwable(text).printStackTrace()", "Thread.dumpStack()", 'android.util.Log.d("x", text)', 'Log.i("x", text)',
   'val l = Log::d', 'android.util.EventLog.writeEvent(1, text)', "LogPrinter(3, text)", "Timber.d(text)", "Logger.debug(text)", "java.util.logging.Logger.getGlobal()", "logger.info(text)",
   "Looper.getMainLooper().setMessageLogging(p)", "android.os.Trace.beginSection(text)", 'webView.evaluateJavascript("console.log(1)", null)',
+  'webView.evaluateJavascript("console.info(1)", null)', "webView.evaluateJavascript(script, null)", 'webView.loadUrl("javascript:" + script)', "bridge.eval(script, null)", "bridge.triggerWindowJSEvent(script)", 'val s = "console.warn(1)"',
+  'java.io.FileOutputStream("/proc/self/fd/1").write(b)', 'java.io.File("/proc/self/fd", n).writeText(text)', 'java.io.File("/proc", n).writeText(text)', 'java.io.File(root, "proc/self/fd/2").writeText(text)',
+  'java.io.File(root, "proc").resolve(n)', 'java.io.FileWriter("/dev/stdout").write(text)', 'java.io.File("/dev/kmsg").appendText(text)', 'java.nio.file.Paths.get("/", "dev", n)',
 ];
 export const DEFAULT_FORMS = [
   'System.setProperty("https.proxyHost", h)', "System.setProperties(p)", "System.getProperties().setProperty(a, b)", 'java.security.Security.setProperty("x", "y")',
@@ -91,6 +98,8 @@ const planted = (check: string, forms: readonly string[]): KtMutation[] =>
 export const PROCESS_MUTATIONS: readonly KtMutation[] = [
   ...planted(WRITES, WRITE_FORMS),
   ...planted(PROCESS, DEFAULT_FORMS),
+  // Two slashes are one in a path, and hide the rest of the line from the view that takes them for a comment.
+  [WRITES, MAIN_ACTIVITY, "val webView = bridge.webView", 'val webView = bridge.webView; val f = java.io.File("//proc/self/fd/1")', true],
   // The names under another name, at the import.
   ...["java.lang.System", "java.lang.System as S", "java.lang.System.out", "android.util.Log", "android.util.Log as L", "kotlin.io.print as p"].map(
     (n): KtMutation => [WRITES, MAIN_ACTIVITY, "import android.os.Bundle", `import ${n}\nimport android.os.Bundle`, false],
