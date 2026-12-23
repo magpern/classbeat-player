@@ -79,7 +79,10 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
 
   // The player's window never passes a scale and is always the room's layout; the web page chooses by its viewport.
   const roomLayout = (): boolean => opts.scale === undefined || layoutOf(window.innerWidth, window.innerHeight) === "room";
+  // A change of the text size alone resizes nothing (text-refit.ts).
+  const textSize = fitAgainOnTextSize(root, () => fit());
   const fit = (): void => {
+    textSize.fitted();
     const h1 = dyn.querySelector<HTMLElement>(".intro h1");
     if (h1) {
       fitTitle(h1);
@@ -91,8 +94,6 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
   };
   const resize = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
   resize?.observe(root);
-  // A change of the text size alone resizes nothing (text-refit.ts).
-  const offTextSize = fitAgainOnTextSize(root, fit);
   // Measure again once the real fonts are in: fonts load when text first needs them, so `ready` alone
   // can resolve before they are requested, and a measurement taken with the fallback face is wrong.
   const fonts = document.fonts;
@@ -204,7 +205,7 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
     destroy() {
       if (timer !== undefined) clock.cancel(timer);
       resize?.disconnect();
-      offTextSize();
+      textSize.release();
       fonts?.removeEventListener("loadingdone", fit);
       root.remove();
     },

@@ -113,6 +113,8 @@ export interface OpenOptions {
   /** Answer `hello` with this welcome's hostConnected; null: no welcome. */
   readonly welcome?: boolean | null;
   readonly reducedMotion?: boolean;
+  /** A phone's view (`isMobile`): only there does the text size change as Android's does (text-size.ts). */
+  readonly mobile?: boolean;
   /** Install Playwright's clock, paused, before the page loads. */
   readonly clock?: boolean;
   /** The page's Wake Lock: granted, refused, or absent. */
@@ -188,7 +190,7 @@ function serveFile(path: string): { status: number; body: Buffer | string; conte
 }
 
 export async function openCompanion(browser: Browser, o: OpenOptions): Promise<Fake> {
-  const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, reducedMotion: o.reducedMotion ? "reduce" : "no-preference", hasTouch: false });
+  const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, reducedMotion: o.reducedMotion ? "reduce" : "no-preference", hasTouch: false, isMobile: o.mobile ?? false });
   await context.addInitScript("globalThis.__name = (f) => f;");
   await context.addInitScript(watchFonts);
   await context.addInitScript(instrument, { stored: o.stored ?? null, wake: o.wake ?? "granted" });
