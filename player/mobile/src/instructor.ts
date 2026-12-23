@@ -11,6 +11,7 @@ import "./modes/app.css";
 import { el } from "../../../web/src/room/dom.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
+import { maySyncAgain } from "./modes/sync-again.ts";
 import { swedebeatLine, swedebeatRow } from "./modes/swedebeat-view.ts";
 import { type ClassList, NOT_UPDATED, PAIR_AGAIN, parseClassList, plateDetail, STATUS_WORDS, statusView, UNPAIR } from "./modes/classes.ts";
 import { page, h1, key, modeTag, plate, strip } from "./modes/view.ts";
@@ -32,7 +33,8 @@ const detailLine = el("p", { class: "small" }, [el("span", { tier: "label", line
 detailLine.setAttribute("role", "status");
 detailLine.hidden = true;
 const rows = el("div", { class: "rows" }, []);
-let shownPlate: HTMLElement | null = null;
+let shownRows: ClassList["classes"] = [];
+let shownPlate: { readonly words: string; readonly box: HTMLElement } | null = null;
 const s = strip(INSTRUCTOR.key, () => void once(() => native.askRiderMode()));
 // The iOS app with Swedebeat off (issue #932): the dimmed line under the sync status, always, and
 // a class from Swedebeat listed but never opened. Any other build is unchanged.
@@ -47,8 +49,34 @@ if (notOpened !== null) {
   history.replaceState(null, "", window.location.pathname);
 }
 
-// The saved list at once, then a sync now; each answer replaces the list.
-void native.listClasses().then(show, () => undefined).then(() => native.syncNow().then(show, () => undefined));
+// Its place from the start; a plate that comes goes between the two.
+status.after(detailLine);
+
+/** When this page last asked for a sync, and how many of those are not answered yet. */
+let asked = 0;
+let unanswered = 0;
+
+/** Syncs now. Asked before the list is read, so that the read already says "Syncing"; its answer is the list. */
+function sync(): void {
+  asked = Date.now();
+  unanswered += 1;
+  void native.syncNow().then(show, () => undefined).finally(() => (unanswered -= 1));
+}
+
+/** Reads the saved list; it replaces what is shown. */
+function read(): void {
+  void native.listClasses().then(show, () => undefined);
+}
+
+sync();
+read();
+// The app is back at the front, from another app or a locked screen. A class plays on the room page,
+// where this script does not run, so this never syncs while one does.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (maySyncAgain(Date.now(), asked, unanswered)) sync();
+  read();
+});
 
 function show(reply: unknown): void {
   const list = parseClassList(reply);
@@ -60,57 +88,57 @@ function render(list: ClassList): void {
   const words = STATUS_WORDS[list.status];
   const detail = plateDetail(list);
   const view = statusView(list);
-  line.textContent = view.line;
+  say(line, view.line);
   line.className = view.away ? "away" : "ok";
   // A plate carries the same words as its head, so the line steps aside and the plate stands alone.
   line.hidden = detail !== null;
-  shownPlate?.remove();
-  shownPlate = null;
-  if (detail !== null) {
-    shownPlate = plate(words.line, detail);
-    if (list.status === "expired") {
-      // The question "Pair again" opens is native; on success the list is read anew and synced.
-      shownPlate.append(key("key", "pair_again", PAIR_AGAIN, () => void pairAgain()));
+  const plateWords = detail === null ? null : `${words.line}\n${detail}`;
+  // The same plate stays where it is: put in anew, a screen reader would say it again.
+  if (plateWords !== (shownPlate?.words ?? null)) {
+    shownPlate?.box.remove();
+    shownPlate = plateWords === null ? null : { words: plateWords, box: plate(words.line, detail!) };
+    if (shownPlate !== null) {
+      // The question "Pair again" opens is native; on success the list is synced and read anew.
+      if (list.status === "expired") shownPlate.box.append(key("key", "pair_again", PAIR_AGAIN, () => void once(() => native.pairAgain())));
+      status.after(shownPlate.box);
     }
-    status.after(shownPlate);
+    (shownPlate?.box ?? status).after(detailLine);
   }
-  (shownPlate ?? status).after(detailLine);
   detailLine.hidden = view.detail === null;
-  detailLine.firstElementChild!.textContent = view.detail ?? "";
+  say(detailLine.firstElementChild!, view.detail ?? "");
+  // The same rows stay too, with the focus and the place they have.
+  if (JSON.stringify(list.classes) === JSON.stringify(shownRows)) return;
+  shownRows = list.classes;
   rows.replaceChildren(
     ...list.classes.map((c) =>
       refused(off, c.source) ? swedebeatRow(c) : key("key row", "open_class", c.title, () => window.location.assign(roomFor(c.id)), [
         el("span", { class: "kl", tier: "minor", lines: 2, text: c.title }),
-        el("span", { class: "kh", tier: "label", lines: 1, text: c.facts }),
+        el("span", { class: "kh", tier: "label", lines: c.needsNewer === true ? 3 : 1, text: c.facts }),
         ...(c.notUpdated === true ? [el("span", { class: "kh", tier: "label", lines: 3, text: NOT_UPDATED })] : []),
       ]),
     ),
   );
 }
 
-/**
- * After pairing again the last sync's word is the old pairing's, and another account's list starts
- * empty (issue #1132), so a sync follows the list.
- */
-async function pairAgain(): Promise<void> {
-  let answer: unknown = null;
-  await once(async () => {
-    answer = await native.pairAgain();
-  });
-  if ((answer as { result?: unknown } | null)?.result === "paired") void native.syncNow().then(show, () => undefined);
+/** Words in a live region, written only when they are others: the same ones are not said again. */
+function say(at: Element, words: string): void {
+  if (at.textContent !== words) at.textContent = words;
 }
 
 /** One native question at a time: a switch replaces this page, any other end leaves it as it was. */
 async function once(ask: () => Promise<unknown>): Promise<void> {
   if (busy) return;
   busy = true;
+  let answer: unknown = null;
   try {
-    await ask();
+    answer = await ask();
   } catch {
     // Refused: nothing changed.
   } finally {
     busy = false;
   }
-  // After pairing again the list is read anew.
-  void native.listClasses().then(show, () => undefined);
+  // After pairing again the last sync's word is the old pairing's, and another account's list starts
+  // empty (issue #1132), so a sync is asked for first. The list is read anew after any question.
+  if ((answer as { result?: unknown } | null)?.result === "paired") sync();
+  read();
 }

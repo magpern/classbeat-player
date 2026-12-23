@@ -19,6 +19,8 @@ export interface ClassRow {
   readonly source?: Source;
   /** A newer version of this class could not be loaded; the row is the older copy. Absent means false. */
   readonly notUpdated?: true;
+  /** Of a class format this app does not know: `facts` says so in place of the length and the songs. Absent means false. */
+  readonly needsNewer?: true;
 }
 
 export interface ClassList {
@@ -33,6 +35,8 @@ export const INCOMPLETE_LINE = "List incomplete";
 export const INCOMPLETE_WITH_CLASSES = "Not every class could be loaded. The classes shown still play.";
 export const INCOMPLETE_NO_CLASSES = "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly.";
 export const NOT_UPDATED = "Could not be updated: older copy shown";
+/** The row's second line for a class of a format this app does not know ("States", "Class needs a newer player"). */
+export const NEEDS_NEWER = "This class needs a newer version of the player";
 
 /**
  * What the status row and the detail line under it say. "List incomplete" replaces the status words
@@ -71,7 +75,7 @@ export const STATUS_WORDS: Readonly<Record<Status, { readonly line: string; read
   waiting: { line: "Sync is waiting" },
   expired: { line: "The pairing has run out", plate: expiredPlate },
   unpaired: { line: "Not paired" },
-  unavailable: { line: "The saved classes could not be read", plate: "They are still on this phone. Trying again soon." },
+  unavailable: { line: "The saved classes could not be read", plate: "Close the app and open it again." },
 };
 
 export const PAIR_AGAIN = "Pair again";
@@ -91,20 +95,22 @@ export function parseClassList(reply: unknown): ClassList | null {
   if (status === undefined) return null;
   const classes: ClassRow[] = [];
   for (const item of o.classes) {
-    // `source` and `notUpdated` are optional: Android's answer has the four keys, iOS adds `source`.
-    const c = withOptional(item, ["id", "title", "minutes", "songs"], ["source", "notUpdated"]);
+    // The rest are optional: Android's answer has the four keys, iOS adds `source`.
+    const c = withOptional(item, ["id", "title", "minutes", "songs"], ["source", "notUpdated", "needsNewer"]);
     if (c === null || typeof c.id !== "string" || !CLASS_ID.test(c.id) || typeof c.title !== "string" || c.title === "") return null;
     if (!count(c.minutes) || !count(c.songs)) return null;
     const source = SOURCES.find((x) => x === c.source);
     if ("source" in c && source === undefined) return null;
     if ("notUpdated" in c && typeof c.notUpdated !== "boolean") return null;
+    if ("needsNewer" in c && typeof c.needsNewer !== "boolean") return null;
     classes.push({
       id: c.id,
       title: c.title,
-      facts: facts(c.minutes, c.songs),
+      facts: c.needsNewer === true ? NEEDS_NEWER : facts(c.minutes, c.songs),
       songs: c.songs,
       ...(source === undefined ? {} : { source }),
       ...(c.notUpdated === true ? { notUpdated: true as const } : {}),
+      ...(c.needsNewer === true ? { needsNewer: true as const } : {}),
     });
   }
   return { classes, status, incomplete: o.incomplete === true };

@@ -1,6 +1,6 @@
 // "Pair again" on the phone's instructor list (issue #1132) in headless Chrome, on the bridge stand-in:
-// once the phone is paired again the list is read anew and then synced, so another account's empty list
-// does not stay on "Checking"; when nothing was paired there is no sync. No device, no network.
+// once the phone is paired again it is synced and the list is read anew, in that order, so the read says
+// "Syncing" and another account's empty list does not stay on it; when nothing was paired there is no sync. No device, no network.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
@@ -30,10 +30,17 @@ async function pairAgain(result: string): Promise<{ calls: unknown[]; text: stri
     await p.page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
     const before = (await p.native()).length;
     if (result === "paired") {
-      await p.page.evaluate((synced) => Object.assign((window as unknown as { __answers: object }).__answers, { listClasses: { classes: [], status: "syncing" }, syncNow: synced }), { classes: [BRAVO], status: "synced" });
+      await p.page.evaluate((synced) => {
+        Object.assign((window as unknown as { __answers: object }).__answers, { listClasses: { classes: [], status: "syncing" }, syncNow: synced });
+        Object.assign(window, { __hold: ["syncNow"] });
+      }, { classes: [BRAVO], status: "synced" });
     }
     await key.click();
     await p.page.waitForFunction((n) => (window as unknown as { __native: unknown[][] }).__native.slice(n).some((c) => c[1] === "listClasses"), before);
+    if (result === "paired") {
+      assert.equal(await p.page.locator(".status [role=status]").textContent(), "Syncing");
+      await p.page.evaluate(() => (window as unknown as { __held: (() => void)[] }).__held.forEach((release) => release()));
+    }
     // Every answer of the stand-in settles in microtasks: one more turn shows all of them.
     await p.page.evaluate(() => Promise.resolve().then(() => undefined));
     await p.page.evaluate(() => Promise.resolve().then(() => undefined));
@@ -44,9 +51,9 @@ async function pairAgain(result: string): Promise<{ calls: unknown[]; text: stri
   }
 }
 
-test("paired again: the list is read anew, then synced", async () => {
+test("paired again: a sync is asked for, then the list is read anew", async () => {
   const { calls, text } = await pairAgain("paired");
-  assert.deepEqual(calls, ["pairAgain", "listClasses", "syncNow"]);
+  assert.deepEqual(calls, ["pairAgain", "syncNow", "listClasses"]);
   assert.ok(text.includes("Bravo of B"));
   assert.ok(!text.includes("Alpha of A"));
 });

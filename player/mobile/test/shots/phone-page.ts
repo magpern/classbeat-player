@@ -43,7 +43,10 @@ const BRIDGE = `
     nativePromise: (plugin, method, options) => {
       window.__native.push([plugin, method, options ?? null]);
       if (!(method in window.__answers)) return new Promise(() => {});
-      return Promise.resolve(JSON.parse(JSON.stringify(window.__answers[method])));
+      // A method a test holds is answered when the test releases it, with the answer of that moment.
+      const answer = () => JSON.parse(JSON.stringify(window.__answers[method]));
+      if (window.__hold?.includes(method)) return new Promise((resolve) => (window.__held ??= []).push(() => resolve(answer())));
+      return Promise.resolve(answer());
     },
   };
 `;
