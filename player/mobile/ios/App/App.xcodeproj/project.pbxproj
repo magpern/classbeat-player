@@ -64,6 +64,7 @@
 		A5D1183A0000000000000001 /* Patience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1183B0000000000000001 /* Patience.swift */; };
 		A5D1144A0000000000000003 /* LiveRiderTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000003 /* LiveRiderTransportTests.swift */; };
 		5F6C6DC1740FC73FB1E9868A /* PhonePairingPorts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */; };
+		A5D1165A0000000000000001 /* OutsideBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1165B0000000000000001 /* OutsideBrowser.swift */; };
 		7BA1EC1B87DBC19A9D6BA30E /* ClassCacheFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */; };
 		A5D1143A0000000000000001 /* BackendTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1143B0000000000000001 /* BackendTransport.swift */; };
 		A5D1144A0000000000000002 /* RiderSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000002 /* RiderSocket.swift */; };
@@ -221,6 +222,7 @@
 		A5D1183B0000000000000001 /* Patience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patience.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000003 /* LiveRiderTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRiderTransportTests.swift; sourceTree = "<group>"; };
 		53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePairingPorts.swift; sourceTree = "<group>"; };
+		A5D1165B0000000000000001 /* OutsideBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideBrowser.swift; sourceTree = "<group>"; };
 		067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCacheFolder.swift; sourceTree = "<group>"; };
 		A5D1143B0000000000000001 /* BackendTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTransport.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000002 /* RiderSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderSocket.swift; sourceTree = "<group>"; };
@@ -374,6 +376,7 @@
 				A5D1133B0000000000000001 /* ClassSync.swift */,
 				A5D1185B0000000000000002 /* ClassQueue.swift */,
 				53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */,
+				A5D1165B0000000000000001 /* OutsideBrowser.swift */,
 				067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */,
 				A5D1143B0000000000000001 /* BackendTransport.swift */,
 				A5D1144B0000000000000002 /* RiderSocket.swift */,
@@ -858,6 +861,7 @@
 				A5D1143A0000000000000001 /* BackendTransport.swift in Sources */,
 				A5D1144A0000000000000002 /* RiderSocket.swift in Sources */,
 				5F6C6DC1740FC73FB1E9868A /* PhonePairingPorts.swift in Sources */,
+				A5D1165A0000000000000001 /* OutsideBrowser.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

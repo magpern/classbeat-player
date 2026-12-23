@@ -15,7 +15,7 @@ const APP = "ios/App/App/";
  * open with an argument, whatever it is called on (issue #1152), our own openPage and the room screen's show
  * among them. ios-readable.ts refuses a kept or split one. */
 const REACHES =
-  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)/;
+  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|(?<!\bclass\s+)\bSafariBrowser\b/;
 /** Each such line of the app, by file and in order. The transport's own are pinned in ios-transport-shape.ts. */
 export const LINES: Readonly<Record<string, readonly string[]>> = {
   "ClassCacheFolder.swift": [
@@ -50,7 +50,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "private func file(_ id: String, _ end: String = FileClassCache.suffix) throws -> URL {",
   ],
   "LockedNavigation.swift": [
-    "UIApplication.shared.open(link, options: [:], completionHandler: nil)",
+    "browser.open(link)",
   ],
   "LockedSchemeHandler.swift": [
     "urlSchemeTask.didFailWithError(URLError(.unsupportedURL))",
@@ -78,7 +78,12 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "PhonePairingPorts.swift": [
     'guard let url = URL(string: page), url.scheme == "https" || url.scheme == "http" else { return false }',
-    "UIApplication.shared.open(url, options: [:], completionHandler: nil)",
+    "browser.open(url)",
+  ],
+  "OutsideBrowser.swift": [
+    "func open(_ page: URL)",
+    "func open(_ page: URL) {",
+    "UIApplication.shared.open(page, options: [:], completionHandler: nil)",
   ],
   "Policy/ExternalDisplayPolicy.swift": [
     "guard let raw = URLComponents(string: url)?.percentEncodedPath,",
@@ -101,7 +106,9 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void",
   ],
   "ShellViewController.swift": [
+    "WebViewFactory.lock(webView, bridge: bridge, gate: controller, browser: SafariBrowser()) { [weak controller] in controller?.exposed }",
     'let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"',
+    "let ports = PhonePairingPorts(cache: cache, browser: SafariBrowser())",
     "guard let url = URL(string: NavigationPolicy.appOrigin + path) else { return }",
     "webView?.load(URLRequest(url: url))",
     "UIApplication.shared.isIdleTimerDisabled = on",
@@ -111,8 +118,9 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 /** The tests' own: the same calls, a request, the app itself, the real transport, and the app's types and
- * delegate methods that open or load for real. */
-const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|RiderSocket|riderTransport|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith)\b/;
+ * delegate methods that open or load for real. The browser outside the app is the fake one (issue #1165): the real
+ * one, what makes it (a shell, a scene) and the running web view's delegates, which hold it, are all here. */
+const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|RiderSocket|riderTransport|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith|SafariBrowser|LockedNavigation|navigationDelegate|uiDelegate)\b|\b(ShellViewController|SceneDelegate)\s*(?:\.\s*init\s*)?\(|\b(ShellViewController|SceneDelegate)\s*\.\s*(init|self)\b/;
 /** Each such line of the tests (issue #1152): a test loads the bundled page or uses FakeHttp, never the network. */
 export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   "BackendPairingTests.swift": [
@@ -127,11 +135,17 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "XCTAssertTrue(ShellViewController.backendTransport(origin: origin, debug: false) is HttpsBackendTransport)",
   ],
   "ClassCacheFolderTests.swift": [
-    "PhonePairingPorts(cache: ClosedClassCache()).forgetCache()",
-    "PhonePairingPorts(cache: FileClassCache(folder: folder)).forgetCache()",
+    "PhonePairingPorts(cache: ClosedClassCache(), browser: FakeBrowser()).forgetCache()",
+    "let ports = PhonePairingPorts(cache: ClosedClassCache(), browser: browser)",
+    "XCTAssertTrue(ports.openPage(page), page)",
+    "XCTAssertFalse(ports.openPage(page), page)",
+    "PhonePairingPorts(cache: FileClassCache(folder: folder), browser: FakeBrowser()).forgetCache()",
   ],
   "DisplayTests.swift": [
     "webView.load(URLRequest(url: try XCTUnwrap(URL(string: NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage))))",
+    "webView.navigationDelegate = navigation",
+    "webView.uiDelegate = navigation",
+    "webView.navigationDelegate = navigation",
     "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
     "XCTAssertNil(navigation.webView(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures()))",
     "fakeRequest = URLRequest(url: URL(string: url)!)",
@@ -172,7 +186,12 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "ShellTests.swift": [
     "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+    "XCTAssertTrue(webView.navigationDelegate is LockedNavigation)",
+    "XCTAssertTrue(webView.uiDelegate is LockedNavigation)",
+    "let gate = try XCTUnwrap((webView.navigationDelegate as? LockedNavigation)?.gate)",
+    "let navigation = LockedNavigation(wrapping: inner, gate: gate, browser: browser)",
     "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
+    "let delegate = try XCTUnwrap(webView.uiDelegate)",
     "let made = delegate.webView?(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures())",
     "init(_ url: String) { request = URLRequest(url: URL(string: url)!) }",
     "fakeRequest = URLRequest(url: URL(string: url)!)",

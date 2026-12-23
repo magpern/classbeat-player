@@ -211,6 +211,81 @@ final class ClassWipeTests: XCTestCase {
         }
     }
 
+    /// The files of the classes, the state among them.
+    private var left: [String] { rig.base.all().keys.sorted() }
+
+    /// The app stops right after the pairing was ended, or once the wipe has deleted `deletes` things.
+    private func stoppedUnpairing(_ deletes: Int?) throws {
+        try synced()
+        guard let deletes = deletes else { return unpairedWithoutAWipe() }
+        wipe(.unpaired, deletes)
+        rig.recover()
+    }
+
+    func testTheNextStartFinishesAnUnpairingStoppedAnywhereTheStateFirst() throws {
+        for deletes in [nil, 0, 1, 2, 3, 4] as [Int?] {
+            let what = "after \(deletes.map { String($0) } ?? "no wipe")"
+            try stoppedUnpairing(deletes)
+            let state = (deletes ?? 0) == 0
+            XCTAssertEqual(left.contains("cursor"), state, what)
+            // This start is stopped too, once the state is gone.
+            if state {
+                rig.deletesLeft = 1
+                rig.launch()
+                XCTAssertEqual(left.count, 3, what)
+                XCTAssertFalse(left.contains("cursor"), what)
+                rig.recover()
+            }
+            rig.launch()
+            XCTAssertEqual(left, [], what)
+            XCTAssertEqual(RiderFixtures.written(rig.list()), F.empty("unpaired"), what)
+            XCTAssertEqual(rig.backend.requests.count, 0, what)
+        }
+    }
+
+    func testAStartThatCannotReadItsPairingRemovesNothing() throws {
+        // Paired, and the Keychain cannot be read: the next start has it all.
+        try synced()
+        let before = rig.base.all()
+        rig.store.reads = false
+        rig.launch()
+        XCTAssertEqual(F.status(rig.list()), "unpaired")
+        XCTAssertEqual(rig.base.all(), before)
+        rig.store.reads = true
+        rig.launch()
+        XCTAssertEqual(F.titles(rig.list()), titles[Accounts.a])
+        // Nothing found, and the app never said so.
+        rig.store.text = nil
+        rig.launch()
+        XCTAssertEqual(rig.base.all(), before)
+        // Ended, and the Keychain cannot say so now.
+        try stoppedUnpairing(nil)
+        let whole = rig.base.all()
+        rig.store.reads = false
+        rig.launch()
+        XCTAssertEqual(rig.base.all(), whole)
+        rig.store.reads = true
+        rig.launch()
+        XCTAssertEqual(left, [])
+    }
+
+    func testAPairingMadeAfterAStoppedUnpairingKeepsAllOfItsOwn() throws {
+        for account in [Accounts.a, Accounts.b] {
+            for relaunched in [true, false] {
+                try stoppedUnpairing(nil)
+                if relaunched { rig.launch() }
+                pair(account)
+                // Stopped before its first sync, and after it: no start wipes a thing of a pairing that is held.
+                rig.launch()
+                XCTAssertEqual(F.titles(rig.sync()), titles[account])
+                let before = rig.base.all()
+                rig.launch()
+                XCTAssertEqual(rig.base.all(), before)
+                XCTAssertEqual(F.titles(rig.list()), titles[account])
+            }
+        }
+    }
+
     func testWhenTheStateFileCannotGoNothingGoesNothingIsServedAndTheWipeIsTriedAgain() throws {
         for account in [Accounts.a, Accounts.b] {
             try synced()

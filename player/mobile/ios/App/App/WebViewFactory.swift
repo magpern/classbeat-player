@@ -93,7 +93,7 @@ enum WebViewFactory {
     private static var navigation: LockedNavigation?
 
     /// Locks the bridge once Capacitor has made it, and stops the app if it is not as expected.
-    static func lock(_ webView: WKWebView, bridge: CapacitorBridge, gate: PageGate, exposed: @escaping () -> String?) {
+    static func lock(_ webView: WKWebView, bridge: CapacitorBridge, gate: PageGate, browser: OutsideBrowser, exposed: @escaping () -> String?) {
         let config = bridge.config
         precondition(config.serverURL.absoluteString == NavigationPolicy.appOrigin, "classbeat: server URL")
         precondition(config.allowedNavigationHostnames.isEmpty, "classbeat: allowed navigation")
@@ -113,7 +113,7 @@ enum WebViewFactory {
         scripts.removeScriptMessageHandler(forName: BridgeFilter.name)
         scripts.add(BridgeFilter(wrapping: handler, exposed: exposed), name: BridgeFilter.name)
 
-        let locked = LockedNavigation(wrapping: handler, gate: gate)
+        let locked = LockedNavigation(wrapping: handler, gate: gate, browser: browser)
         navigation = locked
         webView.navigationDelegate = locked
         webView.uiDelegate = locked

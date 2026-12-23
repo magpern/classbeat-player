@@ -87,6 +87,13 @@ const MUTATIONS: Mutation[] = [
     'let s = RiderSocket(buildOrigin: "https://other.test", allowLoopbackHttp: false)', "let make = RiderSocket.self", "let t = ShellViewController.riderTransport", "let t = ShellViewController.riderTransport(origin: a, debug: b, calls: c)",
   ].map((l) => plant("an address off its list", FAKES, l)),
   ...["ports.openPage(page)", "let f = ports.openPage", "s.show(1, page, gone: a, crashed: b)", ...SHOWN].map((l) => plant("an address off its list", NAV, l)),
+  // Issue #1165: a test cannot use the real browser outside the app, by its name or through what holds it.
+  ...[
+    "let b = SafariBrowser()", "let b: OutsideBrowser = SafariBrowser.init()", "let t = SafariBrowser.self", "let n = LockedNavigation(wrapping: a, gate: b, browser: c)",
+    "let n = w.navigationDelegate", "let d = w.uiDelegate", "let s = ShellViewController()", "let s = ShellViewController\n        .init()", "let t = ShellViewController.self", "let s = SceneDelegate()",
+  ].map((l) => plant("an address off its list", FAKES, l)),
+  ["an address off its list", at("ios/App/AppTests/ShellTests.swift"), "gate: gate, browser: browser)", "gate: gate, browser: SafariBrowser())", false],
+  ["an address off its list", at("ios/App/App/ModeController.swift"), "    private lazy var opener = PageOpener(self)\n", "    private lazy var opener = PageOpener(self)\n    let browser = SafariBrowser()\n", false],
   ["an address off its list", at("ios/App/App/ExternalDisplay.swift"), "surface.show(display, page,", "surface.show(display, other,", false],
   ["an address off its list", FAKES[0], "standIns: [FakeHttp.self]", "standIns: []", false],
   ["an address off its list", at("ios/App/AppTests/DisplayTests.swift"), "NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage", '"https://other.test"', false],
