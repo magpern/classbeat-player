@@ -147,6 +147,7 @@ export class CompanionApp {
     if (!force && key === this.shown) return;
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.id : "";
     this.shown = key;
+    this.run?.release();
     this.run = null;
     this.host.replaceChildren(build());
     const again = focused ? document.getElementById(focused) : null;

@@ -3,12 +3,17 @@
 // time the browser has finished loading fonts. Nothing waits: the view is drawn at once, and a font
 // that never answers leaves the fallback on screen, which is what was measured.
 
-/** Calls `fit` after each finished font load while `view` is on the page; the next one after it has left lets it go. */
-export function fitAgainOnFonts(view: Element, fit: () => void): void {
+/**
+ * Calls `fit` after each finished font load while `view` is on the page. The page calls what this
+ * returns when it replaces the view; a view that left without that is let go at the next load.
+ */
+export function fitAgainOnFonts(view: Element, fit: () => void): () => void {
   const fonts = document.fonts;
+  const letGo = (): void => fonts.removeEventListener("loadingdone", again);
   const again = (): void => {
     if (view.isConnected) fit();
-    else fonts.removeEventListener("loadingdone", again);
+    else letGo();
   };
   fonts.addEventListener("loadingdone", again);
+  return letGo;
 }

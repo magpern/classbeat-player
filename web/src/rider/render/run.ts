@@ -79,6 +79,8 @@ const ORDER: readonly Part[] = ["top", "gel", "clock", "effort", "done", "coming
 export class RiderRun {
   readonly root = el("main", { class: "run rider" });
   private readonly shown = new Map<Part, { key: string; node: HTMLElement }>();
+  /** Ends the fitting on fonts: for the page, when it replaces this view. */
+  readonly release: () => void;
   private readonly myNumbers: () => void;
   private readonly sensors: (() => void) | null;
 
@@ -86,7 +88,7 @@ export class RiderRun {
   constructor(myNumbers: () => void, sensors: (() => void) | null = null) {
     this.myNumbers = myNumbers;
     this.sensors = sensors;
-    fitAgainOnFonts(this.root, () => this.fit());
+    this.release = fitAgainOnFonts(this.root, () => this.fit());
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): void {

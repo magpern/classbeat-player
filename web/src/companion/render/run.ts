@@ -62,11 +62,13 @@ type Part = "top" | "gel" | "clock" | "cue" | "coming" | "keys";
 export class RunScreen {
   readonly root = el("main", { class: "run" });
   private readonly shown = new Map<Part, { key: string; node: HTMLElement }>();
+  /** Ends the fitting on fonts: for the page, when it replaces this view. */
+  readonly release: () => void;
   private readonly handlers: KeyHandlers;
 
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
-    fitAgainOnFonts(this.root, () => this.fit());
+    this.release = fitAgainOnFonts(this.root, () => this.fit());
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): boolean {
