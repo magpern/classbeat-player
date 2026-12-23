@@ -40,7 +40,7 @@ final class FileClassCacheTests: XCTestCase {
         try c.commit(mine, 42, [])
         let again = fresh()
         XCTAssertEqual(try again.held(), [F.id(1): digest])
-        XCTAssertEqual(try again.document(F.id(1)), text)
+        XCTAssertEqual(try again.whole(F.id(1))?.text, text)
         XCTAssertEqual(try again.cursor(), 42)
         XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json"], "nothing half-written is left")
         XCTAssertTrue(base.folder.excludedFromBackup())
@@ -65,7 +65,7 @@ final class FileClassCacheTests: XCTestCase {
             try base.plant(base.file(F.id(1)), bytes)
             try base.plant(stray, [1])
             for again in [c, fresh()] {
-                XCTAssertNil(try again.document(F.id(1)))
+                XCTAssertNil(try again.whole(F.id(1)))
                 XCTAssertEqual(try again.held(), [F.id(1): nil, F.id(2): digest])
             }
             XCTAssertTrue(base.holds(F.id(1)))
@@ -121,7 +121,7 @@ final class FileClassCacheTests: XCTestCase {
             XCTAssertEqual(try again.skipped(), [], text)
             XCTAssertTrue(try again.claim(mine), text)
             XCTAssertEqual(try again.held(), [:], text)
-            XCTAssertNil(try again.document(F.id(1)), text)
+            XCTAssertNil(try again.whole(F.id(1)), text)
             XCTAssertEqual(try again.cursor(), 0, text)
         }
     }
@@ -140,7 +140,7 @@ final class FileClassCacheTests: XCTestCase {
         try first.commit(mine, 12, [F.id(2)])
         let c = fresh()
         XCTAssertFalse(try c.claim(mine))
-        XCTAssertEqual(try c.document(F.id(1)), text)
+        XCTAssertEqual(try c.whole(F.id(1))?.text, text)
         XCTAssertEqual(try c.cursor(), 12)
         XCTAssertEqual(try c.skipped(), [F.id(2)])
         XCTAssertTrue(try c.claim(other))
@@ -178,7 +178,7 @@ final class FileClassCacheTests: XCTestCase {
             if case .unread = saved { given.append(id) }
         }
         XCTAssertEqual(given, [F.id(1)])
-        assertThrows(.unreadable) { _ = try self.fresh().document(F.id(1)) }
+        assertThrows(.unreadable) { _ = try self.fresh().whole(F.id(1)) }
         XCTAssertTrue(base.holds(F.id(1)), "not deleted")
         // The folder itself, with a file in its place: there, and not listed.
         let folder = base.file(F.id(1)).deletingLastPathComponent()
@@ -193,11 +193,11 @@ final class FileClassCacheTests: XCTestCase {
     func testAFailedWipeLeavesNobodysCacheUntilItIsDone() throws {
         for works in 0..<4 {
             var left = works
-            let c = FileClassCache(folder: base.folder) { file in
+            let c = FileClassCache(folder: base.folder, delete: { file in
                 if left == 0 { throw ClassRig.Stopped() }
                 left -= 1
                 try FileManager.default.removeItem(at: file)
-            }
+            })
             XCTAssertTrue(try c.claim(mine))
             try c.put(mine, F.id(1), digest, text)
             try c.put(mine, F.id(2), digest, text)
@@ -243,7 +243,7 @@ final class FileClassCacheTests: XCTestCase {
         assertThrows(.closed) { _ = try c.cursor() }
         assertThrows(.closed) { _ = try c.held() }
         assertThrows(.closed) { try c.eachSaved { _, _ in } }
-        assertThrows(.closed) { _ = try c.document(F.id(1)) }
+        assertThrows(.closed) { _ = try c.whole(F.id(1)) }
         assertThrows(.closed) { _ = try c.skipped() }
         assertThrows(.closed) { try c.put(self.mine, F.id(1), self.digest, self.text) }
         assertThrows(.closed) { try c.drop(self.mine, F.id(1)) }

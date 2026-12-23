@@ -75,7 +75,7 @@ final class PairedAgainTests: XCTestCase {
         let pairing = PairingService(
             origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: gate, store: storeA, ports: ports
         )
-        let intents = InstructorIntents(pairing: pairing, cache: cache, transport: gate)
+        let intents = InstructorIntents(pairing: pairing, cache: cache, transport: gate, work: HeldWork())
         pairing.load()
         backend.flush()
 

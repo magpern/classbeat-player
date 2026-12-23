@@ -40,7 +40,9 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/ModeSeams.swift": [],
   "ios/App/App/RiderBridge.swift": [],
   "ios/App/App/RiderSocket.swift": ["Foundation"],
+  "ios/App/App/ClassQueue.swift": ["Foundation"],
   "ios/App/App/ClassSync.swift": [],
+  "ios/App/App/DiskFlush.swift": ["Foundation"],
   "ios/App/App/FileClassCache.swift": ["Foundation"],
   "ios/App/App/InstructorBridge.swift": [],
   "ios/App/App/InstructorIntents.swift": [],
@@ -86,6 +88,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/CanonicalJson.swift": ["Foundation"],
   "ios/App/App/Policy/ClassAnswers.swift": ["Foundation"],
   "ios/App/App/Policy/ClassCache.swift": [],
+  "ios/App/App/Policy/ClassPage.swift": [],
   "ios/App/App/Policy/ClassRows.swift": ["Foundation"],
   "ios/App/App/Policy/Sha256.swift": [],
   "ios/App/App/Policy/StrictJson.swift": ["Foundation"],
@@ -137,7 +140,10 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/ClassAnswersTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassExamples.swift": [],
   "ios/App/AppTests/ClassFakes.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassFlushTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassQueueTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassSyncTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassWorkTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassWipeTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/FileClassCacheTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/IncompleteListTests.swift": ["XCTest", "@testable App"],
@@ -145,6 +151,8 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/PairedAgainTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ScreenGoneTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ShellTests.swift": ["XCTest", "UIKit", "WebKit", "Capacitor", "@testable App"],
+  "ios/App/AppTests/ShownListTimeTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/WorkFakes.swift": ["XCTest", "@testable App"],
 };
 const FACTORY = "ios/App/App/WebViewFactory.swift";
 const BUILD_FLAVOR = "ios/App/App/Policy/BuildFlavor.swift";

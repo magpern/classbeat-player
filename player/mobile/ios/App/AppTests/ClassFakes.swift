@@ -98,7 +98,7 @@ final class MemoryCache: ClassCache {
 
     func cursor() throws -> Int { position }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
-        for (id, doc) in docs { visit(id, .whole(doc.text)) }
+        for (id, doc) in docs { visit(id, .whole(doc.text, StrictJson.parse(doc.text) ?? NSNull())) }
         for id in damaged { visit(id, .damaged) }
     }
     func held() throws -> [String: String?] {
@@ -106,7 +106,7 @@ final class MemoryCache: ClassCache {
         for id in damaged { out.updateValue(nil, forKey: id) }
         return out
     }
-    func document(_ id: String) throws -> [UInt8]? { docs[id]?.text }
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { docs[id].map { (text: $0.text, document: StrictJson.parse($0.text) ?? NSNull()) } }
     func skipped() throws -> Set<String> { skippedIds }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {
@@ -199,6 +199,10 @@ final class ClassRig {
     private(set) var cache: ClassCache!
     private(set) var pairing: PairingService!
     private(set) var intents: InstructorIntents!
+    /// Kept across launches, as the phone's one queue is.
+    let work = HeldWork()
+    /// Stands in for the disk; the real one unless a test gives another.
+    var flush: (URL) throws -> Void = DiskFlush.flush
 
     init(_ store: FakeStore, cache: ClassCache? = nil) throws {
         base = try CacheBase()
@@ -208,17 +212,19 @@ final class ClassRig {
 
     /// Starts the app; `flush` false leaves the start's own device check unanswered.
     func launch(flush: Bool = true) {
-        let made = given ?? FileClassCache(folder: base.folder) { [unowned self] file in try self.delete(file) }
+        let made = given ?? FileClassCache(
+            folder: base.folder, flush: { [unowned self] url in try self.flush(url) }, delete: { [unowned self] file in try self.delete(file) }
+        )
         let backend = FakeBackend(), ports = FakePorts()
         backend.route = { [unowned self] request in self.route(request) }
-        ports.forgets = { [unowned self] in if self.forgets { try? made.clear() } }
+        ports.forgets = { [unowned self] in if self.forgets { self.work.now { try? made.clear() } } }
         self.backend = backend
         self.ports = ports
         cache = made
         pairing = PairingService(
             origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: backend, store: store, ports: ports
         )
-        intents = InstructorIntents(pairing: pairing, cache: made, transport: backend)
+        intents = InstructorIntents(pairing: pairing, cache: WatchedCache(made, work), transport: backend, work: work)
         pairing.load()
         if flush { backend.flush() }
     }

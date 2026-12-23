@@ -6,9 +6,11 @@ import UIKit
 // never see.
 final class PhonePairingPorts: PairingPorts {
     private let cache: ClassCache
+    private let work: ClassWork
 
-    init(cache: ClassCache) {
+    init(cache: ClassCache, work: ClassWork = ClassQueue.shared) {
         self.cache = cache
+        self.work = work
     }
 
     func now() -> Int {
@@ -30,6 +32,8 @@ final class PhonePairingPorts: PairingPorts {
         // A wipe that fails is no failure here: the cache serves nobody until a wipe has finished, and the
         // wipe is tried again before anything is read, for the same account too (ClassCache.claim). If the app
         // stops before any of it went, the cache is whole and still names its account, the only one it serves.
-        try? cache.clear()
+        // Done when this returns: nothing asked for before it is still under way, and what is asked for after it
+        // finds the cache wiped.
+        work.now { try? cache.clear() }
     }
 }

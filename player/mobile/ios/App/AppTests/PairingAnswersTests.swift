@@ -69,7 +69,7 @@ final class PairingAnswersTests: XCTestCase {
             awake: KeepAwake(FakeFlag()),
             display: ExternalDisplay(source: FakeDisplays(), surface: FakeSurface()),
             rider: RiderSession(transport: FakeRiderTransport()),
-            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend)
+            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend, work: HeldWork())
         ) { _ in
             XCTFail("a switch could not drop everything")
         }

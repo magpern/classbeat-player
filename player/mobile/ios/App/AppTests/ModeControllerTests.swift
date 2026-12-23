@@ -122,7 +122,7 @@ final class ModeControllerTests: XCTestCase {
             awake: KeepAwake(flag),
             display: ExternalDisplay(source: displays, surface: surface),
             rider: RiderSession(transport: riderLive),
-            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend),
+            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend, work: HeldWork()),
             secrets: { [unowned self] in self.tokens },
             stop: { [unowned self] failed in self.stops.append(failed) }
         )
