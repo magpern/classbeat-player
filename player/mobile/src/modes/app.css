@@ -20,8 +20,7 @@
 @media (orientation: landscape) { .key.row { padding: 1vh 1.6vw; } }
 .status { display: flex; align-items: center; gap: 0.6em; font-size: var(--c-label); }
 .status .ok { color: var(--light-1); font-weight: 700; display: inline-flex; align-items: center; gap: 0.5em; }
-/* A live region with no words takes no place, and a screen reader still has it (instructor.ts, `say`). */
-.status .unsaid, .page p.unsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.status .ok[hidden] { display: none; }
 /* "Unpair this phone": a small outlined key, not a class row and not the strip, on its own full-width line
    both ways up, so that it does not move with the status words (docs/design/class-list.md, "A sync moves nothing"). */
 .status .key.quiet { width: auto; white-space: nowrap; min-height: 64px; padding: 0 1em; background: transparent; border-color: var(--stage-line); }
@@ -32,8 +31,11 @@
 .status .key.quiet .kl { font-size: var(--c-minor); font-weight: 700; color: var(--light-2); }
 /* "List incomplete" (docs/design/class-list.md): the hollow square of "away" in place of "Up to date"; the words carry the meaning. */
 .status .away { color: var(--light-1); font-weight: 700; display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap; }
+.status .away[hidden] { display: none; }
 .status .away::before { content: ""; width: 0.7em; height: 0.7em; border: 2px solid currentColor; flex: none; }
 .status .ok::before { content: ""; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--light-1); flex: none; }
+/* A live region with no words takes no place, and a screen reader still has it (instructor.ts, `say`). */
+.status .unsaid, .page p.unsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* A tablet held sideways (4:3, 16:10): the companion's landscape sizes are capped by the width for
    a 2:1 phone, which leaves them under the landscape floors here. The heights alone set them. */
