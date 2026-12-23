@@ -18,10 +18,10 @@ import java.io.IOException
 
 /** What the phone's own flush of a folder asks the system for (issue #1215); the JVM's stand-in is TestDisk. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [PhoneDiskTest.System::class])
+@Config(sdk = [35], shadows = [PhoneDiskTest.OsCalls::class])
 class PhoneDiskTest {
     @Implements(Os::class)
-    class System {
+    class OsCalls {
         companion object {
             val calls = mutableListOf<String>()
             var fails: String? = null
@@ -52,23 +52,23 @@ class PhoneDiskTest {
 
     @Before
     fun clean() {
-        System.calls.clear()
-        System.fails = null
+        OsCalls.calls.clear()
+        OsCalls.fails = null
     }
 
     @Test
     fun `a folder is opened to be read, flushed and closed`() {
         PhoneDisk.names(File("/data/classes"))
-        assertEquals(whole, System.calls)
+        assertEquals(whole, OsCalls.calls)
     }
 
     @Test
     fun `a folder that could not be flushed is an error, and is closed`() {
         for ((call, made) in listOf("open" to whole.take(1), "fsync" to whole, "close" to whole)) {
             clean()
-            System.fails = call
+            OsCalls.fails = call
             assertThrows(IOException::class.java) { PhoneDisk.names(File("/data/classes")) }
-            assertEquals(made, System.calls)
+            assertEquals(made, OsCalls.calls)
         }
     }
 }

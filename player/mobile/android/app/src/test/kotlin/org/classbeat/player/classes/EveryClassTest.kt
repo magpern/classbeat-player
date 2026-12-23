@@ -154,7 +154,7 @@ class EveryClassTest {
     fun `every kind of class file, with a marker or without, has a row or the cue, and so has every marker alone`() {
         hold(2, bravo)
         // One case for each kind there is: a new kind does not compile until it is given one here.
-        val kinds = listOf(Saved.Whole(""), Saved.Damaged, Saved.Unread)
+        val kinds = listOf(Saved.Whole("", null), Saved.Damaged, Saved.Unread)
         for (kind in kinds) for (marked in listOf(false, true)) {
             when (kind) {
                 is Saved.Whole -> hold(1, full)

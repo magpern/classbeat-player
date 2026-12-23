@@ -101,7 +101,7 @@ class ClassSync(
     }
 
     /** Asks whose pairing this is, and goes on once that is known. Nothing is cached or read before. */
-    private fun identify(run: Run) = ask(run, Calls.device(run.record.origin, run.record.token)) { answer ->
+    private fun identify(run: Run): Unit = ask(run, Calls.device(run.record.origin, run.record.token)) { answer ->
         val device = PairingProtocol.parseDevice(answer)
         if (device !is Device.Ok) return@ask refuse(ClassAnswers.refusal(answer))
         checked(run.record.token, device)
@@ -116,7 +116,7 @@ class ClassSync(
         }
     }
 
-    private fun start(run: Run) = store(run, { account ->
+    private fun start(run: Run): Unit = store(run, { account ->
         cache.bind(account)
         cache.skipped() to cache.cursor()
     }) { (skipped, cursor) ->
@@ -189,7 +189,7 @@ class ClassSync(
     }
 
     /** [seen] is non-null during a resync: every class id the full walk has listed so far. */
-    private fun page(run: Run, after: Long, seen: MutableSet<String>?) = ask(run, Calls.changes(run.record.origin, run.record.token, after)) { answer ->
+    private fun page(run: Run, after: Long, seen: MutableSet<String>?): Unit = ask(run, Calls.changes(run.record.origin, run.record.token, after)) { answer ->
         when (val r = ClassAnswers.parseChanges(answer, after)) {
             ListResult.Resync -> {
                 // A resync that asks for a resync again is not an answer to trust.
@@ -260,7 +260,7 @@ class ClassSync(
     }
 
     /** Fetches one class, then goes on with the rest of its [page]. */
-    private fun fetch(run: Run, id: String, page: ClassPage) = ask(run, Calls.classDocument(run.record.origin, run.record.token, id)) { answer ->
+    private fun fetch(run: Run, id: String, page: ClassPage): Unit = ask(run, Calls.classDocument(run.record.origin, run.record.token, id)) { answer ->
         store(run, { account ->
             ClassAnswers.parseClass(answer, id).also { r ->
                 if (r is FetchResult.Class) cache.put(account, id, r.hash, r.text)
