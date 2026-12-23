@@ -28,8 +28,9 @@ final class SwitchingScreen: UIView {
     let said = UILabel()
     private let textSize: (UIView) -> UIContentSizeCategory
     private let appeared: (UIView) -> Void
-    /// The tag line's words with the dot, and without.
-    private var tagWords = (marked: "", plain: "")
+    /// The tag line's words, with the dot and without.
+    private var dottedTag = ""
+    private var plainTag = ""
     private var told = false
 
     /// `appeared` hears the title once, when the screen is first on screen.
@@ -43,7 +44,8 @@ final class SwitchingScreen: UIView {
         for line in Self.words(rider: rider) {
             switch line {
             case let .tag(words):
-                tagWords = (line.words, words)
+                dottedTag = line.words
+                plainTag = words
                 add(dot, "", PairingScreenView.light2)
                 dot.text = nil
                 dot.isAccessibilityElement = false
@@ -101,7 +103,7 @@ final class SwitchingScreen: UIView {
     private func arrange(_ sizes: PairingScreenView.Sizes, _ scale: CGFloat, _ page: CGRect, _ width: CGFloat) -> Bool {
         let grown = scale > 1
         dot.text = grown ? "\u{25CF}" : nil
-        tagLine.text = grown ? tagWords.plain : tagWords.marked
+        tagLine.text = grown ? plainTag : dottedTag
         tagLine.font = PairingFonts.text(sizes.tag * scale, bold: true)
         dot.font = tagLine.font
         title.font = PairingFonts.number(sizes.value * scale)

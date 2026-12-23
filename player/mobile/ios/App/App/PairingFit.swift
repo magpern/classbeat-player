@@ -58,8 +58,8 @@ extension PairingScreenView {
 
     /// The e-mail address `words` end in, if they do.
     static func address(_ words: String) -> String? {
-        guard let last = words.split(separator: " ").last, last.contains("@") else { return nil }
-        return String(last)
+        guard let end = words.split(separator: " ").reversed().first, end.contains("@") else { return nil }
+        return String(end)
     }
 
     /// Whether every word of `label` fits its line. A line may also break after "/" or "-". What is never wrapped
