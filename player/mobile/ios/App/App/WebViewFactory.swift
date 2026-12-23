@@ -30,6 +30,8 @@ enum WebViewFactory {
         descriptor.allowLinkPreviews = false
         descriptor.limitsNavigationsToAppBoundDomains = false
         descriptor.handleApplicationNotifications = false
+        // The web view shows the app's black stage until its page has painted, not white (issue #1263).
+        descriptor.backgroundColor = .black
         return descriptor
     }
 
@@ -83,6 +85,8 @@ enum WebViewFactory {
     private static func build(frame: CGRect, configuration config: WKWebViewConfiguration) -> WKWebView {
         let webView = WKWebView(frame: frame, configuration: config)
         webView.allowsLinkPreview = false
+        webView.isOpaque = false
+        webView.backgroundColor = .black
         if #available(iOS 16.4, *) {
             webView.isInspectable = BuildFlavor.isDebug
         }
@@ -118,6 +122,8 @@ enum WebViewFactory {
         webView.navigationDelegate = locked
         webView.uiDelegate = locked
         webView.allowsLinkPreview = false
+        webView.isOpaque = false
+        webView.backgroundColor = .black
         if #available(iOS 16.4, *) {
             webView.isInspectable = BuildFlavor.isDebug
         }

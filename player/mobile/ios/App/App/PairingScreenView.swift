@@ -3,14 +3,21 @@ import UIKit
 // The native pairing screen (issue #925, docs/design/app-pairing-ios.md): it draws
 // PairingScreenModel's screens over the page with Android's layout (ModeScreens.kt). The web view
 // cannot draw or read it. The edge swipe is "Cancel". The page is concealed whenever the app leaves
-// the front, so the system's app-switcher snapshot never holds the code.
+// the front, so the system's app-switcher snapshot never holds the code. Its text grows with the
+// system's text size as far as no word is broken, and the page scrolls when it must.
 final class PairingScreenView: NSObject, PairingScreens {
     private weak var host: UIViewController?
     private let reduceMotion: () -> Bool
-    private var root: UIView?
+    private let textSize: (UIView) -> UIContentSizeCategory
+    private var root: PairingStage?
+    private var scroll: UIScrollView?
     private var page: UIView?
-    private var press: (PairingScreenModel.Action) -> Void = { _ in }
-    private var setters: [(ScreenLine) -> Void] = []
+    /// The words on the screen now, to lay them out again when the window or the text size changes.
+    private var current: PairingScreenModel.Screen?
+    /// The window and the growth the page was last laid out for.
+    private var fitted: (size: CGSize, insets: UIEdgeInsets, growth: CGFloat)?
+    var press: (PairingScreenModel.Action) -> Void = { _ in }
+    var setters: [(ScreenLine) -> Void] = []
     private var kinds: [Int] = []
     /// The key that holds the focus when the screen opens, for VoiceOver and the tests.
     private(set) var initialFocus: UIButton?
@@ -30,9 +37,15 @@ final class PairingScreenView: NSObject, PairingScreens {
     static let ink = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 
     /// `center` tells when the app leaves and regains the front (a test posts to its own).
-    init(host: UIViewController, center: NotificationCenter = .default, reduceMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled }) {
+    init(
+        host: UIViewController,
+        center: NotificationCenter = .default,
+        reduceMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled },
+        textSize: @escaping (UIView) -> UIContentSizeCategory = { $0.traitCollection.preferredContentSizeCategory }
+    ) {
         self.host = host
         self.reduceMotion = reduceMotion
+        self.textSize = textSize
         super.init()
         center.addObserver(self, selector: #selector(conceal), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(conceal), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -49,9 +62,8 @@ final class PairingScreenView: NSObject, PairingScreens {
         hide()
         guard let view = host?.view else { return }
         self.press = press
-        let landscape = view.bounds.width > view.bounds.height
-        let size = Sizes(height: view.bounds.height, landscape: landscape)
-        let root = UIView(frame: view.bounds)
+        current = screen
+        let root = PairingStage(frame: view.bounds)
         root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         root.backgroundColor = Self.stage
         // Takes every touch, so nothing reaches the page underneath.
@@ -59,6 +71,61 @@ final class PairingScreenView: NSObject, PairingScreens {
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edged(_:)))
         edge.edges = .left
         root.addGestureRecognizer(edge)
+        // The page sits in the safe area and scrolls when grown text is higher than it.
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.panGestureRecognizer.require(toFail: edge)
+        root.addSubview(scroll)
+        let safe = root.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: safe.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+        ])
+        view.addSubview(root)
+        self.root = root
+        self.scroll = scroll
+        fit()
+        root.changed = { [weak self] in self?.refit() }
+        root.accessibilityViewIsModal = true
+        if !reduceMotion() {
+            root.alpha = 0
+            UIView.animate(withDuration: Self.fade) { root.alpha = 1 }
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: initialFocus)
+    }
+
+    /// Lays the page out again when the text size changes, or the window while the text is grown.
+    private func refit() {
+        guard let root, let fitted else { return }
+        let growth = Self.growth(textSize(root))
+        let moved = root.bounds.size != fitted.size || root.safeAreaInsets != fitted.insets
+        if growth != fitted.growth || (growth > 1 && moved) { fit() }
+    }
+
+    /// Builds the page at the system's text size, or at the largest below it that breaks no word.
+    private func fit() {
+        guard let root, let scroll, let screen = current else { return }
+        var scale = Self.growth(textSize(root))
+        fitted = (root.bounds.size, root.safeAreaInsets, scale)
+        build(screen, scale, root, scroll)
+        while scale > 1 {
+            // A key's wrapped words change its height once its width is known.
+            root.layoutIfNeeded()
+            root.layoutIfNeeded()
+            if Self.wordsFit(scroll) { return }
+            scale = max(1, scale * 0.95)
+            build(screen, scale, root, scroll)
+        }
+    }
+
+    private func build(_ screen: PairingScreenModel.Screen, _ scale: CGFloat, _ root: UIView, _ scroll: UIScrollView) {
+        page?.removeFromSuperview()
+        setters = []
+        let landscape = root.bounds.width > root.bounds.height
+        let size = Sizes(height: root.bounds.height, landscape: landscape, scale: scale)
 
         let lead = column()
         screen.lead.forEach { lead.addArrangedSubview(line($0, size)) }
@@ -71,6 +138,8 @@ final class PairingScreenView: NSObject, PairingScreens {
             act.setCustomSpacing(Sizes.lineGap, after: view)
         }
         let keys = screen.keys.map { key($0, size) }
+        // Grown words take the lines they need: none of a key's words is cut off.
+        if scale > 1 { keys.forEach { $0.titleLabel?.numberOfLines = 0 } }
         if Self.inARow(screen) {
             // The code page's two keys share one row: "Cancel" at the left, the main key at the right
             // (app-pairing.md, Layout). Reading and focus order follow it.
@@ -101,38 +170,55 @@ final class PairingScreenView: NSObject, PairingScreens {
         page.addArrangedSubview(act)
         lead.setContentHuggingPriority(.required, for: .vertical)
         act.setContentHuggingPriority(.required, for: .vertical)
-        root.addSubview(page)
-        let safe = root.safeAreaLayoutGuide
+        scroll.addSubview(page)
+        let content = scroll.contentLayoutGuide
         NSLayoutConstraint.activate([
-            page.topAnchor.constraint(equalTo: safe.topAnchor, constant: 16),
-            page.bottomAnchor.constraint(lessThanOrEqualTo: safe.bottomAnchor, constant: -16),
-            page.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
-            page.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
+            page.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            page.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+            page.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            page.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            page.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
         ])
-        view.addSubview(root)
-        self.root = root
         self.page = page
-        root.accessibilityViewIsModal = true
-        if !reduceMotion() {
-            root.alpha = 0
-            UIView.animate(withDuration: Self.fade) { root.alpha = 1 }
-        }
         // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
         initialFocus = keys.indices.contains(screen.focus) ? keys[screen.focus] : keys.first
-        UIAccessibility.post(notification: .screenChanged, argument: initialFocus)
+    }
+
+    /// Whether every word under `view` fits its line. A line may also break after "/" or "-".
+    private static func wordsFit(_ view: UIView) -> Bool {
+        if let label = view as? UILabel {
+            let room = label.bounds.width + 0.5
+            // The code is one line, with its letters spaced out.
+            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= room }
+            var parts = [""]
+            for letter in label.text ?? "" {
+                if letter == " " {
+                    parts.append("")
+                    continue
+                }
+                parts[parts.count - 1].append(letter)
+                if letter == "/" || letter == "-" { parts.append("") }
+            }
+            return parts.allSatisfy { ($0 as NSString).size(withAttributes: [.font: label.font as Any]).width <= room }
+        }
+        return view.subviews.allSatisfy { wordsFit($0) }
     }
 
     func retext(_ screen: PairingScreenModel.Screen) -> Bool {
         let lines = screen.lines
         guard root != nil, lines.count == setters.count, lines.map({ $0.kind }) == kinds else { return false }
         zip(setters, lines).forEach { set, line in set(line) }
+        current = screen
         return true
     }
 
     func hide() {
         root?.removeFromSuperview()
         root = nil
+        scroll = nil
         page = nil
+        current = nil
+        fitted = nil
         setters = []
         kinds = []
         initialFocus = nil
@@ -158,174 +244,25 @@ final class PairingScreenView: NSObject, PairingScreens {
         away = false
         page?.isHidden = false
     }
+}
 
-    // The parts, as Android's ModeScreens draws them.
+/// The pairing screen's ground: it tells when its window, safe area or text size may have changed.
+final class PairingStage: UIView {
+    var changed: () -> Void = {}
 
-    /// The code page's keys share a row; a plate's stay stacked, in the order built.
-    private static func inARow(_ screen: PairingScreenModel.Screen) -> Bool {
-        let plate = screen.lead.contains { if case .plate = $0 { return true } else { return false } }
-        return screen.keys.count == 2 && !plate
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        changed()
     }
 
-    private func column() -> UIStackView {
-        let column = UIStackView()
-        column.axis = .vertical
-        column.alignment = .fill
-        column.spacing = Sizes.lineGap
-        return column
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        self.setNeedsLayout()
     }
 
-    private func line(_ line: ScreenLine, _ size: Sizes) -> UIView {
-        switch line {
-        case let .code(code):
-            let box = panel(Self.stageRaised)
-            box.addArrangedSubview(text("Code", size.label, Self.light2, bold: true))
-            // The largest text on the screen, never wrapped, read letter by letter by VoiceOver.
-            let label = text(code, size.value * Sizes.codeScale, Self.light1, bold: true)
-            label.font = PairingFonts.number(size.value * Sizes.codeScale)
-            label.numberOfLines = 1
-            label.adjustsFontSizeToFitWidth = false
-            label.accessibilityIdentifier = "pairing.code"
-            box.addArrangedSubview(label)
-            setters.append { [weak label] line in
-                guard case let .code(code) = line else { return }
-                Self.spell(label, code)
-            }
-            Self.spell(label, code)
-            return box
-        case let .plate(head, body):
-            let box = panel(Self.light1)
-            let top = text(head, size.status, Self.ink, bold: true)
-            let rest = text(body, size.status, Self.ink, bold: false)
-            box.addArrangedSubview(top)
-            box.addArrangedSubview(rest)
-            setters.append { [weak top, weak rest] line in
-                guard case let .plate(head, body) = line else { return }
-                top?.text = head
-                rest?.text = body
-            }
-            return box
-        case let .step(number, words):
-            // The numeral in the number face, the words in the text face, side by side (app.css .steps).
-            let numeral = text("\(number)", size.status, Self.light1, bold: true)
-            numeral.font = PairingFonts.number(size.status)
-            numeral.setContentHuggingPriority(.required, for: .horizontal)
-            numeral.setContentCompressionResistancePriority(.required, for: .horizontal)
-            // One width for every numeral, so the three steps' words start at the same x (the digits differ in width).
-            let widest = (0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: numeral.font as Any]).width }.max() ?? 0
-            numeral.widthAnchor.constraint(equalToConstant: ceil(widest)).isActive = true
-            let said = text(words, size.status, Self.light1, bold: false)
-            let row = UIStackView(arrangedSubviews: [numeral, said])
-            row.axis = .horizontal
-            row.alignment = .firstBaseline
-            row.spacing = 12
-            // One VoiceOver stop per step, numeral and words together.
-            [numeral, said].forEach { $0.isAccessibilityElement = false }
-            row.isAccessibilityElement = true
-            row.accessibilityLabel = "\(number). \(words)"
-            setters.append { [weak row, weak numeral, weak said] line in
-                guard case let .step(number, words) = line else { return }
-                numeral?.text = "\(number)"
-                said?.text = words
-                row?.accessibilityLabel = "\(number). \(words)"
-            }
-            return row
-        case let .working(words):
-            // The still marker and the words side by side, so a wrapped second line hangs under the words.
-            let marker = text("\u{25CB}", size.status, Self.light1, bold: false)
-            marker.setContentHuggingPriority(.required, for: .horizontal)
-            marker.setContentCompressionResistancePriority(.required, for: .horizontal)
-            let said = text(words, size.status, Self.light1, bold: false)
-            let row = UIStackView(arrangedSubviews: [marker, said])
-            row.axis = .horizontal
-            row.alignment = .firstBaseline
-            row.spacing = 8
-            [marker, said].forEach { $0.isAccessibilityElement = false }
-            row.isAccessibilityElement = true
-            row.accessibilityLabel = words
-            setters.append { [weak row, weak said] line in
-                guard case let .working(words) = line else { return }
-                said?.text = words
-                row?.accessibilityLabel = words
-            }
-            return row
-        default:
-            let label: UILabel
-            switch line {
-            case .tag: label = text(line.words, size.tag, Self.light2, bold: true)
-            case .note: label = text(line.words, size.label, Self.light2, bold: false)
-            case .title:
-                label = text(line.words, size.value, Self.light1, bold: true)
-                label.font = PairingFonts.number(size.value)
-                label.accessibilityTraits = .header
-            default: label = text(line.words, size.status, Self.light1, bold: false)
-            }
-            setters.append { [weak label] line in label?.text = line.words }
-            return label
-        }
-    }
-
-    private static func spell(_ label: UILabel?, _ code: String) {
-        label?.text = code
-        label?.attributedText = NSAttributedString(string: code, attributes: [
-            .font: label?.font ?? PairingFonts.number(21),
-            .foregroundColor: light1,
-            .kern: (label?.font.pointSize ?? 21) * 0.15,
-        ])
-        label?.accessibilityAttributedLabel = NSAttributedString(string: code, attributes: [.accessibilitySpeechSpellOut: true])
-    }
-
-    private func text(_ words: String, _ points: CGFloat, _ color: UIColor, bold: Bool) -> UILabel {
-        let label = UILabel()
-        label.text = words
-        label.font = PairingFonts.text(points, bold: bold)
-        label.textColor = color
-        label.numberOfLines = 0
-        label.lineBreakMode = .byWordWrapping
-        return label
-    }
-
-    private func panel(_ color: UIColor) -> UIStackView {
-        let box = column()
-        box.backgroundColor = color
-        box.layer.cornerRadius = 8
-        box.isLayoutMarginsRelativeArrangement = true
-        box.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
-        return box
-    }
-
-    private func key(_ key: PairingScreenModel.Key, _ size: Sizes) -> UIButton {
-        let button = UIButton(type: .custom)
-        button.setTitle(key.label, for: .normal)
-        button.setTitleColor(key.main ? Self.ink : Self.light1, for: .normal)
-        button.titleLabel?.font = PairingFonts.text(size.status, bold: true)
-        // At most two lines (the arrangement settled on #989); both keys of a row grow together.
-        button.titleLabel?.numberOfLines = 2
-        button.titleLabel?.lineBreakMode = .byWordWrapping
-        button.titleLabel?.textAlignment = .center
-        button.backgroundColor = key.main ? Self.light1 : Self.stageRaised
-        button.layer.cornerRadius = 8
-        button.layer.borderWidth = 2
-        button.layer.borderColor = (key.main ? Self.light1 : Self.light3).cgColor
-        // The words are pinned to the key's edges, so a key whose words wrap grows to fit them
-        // (the row's keys then share one height); the title alone would not make the key taller.
-        if let words = button.titleLabel {
-            words.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                words.topAnchor.constraint(equalTo: button.topAnchor, constant: 12),
-                words.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -12),
-                words.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 16),
-                words.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -16),
-            ])
-        }
-        button.contentEdgeInsets = UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: Sizes.touch).isActive = true
-        // In a row "Cancel" keeps its words' width; the main key takes the rest and wraps first.
-        button.setContentHuggingPriority(key.main ? .defaultLow : .required, for: .horizontal)
-        button.setContentCompressionResistancePriority(key.main ? .defaultLow : .required, for: .horizontal)
-        let action = key.action
-        button.addAction(UIAction { [weak self] _ in self?.press(action) }, for: .primaryActionTriggered)
-        return button
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        self.setNeedsLayout()
     }
 }
 

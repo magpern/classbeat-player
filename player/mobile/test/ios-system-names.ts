@@ -21,7 +21,7 @@ export const APP_NAMES = new Set(
     "UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
     "WKNavigationDelegate WKPermissionDecision WKScriptMessage WKScriptMessageHandler WKSecurityOrigin WKUIDelegate WKURLSchemeHandler " +
     "WKURLSchemeTask WKUserContentController WKWebView WKWebViewConfiguration WKWebsiteDataStore WKWindowFeatures WebViewAssetHandler " +
-    "WebViewDelegationHandler CGSize NSCoder UIContentSizeCategory UIFontMetrics UITraitCollection"
+    "WebViewDelegationHandler CGSize NSCoder UIContentSizeCategory UIFontMetrics UITraitCollection UIScrollView"
   ).split(" "),
 );
 
@@ -78,6 +78,6 @@ export const APP_MEMBERS = new Set(
     "unsupportedURL urlCache urlCredentialStorage urlHostname urlScheme urlSchemeHandler userDomainMask utf16 utf8 vertical waitsForConnectivity " +
     `web${"Socket"}Task ` +
     "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines widthAnchor willEnterForegroundNotification " +
-    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes allSatisfy frame greatestFiniteMagnitude inset insetBy layoutIfNeeded maxY minX minY preferredContentSizeCategory safeAreaInsets scaledValue setNeedsLayout sizeThatFits traitCollection"
+    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes allSatisfy frame greatestFiniteMagnitude inset insetBy layoutIfNeeded maxY minX minY preferredContentSizeCategory safeAreaInsets scaledValue setNeedsLayout sizeThatFits traitCollection contentInsetAdjustmentBehavior contentLayoutGuide frameLayoutGuide insets panGestureRecognizer require subviews"
   ).split(" "),
 );

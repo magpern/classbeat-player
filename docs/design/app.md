@@ -69,6 +69,14 @@ are set by the height alone, since the companion's width caps are for a 2 : 1 ph
 Window insets: the pages sit inside Android's system bars and the display cutout
 (`WindowInsets`); the sizes above are the window inside them.
 
+**The system's text size.** Native screens, both phones: A1's shares and pixel floors are the
+smallest sizes, used at the system's default text size and below. A larger system text size scales
+all text on the screen by the same factor, up to the system's largest; words are never broken or
+cut, the order stays, and everything keeps inside the safe area. The switching screen, which is
+brief and takes no input, grows only as far as all of it fits. A screen with keys grows in full and
+scrolls when it must, with every line and key reachable; this is the exception to the one-screen
+rule.
+
 ## Measurable checks
 
 [shoot.js](mockups/shoot.js) and [measure.js](mockups/measure.js) run these on every app shot with

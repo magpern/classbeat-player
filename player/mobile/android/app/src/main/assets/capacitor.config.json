@@ -3,6 +3,7 @@
   "appName": "classbeat",
   "webDir": "public",
   "loggingBehavior": "debug",
+  "backgroundColor": "#000000",
   "server": {
     "androidScheme": "https",
     "hostname": "localhost",

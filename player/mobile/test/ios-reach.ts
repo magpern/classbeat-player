@@ -88,7 +88,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   "PairingUi.swift": [
     "if case let .waiting(_, page, _) = service.view() { _ = ports.openPage(page) }",
   ],
-  "PairingScreenView.swift": [
+  "PairingScreenParts.swift": [
     "label?.attributedText = NSAttributedString(string: code, attributes: [.font: label?.font ?? PairingFonts.number(21),.foregroundColor: light1,.kern: (label?.font.pointSize ?? 21) * 0.15,",
     "label?.accessibilityAttributedLabel = NSAttributedString(string: code, attributes: [.accessibilitySpeechSpellOut: true])",
   ],
