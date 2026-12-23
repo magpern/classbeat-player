@@ -13,7 +13,8 @@ import { closeApp, launch } from "./launch.ts";
 import { startBackend } from "./room-backend.ts";
 import { onPage, theRoom, waitFor, within } from "./room-helpers.ts";
 
-// launch.ts gives Chromium software GL (SwiftShader), which the Linux and Windows runners render with. A macOS runner's Chromium has no
+// A `scene: true` launch (launch.ts) gives Chromium software GL (SwiftShader), which the Linux and Windows runners render with; every
+// other launch has no GPU and no WebGL. A macOS runner's Chromium has no
 // software WebGL at all (probed on the runner: every SwiftShader and GL switch left webgl disabled), but its virtual Metal device renders it.
 const GL = process.platform === "darwin" ? ["--use-angle=metal"] : [];
 const T = { timeout: 120_000 };

@@ -50,6 +50,43 @@ function cases(): Case[] {
 }
 
 const CASES = cases();
+
+/** One object of a state as it was: its prototype, its property names, what each held, and an array's length. */
+type Kept = readonly [object, object | null, readonly string[], readonly unknown[], number | undefined];
+
+const lengthOf = (o: object): number | undefined => (Array.isArray(o) ? o.length : undefined);
+
+/** Records a state: every object in it, however deep. A state is plain data, so a function, an accessor, a symbol or an instance
+ * (a Map, a Set, a Date) in one fails here. */
+function record(state: unknown, kept: Kept[] = [], seen: Set<object> = new Set()): Kept[] {
+  if (typeof state !== "object" || state === null || seen.has(state)) return kept;
+  seen.add(state);
+  const proto = Object.getPrototypeOf(state) as object | null;
+  assert.ok(proto === Object.prototype || proto === Array.prototype || proto === null, "a state is plain data");
+  for (const key of Reflect.ownKeys(state)) {
+    const d = Object.getOwnPropertyDescriptor(state, key)!;
+    assert.ok(typeof key === "string" && "value" in d && typeof d.value !== "function", "a state holds values: no function, accessor or symbol");
+    record(d.value, kept, seen);
+  }
+  kept.push([state, proto, Object.keys(state), Object.values(state), lengthOf(state)]);
+  return kept;
+}
+
+/** Whether every recorded object still has its prototype, the same property names in the same order and the same value in each.
+ * A value that is an object is the same object, and has its own record. Written to allocate little: it runs after every tap. */
+function unchanged(kept: readonly Kept[]): boolean {
+  for (const [o, proto, keys, values, length] of kept) {
+    if (Object.getPrototypeOf(o) !== proto || lengthOf(o) !== length || Object.getOwnPropertySymbols(o).length !== 0) return false;
+    let i = 0;
+    for (const k in o) {
+      if (k !== keys[i] || !Object.is((o as Record<string, unknown>)[k], values[i])) return false;
+      i += 1;
+    }
+    if (i !== keys.length) return false;
+  }
+  return true;
+}
+
 const TAPS: readonly [CompanionAction, number | undefined][] = [
   ["start", undefined],
   ["pause", undefined],
@@ -90,13 +127,13 @@ test("every companion_state of the table matches the contract (its own rule: no 
 });
 
 /** A tap at `t` (no later than 3 s after the state it was made on) through the intake. */
-function tapAll(c: Case, allowed: readonly CompanionAction[], t: number, applied: Set<string>, from = "everything published"): void {
+function tapAll(c: Case, allowed: readonly CompanionAction[], t: number, applied: Set<string>, from = "everything published", take: typeof intake = intake): void {
   const m = published(c.s, c.canSend, 0, NOW, allowed);
+  const before = record(c.s);
   for (const [action, deltaMs] of TAPS) {
-    const before = structuredClone(c.s);
-    const out = intake(m, c.s, forwarded(action, deltaMs === undefined ? {} : { deltaMs }), t, c.canSend);
+    const out = take(m, c.s, forwarded(action, deltaMs === undefined ? {} : { deltaMs }), t, c.canSend);
     const at = `${c.name} at +${t - NOW} ms (${from}): ${action}`;
-    assert.deepEqual(c.s, before, "the intake changes nothing itself");
+    assert.ok(unchanged(before), `${at}: the intake changes nothing itself`);
     assert.ok(out.result !== null, `${at} answered`);
     if (out.result.result !== "applied") {
       assert.equal(out.command, null, `${at} refused, nothing to apply`);
@@ -117,29 +154,99 @@ function tapAll(c: Case, allowed: readonly CompanionAction[], t: number, applied
       assert.equal(modeOf(after), "manual", `${at}: the undo returns to the manual clock`);
     }
   }
+  // Recorded once more, so a function or an accessor put there by a tap fails too.
+  record(c.s);
 }
 
 // Every action published, whatever the state at the tap: this is any picture the phone can have
 // shown, tapped on a changed state (publishing more can only let more through check 5).
-test("no phone command except undo_resync stops following, and none is applied that the state at the tap does not allow", () => {
-  const applied = new Set<string>();
-  for (const c of CASES) for (const t of TAP_TIMES) tapAll(c, COMPANION_ACTIONS, t, applied);
-  assert.deepEqual([...applied].sort(), ["jump", "next", "pause", "resume", "start", "undo"]);
+// One test for each tap time, so that none takes long (#1235).
+for (const t of TAP_TIMES) {
+  test(`no phone command except undo_resync stops following, and none is applied that the state at the tap does not allow (at +${t - NOW} ms)`, () => {
+    const applied = new Set<string>();
+    for (const c of CASES) tapAll(c, COMPANION_ACTIONS, t, applied);
+    assert.deepEqual([...applied].sort(), ["jump", "next", "pause", "resume", "start", "undo"]);
+  });
+}
+
+// One test for each picture, so that none takes long (#1235).
+const PICTURES: readonly (readonly [string, PlayerState, boolean])[] = [
+  ["manual, running", loaded({ mode: "manual", state: "Manual" }, "running"), true],
+  ["manual, ready", loaded({ mode: "manual", state: "Manual" }, "ready"), false],
+  ["locked, an undo", loaded(undoable(), "running"), true],
+  ["paused music", loaded({ mode: "following", state: "Paused", everLocked: true }, "paused"), true],
+];
+const appliedFromPictures = new Set<string>();
+const picturesRun = new Set<string>();
+for (const [from, a, canSend] of PICTURES) {
+  test(`published on one real state (${from}), tapped on another: manual or following, with or without an undo`, () => {
+    const allowed = allowedActions(a, NOW, canSend);
+    for (const c of CASES) tapAll(c, allowed, NOW + 2000, appliedFromPictures, from);
+    picturesRun.add(from);
+  });
+}
+
+test("every picture was tapped on the whole table, and across them commands of most kinds were applied", () => {
+  assert.deepEqual([...picturesRun].sort(), PICTURES.map(([from]) => from).sort());
+  assert.ok(appliedFromPictures.size >= 5);
 });
 
-test("published on one real state, tapped on another: manual or following, with or without an undo", () => {
-  const applied = new Set<string>();
-  const pictures: readonly [string, PlayerState, boolean][] = [
-    ["manual, running", loaded({ mode: "manual", state: "Manual" }, "running"), true],
-    ["manual, ready", loaded({ mode: "manual", state: "Manual" }, "ready"), false],
-    ["locked, an undo", loaded(undoable(), "running"), true],
-    ["paused music", loaded({ mode: "following", state: "Paused", everLocked: true }, "paused"), true],
-  ];
-  for (const [from, a, canSend] of pictures) {
-    const allowed = allowedActions(a, NOW, canSend);
-    for (const c of CASES) tapAll(c, allowed, NOW + 2000, applied, from);
+// Each is a write that raises no error. A later tap undoes the last one, so only a comparison after each tap sees it.
+const WRITES: readonly ((link: { held: boolean }, action: string) => void)[] = [
+  (link) => {
+    try {
+      link.held = !link.held;
+    } catch {
+      // A write that raises no error.
+    }
+  },
+  (link) => void Reflect.set(link, "held", !link.held),
+  (link, action) => {
+    if (action === "start") link.held = true;
+    if (action === "pause") link.held = false;
+  },
+];
+
+test("the comparison after each tap sees a write that raises no error, one undone by a later tap too", () => {
+  const fresh = (): Case => ({ name: "planted", s: loaded(undoable(), "running"), canSend: true });
+  for (const write of WRITES) {
+    const planted: typeof intake = (m, s, message, now, canSend) => {
+      write(s.loaded!.link as { held: boolean }, (message as { action: string }).action);
+      return intake(m, s, message, now, canSend);
+    };
+    assert.throws(() => tapAll(fresh(), COMPANION_ACTIONS, NOW, new Set(), "planted", planted), /the intake changes nothing itself/);
   }
-  assert.ok(applied.size >= 5);
+  const link = fresh().s.loaded!.link;
+  const was = structuredClone(link);
+  for (const [action] of TAPS) WRITES.at(-1)!(link as { held: boolean }, action);
+  assert.deepEqual(link, was, "after all the taps the last write is gone");
+});
+
+test("a state that holds a function, an accessor, a symbol or an instance fails, and each kind of change is seen", () => {
+  const why = /no function, accessor or symbol/;
+  assert.throws(() => record({ a: [{ b: () => 0 }] }), why);
+  assert.throws(() => record({ a: { get b() { return 0; } } }), why);
+  assert.throws(() => record({ a: { [Symbol("b")]: 0 } }), why);
+  assert.throws(() => record({ a: new Set() }), /plain data/);
+  type State = { a: { b: unknown; c?: number }; list: number[] };
+  const changes: readonly ((s: State) => void)[] = [
+    (s) => (s.a.b = 1),
+    (s) => (s.a.c = 1),
+    (s) => delete s.a.b,
+    (s) => (s.a = { b: 0 }),
+    (s) => void Object.setPrototypeOf(s.a, null),
+    (s) => void Object.defineProperty(s.a, "b", { enumerable: false }),
+    (s) => void Object.assign(s.a, { [Symbol("d")]: 1 }),
+    (s) => void s.list.push(1),
+    (s) => (s.list.length = 2),
+  ];
+  for (const change of changes) {
+    const state: State = { a: { b: 0 }, list: [0] };
+    const kept = record(state);
+    assert.ok(unchanged(kept));
+    change(state);
+    assert.ok(!unchanged(kept), String(change));
+  }
 });
 
 test("the one exception: undo_resync, while it can be undone, returns to the manual clock", () => {
