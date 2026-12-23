@@ -29,6 +29,18 @@ enum Calls {
         BackendRequest(origin, .delete, "/api/player/device", token: token)
     }
 
+    /// A rider's join (schema/live/v1, join-request): the class code and the nickname, and no credential.
+    static func liveJoin(_ origin: String, _ session: String, _ nickname: String) -> BackendRequest {
+        BackendRequest(origin, .post, "/api/live/join", body: ["session": session, "nickname": nickname])
+    }
+
+    /// The live process's one address on the backend's origin, for RiderSocket; nil for no origin.
+    static func liveAddress(_ origin: String) -> String? {
+        if origin.hasPrefix("https://") { return "wss://" + String(origin.dropFirst(8)) + "/api/live/ws" }
+        if origin.hasPrefix("http://") { return "ws://" + String(origin.dropFirst(7)) + "/api/live/ws" }
+        return nil
+    }
+
     /// Nil for a cursor out of range.
     static func changes(_ origin: String, _ token: String, after: Int) -> BackendRequest? {
         guard after >= 0, after <= maxPosition else { return nil }
@@ -43,11 +55,11 @@ enum Calls {
     }
 
     /// True only for a method and path one of the builders above makes, with the token on the
-    /// player calls and never on the pairing calls.
+    /// player calls and never on the pairing calls or a rider's join.
     static func allowed(_ method: HttpMethod, _ path: String, withToken: Bool) -> Bool {
         if withToken != path.hasPrefix("/api/player/") { return false }
         switch method {
-        case .post: return path == "/api/pairing/start" || path == "/api/pairing/token"
+        case .post: return path == "/api/pairing/start" || path == "/api/pairing/token" || path == "/api/live/join"
         case .delete: return path == "/api/player/device"
         case .get:
             return path == "/api/player/device"
