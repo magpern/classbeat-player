@@ -159,6 +159,8 @@ const pressAcross = (how: "finger" | "mouse" | "space", selector: string, betwee
     await f.page.keyboard.down("Space");
   }
   await between(f);
+  // Space that is held repeats, now with the key's new words.
+  if (how === "space") await f.page.keyboard.down("Space");
   if (how === "finger") {
     // Chrome sends a finger's click after the touch has ended, wherever it lands: wait for it.
     await f.page.evaluate(() => addEventListener("click", () => document.documentElement.setAttribute("data-clicked", ""), { capture: true, once: true }));
@@ -207,4 +209,26 @@ it("a press that began on the class view's Sensors is not a Reconnect", async ()
       count("connect strap", 2, `${how}: the next press`),
     );
   }
+});
+
+/** An event as a browser or a screen reader makes it, on what `selector` finds. */
+const made = (selector: string, type: string, o: { detail?: number; isPrimary?: boolean } = {}): Stage => async (f) =>
+  f.page.locator(selector).evaluate((e, [t, i]) => void e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, isPrimary: true, ...i })), [type, o] as const);
+
+it("a press that was given up leaves nothing behind: the next one, with no down of its own, presses", async () => {
+  const PRESS = made(STRAP_KEY, "click", { detail: 1 });
+  const cases: readonly (readonly [string, Stage, Stage, 0 | 1])[] = [
+    ["a cancelled finger", then(made(STRAP_KEY, "pointerdown"), made(STRAP_KEY, "pointercancel"), lose(STRAP.id)), PRESS, 1],
+    ["a second finger", then(made(STRAP_KEY, "pointerdown"), lose(STRAP.id), made(STRAP_KEY, "pointerdown", { isPrimary: false })), PRESS, 0],
+    ["a finger beside the key, which says the same", then(lose(STRAP.id), made("h1", "pointerdown")), PRESS, 1],
+    ["a finger beside the key, which says something new", then(made("h1", "pointerdown"), lose(STRAP.id)), PRESS, 0],
+    [
+      "Space, and the focus goes elsewhere",
+      then(tabTo(STRAP_KEY), (f) => f.page.keyboard.down("Space"), (f) => f.page.locator("[data-action=done]").focus(), lose(STRAP.id), (f) => f.page.keyboard.up("Space")),
+      made(STRAP_KEY, "click"),
+      1,
+    ],
+  ];
+  // The space key comes up on "Done" in the last case: it began on another key, so the sheet stays open.
+  for (const [what, before, press_, more] of cases) await run(SHEET, before, press_, tick(), count("connect strap", 1 + more, what));
 });
