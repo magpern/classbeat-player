@@ -3,7 +3,7 @@
 // about why a join was refused (ADR 0007 sections 3 and 5). Text only ever set with textContent.
 import { el } from "../../room/dom.ts";
 import { RECONNECTING } from "../core/view.ts";
-import { h1, pageKey, para, plate } from "./parts.ts";
+import { h1, leaveKey, pageKey, para, plate } from "./parts.ts";
 
 const page = (lead: Node[], act: Node[]): HTMLElement => el("main", { class: "page" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]);
 
@@ -11,14 +11,16 @@ function codeLine(code: string): HTMLElement {
   return el("p", { class: "code-line" }, [el("span", { tier: "label" }, ["Class code ", el("span", { class: "v n", text: code })])]);
 }
 
-/** Joined, and no class to show yet: the class is not open on the instructor's computer. */
-export function waitingPage(who: string, down: boolean, wake: boolean): HTMLElement {
+/** Joined, and no class to show yet: the class is not open on the instructor's computer. `leave`: the phone apps' last key. */
+export function waitingPage(who: string, down: boolean, wake: boolean, leave?: () => void): HTMLElement {
   const work = el("div", { class: "work" }, [el("span", { tier: "minor", clamp: 1, text: who })]);
   work.setAttribute("role", "status");
   const lead: Node[] = [h1("Waiting for the instructor"), para("You are in. The class shows here when the instructor is back.", true)];
   if (down) lead.push(plate(RECONNECTING));
   lead.push(work);
-  return page(lead, wake ? [] : [para("Set your screen to stay on", true)]);
+  const act: Node[] = wake ? [] : [para("Set your screen to stay on", true)];
+  if (leave) act.push(el("div", { class: "duo solo" }, [leaveKey(leave)]));
+  return page(lead, act);
 }
 
 /** cannot_join (one text for every cause), or the request could not be sent: Try again goes back to the form. */

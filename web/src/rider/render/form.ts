@@ -6,7 +6,7 @@ import { shownWhileTyping } from "../../companion/core/codes.ts";
 import type { FieldName, Form } from "../core/join.ts";
 import { PLATE_WORDS } from "../core/join.ts";
 import { NICKNAME_MAX } from "../core/fields.ts";
-import { h1, pageKey, para, plate } from "./parts.ts";
+import { h1, leaveKey, pageKey, para, plate } from "./parts.ts";
 
 export const PRIVACY = "Your instructor sees your nickname. FTP and max heart rate stay on this phone and are never sent.";
 export const NO_STORAGE = "Not available on this phone";
@@ -17,6 +17,8 @@ export interface FormHandlers {
   remember(): void;
   forget(): void;
   done(): void;
+  /** The phone apps only (app-rider-join.md, "Leaving"); the browser page gives none and shows no "Leave". */
+  readonly leave?: () => void;
 }
 
 interface FieldSpec {
@@ -131,13 +133,16 @@ export function joinPage(f: Form, h: FormHandlers): HTMLElement {
   const fields: Node[] = [];
   if (!f.code) fields.push(field(f, "code", h, enter));
   fields.push(field(f, "nickname", h, enter), pair(f, h, enter), ...rememberSwitch(f, h));
+  // While joining, "Leave" takes the place of the key that cannot be pressed.
+  if (f.busy && h.leave) return page(lead, [...fields, duo(f, leaveKey(h.leave), h)]);
   const main = pageKey("join", f.busy ? "Joining…" : "Join the class", { main: !f.busy, dis: f.busy }, f.busy ? undefined : enter);
   return page(lead, [...fields, duo(f, main, h)]);
 }
 
-/** My numbers: the two number fields, Remember and Forget over the view; Done closes it. Nothing is sent. */
+/** My numbers: the two number fields, Remember and Forget over the view; Done closes it. Nothing is sent. "Leave", where there is one, is last, under a line. */
 export function numbersSheet(f: Form, h: FormHandlers): HTMLElement {
   const done = (): void => h.done();
   const main = pageKey("done", "Done", { main: true }, done);
-  return page([h1("My numbers"), para("Used on this phone to work out your effort. Never sent.", true)], [pair(f, h, done), ...rememberSwitch(f, h), duo(f, main, h)]);
+  const leave = h.leave ? [el("div", { class: "leave-row" }, [leaveKey(h.leave)])] : [];
+  return page([h1("My numbers"), para("Used on this phone to work out your effort. Never sent.", true)], [pair(f, h, done), ...rememberSwitch(f, h), duo(f, main, h), ...leave]);
 }
