@@ -4,6 +4,7 @@
 // it. Nothing here logs: not a token, not a document, not an error.
 import classSchema from "../../../../../schema/class-format/v1/class.schema.json" with { type: "json" };
 import { aboutTheClass, isClassId, parseChanges, parseClass } from "../../core/sync/answers.ts";
+import { heldNow } from "../../core/sync/sync-classes.ts";
 import { INITIAL, step } from "../../core/sync/sync-model.ts";
 import type { Effect, SyncEvent, SyncState } from "../../core/sync/sync-model.ts";
 import { mixesNamed } from "../../core/mix/keep-policy.ts";
@@ -116,13 +117,15 @@ export function createSyncService(d: SyncDeps): SyncService {
       }
       case "keep":
         return write(e.run, () => d.cache.keep(e.account, e.id, e.hash, e.document, e.publishedAt));
+      case "date":
+        return write(e.run, () => d.cache.date(e.account, e.id, e.hash, e.publishedAt));
       case "remove":
         return write(e.run, () => d.cache.remove(e.ids));
       case "commit":
         // Past a damaged class only once it is known to be damaged at the next start too.
         return write(e.run, () => {
           stand(e.account);
-          d.cache.commit(e.account, e.cursor, e.skipped, e.again);
+          d.cache.commit(e.account, e.cursor, e.skipped, e.again, heldNow(state));
         });
       case "stand":
         for (const id of e.ids) unmarked.add(id);

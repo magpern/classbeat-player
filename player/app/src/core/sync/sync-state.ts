@@ -32,7 +32,7 @@ export interface MendWait {
 /** `unavailable`: the cache could not be read; it is kept, and read again later. */
 export type Status = "unpaired" | "syncing" | "synced" | "offline" | "waiting" | "expired" | "unavailable";
 
-export type Applied = { readonly set: readonly [id: string, hash: string, publishedAt: string | null] } | { readonly drop: readonly string[] } | { readonly shed: readonly string[] } | { readonly cursor: number; readonly skipped: ReadonlySet<string>; readonly again: ReadonlyMap<string, string | null> };
+export type Applied = { readonly set: readonly [id: string, hash: string, publishedAt: string | null] } | { readonly date: readonly [id: string, publishedAt: string] } | { readonly drop: readonly string[] } | { readonly shed: readonly string[] } | { readonly cursor: number; readonly skipped: ReadonlySet<string>; readonly again: ReadonlyMap<string, string | null> };
 export type Wait = { readonly for: "list" } | { readonly for: "fetch"; readonly id: string; readonly publishedAt: string | null } | { readonly for: "write"; readonly then: Applied };
 
 export interface Run {
@@ -87,8 +87,8 @@ export interface SyncState {
    */
   readonly again: ReadonlyMap<string, string | null>;
   /**
-   * The damaged classes: their file was read and is not the class that was kept. Never in `held`; the
-   * file stays on disk as the mark. In the order they are asked for: one that could not be, goes last.
+   * The damaged classes: their file is not the class that was kept, or is gone. Never in `held`; what
+   * is on disk (the file, a mark in its place, or the list of the held classes) stays as the mark. In the order they are asked for: one that could not be, goes last.
    */
   readonly damaged: ReadonlySet<string>;
   /** Held classes whose file reads back as it was kept, and that the list still has no row for (class-list.ts). */

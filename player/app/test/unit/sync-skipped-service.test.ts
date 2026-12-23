@@ -78,7 +78,12 @@ async function run(cache?: ClassCache): Promise<SyncService> {
   await settle();
   return s;
 }
-const onDisk = (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, SYNC_FILE), "utf8")) as Record<string, unknown>;
+/** The cursor file, without its list of the held classes. */
+const onDisk = (): Record<string, unknown> => {
+  const rest = JSON.parse(readFileSync(join(dir, SYNC_FILE), "utf8")) as Record<string, unknown>;
+  delete rest.held;
+  return rest;
+};
 /** The cache as a finished earlier run left it: a verified v1 of A at a cursor. */
 function withV1(cursor = 1, skipped: string[] = []): void {
   const cache = classCache(dir);

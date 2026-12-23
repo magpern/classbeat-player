@@ -49,7 +49,7 @@ function rig(held: [string, string][] = [], cursor = 0, account: string | null =
     wiped: (ok = true) => r.send({ type: "wiped", ok }),
     held: () => Object.fromEntries(state.held),
   };
-  r.send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending });
+  r.send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(held.map(([id]) => [id, STAMP])), skipped: new Set(), damaged: new Set(), wipePending });
   return r;
 }
 

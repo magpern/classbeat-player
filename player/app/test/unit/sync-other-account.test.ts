@@ -122,7 +122,7 @@ test("the same account goes on from a first page that stopped: its marker stays,
   answer = firstPage(() => ok(classBody(ID_B, document("B"))));
   await fire();
   assert.deepEqual([s.view().status, s.view().classes, s.view().incomplete], ["synced", 1, true]);
-  assert.deepEqual(JSON.parse(onDisk()), { v: 1, account: ANN, cursor: 2, skipped: [ID_A] });
+  assert.deepEqual(JSON.parse(onDisk()), { v: 1, account: ANN, cursor: 2, skipped: [ID_A], held: { [ID_B]: contentHash(document("B")) } });
 });
 
 /** Ann's state with every field of the view telling something: A held, tagged and playing, B with no copy, a request out. */

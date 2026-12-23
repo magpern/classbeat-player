@@ -145,6 +145,8 @@ function advance(s: SyncState, run: Run, now: number): Step {
     // Already held as it is: the copy is current, so it is no longer "not updated". The clear reaches
     // the disk with this page's cursor, so a crash before that write repeats the page and clears it.
     s = current(s, c.id);
+    // Published again while it was not answered for, then answered by its id, which carries no time.
+    if (s.published.get(c.id) !== c.publishedAt) return waiting(s, rest, { for: "write", then: { date: [c.id, c.publishedAt] } }, { do: "date", run: run.id, account: run.account, id: c.id, hash: c.hash, publishedAt: c.publishedAt });
   }
   const page = run.page;
   if (page === null) return stay(s);
