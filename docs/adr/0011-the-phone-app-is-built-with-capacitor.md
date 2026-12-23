@@ -195,7 +195,8 @@ intents** with checked arguments and answers, never a general channel. In partic
     read, or the class folder or the state file cannot, the list is "could not be read".
   - An answer that may be about one class (a 5xx, another 4xx, no body, not a JSON object) marks that
     class as missing and keeps the cursor before its page. The others are fetched, and the sync ends
-    as "Sync is waiting". While a class stays unanswered, each sync repeats the pages from there.
+    as "Sync is waiting". While a class stays unanswered, each sync repeats the pages from there. A
+    damaged class that is asked for again by its id is marked already and has no page: its mark stays.
   - A 401, 403, 429 or no connection (a timeout or a redirect counts) stops the sync at once.
   - A marker is stored before a damaged file is removed.
   - The page syncs on load, after a new pairing and on coming to the front. The last is at most once a

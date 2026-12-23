@@ -137,8 +137,8 @@ over 64 KiB is skipped and the list says that it is incomplete; an unreadable
 answer about one class marks it as missing and keeps the cursor before its page. The other classes
 are still fetched, the list says "Sync is waiting", and each later sync asks again: on load, after a
 new pairing, or on coming to the front, at most once a minute. A 401, 403, 429 or no connection stops
-the sync (#1197; ADR 0011, section 5). One class file that cannot be read does not fail the whole list
-or sync. On a locked phone the state file cannot be read, so the list says "could not be read" and
+the sync (#1197; ADR 0011, section 5). One class file that cannot be read does not fail the sync, nor
+the list while another can be read. On a locked phone the state file cannot be read, so the list says "could not be read" and
 comes back at the next read after unlocking (#1179). Only `FileClassCache.swift` may read or write class files, and an
 allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). A damaged class file is
 kept as the mark, the list says that it is incomplete, and the next sync asks for the class again

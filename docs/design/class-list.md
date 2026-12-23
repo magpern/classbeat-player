@@ -245,8 +245,8 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   incomplete. Not every class could be loaded."; with the plate, its heading first), and after that
   the status words alone. A sync at the app's start over an incomplete list with no rows says both,
   once: "List incomplete. Not every class could be loaded. Syncing." No new words. The desktop does
-  not do this today with no rows, at the app's start or later: #1213 AC3. The phones do, except for
-  the sync at the app's start, where the line is still hidden: #1209 AC5.
+  not do this today with no rows, at the app's start or later: #1213 AC3. The phones do once a
+  sync has ended; during any sync with no rows the line is still hidden: #1209 AC5.
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
   change. An empty change page does not clear it, and neither does a restart (see "Data"). For a class
