@@ -208,7 +208,7 @@ add('join-waiting', 'app-rider-join.md', 'App: waiting, with Leave', 'State: joi
 
 add('my-numbers-leave', 'app-rider-join.md', 'App: My numbers, with Leave', 'State: the "My numbers" key of the class view was pressed. "Leave" is last, under a line, and asks "Leave the class?". The focus is on the heading: no keyboard.',
   page(h1('My numbers') + p('Used on this phone to work out your effort. Never sent.', true),
-    NUMBERS_IN({ ftp: { value: '250' }, hr: { value: '185' } }) + R.remember(false)
+    NUMBERS_IN({ ftp: { value: '250' }, hr: { value: '185' } }) + R.remember(true)
     + `<div class="duo">${key('forget', 'Forget')}${key('done', 'Done', { main: true })}</div>`
     + `<div class="leave-row">${LEAVE}</div>`, 'form'), { form: true });
 
