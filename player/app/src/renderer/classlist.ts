@@ -16,6 +16,7 @@ import type { Act } from "./list-paint.ts";
 import { filesPanelEl, swapFooter } from "./files-paint.ts";
 import { filesFlow } from "./files-flow.ts";
 import { mixFlow } from "./mix-flow.ts";
+import { listMeasure } from "./list-measure.ts";
 import { clearTyped, emptyFields, fitPlate, mixFormEl, takeTyped } from "./mix-paint.ts";
 import { updatesUi } from "./update-ui.ts";
 
@@ -51,6 +52,7 @@ const shown = { body: "", footer: "", rows: "", panel: "" };
 let scrollToSelection = false;
 
 const listEl = (): HTMLElement | null => document.getElementById("list");
+const measure = listMeasure(() => fitPlate($("mix-slot"), listEl()), listEl);
 const rowsOf = (): readonly { id: string; hash: string; title: string }[] => (screen?.body.kind === "list" ? screen.body.rows : []);
 
 /** The primary action of the list: Start, or Back to the class. */
@@ -113,6 +115,7 @@ const mixAct = mixFlow({
 });
 
 function select(id: string, scroll: boolean): void {
+  measure.moved();
   ui = { ...ui, selectedId: id };
   scrollToSelection = scroll;
   paint();
@@ -255,6 +258,7 @@ function onListKey(e: KeyboardEvent): void {
 }
 
 function onFilterInput(): void {
+  measure.moved();
   ui = { ...ui, filter: input.value };
   paint();
 }
@@ -291,8 +295,4 @@ $("open-key").textContent = shortcut("Ctrl+O");
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 
-// Painted only once the fonts are in: the plate's form and the list's scroll are measured with the real letters (#1160).
-void Promise.allSettled([...document.fonts].map((f) => f.load())).then(() => (setInterval(refresh, REFRESH_MS), refresh()));
-
-// A window that changes size changes how many rows show beside a plate.
-window.addEventListener("resize", () => fitPlate($("mix-slot"), listEl()));
+measure.start(() => (setInterval(refresh, REFRESH_MS), refresh()));
