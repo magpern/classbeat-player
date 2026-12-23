@@ -49,7 +49,11 @@ struct FirstLaunch {
     var look: (URL) throws -> Void = Presence.reach
     var flush: (URL) throws -> Void = DiskFlush.flush
     /// Has UserDefaults read from the disk again, as far as the system does so.
-    var reread: () -> Void = { _ = CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication) }
+    var reread: () -> Void = FirstLaunch.rereadDefaults
+
+    static func rereadDefaults() {
+        _ = CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    }
 
     private var mark: URL { base.appendingPathComponent(Self.fileName) }
 
@@ -58,11 +62,9 @@ struct FirstLaunch {
     func run(wipe: () -> Bool) -> Bool {
         switch Presence.of(mark, look) {
         case .there:
-            // A file that was made but not flushed can still go when the phone goes down.
-            if defaults.bool(forKey: Self.markerKey) { return true }
-            guard settled() else { return false }
-            defaults.set(true, forKey: Self.markerKey)
-            return true
+            // A file that was made but not flushed can still go when the phone goes down. The mark in UserDefaults
+            // is not made here: DefaultsModeStore takes one that is there for a sign that they could be read.
+            return defaults.bool(forKey: Self.markerKey) || settled()
         case .unknown: return false
         case .missing: break
         }

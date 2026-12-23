@@ -174,8 +174,6 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(flushed, [mark, mark, base])
         XCTAssertTrue(launch().available())
         XCTAssertEqual(flushed, [mark, mark, base, mark, base])
-        // Both marks are there: no further flush.
-        _ = launch()
-        XCTAssertEqual(flushed.count, 5)
+        XCTAssertFalse(defaults.bool(forKey: FirstLaunch.markerKey), "only a first launch or an earlier version makes it")
     }
 }

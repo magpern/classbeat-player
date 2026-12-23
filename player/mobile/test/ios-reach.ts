@@ -34,6 +34,14 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "static func flush(_ url: URL) throws {",
     "let fd = open(url.path, O_RDONLY)",
   ],
+  "DefaultsModeStore.swift": [
+    "private let base: URL?",
+    "private let look: (URL) throws -> Void",
+    "private let flush: (URL) throws -> Void",
+    "_ defaults: UserDefaults = .standard, base: URL?, look: @escaping (URL) throws -> Void = Presence.reach,",
+    "flush: @escaping (URL) throws -> Void = DiskFlush.flush, reread: @escaping () -> Void = FirstLaunch.rereadDefaults",
+    "private var file: URL? { base?.appendingPathComponent(Self.fileName) }",
+  ],
   "FirstLaunch.swift": [
     "static func of(_ url: URL, _ look: (URL) throws -> Void = Presence.reach) -> Presence {",
     "static func reach(_ url: URL) throws {",

@@ -83,7 +83,8 @@ final class ShellViewController: CAPBridgeViewController {
         pairing.load()
         let device = PhoneDevice(lock: DeviceLock()) { [weak pairing] in pairing?.paired ?? false }
         do {
-            try controller.start(device: device, store: DefaultsModeStore(), parts: ModeParts.teardown(rider: riderSession))
+            let store = DefaultsModeStore(base: try? ClassCacheFolder.applicationSupport())
+            try controller.start(device: device, store: store, parts: ModeParts.teardown(rider: riderSession))
         } catch {
             fatalError("classbeat: the mode holder could not start")
         }
