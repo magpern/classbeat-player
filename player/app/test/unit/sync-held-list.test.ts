@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { contentHash } from "classformat/src/index.ts";
 import { deleteInside } from "../../src/main/safe-delete.ts";
-import { classCache, CLASSES_DIR, MAX_SKIPPED, SYNC_FILE } from "../../src/main/sync/cache.ts";
+import { classCache, CLASSES_DIR, MAX_SKIPPED, SYNC_FILE, WIPE_FILE } from "../../src/main/sync/cache.ts";
 import type { ClassCache } from "../../src/main/sync/cache.ts";
 import { MAX_SYNC_FILE_BYTES, MAX_WITH_HELD_BYTES, parseSyncFile, syncFileText } from "../../src/main/sync/sync-file.ts";
 import { document, ID_A, ID_B, STAMP } from "./sync-fixtures.ts";
@@ -110,6 +110,19 @@ test("once a wipe is asked, no class file's change brings the cursor file back",
   assert.throws(() => cache.keep(ACCOUNT, ID_B, H2, V2, STAMP));
   cache.date(ACCOUNT, ID_B, H1, "2026-11-02T10:00:00+00:00");
   assert.equal(existsSync(join(dir, SYNC_FILE)), false);
+});
+
+test("a wipe that cannot be marked takes the cursor file instead, and a removal does not bring it back", () => {
+  const cache = classCache(dir, (from, path) => {
+    if (path.includes(WIPE_FILE)) throw new Error("no room");
+    deleteInside(from, path);
+  });
+  cache.load();
+  writeFileSync(join(dir, `${WIPE_FILE}.tmp`), "");
+  cache.mark();
+  cache.remove([ID_A]);
+  assert.equal(existsSync(join(dir, SYNC_FILE)), false);
+  assert.equal(classCache(dir).load().wipePending, true);
 });
 
 test("a date is written only to the version it is of, and changes nothing else", () => {
