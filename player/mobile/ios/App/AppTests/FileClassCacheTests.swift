@@ -49,7 +49,7 @@ final class FileClassCacheTests: XCTestCase {
     func testRefusesATextThatIsNotTheClass() throws {
         let c = try claimed()
         assertThrows(.notValid) { try c.put(self.mine, F.id(1), F.hash(F.doc("Bravo")), self.text) }
-        assertThrows(.notValid) { try c.put(self.mine, "../x", self.hash, self.text) }
+        assertThrows(.notValid) { try c.put(self.mine, "../x", self.digest, self.text) }
         assertThrows(.notValid) { try c.commit(self.mine, 1, ["../x\n5"]) }
         assertThrows(.notValid) { try c.commit(self.mine, -1, []) }
         XCTAssertEqual(try c.held(), [:])
@@ -141,7 +141,7 @@ final class FileClassCacheTests: XCTestCase {
 
     func testNothingIsKeptBeforeTheCacheHasAnAccountAndOnlyAnIdNamesOne() throws {
         let c = fresh()
-        assertThrows(.notThisAccount) { try c.put(self.mine, F.id(1), self.hash, self.text) }
+        assertThrows(.notThisAccount) { try c.put(self.mine, F.id(1), self.digest, self.text) }
         assertThrows(.notThisAccount) { try c.commit(self.mine, 1, []) }
         for key in ["coach@example.test", String(repeating: "a", count: 64), "", mine.uppercased(), mine + "\n"] {
             assertThrows(.notValid) { _ = try c.claim(key) }
@@ -170,13 +170,13 @@ final class FileClassCacheTests: XCTestCase {
         try c.put(mine, F.id(1), digest, text)
         try c.commit(mine, 12, [F.id(2)])
         let before = base.all()
-        assertThrows(.notThisAccount) { try c.put(self.other, F.id(3), self.hash, self.text) }
+        assertThrows(.notThisAccount) { try c.put(self.other, F.id(3), self.digest, self.text) }
         assertThrows(.notThisAccount) { try c.drop(self.other, F.id(1)) }
         assertThrows(.notThisAccount) { try c.commit(self.other, 20, []) }
         XCTAssertEqual(base.all(), before)
         // After a wipe it is nobody's, and nobody's writes are kept.
         try c.clear()
-        assertThrows(.notThisAccount) { try c.put(self.mine, F.id(1), self.hash, self.text) }
+        assertThrows(.notThisAccount) { try c.put(self.mine, F.id(1), self.digest, self.text) }
         assertThrows(.notThisAccount) { try c.drop(self.mine, F.id(1)) }
         assertThrows(.notThisAccount) { try c.commit(self.mine, 1, []) }
         XCTAssertFalse("\(ClassCacheError.notThisAccount)".contains(mine))
@@ -190,7 +190,7 @@ final class FileClassCacheTests: XCTestCase {
         assertThrows(.closed) { _ = try c.held() }
         assertThrows(.closed) { _ = try c.document(F.id(1)) }
         assertThrows(.closed) { _ = try c.skipped() }
-        assertThrows(.closed) { try c.put(self.mine, F.id(1), self.hash, self.text) }
+        assertThrows(.closed) { try c.put(self.mine, F.id(1), self.digest, self.text) }
         assertThrows(.closed) { try c.drop(self.mine, F.id(1)) }
         assertThrows(.closed) { try c.commit(self.mine, 1, []) }
         assertThrows(.closed) { try c.clear() }
