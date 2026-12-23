@@ -24,7 +24,7 @@ export const OWN: Readonly<Record<string, string>> = {
   "App/PageOpener.swift": "PageSteps Stage",
   "App/PageQuestion.swift": "Call",
   "App/OutsideBrowser.swift": "SafariBrowser",
-  "App/PairingScreenView.swift": "SecondTicker",
+  "App/PairingScreenView.swift": "PairingStage SecondTicker",
   "App/PairingService.swift": "PairingPorts PairingView",
   "App/PairingSizes.swift": "Sizes",
   "App/PairingUi.swift": "PairingScreens Ticker",

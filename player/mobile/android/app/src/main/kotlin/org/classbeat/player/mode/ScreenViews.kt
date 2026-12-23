@@ -20,6 +20,12 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
     /** A line's view, and how to change its words in place; null when it never changes. */
     class Built(val view: View, val set: ((ScreenLine) -> Unit)?)
 
+    /** What re-sizes each part built so far to a factor of its size at the system's default text size. */
+    private val grown = mutableListOf<(Float) -> Unit>()
+
+    /** Sizes all the parts at [factor]; 1 is how they were built. */
+    fun grow(factor: Float) = grown.forEach { it(factor) }
+
     private val faces = PairingFaces(activity.assets)
 
     fun line(line: ScreenLine): Built = when (line) {
@@ -79,9 +85,11 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
     /** The numeral in its own column and the words in theirs, so a wrapped line stays under the words (`.steps li`). */
     private fun step(line: ScreenLine.Step): Built {
         val numeral = text("${line.number}", size.text, LIGHT_1, PairingLook.face(line), pad = false).apply {
-            width = (PairingLook.NUMERAL_EM * size.text).toInt()
             gravity = Gravity.START
         }
+        val column = { factor: Float -> numeral.width = (PairingLook.NUMERAL_EM * size.text * factor).toInt() }
+        column(1f)
+        grown += column
         val said = text(line.words, size.text, LIGHT_1, PairingLook.STEP_WORDS, pad = false)
         val row = hanging(numeral, said, "${line.number}. ${line.words}")
         return Built(row) {
@@ -110,9 +118,14 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
     private fun hanging(marker: TextView, said: TextView, spoken: String) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(0, 0, 0, size.dp(12f))
-        addView(marker, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = (PairingLook.NUMERAL_GAP_EM * size.text).toInt()
-        })
+        val gap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val column = { factor: Float ->
+            gap.marginEnd = (PairingLook.NUMERAL_GAP_EM * size.text * factor).toInt()
+            marker.layoutParams = gap
+        }
+        addView(marker, gap)
+        column(1f)
+        grown += column
         addView(said, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         contentDescription = spoken
         // One TalkBack stop, but no D-pad or keyboard stop: only the keys take key focus (issue #1020, 4).
@@ -125,6 +138,7 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
     fun text(words: String, px: Float, color: Int, face: Face, pad: Boolean = true) = TextView(activity).apply {
         text = words
         setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+        grown += { factor -> setTextSize(TypedValue.COMPLEX_UNIT_PX, px * factor) }
         setTextColor(color)
         // The face as bundled: a bold style over a 700 or 800 face would draw it twice.
         typeface = faces.of(face)
@@ -154,6 +168,11 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
         minWidth = 0
         minimumWidth = 0
         maxLines = PairingLook.KEY_MAX_LINES
+        // Grown text takes the lines it needs: none of a key's words is cut off.
+        grown += { factor ->
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, size.key * factor)
+            maxLines = if (factor > 1f) Int.MAX_VALUE else PairingLook.KEY_MAX_LINES
+        }
         gravity = Gravity.CENTER
         setPadding(size.dp(16f), size.dp(12f), size.dp(16f), size.dp(12f))
         stateListAnimator = null

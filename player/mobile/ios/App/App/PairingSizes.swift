@@ -1,7 +1,14 @@
 import UIKit
 
-// The pairing screens' text sizes (issue #925, app.md A1), apart from the view that draws them.
+// The native screens' text sizes (issues #925 and #1263, app.md A1), apart from the views that draw them.
 extension PairingScreenView {
+    /// How much the system's text size enlarges text: its size over the default, and 1 at the default and
+    /// below, so that no text goes under app.md A1's floors. The system's largest is about 3.
+    static func growth(_ category: UIContentSizeCategory) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: category)
+        return max(1, UIFontMetrics.default.scaledValue(for: 100, compatibleWith: traits) / 100)
+    }
+
     /// The spec's floors (app.md A1): the cap height as a share of the window height, portrait or
     /// landscape, never under the pixel floor. Sizes are points, so each tier's cap height is divided
     /// by its face's cap-height ratio (the fonts' OS/2 sCapHeight over the em), then raised by `margin` (5.1 %, so rounding stays over the 5 % of app.md "Measurable checks")
@@ -37,10 +44,15 @@ extension PairingScreenView {
             max(height * (landscape ? floor.1 : floor.0), floor.2) * margin
         }
 
-        init(height: CGFloat, landscape: Bool) {
-            value = Self.cap(Self.valueFloor, height: height, landscape: landscape) / Self.numberCap
-            status = Self.cap(Self.statusFloor, height: height, landscape: landscape) / Self.textCap
-            label = Self.cap(Self.labelFloor, height: height, landscape: landscape) / Self.textCap
+        /// Whether the text is above its size at the default text size.
+        let grown: Bool
+
+        /// `scale` is the one factor every text takes over its size at the default text size.
+        init(height: CGFloat, landscape: Bool, scale: CGFloat = 1) {
+            grown = scale > 1
+            value = Self.cap(Self.valueFloor, height: height, landscape: landscape) / Self.numberCap * scale
+            status = Self.cap(Self.statusFloor, height: height, landscape: landscape) / Self.textCap * scale
+            label = Self.cap(Self.labelFloor, height: height, landscape: landscape) / Self.textCap * scale
             tag = label * Self.tagHeadroom
         }
     }

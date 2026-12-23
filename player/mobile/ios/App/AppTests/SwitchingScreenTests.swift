@@ -11,9 +11,11 @@ final class SwitchingScreenTests: XCTestCase {
     private var category = UIContentSizeCategory.large
     private var announced: [UIView] = []
 
-    /// Every window the spec names (app.md A1): the phones and the tablets, both ways up.
+    /// Every window the spec names (app.md A1): the phones and the tablets, both ways up, and the smallest
+    /// iPhones iOS 16 runs on (the second with Display Zoom).
     private static let windows: [(CGFloat, CGFloat)] = [
         (390, 844), (844, 390), (360, 640), (640, 360), (768, 1024), (1024, 768),
+        (375, 667), (667, 375), (320, 568), (568, 320),
     ]
 
     override func setUp() {
@@ -150,6 +152,26 @@ final class SwitchingScreenTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testAllOfItKeepsInsideTheSafeArea() {
+        let window = UIWindow(frame: host.view.bounds)
+        window.rootViewController = host
+        host.additionalSafeAreaInsets = UIEdgeInsets(top: 70, left: 30, bottom: 80, right: 0)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            category = size
+            guard let screen = show(rider: true) else { return XCTFail("no screen") }
+            let insets = screen.safeAreaInsets
+            XCTAssertGreaterThanOrEqual(insets.top, 70)
+            for label in [screen.tagLine, screen.title, screen.said] {
+                XCTAssertGreaterThanOrEqual(label.frame.minX, insets.left + 16 - 0.5, size.rawValue)
+                XCTAssertGreaterThanOrEqual(label.frame.minY, insets.top + 16 - 0.5, size.rawValue)
+                XCTAssertLessThanOrEqual(label.frame.maxY, screen.bounds.height - insets.bottom - 16 + 0.5, size.rawValue)
+            }
+        }
+        window.isHidden = true
     }
 
     func testTheTextGrowsWithTheSystemsTextSize() {

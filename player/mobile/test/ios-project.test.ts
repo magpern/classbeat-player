@@ -45,6 +45,8 @@ const FILE_REFS = new Set([
   "text.plist.xml|<group>|Info-Debug.plist",
   "none|<group>|capacitor.config.json",
   "folder|<group>|public",
+  // The launch screen's colour, named in Info.plist (#1263).
+  "folder.assetcatalog|<group>|Assets.xcassets",
   // The bundled fonts of the native pairing screens (#988), listed in Info.plist's UIAppFonts.
   "file|<group>|big-shoulders-display-800.ttf",
   "file|<group>|atkinson-hyperlegible-400.ttf",

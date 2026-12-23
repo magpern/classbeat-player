@@ -99,8 +99,7 @@ at the system's default text size and below. A larger system text size scales al
 by the same factor, up to the system's largest; words are never broken or cut, the order stays, and
 everything keeps inside the safe area. The switching screen, which is brief and takes no input,
 grows only as far as all of it fits. A screen with keys grows in full and scrolls when it must, with
-every line and key reachable; this is the exception to the one-screen rule. Not built yet on every
-screen: #1263.
+every line and key reachable; this is the exception to the one-screen rule.
 
 ## Motion and reduced motion (all app screens)
 

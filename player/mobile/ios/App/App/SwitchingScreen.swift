@@ -83,9 +83,7 @@ final class SwitchingScreen: UIView {
         let page = self.bounds.inset(by: self.safeAreaInsets).insetBy(dx: Self.edge, dy: Self.edge)
         let width = landscape ? (page.width - Self.edge) / 2 : page.width
         let sizes = PairingScreenView.Sizes(height: self.bounds.height, landscape: landscape)
-        let traits = UITraitCollection(preferredContentSizeCategory: textSize(self))
-        // The system's text size over its default; a smaller one never takes the text under app.md A1's floors.
-        var scale = max(1, UIFontMetrics.default.scaledValue(for: 100, compatibleWith: traits) / 100)
+        var scale = PairingScreenView.growth(textSize(self))
         while !arrange(sizes, scale, page, width), scale > 1 {
             scale = max(1, scale * 0.95)
         }
