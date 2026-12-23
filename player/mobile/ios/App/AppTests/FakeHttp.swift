@@ -129,10 +129,10 @@ final class FakeHttp: URLProtocol {
 }
 
 extension HttpsBackendTransport {
-    /// The real transport with FakeHttp in the network's place, answering on the main thread. Its limit is a
-    /// test's patience unless the limit is what the test is about; the app's own is in testTheAppsTransportUsesTheFixedTimeout.
+    /// The real transport with FakeHttp in the network's place, answering on the main thread. Its limit is
+    /// longer than a test waits unless the limit is what the test is about; the app's own is in testTheAppsTransportUsesTheFixedTimeout.
     static func onFakeHttp(
-        _ origin: String = FakeBackend.origin, allowLoopbackHttp: Bool = false, timeoutMs: Int = Patience.ms
+        _ origin: String = FakeBackend.origin, allowLoopbackHttp: Bool = false, timeoutMs: Int = Patience.limitMs
     ) -> HttpsBackendTransport {
         HttpsBackendTransport(
             buildOrigin: origin, allowLoopbackHttp: allowLoopbackHttp, post: { DispatchQueue.main.async(execute: $0) },

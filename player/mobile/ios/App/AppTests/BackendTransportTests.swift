@@ -47,7 +47,7 @@ final class BackendTransportTests: XCTestCase {
         XCTAssertEqual(r.body, #"{"platform":"ios","version":"1.2.3"}"#)
         XCTAssertEqual(r.header("Accept"), "application/json")
         XCTAssertEqual(r.header("Content-Type"), "application/json")
-        XCTAssertEqual(r.limitS, Patience.seconds, "the request carries the transport's limit")
+        XCTAssertEqual(r.limitS, 180, "the request carries the transport's limit")
         for h in ["Authorization", "Cookie", "Sec-Fetch-Site"] { XCTAssertNil(r.header(h), h) }
     }
 
