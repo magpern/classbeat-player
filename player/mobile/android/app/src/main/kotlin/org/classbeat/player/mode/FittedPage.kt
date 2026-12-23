@@ -1,6 +1,7 @@
 package org.classbeat.player.mode
 
 import android.content.Context
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -10,8 +11,8 @@ import androidx.core.view.WindowInsetsCompat
 
 /**
  * A native screen's page at the system's text size (docs/design/app.md). Every text takes [growth], the one
- * factor the system asks for, as far as no word is broken or cut. A string that is never wrapped ([OneLine]: the
- * pairing code, an e-mail address) grows with it only as far as its own line holds it, and does not hold the rest
+ * factor the system asks for, as far as no word is broken or cut. The pairing code, which is never wrapped, and an
+ * e-mail address ([AddressText]) grow with it only as far as their own line holds them, and do not hold the rest
  * back; the rest stays smaller than the code. A screen with keys [scrolls] when the grown page is higher than the
  * window; the screen without keys, which is brief, grows only as far as all of it fits. At growth 1 nothing
  * is touched: the page is as it was built, filling the window.
@@ -57,8 +58,8 @@ internal class FittedPage(
         if (growth <= 1f) return
         val window = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)} " +
             "$paddingLeft $paddingTop $paddingRight $paddingBottom "
-        val asked = window + texts(page).joinToString("|") { it.text.replace(DIGIT, "0").replace('\n', ' ') }
-        if (asked != fittedFor || (factor > 1f && !texts(page).all { whole(it) && OneLine.of(it)?.fits(factor) != false })) {
+        val asked = window + texts(page).joinToString("|") { ((it as? AddressText)?.words ?: it.text).replace(DIGIT, "0") }
+        if (asked != fittedFor || (factor > 1f && !texts(page).all { whole(it) && codeFits(it, factor) })) {
             fittedFor = asked
             fit(widthMeasureSpec, heightMeasureSpec)
         }
@@ -70,24 +71,24 @@ internal class FittedPage(
         while (true) {
             grow(factor)
             val texts = texts(page)
-            texts.forEach { OneLine.of(it)?.size(1f, apart = false) }
+            val code = texts.firstOrNull { it.maxLines == 1 }
+            val full = code?.textSize ?: 0f
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             if (factor <= 1f) return
-            for (line in texts.mapNotNull(OneLine::of)) {
-                var own = factor
-                var apart = false
-                while (!line.fits(factor)) {
-                    // First a line of its own, then smaller.
-                    if (apart) own = maxOf(1f, own * STEP)
-                    apart = true
-                    line.size(own / factor, apart)
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                }
+            var own = factor
+            while (code != null && !codeFits(code, own)) {
+                own = maxOf(1f, own * STEP)
+                code.setTextSize(TypedValue.COMPLEX_UNIT_PX, full * own / factor)
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
             if (texts.all(::whole) && codeLeads(texts) && (scrolls || page.measuredHeight <= room)) return
             factor = maxOf(1f, factor * STEP)
         }
     }
+
+    /** The code, a view of one line, is all on it, or it is down to its size at the default text size; [factor] is its own. */
+    private fun codeFits(view: TextView, factor: Float): Boolean =
+        view.maxLines != 1 || factor <= SMALLEST || view.layout?.let { it.lineCount == 1 } != false
 
     /** The code stays the largest text on its page. */
     private fun codeLeads(texts: List<TextView>): Boolean {
@@ -103,6 +104,7 @@ internal class FittedPage(
 
     private companion object {
         const val STEP = 0.95f
+        const val SMALLEST = 1.001f
 
         /** How much larger than every other text the code is at the least. */
         const val LEAD = 1.05f
@@ -110,16 +112,15 @@ internal class FittedPage(
 
         /**
          * No line ends inside a word, and no line is left out. The system also breaks a web address before a "/"
-         * or a "." and after a "/" or a "-". What is never wrapped is not looked at here: [OneLine] fits it.
+         * or a "." and after a "/" or a "-". The code is not looked at here: it is fitted above.
          */
         fun whole(view: TextView): Boolean {
             val layout = view.layout ?: return true
             if (view.maxLines == 1) return true
-            val address = OneLine.address(view.text)
             if (layout.lineCount > view.maxLines) return false
             return (0 until layout.lineCount - 1).all { line ->
                 val end = layout.getLineEnd(line)
-                end == 0 || end >= layout.text.length || (address != null && end - 1 in address) ||
+                end == 0 || end >= layout.text.length ||
                     layout.text[end - 1].let { it.isWhitespace() || it == '/' || it == '-' } || layout.text[end] in "/."
             }
         }

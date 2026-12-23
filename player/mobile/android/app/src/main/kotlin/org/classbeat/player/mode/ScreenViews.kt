@@ -40,7 +40,8 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
                 is ScreenLine.Title -> size.value to LIGHT_1
                 else -> size.text to LIGHT_1
             }
-            val view = text(words(line), px, color, PairingLook.face(line))
+            val plain = if (line is ScreenLine.Text) AddressText(activity, px) else TextView(activity)
+            val view = text(words(line), px, color, PairingLook.face(line), view = plain)
             Built(view) { view.text = words(it) }
         }
     }
@@ -135,7 +136,7 @@ internal class ScreenViews(private val activity: Activity, private val size: Siz
         said.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun text(words: String, px: Float, color: Int, face: Face, pad: Boolean = true) = TextView(activity).apply {
+    fun text(words: String, px: Float, color: Int, face: Face, pad: Boolean = true, view: TextView = TextView(activity)) = view.apply {
         text = words
         setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
         grown += { factor -> setTextSize(TypedValue.COMPLEX_UNIT_PX, px * factor) }
