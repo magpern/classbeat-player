@@ -11,6 +11,9 @@
 .strip { display: flex; flex-direction: column; gap: max(12px, 1.4vh); border-top: 2px solid var(--stage-line); padding-top: max(12px, 2vh); margin-top: max(12px, 1vh); }
 .strip .sl { font-size: var(--c-label); color: var(--light-2); line-height: 1.2; }
 
+/* Rider mode's My numbers: "Leave" is last, under a line, apart from Forget and Done. */
+.leave-row { display: flex; flex-direction: column; border-top: 2px solid var(--stage-line); padding-top: max(12px, 2vh); margin-top: max(12px, 1vh); }
+
 /* The pairing code: big enough to copy from at arm's length. */
 .pcode { display: flex; flex-direction: column; gap: 0.6vh; background: var(--stage-raised); border: 2px solid var(--stage-line); border-radius: 8px; padding: 1.4vh 4vw; }
 @media (orientation: landscape) { .pcode { padding: 1.6vh 1.6vw; } }
