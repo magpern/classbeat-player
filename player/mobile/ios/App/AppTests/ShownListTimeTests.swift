@@ -28,6 +28,9 @@ final class ShownListTimeTests: XCTestCase {
         let text = F.text(large())
         for n in 1...200 { try rig.base.plant(rig.base.file(F.id(n)), text) }
 
+        let intents = InstructorIntents(
+            pairing: rig.pairing, cache: FileClassCache(folder: rig.base.folder), transport: rig.backend, work: ClassQueue()
+        )
         // A tick every few milliseconds: the longest time between two is how long the main thread stood still.
         var last = Date(), longest = 0.0
         let tick: () -> Void = {
@@ -38,7 +41,7 @@ final class ShownListTimeTests: XCTestCase {
         let done = expectation(description: "the list")
         var list: [String: Any]?
         let started = Date()
-        rig.intents.listClasses {
+        intents.listClasses {
             list = $0
             done.fulfill()
         }

@@ -193,11 +193,11 @@ final class FileClassCacheTests: XCTestCase {
     func testAFailedWipeLeavesNobodysCacheUntilItIsDone() throws {
         for works in 0..<4 {
             var left = works
-            let c = FileClassCache(folder: base.folder) { file in
+            let c = FileClassCache(folder: base.folder, delete: { file in
                 if left == 0 { throw ClassRig.Stopped() }
                 left -= 1
                 try FileManager.default.removeItem(at: file)
-            }
+            })
             XCTAssertTrue(try c.claim(mine))
             try c.put(mine, F.id(1), digest, text)
             try c.put(mine, F.id(2), digest, text)

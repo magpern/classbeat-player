@@ -61,15 +61,17 @@ const ANSWERS_FIRST = "    func answer(_ call: PageCall, _ data: [String: Any]) 
 const SHELL = "ios/App/App/ShellViewController.swift";
 const SCENE = "ios/App/App/SceneDelegate.swift";
 const flat = (v: string): string => v.replace(/\s+/g, " ");
-/** The one write: the folder is left out of backups first, and the file is whole and readable only while the phone is unlocked. */
+/** The one write: the folder is left out of backups first, the file is whole and readable only while the phone is unlocked, and it is flushed. */
 const WRITE =
-  "private func write(_ file: URL, _ bytes: [UInt8]) throws { try folder.prepare() try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection]) }";
+  "private func write(_ file: URL, _ bytes: [UInt8]) throws { try folder.prepare() try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection]) try flush(file) }";
 /** Without its comments, which stand between a function's lines. */
 const code = (v: string): string => flat(v.replace(/^\s*\/\/.*$/gm, ""));
 
 const CHECKS = new Map<string, Check>([
   ["files elsewhere", filesElsewhere],
   ["another write", hitsWhen((path, v) => posix(path) === CACHE && !code(v).includes(WRITE))],
+  // The state is written only once the classes it counts, and their names, are on the disk (issue #1185).
+  ["a state before its classes", hitsWhen((path, v) => posix(path) === CACHE && !/try flush\(documents\) \} try flush\(folder\.url\) try write\(stateFile, [^;]*?\) try flush\(folder\.url\) \}/.test(code(v)))],
   [
     "a screen gone that goes on",
     hitsWhen((path, v) => {
@@ -121,6 +123,8 @@ const MUTATIONS: Mutation[] = [
   swap("another write", CACHE, ".completeFileProtection", ".noFileProtection"),
   swap("another write", CACHE, "[.atomic, .completeFileProtection]", "[.completeFileProtection]"),
   swap("another write", CACHE, "        try folder.prepare()\n", ""),
+  swap("another write", CACHE, "        try flush(file)\n", ""),
+  swap("a state before its classes", CACHE, "        if exists(documents) { try flush(documents) }\n        try flush(folder.url)\n", ""),
   swap("files elsewhere", CACHE, "                try? files.removeItem(at: documents.appendingPathComponent(name))\n", ""),
   swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
   swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),

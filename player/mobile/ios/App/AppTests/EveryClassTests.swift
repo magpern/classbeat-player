@@ -105,7 +105,7 @@ final class EveryClassTests: XCTestCase {
 
     func testEveryKindOfClassFileWithAMarkerOrWithoutHasARowOrTheCueAndSoHasAMarkerAlone() throws {
         try hold(2, bravo)
-        let kinds: [(SavedClass, Bool)] = [(.whole([]), true), (.damaged, false), (.unread, false)]
+        let kinds: [(SavedClass, Bool)] = [(.whole([], NSNull()), true), (.damaged, false), (.unread, false)]
         for (kind, listed) in kinds {
             for marked in [false, true] {
                 try make(kind)

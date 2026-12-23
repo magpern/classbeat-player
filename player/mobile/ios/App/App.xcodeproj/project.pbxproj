@@ -12,7 +12,9 @@
 		A5D1133A0000000000000004 /* InstructorIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000004 /* InstructorIntents.swift */; };
 		A5D1133A0000000000000003 /* InstructorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000003 /* InstructorBridge.swift */; };
 		A5D1133A0000000000000002 /* FileClassCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000002 /* FileClassCache.swift */; };
+		A5D1185A0000000000000003 /* DiskFlush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000003 /* DiskFlush.swift */; };
 		A5D1133A0000000000000001 /* ClassSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000001 /* ClassSync.swift */; };
+		A5D1185A0000000000000002 /* ClassQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000002 /* ClassQueue.swift */; };
 		D7D3889D4B37F28CD2EC57CC /* RiderSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1880BCC71FC9CAE368E24AC /* RiderSession.swift */; };
 		4A0E79B43C5E4498124D5286 /* RiderTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F08EBDF024BE5F1E21F3695 /* RiderTransport.swift */; };
 		A5D1144A0000000000000001 /* LiveRiderTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000001 /* LiveRiderTransport.swift */; };
@@ -20,6 +22,7 @@
 		A5D1133A000000000000000B /* StrictJson.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000B /* StrictJson.swift */; };
 		A5D1133A000000000000000A /* Sha256.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000A /* Sha256.swift */; };
 		A5D1133A0000000000000009 /* ClassRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000009 /* ClassRows.swift */; };
+		A5D1185A0000000000000004 /* ClassPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000004 /* ClassPage.swift */; };
 		A5D1133A0000000000000008 /* ClassCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000008 /* ClassCache.swift */; };
 		A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000007 /* ClassAnswers.swift */; };
 		A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000006 /* CanonicalJson.swift */; };
@@ -31,9 +34,13 @@
 		A5D1185A0000000000000001 /* ShownListTimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000001 /* ShownListTimeTests.swift */; };
 		A5D1179A0000000000000001 /* EveryClassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1179B0000000000000001 /* EveryClassTests.swift */; };
 		A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000013 /* FileClassCacheTests.swift */; };
+		A5D1185A0000000000000008 /* ClassFlushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000008 /* ClassFlushTests.swift */; };
 		A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000018 /* ClassWipeTests.swift */; };
+		A5D1185A0000000000000007 /* ClassWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000007 /* ClassWorkTests.swift */; };
 		A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000012 /* ClassSyncTests.swift */; };
+		A5D1185A0000000000000006 /* ClassQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000006 /* ClassQueueTests.swift */; };
 		A5D1133A0000000000000011 /* ClassFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000011 /* ClassFakes.swift */; };
+		A5D1185A0000000000000005 /* WorkFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000005 /* WorkFakes.swift */; };
 		A5D1133A0000000000000010 /* ClassExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000010 /* ClassExamples.swift */; };
 		A5D1133A000000000000000F /* ClassAnswersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000F /* ClassAnswersTests.swift */; };
 		A5D1133A000000000000000E /* CanonicalJsonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000E /* CanonicalJsonTests.swift */; };
@@ -159,7 +166,9 @@
 		A5D1133B0000000000000004 /* InstructorIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstructorIntents.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000003 /* InstructorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstructorBridge.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000002 /* FileClassCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileClassCache.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000003 /* DiskFlush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskFlush.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000001 /* ClassSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassSync.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000002 /* ClassQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassQueue.swift; sourceTree = "<group>"; };
 		A1880BCC71FC9CAE368E24AC /* RiderSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderSession.swift; sourceTree = "<group>"; };
 		7F08EBDF024BE5F1E21F3695 /* RiderTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderTransport.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000001 /* LiveRiderTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRiderTransport.swift; sourceTree = "<group>"; };
@@ -167,6 +176,7 @@
 		A5D1133B000000000000000B /* StrictJson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrictJson.swift; sourceTree = "<group>"; };
 		A5D1133B000000000000000A /* Sha256.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sha256.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000009 /* ClassRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassRows.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000004 /* ClassPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassPage.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000008 /* ClassCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCache.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000007 /* ClassAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassAnswers.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000006 /* CanonicalJson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalJson.swift; sourceTree = "<group>"; };
@@ -178,9 +188,13 @@
 		A5D1185B0000000000000001 /* ShownListTimeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShownListTimeTests.swift; sourceTree = "<group>"; };
 		A5D1179B0000000000000001 /* EveryClassTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EveryClassTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000013 /* FileClassCacheTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileClassCacheTests.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000008 /* ClassFlushTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassFlushTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000018 /* ClassWipeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassWipeTests.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000007 /* ClassWorkTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassWorkTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000012 /* ClassSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassSyncTests.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000006 /* ClassQueueTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassQueueTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000011 /* ClassFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassFakes.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000005 /* WorkFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkFakes.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000010 /* ClassExamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassExamples.swift; sourceTree = "<group>"; };
 		A5D1133B000000000000000F /* ClassAnswersTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassAnswersTests.swift; sourceTree = "<group>"; };
 		A5D1133B000000000000000E /* CanonicalJsonTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanonicalJsonTests.swift; sourceTree = "<group>"; };
@@ -350,7 +364,9 @@
 				A5D1133B0000000000000004 /* InstructorIntents.swift */,
 				A5D1133B0000000000000003 /* InstructorBridge.swift */,
 				A5D1133B0000000000000002 /* FileClassCache.swift */,
+				A5D1185B0000000000000003 /* DiskFlush.swift */,
 				A5D1133B0000000000000001 /* ClassSync.swift */,
+				A5D1185B0000000000000002 /* ClassQueue.swift */,
 				53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */,
 				067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */,
 				A5D1143B0000000000000001 /* BackendTransport.swift */,
@@ -409,9 +425,13 @@
 				A5D1185B0000000000000001 /* ShownListTimeTests.swift */,
 				A5D1179B0000000000000001 /* EveryClassTests.swift */,
 				A5D1133B0000000000000013 /* FileClassCacheTests.swift */,
+				A5D1185B0000000000000008 /* ClassFlushTests.swift */,
 				A5D1133B0000000000000018 /* ClassWipeTests.swift */,
+				A5D1185B0000000000000007 /* ClassWorkTests.swift */,
 				A5D1133B0000000000000012 /* ClassSyncTests.swift */,
+				A5D1185B0000000000000006 /* ClassQueueTests.swift */,
 				A5D1133B0000000000000011 /* ClassFakes.swift */,
+				A5D1185B0000000000000005 /* WorkFakes.swift */,
 				A5D1133B0000000000000010 /* ClassExamples.swift */,
 				A5D1133B000000000000000F /* ClassAnswersTests.swift */,
 				A5D1133B000000000000000E /* CanonicalJsonTests.swift */,
@@ -477,6 +497,7 @@
 				A5D1133B000000000000000B /* StrictJson.swift */,
 				A5D1133B000000000000000A /* Sha256.swift */,
 				A5D1133B0000000000000009 /* ClassRows.swift */,
+				A5D1185B0000000000000004 /* ClassPage.swift */,
 				A5D1133B0000000000000008 /* ClassCache.swift */,
 				A5D1133B0000000000000007 /* ClassAnswers.swift */,
 				A5D1133B0000000000000006 /* CanonicalJson.swift */,
@@ -694,9 +715,13 @@
 				A5D1185A0000000000000001 /* ShownListTimeTests.swift in Sources */,
 				A5D1179A0000000000000001 /* EveryClassTests.swift in Sources */,
 				A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */,
+				A5D1185A0000000000000008 /* ClassFlushTests.swift in Sources */,
 				A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */,
+				A5D1185A0000000000000007 /* ClassWorkTests.swift in Sources */,
 				A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */,
+				A5D1185A0000000000000006 /* ClassQueueTests.swift in Sources */,
 				A5D1133A0000000000000011 /* ClassFakes.swift in Sources */,
+				A5D1185A0000000000000005 /* WorkFakes.swift in Sources */,
 				A5D1133A0000000000000010 /* ClassExamples.swift in Sources */,
 				A5D1133A000000000000000F /* ClassAnswersTests.swift in Sources */,
 				A5D1133A000000000000000E /* CanonicalJsonTests.swift in Sources */,
@@ -749,7 +774,9 @@
 				A5D1133A0000000000000004 /* InstructorIntents.swift in Sources */,
 				A5D1133A0000000000000003 /* InstructorBridge.swift in Sources */,
 				A5D1133A0000000000000002 /* FileClassCache.swift in Sources */,
+				A5D1185A0000000000000003 /* DiskFlush.swift in Sources */,
 				A5D1133A0000000000000001 /* ClassSync.swift in Sources */,
+				A5D1185A0000000000000002 /* ClassQueue.swift in Sources */,
 				D7D3889D4B37F28CD2EC57CC /* RiderSession.swift in Sources */,
 				4A0E79B43C5E4498124D5286 /* RiderTransport.swift in Sources */,
 				A5D1144A0000000000000001 /* LiveRiderTransport.swift in Sources */,
@@ -757,6 +784,7 @@
 				A5D1133A000000000000000B /* StrictJson.swift in Sources */,
 				A5D1133A000000000000000A /* Sha256.swift in Sources */,
 				A5D1133A0000000000000009 /* ClassRows.swift in Sources */,
+				A5D1185A0000000000000004 /* ClassPage.swift in Sources */,
 				A5D1133A0000000000000008 /* ClassCache.swift in Sources */,
 				A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */,
 				A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */,

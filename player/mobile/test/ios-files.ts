@@ -42,9 +42,12 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
   "DefaultsModeStore.swift": [
     "func write(_ value: String) throws {",
   ],
+  "DiskFlush.swift": [
+    "let fd = open(url.path, O_RDONLY)",
+  ],
   "FileClassCache.swift": [
     "private let files: FileManager",
-    "init(folder: ClassCacheFolder, files: FileManager = .default, delete: ((URL) throws -> Void)? = nil) {",
+    "folder: ClassCacheFolder, files: FileManager = .default, stop: @escaping () -> Bool = { false },",
     "self.delete = delete ?? { try files.removeItem(at: $0) }",
     "private func exists(_ file: URL) -> Bool { files.fileExists(atPath: file.path) }",
     "if let data = files.contents(atPath: file.path) { return Array(data) }",

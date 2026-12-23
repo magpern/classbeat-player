@@ -11,8 +11,8 @@ export const APP_NAMES = new Set(
     "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
     "CapacitorRouter CaseIterable CloseCode CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
     "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
-    "Int64 JSONSerialization LAContext LaunchOptionsKey Locale Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
-    "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
+    "Int64 JSONSerialization LAContext LaunchOptionsKey Locale Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSLock NSNotFound NSNull " +
+    "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus O_RDONLY OperationQueue ResponseDisposition Router Scalar " +
     "SecItemAdd SecItemCopyMatching SecItemDelete SecItemUpdate Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
     "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
     "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt32 UInt8 URL URLComponents " +
@@ -28,7 +28,7 @@ export const APP_NAMES = new Set(
 /** What the tests use besides. */
 export const TEST_NAMES = new Set(
   (
-    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory NSLock ObjCBool RunLoop Selector StaticString Thread " +
+    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory ObjCBool RunLoop Selector StaticString Thread " +
     "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
     "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
     "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase"
@@ -38,7 +38,7 @@ export const TEST_NAMES = new Set(
 /** The app's words in small letters that nothing of ours declares (issue #1152): functions and constants. */
 export const APP_WORDS = new Set(
   (
-    "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
+    "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError fsync kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
     "kSecAttrAccount kSecAttrService kSecAttrSynchronizable kSecAttrSynchronizableAny kSecClass kSecClassCertificate kSecClassGenericPassword " +
     "kSecClassIdentity kSecClassInternetPassword kSecClassKey kSecMatchLimit kSecMatchLimitOne kSecReturnData kSecValueData max min newValue " +
     "precondition preconditionFailure zip"
@@ -74,7 +74,7 @@ export const APP_MEMBERS = new Set(
     "setContentCompressionResistancePriority setContentHuggingPriority setCustomSpacing setResourceValues setTitle setTitleColor " +
     "setURLSchemeHandler setValue sorted sortedKeys spacing split standard statusCode stopLoading substring success suppressesIncrementalRendering " +
     "systemBackground systemFont targetFrame textAlignment textColor timeoutIntervalForRequest timeoutIntervalForResource title2 titleLabel " +
-    "topAnchor trailingAnchor translatesAutoresizingMaskIntoConstraints trimmingCharacters uiDelegate underlyingQueue unicodeScalars union " +
+    "topAnchor trailingAnchor translatesAutoresizingMaskIntoConstraints trimmingCharacters uiDelegate underlyingQueue unicodeScalars union unlock " +
     "unsupportedURL urlCache urlCredentialStorage urlHostname urlScheme urlSchemeHandler userDomainMask utf16 utf8 vertical waitsForConnectivity " +
     `web${"Socket"}Task ` +
     "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines width widthAnchor willEnterForegroundNotification " +

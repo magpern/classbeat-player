@@ -12,11 +12,17 @@ import Foundation
 // stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next `claim`,
 // of the same account too, wipes the rest and the next sync starts from the beginning. When that file
 // cannot go, nothing else does. A file that is there and cannot be read is never taken for a missing one.
+//
+// What is written is flushed to the disk in the order that this rests on (issue #1185), so a system crash or a
+// power loss does not turn it round (DiskFlush says how far that goes): the classes and their names before the state that counts them, that state before a marked
+// file is touched, and a wiped state's end before the first class goes.
 final class FileClassCache: ClassCache {
     private static let suffix = ".json"
 
     private let folder: ClassCacheFolder
     private let files: FileManager
+    private let stop: () -> Bool
+    private let flush: (URL) throws -> Void
     private let delete: (URL) throws -> Void
     private let documents: URL
     private let stateFile: URL
@@ -29,10 +35,17 @@ final class FileClassCache: ClassCache {
         let skipped: Set<String>
     }
 
-    /// `delete` deletes one file, or one empty folder; a test stands in one that fails or stops the app.
-    init(folder: ClassCacheFolder, files: FileManager = .default, delete: ((URL) throws -> Void)? = nil) {
+    /// `stop` says that a read of every class is to end at the next file. `flush` puts one file, or one
+    /// folder's names, on the disk, and `delete` deletes one file, or one empty folder; a test stands in ones
+    /// that fail, stop the app or keep the order.
+    init(
+        folder: ClassCacheFolder, files: FileManager = .default, stop: @escaping () -> Bool = { false },
+        flush: @escaping (URL) throws -> Void = DiskFlush.flush, delete: ((URL) throws -> Void)? = nil
+    ) {
         self.folder = folder
         self.files = files
+        self.stop = stop
+        self.flush = flush
         self.delete = delete ?? { try files.removeItem(at: $0) }
         documents = folder.url.appendingPathComponent("documents", isDirectory: true)
         stateFile = folder.url.appendingPathComponent("cursor", isDirectory: false)
@@ -51,6 +64,7 @@ final class FileClassCache: ClassCache {
         // Asked every time: nothing is ever stored in a folder that is backed up.
         try folder.prepare()
         try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection])
+        try flush(file)
     }
 
     /// The state file: the account id, the cursor, then one skipped class id per line. One file, so one
@@ -66,9 +80,14 @@ final class FileClassCache: ClassCache {
         return Stored(account: parts[0], cursor: cursor, skipped: Set(ids))
     }
 
+    /// Each class file was flushed when it was written; the names, and what was removed, are flushed here,
+    /// before the state goes on the disk and says that they are there.
     private func save(_ s: Stored) throws {
         let parts = [s.account, String(s.cursor)] + s.skipped.sorted()
+        if exists(documents) { try flush(documents) }
+        try flush(folder.url)
         try write(stateFile, Array(parts.joined(separator: "\n").utf8))
+        try flush(folder.url)
     }
 
     /// Every write asks this first: the state is there, and it is `account`'s.
@@ -96,6 +115,7 @@ final class FileClassCache: ClassCache {
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
         guard exists(documents) else { return }
         for name in try files.contentsOfDirectory(atPath: documents.path) {
+            if stop() { throw ClassCacheError.stopped }
             let id = String(name.dropLast(Self.suffix.count))
             guard name.hasSuffix(Self.suffix), Calls.isClassId(id) else {
                 try? files.removeItem(at: documents.appendingPathComponent(name))
@@ -107,8 +127,8 @@ final class FileClassCache: ClassCache {
 
     private func saved(_ id: String) -> SavedClass {
         do {
-            guard let text = try document(id) else { return .damaged }
-            return .whole(text)
+            guard let found = try whole(id) else { return .damaged }
+            return .whole(found.text, found.document)
         } catch {
             return .unread
         }
@@ -119,7 +139,7 @@ final class FileClassCache: ClassCache {
         try eachSaved { id, saved in
             let hash: String?
             switch saved {
-            case let .whole(text): hash = CanonicalJson.hash(text)
+            case let .whole(text, _): hash = CanonicalJson.hash(text)
             // Still listed, with no hash.
             case .damaged: hash = nil
             case .unread: return
@@ -129,10 +149,13 @@ final class FileClassCache: ClassCache {
         return out
     }
 
-    func document(_ id: String) throws -> [UInt8]? {
+    func document(_ id: String) throws -> [UInt8]? { try whole(id)?.text }
+
+    /// The stored document and its text, read and parsed once; nil when there is none or it is damaged.
+    private func whole(_ id: String) throws -> (text: [UInt8], document: Any)? {
         guard let text = try bytes(try file(id)), let value = StrictJson.parse(text) else { return nil }
         guard let canonical = try? CanonicalJson.write(value), canonical == text else { return nil }
-        return text
+        return (text: text, document: value)
     }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {
@@ -161,6 +184,7 @@ final class FileClassCache: ClassCache {
         // cursor stay would be missing for good.
         if exists(stateFile) { try delete(stateFile) }
         if exists(stateFile) { throw ClassCacheError.notCleared }
+        if exists(folder.url) { try flush(folder.url) }
         if exists(documents) {
             for name in try files.contentsOfDirectory(atPath: documents.path) { try? delete(documents.appendingPathComponent(name)) }
             guard try files.contentsOfDirectory(atPath: documents.path).isEmpty else { throw ClassCacheError.notCleared }

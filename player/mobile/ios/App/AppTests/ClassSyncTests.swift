@@ -9,6 +9,7 @@ final class ClassSyncTests: XCTestCase {
     private typealias Outcome = ClassSync.Outcome
 
     private let backend = FakeBackend()
+    private let work = HeldWork()
     private let first = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: "first@example.test", accountId: Accounts.a)
     private let second = PairingRecord(origin: FakeBackend.origin, token: Secrets.token("C"), email: "second@example.test", accountId: Accounts.b)
     private var record: PairingRecord?
@@ -25,7 +26,7 @@ final class ClassSyncTests: XCTestCase {
         super.setUp()
         record = first
         sync = ClassSync(
-            transport: backend, cache: cache, credential: { [unowned self] in self.record },
+            transport: backend, cache: WatchedCache(cache, work), work: work, credential: { [unowned self] in self.record },
             refused: { [unowned self] in self.refusals.append($0) }, checked: { _, _ in XCTFail("the account is known") }
         )
     }

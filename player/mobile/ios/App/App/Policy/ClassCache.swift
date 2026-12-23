@@ -1,7 +1,8 @@
 // The phone's copy of one account's classes, in native storage the web view cannot reach (issue #1133):
 // the Swift twin of Android's ClassCache.kt. It belongs to one account id (PairingRecord.accountId) at a
 // time: `claim` says whose, and every write names the account it is for and is refused when the cache is
-// another's. Each write is whole or not made, and throws if it could not be. Pure: no import at all.
+// another's. Each write is whole or not made, and throws if it could not be. Whoever uses it does so in a
+// ClassWork, never on the main thread (issue #1185). Pure: no import at all.
 protocol ClassCache: AnyObject {
     /// Makes the cache `account`'s. Called with the current pairing's account id before anything is
     /// read, served or synced. A cache of another account, or of none on record, is wiped first; true
@@ -12,7 +13,8 @@ protocol ClassCache: AnyObject {
     func cursor() throws -> Int
 
     /// Reads every class file once and gives `visit` its id and what it is. Every one is given, so that
-    /// the list can account for each. Throws when the files are there and cannot be listed.
+    /// the list can account for each. Throws when the files are there and cannot be listed, and when it was
+    /// told to stop half-way.
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws
 
     /// Every class held, by id, with the content hash of its stored document; nil for one whose file is
@@ -41,8 +43,8 @@ protocol ClassCache: AnyObject {
 
 /// What one class file was when it was read just now.
 enum SavedClass {
-    /// The class as it was stored: canonical JSON.
-    case whole([UInt8])
+    /// The class as it was stored: canonical JSON, and the document it was parsed into to see that it is.
+    case whole([UInt8], Any)
     /// It was read, and it is not that any more.
     case damaged
     /// It could not be read, so nothing is known about it, stored for it or deleted (issue #1179).
@@ -61,6 +63,20 @@ enum ClassCacheError: Error {
     case notValid
     /// This launch has no cache: its folder could not be kept out of backup.
     case closed
+    /// A read was ended before its last file, as something that cannot wait came after it.
+    case stopped
+}
+
+/// Where the cache's work is done (issue #1185): one piece at a time, in the order asked for. Asked on the
+/// main thread, and answered there. ClassQueue is the phone's.
+protocol ClassWork: AnyObject {
+    /// Does `job` off the main thread, then `then` on it with what `job` gave or threw. By then anything
+    /// may have changed: `then` checks whose answer it is.
+    func run<Out>(_ job: @escaping () throws -> Out, _ then: @escaping (() throws -> Out) -> Void)
+
+    /// Does `job` before it returns, after all that was asked for earlier. A read running or waiting then
+    /// ends at its next file, so this never waits for a whole library.
+    func now(_ job: () -> Void)
 }
 
 /// The cache of a launch whose folder could not be kept out of backup. That launch holds no pairing
