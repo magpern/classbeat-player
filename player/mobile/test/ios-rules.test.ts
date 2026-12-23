@@ -97,6 +97,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/WholeMatch.swift": ["Foundation"],
   "ios/App/App/SceneDelegate.swift": ["UIKit"],
   "ios/App/App/ShellViewController.swift": ["UIKit", "WebKit", "Capacitor"],
+  "ios/App/App/SwitchingScreen.swift": ["UIKit"],
   "ios/App/App/UnlockWait.swift": ["UIKit"],
   "ios/App/App/UnpairQuestion.swift": [],
   "ios/App/App/WebViewFactory.swift": ["UIKit", "WebKit", "Capacitor"],
@@ -157,6 +158,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/ScreenGoneTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ShellTests.swift": ["XCTest", "UIKit", "WebKit", "Capacitor", "@testable App"],
   "ios/App/AppTests/ShownListTimeTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/SwitchingScreenTests.swift": ["XCTest", "UIKit", "@testable App"],
   "ios/App/AppTests/WorkFakes.swift": ["XCTest", "@testable App"],
 };
 const FACTORY = "ios/App/App/WebViewFactory.swift";
