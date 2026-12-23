@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.backend.TooLong
 import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
@@ -25,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /**
  * The instructor list when a class could not be loaded (issue #1124, docs/design/class-list.md,
@@ -226,6 +228,95 @@ class IncompleteListTest {
         val list = sync()
         assertTrue(rows(list).isEmpty())
         assertEquals(true, list["incomplete"])
+    }
+
+    @Test
+    fun `a class over the limit makes the list incomplete, or keeps its older copy with the cue, and names nothing`() {
+        pages[0] = page(7, false, change(id(1), 3, v1), change(id(2), 5, b), change(id(3), 7, v2))
+        classes[id(1)] = classAnswer(id(1), v1)
+        classes[id(2)] = classAnswer(id(2), b)
+        classes[id(3)] = FakeBackend.ok(TooLong)
+        launch()
+        val list = sync()
+        assertEquals("synced", list["status"])
+        assertEquals(listOf("Alpha one", "Bravo"), rows(list).map { it["title"] })
+        assertEquals(true, list["incomplete"])
+        assertTrue(rows(list).none { "notUpdated" in it })
+        assertEquals(setOf("classes", "status", "incomplete"), list.keys)
+        assertFalse(CanonicalJson.write(list).contains(id(3)))
+
+        pages[7] = page(9, false, change(id(1), 9, v2))
+        classes[id(1)] = FakeBackend.ok(TooLong)
+        val older = sync()
+        assertEquals(listOf("Alpha one" to true, "Bravo" to null), rows(older).map { it["title"] to it["notUpdated"] })
+        assertEquals(CanonicalJson.write(v1), CanonicalJson.write(intentsDocument(id(1))))
+
+        // Published again and small enough, each cue goes.
+        pages[9] = page(12, false, change(id(1), 11, v3), change(id(3), 12, v2))
+        classes[id(1)] = classAnswer(id(1), v3)
+        classes[id(3)] = classAnswer(id(3), v2)
+        val done = sync()
+        assertEquals(setOf("classes", "status"), done.keys)
+        assertEquals(3, rows(done).size)
+        assertTrue(rows(done).none { "notUpdated" in it })
+    }
+
+    private fun damage(n: Int, text: String = "") = File(tmp.root, "classes/${id(n)}.json").writeText(text)
+
+    @Test
+    fun `a damaged class makes the list incomplete, also after a restart and offline, until it is fetched again`() {
+        pages[0] = page(5, false, change(id(1), 3, v1), change(id(2), 5, b))
+        classes[id(1)] = classAnswer(id(1), v1)
+        classes[id(2)] = classAnswer(id(2), b)
+        launch()
+        sync()
+        damage(1, "{\"SECRETTITLE\":")
+        launch()
+        pages[5] = HttpAnswer.Unreachable
+        for (list in listOf(listNow(), sync(), listNow())) {
+            assertEquals(listOf("Bravo"), rows(list).map { it["title"] })
+            assertEquals(true, list["incomplete"])
+            assertFalse(CanonicalJson.write(list).contains("SECRETTITLE"))
+        }
+        // The cursor is past it and the server has no change to tell: it is asked for all the same.
+        pages[5] = page(5, false)
+        classes[id(1)] = FakeBackend.status(503)
+        assertEquals(true, sync()["incomplete"])
+        classes[id(1)] = classAnswer(id(1), v1)
+        val whole = sync()
+        assertEquals("synced", whole["status"])
+        assertEquals(listOf("Alpha one", "Bravo"), rows(whole).map { it["title"] })
+        assertNull(whole["incomplete"])
+        launch()
+        assertNull(listNow()["incomplete"])
+        val asked = backend.sent.size
+        sync()
+        assertEquals("only the change list", asked + 1, backend.sent.size)
+    }
+
+    @Test
+    fun `an older copy that is damaged is incomplete, whatever the newer version is by then`() {
+        for (newer in listOf(FakeBackend.ok(TooLong), classAnswer(id(1), v2))) {
+            tmp.root.listFiles()!!.forEach { it.deleteRecursively() }
+            verifiedA1()
+            pages[2] = page(4, false, change(id(1), 4, v2))
+            classes[id(1)] = unusable(1, v2)
+            assertEquals(true, rows(sync()).single()["notUpdated"])
+            damage(1)
+            val list = listNow()
+            assertTrue(rows(list).isEmpty())
+            assertEquals(true, list["incomplete"])
+            pages[4] = page(4, false)
+            classes[id(1)] = newer
+            repeat(2) {
+                val after = sync()
+                val fits = newer.let { it as HttpAnswer.Http }.body != TooLong
+                assertEquals(if (fits) listOf("Alpha two SECRETTITLE") else emptyList(), rows(after).map { it["title"] })
+                assertEquals(if (fits) null else true, after["incomplete"])
+                assertTrue(rows(after).none { "notUpdated" in it })
+                launch()
+            }
+        }
     }
 
     private fun listNow(): Map<String, Any?> {
