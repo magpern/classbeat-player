@@ -7,6 +7,7 @@ import org.classbeat.player.classes.ClassSync.Outcome
 import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
 import org.classbeat.player.fake.FakeBackend.Companion.ORIGIN
+import org.classbeat.player.fake.FakeClasses
 import org.classbeat.player.fake.FakeClasses.change
 import org.classbeat.player.fake.FakeClasses.classAnswer
 import org.classbeat.player.fake.FakeClasses.doc
@@ -132,5 +133,59 @@ class SyncInFlightTest {
         sync.run { outs += "new:$it" }
         backend.flush()
         assertEquals(listOf("old:SUPERSEDED", "new:UP_TO_DATE", "again:UP_TO_DATE"), outs)
+    }
+
+    @Test
+    fun `an answer about the pairing before says nothing to the one held now`() {
+        for (error in listOf("token_revoked", "token_expired")) {
+            record = first
+            backend.route = { FakeBackend.error(401, error) }
+            val outs = mutableListOf<Outcome>()
+            sync.run { outs += it }
+            record = second
+            backend.flush()
+            assertEquals(listOf(Outcome.SUPERSEDED), outs)
+            assertTrue(refusals.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a sync whose pairing goes while its work is done asks for nothing more with the old token`() {
+        backend.route = { page(4, false, change(id(1), 2, a)) }
+        for (sent in 0..1) {
+            record = first
+            backend.sent.clear()
+            val outs = mutableListOf<Outcome>()
+            work.holds = true
+            sync.run { outs += it }
+            repeat(sent) {
+                work.finish()
+                backend.flush()
+            }
+            work.begin()
+            record = second
+            work.finish()
+            assertEquals(listOf(Outcome.SUPERSEDED), outs)
+            assertEquals(sent, backend.sent.size)
+        }
+    }
+
+    @Test
+    fun `a sync reading what is held stops at the file it is at when its pairing goes`() {
+        for (n in 1..4) cache.put(Accounts.A, id(n), FakeClasses.hash(a), CanonicalJson.write(a))
+        var read = 0
+        val slow = object : ClassCache by cache {
+            override fun held(going: () -> Unit): Map<String, String?> = cache.ids().associateWith {
+                if (++read == 2) record = null
+                going()
+                null
+            }
+        }
+        backend.route = { page(4, false) }
+        val outs = mutableListOf<Outcome>()
+        ClassSync(backend, slow, work, { record }, {}, { _, _ -> }).run { outs += it }
+        backend.flush()
+        assertEquals(2, read)
+        assertEquals(listOf(Outcome.SUPERSEDED), outs)
     }
 }

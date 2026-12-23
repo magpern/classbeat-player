@@ -298,13 +298,18 @@ class ClassWorkTest {
     }
 
     @Test
-    fun `a list asked for during a sync is not called up to date`() {
-        val phone = start(synced = false)
-        val words = mutableListOf<Any?>()
-        phone.intents.syncNow { words += it!!["status"] }
-        phone.intents.listClasses { words += it!!["status"] }
-        phone.advance(8)
-        assertEquals(listOf<Any?>("syncing", "synced"), words)
+    fun `a list asked for at any point of a sync is not called up to date`() {
+        for (steps in 0..3) {
+            val phone = start(synced = false)
+            val words = mutableListOf<String>()
+            phone.intents.syncNow { words += "sync ${it!!["status"]}" }
+            phone.advance(steps)
+            assertEquals(emptyList<String>(), words)
+            // Its answer comes after the sync's own last one when it is asked for last.
+            phone.intents.listClasses { words += "list ${it!!["status"]}" }
+            phone.advance(8)
+            assertEquals("after $steps", setOf("list syncing", "sync synced"), words.toSet())
+        }
     }
 
     @Test

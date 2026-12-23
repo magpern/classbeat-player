@@ -43,6 +43,16 @@ class FileClassCacheTest {
     }
 
     @Test
+    fun `a read told to end does so at that file and deletes nothing`() {
+        val c = cache()
+        for (n in 1..3) c.put(mine, id(n), hash(d), text)
+        var asked = 0
+        assertThrows(IllegalStateException::class.java) { c.held { if (++asked == 2) error("another pairing") } }
+        assertEquals(2, asked)
+        assertEquals(3, c.held().size)
+    }
+
+    @Test
     fun `refuses a text that is not the class`() {
         val c = cache()
         assertThrows(IllegalStateException::class.java) { c.put(mine, id(1), hash(doc("Bravo")), text) }
