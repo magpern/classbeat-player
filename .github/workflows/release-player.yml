@@ -53,7 +53,7 @@ concurrency:
 
 # A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
 # package against the lockfile, uv against uv.lock. Gradle retries each request (6 attempts, waits from
-# 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
+# 2 s doubling, 62 s in all); its build step then runs offline (#1285). No test is retried.
 env:
   npm_config_fetch_retries: "4"
   npm_config_fetch_timeout: "60000"
@@ -239,7 +239,8 @@ jobs:
         run: bash scripts/gradle-resolve-deps.sh player/mobile/android
       - name: Release APK (unsigned)
         working-directory: player/mobile/android
-        run: ./gradlew --no-daemon assembleRelease
+        # Offline: the step above downloads everything (#1285); a gap fails here at once.
+        run: ./gradlew --no-daemon --offline assembleRelease
       - name: Check the built APK
         run: |
           set -euo pipefail
