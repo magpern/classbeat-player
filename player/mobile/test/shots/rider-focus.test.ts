@@ -48,7 +48,11 @@ for (const [name, platform] of PLATFORMS) {
     for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
     await r.page.keyboard.up("Enter");
     assert.deepEqual([await r.focused(), await r.said()], ["rider-nickname", []]);
-    await r.tap("Back");
+    // Held on "Back" it goes back once: its repeats, now in the code field, do not continue again.
+    await r.tabTo("Back");
+    for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
+    await r.page.keyboard.up("Enter");
+    assert.equal(await r.focused(), "rider-code");
     await r.page.fill("#rider-code", "KXPD");
     await r.tap("Continue");
     await r.said();

@@ -247,6 +247,13 @@ for (const [name, platform] of PLATFORMS) {
         await r.page.keyboard.press("Shift+Tab");
         await r.page.keyboard.up("Space");
       },
+      "Space, the focus gone and back before it goes up": async (r) => {
+        await r.key("Leave").focus();
+        await r.page.keyboard.down("Space");
+        await r.key("Done").focus();
+        await r.key("Leave").focus();
+        await r.page.keyboard.up("Space");
+      },
     };
     for (const [what, cancelled] of Object.entries(cases)) {
       const r = await Rider.open(browser, site.dir, platform);
