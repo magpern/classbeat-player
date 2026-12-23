@@ -3,7 +3,11 @@
 Status: proposed in the pull request for issue #628, for [ADR 0011](../adr/0011-the-phone-app-is-built-with-capacitor.md)
 section 1 (one app, two modes). Overview, sizes and checks: [app.md](app.md). Mock-ups:
 `mockups/app-rider-start*.html`, `app-lock-cancelled.html`, `app-no-lock.html`, `app-instructor-start.html`,
-`app-instructor-start-expired.html`, `app-instructor-start-incomplete*.html`, `app-instructor-start-expired-incomplete.html`, `app-instructor-start-expired-empty.html`, `app-instructor-start-expired-incomplete-empty.html`, `app-instructor-start-older-copy.html`, `app-to-rider-ask.html`, `app-unpair-ask.html`, `app-switching.html`, `app-switching-instructor.html`, and their `-390x844.png` and `-844x390.png` shots.
+`app-instructor-start-expired.html`, `app-instructor-start-incomplete*.html`, `app-instructor-start-expired-incomplete.html`, `app-instructor-start-expired-empty.html`, `app-instructor-start-expired-incomplete-empty.html`, `app-instructor-start-older-copy.html`, `app-to-rider-ask.html`, `app-unpair-ask.html`, `app-switching.html`, `app-switching-instructor.html`, and their `-390x844.png` and `-844x390.png` shots. `shoot.js` checks
+`app-instructor-start-expired-incomplete` and `-expired-incomplete-empty` upright only (they are
+marked as forms, which may scroll), so their `-844x390.png` pictures are rendered by hand: at that
+size the two mock-ups run about 30 px over, by the bottom margin, with every line and key inside the
+window.
 
 ## Purpose
 
@@ -51,7 +55,7 @@ are long are stacked, the main one first.
 | No screen lock on a paired phone | `app-no-lock` | Native screen. Title "A screen lock is needed", why, and a note that the classes and the pairing stay locked away on the phone. Keys "Set a screen lock" (opens Android's security settings) and "Stay in rider mode". Coming back with a lock set opens the screen-lock prompt; coming back without one shows this screen again |
 | Instructor mode | `app-instructor-start` | Mode tag, "Classes", the status line ("Up to date", or class-list.md's other sync states), one key per class (title, then length and song count), the strip "Switch to rider mode" |
 | List incomplete | `app-instructor-start-incomplete`, `app-instructor-start-incomplete-empty` | A class could not be loaded and no verified copy exists: the status row reads "List incomplete" (hollow square) in place of "Up to date", with one line of detail; with no classes that line says none is shown yet. Other statuses, words, clearing and the older-copy line on a key: [class-list.md](class-list.md), "The phone's class list (Android and iOS)"; classes that could not be read: "Classes that could not be read, on the phones" |
-| Pairing ran out | `app-instructor-start-expired` | The list as above, with a white plate in place of the status line: "The pairing has run out / Pair again to get new and changed classes. Saved classes still play." and its key "Pair again". **With no class saved** the detail reads "Pair again to get your classes. No classes are saved on this phone." (with the list also incomplete, "Pair again to get your classes."; the incomplete detail line stands under the plate), and there is no class key: [class-list.md](class-list.md), "A pairing that ran out" (`app-instructor-start-expired-empty`, `app-instructor-start-expired-incomplete-empty`) (main wording of class-list.md, no e-mail on the phone). The status line is **hidden while a plate shows**. "Pair again" opens the native pairing screens (app-pairing.md); on success the list is read anew. Saved classes still open |
+| Pairing ran out | `app-instructor-start-expired` | The list as above, with a white plate in place of the status line: "The pairing has run out / Pair again to get new and changed classes. Saved classes still play." and its key "Pair again" (the last sentence only when every listed class can be started: class-list.md, "Classes that still play"). **With no class saved** the detail reads "Pair again to get your classes. No classes are saved on this phone." (with the list also incomplete, "Pair again to get your classes."; the incomplete detail line stands under the plate), and there is no class key: [class-list.md](class-list.md), "A pairing that ran out" (`app-instructor-start-expired-empty`, `app-instructor-start-expired-incomplete-empty`) (main wording of class-list.md, no e-mail on the phone). While a plate shows, the status line is empty and takes no place. "Pair again" opens the native pairing screens (app-pairing.md); on success the list is read anew. Saved classes still open |
 | Unpair this phone? | `app-unpair-ask` | Native question, title "Unpair this phone?", text "The classes saved on this phone are removed and instructor mode closes. Teaching from it again needs a new pairing." Keys "Stay" (main, has the focus) and "Unpair". Back, or leaving the app, is "Stay" and changes nothing. "Unpair": the token and saved classes are deleted here first, then the server is asked to drop the record; the result is the switching screen to rider mode (`app-switching`). "Stay": back on the class list as it was |
 | Switch to rider mode? | `app-to-rider-ask` | Native question. "The class list closes and the music is no longer followed. Coming back to instructor mode needs your screen lock." Keys "Stay" (main, has the focus) and "Switch". Back, or leaving the app, is "Stay" |
 | Switching | `app-switching`, `app-switching-instructor` | Native, under a second: mode tag "Rider mode", "Switching to rider mode", the working marker with "Closing instructor mode". Native code stops the follower, closes every connection, drops the instructor state and reloads the page fresh; only then the rider start page shows (ADR 0011 section 1). To instructor mode, after the screen lock passed: mode tag "Instructor mode", "Switching to instructor mode", the working marker with "Closing rider mode"; native code drops the rider's numbers and the web view's storage, then loads the class list fresh. The same layout, rules and timing |
@@ -60,15 +64,18 @@ are long are stacked, the main one first.
 outlined key (transparent, a `--stage-line` border) at least 64 px high (A6), its words at
 `--c-minor` in `--light-2` on the stage, about 11 : 1 (A1, A4). It has its own full-width line under
 the status words in both orientations, so that it does not move when they change (class-list.md, "A
-sync moves nothing"; issue #1209 builds it, today it ends the row sideways). It is a key of the page, not a
-class row and not the strip, and it only asks: the native question above decides. Measured at
-466c2ba (the "Pair again" and "Unpair this phone" pull request, #651): with up to date and three classes, every strip key fits inside the
-window with no scroll at 390x844, 844x390, 360x780, 360x640 and 640x360. That was with the key at the
-row's end sideways; #1209 measures it again on its own line.
+sync moves nothing"). It is a key of the page, not a
+class row and not the strip, and it only asks: the native question above decides. Measured in
+#1220 (`player/mobile/test/shots/class-list-still.test.ts`): up to date with three classes, in the
+Android app's page, every key is inside the window with no scroll at 390x844, 844x390, 360x640,
+360x780, 640x360, 768x1024 and 1024x768.
 
 **A8 note.** The instructor start page may scroll once the list outgrows the window. Up to date
 with three classes must fit at all six sizes. With the "Pair again" plate and three classes at
-360x640 the page runs 25 px over (strip key bottom 665, window 640) and scrolls; that is allowed. The mock-up `app-instructor-start-expired` shows two classes so that it fits at all six sizes.
+360x640 the page runs 25 px over (strip key bottom 665, window 640) and scrolls; that is allowed. The mock-up `app-instructor-start-expired` shows two classes so that it fits at all six sizes. In
+the iOS app with Swedebeat off, held sideways, the page may scroll to the end of the Swedebeat block
+in the left column at 640x360 with three classes and at 844x390 while the list is incomplete; the
+class keys and the strip stay inside the window.
 
 Where the app starts: always in rider mode, on a first launch and on every reopen. If the last
 mode used was instructor mode (and the phone is still paired and has a secure screen lock), the

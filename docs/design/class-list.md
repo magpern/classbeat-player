@@ -244,9 +244,10 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   that ran out), the region says those words and then the same sentence, once ("Offline. List
   incomplete. Not every class could be loaded."; with the plate, its heading first), and after that
   the status words alone. A sync at the app's start over an incomplete list with no rows says both,
-  once: "List incomplete. Not every class could be loaded. Syncing." No new words. The desktop does
-  not do this today with no rows, at the app's start or later: #1213 AC3. The phones do once a
-  sync has ended; during any sync with no rows the line is still hidden: #1209 AC5.
+  once: "List incomplete. Not every class could be loaded. Syncing." No new words. Both apps do this. The
+  desktop says the sentence above; the phone says it in its own words, the no-classes detail line of
+  "The phone's class list", which stays while a sync runs (at the app's start over such a list:
+  "Syncing" and that line).
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
   change. An empty change page does not clear it, and neither does a restart (see "Data"). For a class
@@ -261,14 +262,16 @@ cannot be read).
 
 | Rule | Desktop | Phones |
 |---|---|---|
-| With rows, while the list is incomplete, the second line keeps its place in every status, with or without text | Under the status line. With "Up to date" replaced by "List incomplete" the place is empty; while syncing it holds the second line. It is exactly as tall as that line, shows nothing, and a screen reader skips it ([mock-up](mockups/class-list-incomplete.html)). **Today** the rows move down at each sync's start: #1213 AC1 | **Today** already so: the detail line holds the same words before, during and after |
-| With no rows, the cue stays while a sync runs | The panel "The class list is incomplete" stays, with its key, until the result, and the header keeps the count it had before the sync. Also at the app's start, when what is saved is incomplete. **Today** "Getting your classes" takes its place: #1213 AC2 | The no-classes detail line stays, so the rider-mode key does not move. **Today** it is hidden while syncing: #1209 AC5 |
-| With no rows and a complete list, the last result's panel stays while a sync runs | "No classes yet" stays as it was, with its sentences ("checks again every 5 minutes" too, where the sync began from "Up to date"), its key and the header count. "Getting your classes" is only for a sync with no result before it since the app started or was paired. **Today** it takes the panel's place at every sync: #1213 AC2 | No panel: nothing to do |
-| The key on the status row does not depend on the status words | No key there | "Unpair this phone" has its own full-width line under the words in **both** orientations ([mock-up](mockups/app-instructor-start.html)). **Today** only upright; sideways it moves as the words change: #1209 AC5 |
-| A plate that is shown stays while a sync runs | No sync runs while the pairing has run out | **Today** already so |
+| With rows, while the list is incomplete, the second line keeps its place in every status, with or without text | Under the status line. With "Up to date" replaced by "List incomplete" the place is empty; while syncing it holds the second line. It is exactly as tall as that line, shows nothing, and a screen reader skips it ([mock-up](mockups/class-list-incomplete.html)).  | The detail line holds the same words before, during and after |
+| With no rows, the cue stays while a sync runs | The panel "The class list is incomplete" stays, with its key, until the result, and the header keeps the count it had before the sync. Also at the app's start, when what is saved is incomplete.  | The no-classes detail line stays, so the rider-mode key does not move |
+| With no rows and a complete list, the last result's panel stays while a sync runs | "No classes yet" stays as it was, with its sentences ("checks again every 5 minutes" too, where the sync began from "Up to date"), its key and the header count. "Getting your classes" is only for a sync with no result before it since the app started or was paired, or since the saved classes were wiped or changed account | No panel: nothing to do |
+| The key on the status row does not depend on the status words | No key there | "Unpair this phone" has its own full-width line under the words in **both** orientations ([mock-up](mockups/app-instructor-start.html)).  |
+| A plate that is shown stays while a sync runs | No sync runs while the pairing has run out | The plate stays |
 
 Where a long email or device name makes "Paired as …" take two lines, the status line keeps that
-height while the sync runs.
+height while the sync runs; with no rows the line a sync ends with keeps it too. A first sync keeps
+the height of the line it ends in when it succeeds. **Accepted limit:** with a very long "Paired as",
+a first sync with rows that ends in Offline or "Sync is waiting" moves the rows one line, once.
 
 The second line's place is kept only while the list is incomplete. Kept always, it would cost a row in
 every list and leave four whole rows at 1000×720 beside the plates that leave five. So the rows move
@@ -387,14 +390,16 @@ takes the place of the status line on both):
 | no | yes | "Pair again to get your classes." | Desktop: no second line, the panel carries it. Android: the detail line under the plate, the no-classes detail | Panel "The class list is incomplete" | Plate, then the no-classes detail line; no class key |
 
 **As built**, both apps give these answers (`core/list/states.ts` and `core/list/screen.ts` on the
-desktop, `modes/classes.ts` and `instructor.ts` on the phones), except for "Classes that still play".
+desktop, `modes/classes.ts` and `instructor.ts` on the phones).
 
 - On the desktop's "no / no" row the plate stands where the status line would, and the panel under it
   is "No classes yet" without the sentence about checking again: while the pairing has run out the app
   does not ask (see "Saved classes in a status line").
 
-The screen reader says the plate's heading as before (`role="alert"` on the plate, the status live
-region on the phone); the detail is read with the plate. The status "List incomplete" is still said
+On the desktop the status live region says the plate's heading (the plate itself is not
+`role="alert"`). On the phone the plate is `role="alert"`, so its heading and detail are said; the
+status line's live region stays in the page, empty and without a place, while the plate shows, so
+that it says the status words when the plate goes. The status "List incomplete" is still said
 once, as in "A list that is incomplete".
 
 Mock-ups, only where the look differs: [no classes](mockups/class-list-expired-empty.html) and
@@ -501,10 +506,10 @@ not dimmed: pressing it comes back to the list with the plate "That class cannot
 "This class needs a newer version of the player.", as built (`room/plate-words.ts`). The phone has no
 footer and no Start of its own.
 
-| Case | Desktop today | Phones today | Built by |
+| Case | Desktop | Phones | Built by |
 |---|---|---|---|
 | A class format major this app does not know | Row and Start as above | Row and plate as above (#1201) | Built |
-| A music source this app does not know | Row and Start as above | The key shows length and songs, and opening it says "This class file is not valid." | #1209 AC1 (phones) |
+| A music source this app does not know | Row and Start as above | Row and plate as above (#1209) | Built |
 
 ### Classes that still play
 
@@ -520,8 +525,7 @@ stays, and no word is added:
 | "Sync is waiting", with classes (desktop) | "The server is busy or not answering well. Trying again later." |
 
 The filter does not count: a row it hides is still listed. This rule comes before the words of every
-other table in this file. Neither the desktop nor the phones do it today: #1209 AC7 is to
-build it on the phones and #1213 AC5 on the desktop.
+other table in this file. Both apps do this.
 
 ### The phone's class list (Android and iOS)
 
@@ -602,7 +606,7 @@ plate but the incomplete cue, also when nothing is listed.
 
 | State | Status row or plate |
 |---|---|
-| The saved classes could not be read | Plate: heading **"The saved classes could not be read"**, detail **"Close the app and open it again."** The status line is hidden, "Unpair this phone" stays on its row, and there is no class key and no key on the plate |
+| The saved classes could not be read | Plate: heading **"The saved classes could not be read"**, detail **"Close the app and open it again."** The status line is empty and takes no place (its live region stays), "Unpair this phone" stays on its row, and there is no class key and no key on the plate |
 | Some class files cannot be read, not all | The readable classes are listed, with the incomplete cue ("The phone's class list") and no plate |
 | Some or all class files are damaged | The other classes are listed, with the incomplete cue and no plate; with none left, the no-classes detail line |
 | A sync could not store, and the saved classes can be read | Status row "Sync is waiting", no plate, with the class keys that were read |
@@ -612,7 +616,8 @@ plate but the incomplete cue, also when nothing is listed.
   shows the list and the status it has then. On iOS this is what a locked phone gives, and the list
   comes back by itself after the unlock.
 - **A class file that cannot be read is not a skip marker.** Nothing is stored or deleted for it, and
-  its cue goes with the next read that reads it.
+  its cue goes with the next read that reads it. A completed full resync that does not list its class
+  removes the file, whether it can be read or not.
 - **Nothing says that the classes are safe.** The phone cannot know it: a failed read also covers a
   cache of another account that could not be wiped.
 - **A pairing that ran out** keeps its plate in the last three states ("A pairing that ran out"). A
@@ -731,6 +736,7 @@ fields below, no account key. The gaps this spec first listed were closed by #13
 |---|---|
 | Status line (paired) | `SyncView.status` (`unpaired`, `syncing`, `synced`, `offline`, `waiting`, `expired`, `unavailable`), with `SyncView.unavailable` (`passing` or `lasting`) and `SyncView.incomplete`; the status word never changes for it, the screen derives "List incomplete" from both |
 | Pairing, code, countdown, notices | `PairingView` (`state`, `userCode`, `page`, `secondsLeft`, `message`, `email`, `deviceName`, `pairAgain`), `NOTICE_TEXT`, `clockText` |
+| The last sync's result, kept while the next one runs | `ListView.lastSync` (`core/list/last-result.ts`): the status and whether a write failed. The shell holds it, as the list page is loaded anew after each class |
 | Header count | `SyncView.classes` |
 | Pinned row, "Newer version", "Removed" | `SyncView.pinned.{id, after}` |
 | Rows | `classListView` in `core/sync/class-list.ts`: `{id, hash, title, lengthMs, sport, source, songs, updated, playing, newer, notUpdated}`, only those fields, sorted A to Z |
@@ -776,7 +782,9 @@ does, and the clear goes into that page's cursor commit, as built on the desktop
 
 **Wire shape.** The Android list reply is read strictly and the parser is shared with iOS
 (`parseClassList`), so the new keys (`incomplete` on the list, `notUpdated` on a row) are optional
-and a missing key means false.
+and a missing key means false. Both apps also send a row's `source` as the class's own word; a word
+the page does not know makes the row one that needs a newer player. A class of a newer format has
+`needsNewer` and no `source`.
 
 **A damaged saved class** needs no stored marker: the damaged file stays, is never served and is the
 mark, until a new copy replaces it, the server removes the class, its new answer cannot be loaded (it
@@ -788,7 +796,7 @@ damaged file as a marker with no row. Where the file itself is gone, see the nex
 - A class the server does not answer for, while it answers for others, is a skip marker too, also
   recorded as to be asked for again. An older copy keeps its row with the older-copy tag; with no copy
   the cue shows. The cursor moves past it (the phones keep the cursor before its page and ask at every
-  sync). The status is "Sync is waiting" until it is answered.
+  sync; a full resync that starts forgets that cursor). The status is "Sync is waiting" until it is answered.
 - A class published again while it was not answered, and then answered by its id before the next page
   of changes, keeps the earlier "Updated" date until it is published again (#1214 AC2).
 - Where no damaged file is left (gone, or another version), the desktop writes a small one in its place
