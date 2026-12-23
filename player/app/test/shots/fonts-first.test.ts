@@ -1,12 +1,11 @@
 // The class list measures what it paints (the Swedebeat plate's form, the scroll to the selected
-// class), so it paints once its fonts are in, and never later than FONT_WAIT_MS (#1160). Headless
-// Chrome with the font requests answered late, never, badly or not at all. The page's polls are off
-// and the bound's timer is fired by the test, so nothing here depends on how fast the machine is.
+// class), so it paints once its fonts are in, and never later than one second (#1160). Headless
+// Chrome with the font requests answered late, never, badly or not at all. The page's polls and the
+// bound's timer are held and fired by the test, so nothing here depends on how fast the machine is.
 // Needs `npm run build` first.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser, CDPSession, Page } from "playwright-core";
-import { FONT_WAIT_MS } from "../../src/renderer/list-measure.ts";
 import { launchChrome, openList } from "./page.ts";
 import type { Opened } from "./page.ts";
 import { STATES } from "./states.ts";
@@ -20,6 +19,8 @@ after(async () => {
 });
 
 const SIZE = [1000, 720] as const;
+/** The class list's bound on the wait (classlist.ts). */
+const FONT_WAIT_MS = 1000;
 const state = (name: string) => STATES.find((s) => s.name === name)!.view;
 const FULL = /Swedebeat classes play on the manual clock/;
 
@@ -28,7 +29,7 @@ type Faces = "late" | "held" | "missing" | "damaged";
 interface Probe {
   __bound?: () => void;
   __painted?: string[];
-  __polls: number[];
+  __polls: (() => void)[];
 }
 
 interface Fonts extends Opened {
@@ -54,7 +55,7 @@ async function open(name: string, faces: Faces): Promise<Fonts> {
     await page.addInitScript((wait) => {
       const w = window as unknown as Probe;
       w.__polls = [];
-      window.setInterval = ((_: unknown, ms: number) => w.__polls.push(ms)) as unknown as typeof window.setInterval;
+      window.setInterval = ((f: () => void) => w.__polls.push(f)) as unknown as typeof window.setInterval;
       const later = window.setTimeout.bind(window);
       window.setTimeout = ((f: () => void, ms?: number) => (ms === wait ? void (w.__bound = f) : later(f, ms))) as unknown as typeof window.setTimeout;
       new MutationObserver((_, o) => {
@@ -108,10 +109,8 @@ async function using(name: string, faces: Faces, run: (o: Fonts) => Promise<void
 }
 
 const painted = (o: Opened): Promise<string[]> => o.page.evaluate(() => (window as unknown as Probe).__painted ?? []);
-const polls = (o: Opened): Promise<number[]> => o.page.evaluate(() => (window as unknown as Probe).__polls);
+const polls = (o: Opened): Promise<number> => o.page.evaluate(() => (window as unknown as Probe).__polls.length);
 const plate = async (o: Opened): Promise<string> => (await o.page.textContent("#mix-slot .plate .dt")) ?? "";
-const scroll = (o: Opened): Promise<number> => o.page.evaluate(() => document.getElementById("list")!.scrollTop);
-const setScroll = (o: Opened, top: number): Promise<void> => o.page.evaluate((t) => void (document.getElementById("list")!.scrollTop = t), top);
 const limit = { timeout: 60_000 };
 
 for (const name of ["sw-reconnect", "pinned-newer"]) {
@@ -129,7 +128,7 @@ for (const faces of ["missing", "damaged"] as const) {
     await using("sw-reconnect", faces, async (o) => {
       assert.ok((await o.page.locator(".row").count()) > 0);
       assert.ok(await o.page.isVisible("#mix-slot .plate"));
-      assert.equal((await polls(o)).length, 2, "the list polls, beside the update notice");
+      assert.equal(await polls(o), 2, "the list polls, beside the update notice");
     });
   });
 }
@@ -139,58 +138,30 @@ test("fonts that never answer: nothing is painted before the bound, and everythi
   await using("sw-reconnect", "held", async (o) => {
     await frames(o.page);
     assert.deepEqual(await painted(o), []);
-    const before = (await polls(o)).length; // the update notice's own poll
+    const before = await polls(o); // the update notice's own poll
     await o.bound();
     assert.ok((await o.page.locator(".row").count()) > 0);
     assert.ok(await o.page.isVisible("#status-slot"));
     assert.ok(await o.page.isVisible("#mix-slot .plate"));
-    assert.equal((await polls(o)).length, before + 1, "the list polls");
+    assert.equal(await polls(o), before + 1, "the list polls");
   });
 });
 
-test("fonts after the bound: the plate and the scroll to the selection are measured again", limit, async () => {
-  let top = 0;
-  await using("pinned-newer", "late", async (o) => void (top = await scroll(o)));
-  assert.ok(top > 7);
-  await using("pinned-newer", "held", async (o) => {
-    await o.bound();
-    // As a fallback font's measure leaves it: the selected row is in view, some pixels off.
-    await setScroll(o, top - 7);
-    await o.release();
-    assert.equal(await scroll(o), top);
-  });
+// What the first paint measured is not measured again for a late font: the next poll fits the plate, as every paint does.
+test("fonts after the bound: the next poll gives the plate its right form", limit, async () => {
   await using("sw-reconnect", "held", async (o) => {
     await o.bound();
     // As a fallback font's measure leaves it where its letters are wider.
     await o.page.evaluate(() => {
-      const dt = document.querySelector<HTMLElement>("#mix-slot .plate .dt")!;
-      dt.textContent = document.querySelector<HTMLElement>("#mix-slot .plate")!.dataset.short!;
+      const box = document.querySelector<HTMLElement>("#mix-slot .plate")!;
+      box.querySelector(".dt")!.textContent = box.dataset.short!;
     });
     await o.release();
-    assert.match(await plate(o), FULL);
-  });
-});
-
-test("fonts after the bound leave the list where the instructor scrolled it", limit, async () => {
-  await using("pinned-newer", "held", async (o) => {
-    await o.bound();
-    const before = await scroll(o);
-    await o.page.hover("#list");
-    await o.page.mouse.wheel(0, -120);
-    await o.page.waitForFunction((t) => document.getElementById("list")!.scrollTop < t, before);
+    assert.doesNotMatch(await plate(o), FULL);
+    await o.page.evaluate(async () => {
+      (window as unknown as Probe).__polls.forEach((poll) => poll());
+    });
     await frames(o.page);
-    const mine = await scroll(o);
-    await o.release();
-    assert.equal(await scroll(o), mine);
-  });
-});
-
-test("fonts after the bound leave the list where it is once the instructor moved the selection", limit, async () => {
-  await using("synced", "held", async (o) => {
-    await o.bound();
-    await o.page.keyboard.press("End");
-    await setScroll(o, 0);
-    await o.release();
-    assert.equal(await scroll(o), 0);
+    assert.match(await plate(o), FULL);
   });
 });

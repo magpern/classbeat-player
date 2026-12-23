@@ -16,7 +16,6 @@ import type { Act } from "./list-paint.ts";
 import { filesPanelEl, swapFooter } from "./files-paint.ts";
 import { filesFlow } from "./files-flow.ts";
 import { mixFlow } from "./mix-flow.ts";
-import { listMeasure } from "./list-measure.ts";
 import { clearTyped, emptyFields, fitPlate, mixFormEl, takeTyped } from "./mix-paint.ts";
 import { updatesUi } from "./update-ui.ts";
 
@@ -37,6 +36,7 @@ interface ListApi {
 
 const api = (window as unknown as { player: ListApi }).player;
 const REFRESH_MS = 500;
+const FONT_WAIT_MS = 1000;
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`missing #${id}`);
@@ -52,7 +52,6 @@ const shown = { body: "", footer: "", rows: "", panel: "" };
 let scrollToSelection = false;
 
 const listEl = (): HTMLElement | null => document.getElementById("list");
-const measure = listMeasure(() => fitPlate($("mix-slot"), listEl()), listEl);
 const rowsOf = (): readonly { id: string; hash: string; title: string }[] => (screen?.body.kind === "list" ? screen.body.rows : []);
 
 /** The primary action of the list: Start, or Back to the class. */
@@ -115,7 +114,6 @@ const mixAct = mixFlow({
 });
 
 function select(id: string, scroll: boolean): void {
-  measure.moved();
   ui = { ...ui, selectedId: id };
   scrollToSelection = scroll;
   paint();
@@ -258,7 +256,6 @@ function onListKey(e: KeyboardEvent): void {
 }
 
 function onFilterInput(): void {
-  measure.moved();
   ui = { ...ui, filter: input.value };
   paint();
 }
@@ -295,4 +292,8 @@ $("open-key").textContent = shortcut("Ctrl+O");
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 
-measure.start(() => (setInterval(refresh, REFRESH_MS), refresh()));
+// The first paint measures (plate form, scroll), so it waits until the fonts have loaded or failed, at most FONT_WAIT_MS (#1160).
+void Promise.race([Promise.allSettled([...document.fonts].map((f) => f.load())), new Promise((done) => setTimeout(done, FONT_WAIT_MS))]).then(() => (setInterval(refresh, REFRESH_MS), refresh()));
+
+// A window that changes size changes how many rows show beside a plate.
+window.addEventListener("resize", () => fitPlate($("mix-slot"), listEl()));
