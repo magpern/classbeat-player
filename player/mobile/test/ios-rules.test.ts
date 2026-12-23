@@ -135,7 +135,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/PairingProtocolTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/PairingScreenModelTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/PairingScreenViewTests.swift": ["XCTest", "UIKit", "@testable App"],
-  "ios/App/AppTests/PairingTextSizeTests.swift": ["XCTest", "UIKit", "@testable App"],
+  "ios/App/AppTests/PairingTextSizeTests.swift": ["XCTest", "UIKit", "Capacitor", "@testable App"],
   "ios/App/AppTests/PairingServiceTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/PairingUiTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/Patience.swift": [],

@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Capacitor
 @testable import App
 
 // The native pairing screen at the system's text size (issue #1263, docs/design/app.md): the text grows by one
@@ -110,7 +111,8 @@ final class PairingTextSizeTests: XCTestCase {
                     assertWhole(spot)
                     guard let scroll else { XCTFail("no scroll \(spot)"); continue }
                     if scroll.contentSize.height > scroll.bounds.height { scrolled += 1 }
-                    for item in labels as [UIView] + buttons as [UIView] {
+                    let items: [UIView] = labels + buttons
+                    for item in items {
                         let box = item.convert(item.bounds, to: scroll)
                         XCTAssertGreaterThanOrEqual(box.minX, -0.5, spot)
                         XCTAssertLessThanOrEqual(box.maxX, scroll.bounds.width + 0.5, spot)
@@ -172,14 +174,19 @@ final class PairingTextSizeTests: XCTestCase {
         show(.unpaired(notice: .noKeychain))
         guard let root = view.shown, let scroll else { return XCTFail("no screen") }
         XCTAssertGreaterThanOrEqual(root.safeAreaInsets.top, 70)
-        let box = scroll.convert(scroll.bounds.offsetBy(dx: -scroll.contentOffset.x, dy: -scroll.contentOffset.y), to: root)
+        let box = scroll.frame
         XCTAssertGreaterThanOrEqual(box.minY, root.safeAreaInsets.top - 0.5)
         XCTAssertLessThanOrEqual(box.maxY, root.bounds.height - root.safeAreaInsets.bottom + 0.5)
         window.isHidden = true
     }
 
     private func keep(_ name: String, _ shot: UIView) {
-        let image = UIGraphicsImageRenderer(bounds: shot.bounds).image { shot.layer.render(in: $0.cgContext) }
+        // The page has no ground of its own: the stage is drawn under it.
+        let image = UIGraphicsImageRenderer(bounds: shot.bounds).image {
+            PairingScreenView.stage.setFill()
+            $0.fill(shot.bounds)
+            shot.layer.render(in: $0.cgContext)
+        }
         let kept = XCTAttachment(image: image)
         kept.name = name
         kept.lifetime = .keepAlways
@@ -217,7 +224,7 @@ final class PairingTextSizeTests: XCTestCase {
             XCTAssertEqual(alpha, 1)
         }
         XCTAssertEqual(WebViewFactory.descriptor().backgroundColor, UIColor.black)
-        let web = WebViewFactory.makeDisplay(frame: .zero)
+        let web: UIView = WebViewFactory.makeDisplay(frame: .zero)
         XCTAssertFalse(web.isOpaque)
         XCTAssertEqual(web.backgroundColor, UIColor.black)
     }
