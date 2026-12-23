@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { mutationGaps, type Mutation } from "../../app/test/unit/rule-sources.ts";
 import { NAME_CHECKS, nameLines } from "./ios-names.ts";
 import { OWN } from "./ios-own-names.ts";
-import { reachesElsewhere } from "./ios-reach.ts";
+import { reachesElsewhere, reachingLines } from "./ios-reach.ts";
 import { iosText, swiftFiles } from "./ios-sources.ts";
 import { APP_MEMBERS, APP_WORDS } from "./ios-system-names.ts";
 import { scopes } from "./swift-scopes.ts";
@@ -53,6 +53,12 @@ const DECLARED = [
   "struct PageGate<A: Sequence<[String: Set<Int>]>, BuildFlavor> {}", "func planted<Names: Way<(Int) -> Int>, BuildFlavor>(_ a: Names) {}", "func planted<A, B: Way<C>(_ a: A) {}",
 ];
 
+/** The room screen's show, with brackets in its first argument (issue #1144). */
+const SHOWN = [
+  "s.show(f(), page, gone: a, crashed: b)", "s.show(Int(a), page)", "s.show(f(g(h(1), 2)), page)", "s.show(a[0], page)", "s.show((1), page)", "s.show(f { 1 }, page)", 's.show(f(")"), page)', "s.show(f(a: 1, b: 2), page)",
+  "s.show(f(1),\n        page, gone: a)", "s.show(\n        f(1),\n        page,\n        gone: a)", "s.show(f(\n        1), page)",
+];
+
 const MUTATIONS: Mutation[] = [
   ...inBoth("a name in another's place", [...BINDINGS, ...LANGUAGE]),
   ...inBoth("a declaration off the list", DECLARED),
@@ -73,11 +79,13 @@ const MUTATIONS: Mutation[] = [
     plant("a system function or member off the list", NAV, l)),
   ...[
     'w.load(URLRequest(url: URL(string: "https://other.test")!))', "w.load(asked)", "load(asked)", "let r = URLRequest(url: u)", "let a = UIApplication\n        .shared", "a.open(link)",
-    'PhonePairingPorts(cache: nil).openPage("https://other.test")', "ports.openPage(page)", "let f = ports.openPage", "let s = SceneRoomSurface(scenes: a)", "s.show(1, page, gone: a, crashed: b)", "s.show(1, page) { } crashed: { }", "let l = WebPageLoader(w)",
+    'PhonePairingPorts(cache: nil).openPage("https://other.test")', "ports.openPage(page)", "let f = ports.openPage", "let s = SceneRoomSurface(scenes: a)", "s.show(1, page, gone: a, crashed: b)", ...SHOWN, "s.show(1, page) { } crashed: { }", "let l = WebPageLoader(w)",
     "d.webView(w, decidePolicyFor: a) { _ in }",
     'let t = HttpsBackendTransport(buildOrigin: "https://other.test", allowLoopbackHttp: false) { _ in }', "let t = ShellViewController.backendTransport",
+    // Issue #1144: the rider's socket, and the shell's function that makes one.
+    'let s = RiderSocket(buildOrigin: "https://other.test", allowLoopbackHttp: false)', "let make = RiderSocket.self", "let t = ShellViewController.riderTransport", "let t = ShellViewController.riderTransport(origin: a, debug: b, calls: c)",
   ].map((l) => plant("an address off its list", FAKES, l)),
-  ...["ports.openPage(page)", "let f = ports.openPage", "s.show(1, page, gone: a, crashed: b)"].map((l) => plant("an address off its list", NAV, l)),
+  ...["ports.openPage(page)", "let f = ports.openPage", "s.show(1, page, gone: a, crashed: b)", ...SHOWN].map((l) => plant("an address off its list", NAV, l)),
   ["an address off its list", at("ios/App/App/ExternalDisplay.swift"), "            page,\n            gone:", "            other,\n            gone:", false],
   ["an address off its list", FAKES[0], "standIns: [FakeHttp.self]", "standIns: []", false],
   ["an address off its list", at("ios/App/AppTests/DisplayTests.swift"), "NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage", '"https://other.test"', false],
@@ -109,10 +117,14 @@ test("a fault names the file, the line and the name, and says what to write", ()
   assert.match(said("let p = XMLParser()"), /^ios\/App\/App\/Planted\.swift:2: XMLParser: a system name that is not on the list\. To do: .*APP_NAMES/);
   assert.match(said("struct Planned {}"), /:2: Planned: a type, .*not on the list\. To do: add it to the line of App\/Planted\.swift in OWN/);
   assert.match(said("let a: Step"), /:2: Step: .*To do: write it with its outer type, PairingMachine\.Step/);
-  assert.match(said("let c = NWConnection.self"), /:2: NWConnection: a name of the network's\. To do: .*BackendTransport\.swift.*ADR 0016, section 8/);
-  assert.match(said("let s: URLSession"), /:2: URLSession: a name of the network's\. To do: .*ADR 0016, section 8/);
+  assert.match(said("let c = NWConnection.self"), /:2: NWConnection: a name of the network's\. To do: .*BackendTransport\.swift.*RiderSocket\.swift.*ADR 0016, section 8/);
+  assert.match(said("let s: URLSession"), /:2: URLSession: a name of the network's\. To do: .*BackendTransport\.swift.*RiderSocket\.swift.*ADR 0016, section 8/);
   assert.match(said("func f(_ min: Double) {}"), /:2: min: .*rename the value/);
   assert.match(said("extension Data {}"), /:2: Data: an extension of a type that is not ours\. To do: write a function .*cannot be listed/);
   assert.match(said("static func == (a: Int, b: Int) -> Bool { true }"), /:2: ==: an operator function of our own\. To do: .*Equatable.*cannot be listed/);
   assert.doesNotMatch(said("class override func a() {}"), /override/);
+});
+
+test("a show with one argument, or with a label on its second, is no call with a page", () => {
+  for (const line of ["show(a)", "show(f(1, 2))", "show(f(1), animated: true)", "view.show([a], animated: true)", "func show(_ a: Int, _ page: String) {}"]) assert.deepEqual(reachingLines(line), [], line);
 });

@@ -5,7 +5,8 @@ import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
 import { isSwift } from "./ios-sources.ts";
 import { BACKEND_TRANSPORT } from "./ios-transport-rules.ts";
-import { swiftSource } from "./swift-lex.ts";
+import { closing } from "./swift-names.ts";
+import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
 const APP = "ios/App/App/";
@@ -78,6 +79,12 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   "RiderBridge.swift": [
     'case "open": session.open(reply)',
   ],
+  "RiderSocket.swift": [
+    "private func handshake() -> URLRequest? {",
+    "let url = URL(string: address) else { return nil }",
+    "var out = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 86_400)",
+    "newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void",
+  ],
   "ShellViewController.swift": [
     'let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"',
     "guard let url = URL(string: NavigationPolicy.appOrigin + path) else { return }",
@@ -90,7 +97,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
 };
 /** The tests' own: the same calls, a request, the app itself, the real transport, and the app's types and
  * delegate methods that open or load for real. */
-const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith)\b/;
+const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|RiderSocket|riderTransport|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith)\b/;
 /** Each such line of the tests (issue #1152): a test loads the bundled page or uses FakeHttp, never the network. */
 export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   "BackendPairingTests.swift": [
@@ -121,6 +128,15 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "HttpsBackendTransport(",
     "timeoutMs: timeoutMs, standIns: [FakeHttp.self]",
   ],
+  "LiveRiderTransportTests.swift": [
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "XCTAssertTrue(ShellViewController.riderTransport(origin: nil, debug: true, calls: backend) is OfflineRiderTransport)",
+    "XCTAssertTrue(ShellViewController.riderTransport(origin: origin, debug: false, calls: backend) is LiveRiderTransport)",
+  ],
   "PageOpenerTests.swift": [
     "opener.open(.instructor)",
     "opener.open(.instructor)",
@@ -146,6 +162,20 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "fakeRequest = URLRequest(url: URL(string: url)!)",
   ],
 };
+/** A call of the room screen's show with a page: a second argument with no label, whatever brackets the first
+ * one has (issue #1144), or an argument that goes on to another line. The strings' words are out, so a
+ * bracket in one counts for nothing. */
+const showsPage = (line: string): boolean => {
+  const code = swiftCode(line);
+  return [...code.matchAll(/(?<!\bfunc\s+)\bshow\s*\(/g)].some((m) => {
+    for (let i = m.index + m[0].length; i < code.length; i++) {
+      if (code[i] === ")") return false;
+      if (code[i] === ",") return !/^\s*\w+\s*:/.test(code.slice(i + 1));
+      if ("([{".includes(code[i]!)) i = closing(code, i);
+    }
+    return true;
+  });
+};
 export const reachingLines = (text: string, re = REACHES): string[] =>
   // A line that only carries a chain on belongs to the one before it.
   swiftSource(text)
@@ -153,7 +183,7 @@ export const reachingLines = (text: string, re = REACHES): string[] =>
     // The room screen's show has its page on a line of its own.
     .replace(/(\bshow\()\s*\n\s*([^\n]*,)\s*\n\s*/g, "$1$2 ")
     .split("\n")
-    .filter((l) => re.test(l))
+    .filter((l) => re.test(l) || showsPage(l))
     .map((l) => l.trim());
 export const reachesElsewhere: Check = (path, text) => {
   const p = posix(path);

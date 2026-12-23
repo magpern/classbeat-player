@@ -7,6 +7,7 @@ import type { Check } from "../../app/test/unit/rule-sources.ts";
 import { OWN } from "./ios-own-names.ts";
 import { isSwift, swiftFiles } from "./ios-sources.ts";
 import { APP_MEMBERS, APP_NAMES, APP_WORDS, TEST_NAMES } from "./ios-system-names.ts";
+import { typesOf } from "./ios-transport-rules.ts";
 import { bindings, capitals, patterns, type Use } from "./swift-names.ts";
 import { scopes, type Declared, type Scopes } from "./swift-scopes.ts";
 import { strictRead } from "./swift-strict.ts";
@@ -86,7 +87,7 @@ const ANOTHER_MEANING = "a function of the language given another meaning, or ke
 const RENAME = "call it as it is, name( on one line, or rename the value, such as lowest or longest; this cannot be listed";
 /** Names that are the network's: they get a message of their own. */
 const NETWORK = /^(?:NS)?URL(?:Session|Connection|Protocol|Download|Credential|Authentication)|^NW[A-Z]|^CF(?:Socket|Host|HTTP|Network|URL|Read|Write|Stream)|^(?:NS)?(?:NetService|InputStream|OutputStream|Stream)|^MC[A-Z]|^SCNetwork|^WKDownload/;
-const EXCEPTION = "send the call through BackendTransport.swift, the approved exception (ADR 0016, section 8); a type of the network is not added to a list for any other file";
+const EXCEPTION = "send the call through BackendTransport.swift, or a rider's link through RiderSocket.swift, the two files of the approved exception (ADR 0016, section 8); a type of the network is not added to a list for any other file";
 
 const READ_ALREADY = new Map<string, readonly Fault[]>();
 /** The faults found in a file's names. */
@@ -134,7 +135,7 @@ function findFaults(path: string, text: string): Fault[] {
 
   // Names of the system's, in capitals and in small letters.
   for (const u of uses) {
-    if (/^URLSession/.test(u.name) && local(path) !== "App/BackendTransport.swift") add("unlisted", u.at, u.name, "a name of the network's", EXCEPTION);
+    if (/^URLSession/.test(u.name) && !typesOf(path).includes(u.name)) add("unlisted", u.at, u.name, "a name of the network's", EXCEPTION);
     else if (!allowed(u, path, code, meaning)) add("unlisted", u.at, u.name, ...unlistedWhy(u, path, meaning));
   }
   if (isApp(path)) {

@@ -48,6 +48,17 @@ enum RiderWire {
         object(frame)?["type"] as? String
     }
 
+    /// Whether the instructor is in, where the frame says so (a state comes only from one who is).
+    static func hostIn(_ frame: String) -> Bool? {
+        guard let m = object(frame) else { return nil }
+        switch m["type"] as? String ?? "" {
+        case "welcome": return m["hostConnected"] as? Bool
+        case "host_status": return m["connected"] as? Bool
+        case "rider_state": return true
+        default: return nil
+        }
+    }
+
     /// The rider token in a join's answer: a 200 whose body is exactly `{riderToken}` of the token's form.
     static func tokenIn(_ status: Int, _ body: Any?) -> String? {
         guard status == 200, let b = body as? [String: Any], b.count == 1,

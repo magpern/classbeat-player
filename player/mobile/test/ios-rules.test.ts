@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { join, sep } from "node:path";
 import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
-import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
+import { BACKEND_TRANSPORT, networkOutside, RIDER_SOCKET, socketOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
 import { NAME_CHECKS } from "./ios-names.ts";
 import { reachesElsewhere } from "./ios-reach.ts";
@@ -39,6 +39,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/ModeHolder.swift": [],
   "ios/App/App/ModeSeams.swift": [],
   "ios/App/App/RiderBridge.swift": [],
+  "ios/App/App/RiderSocket.swift": ["Foundation"],
   "ios/App/App/ScreenFollower.swift": [],
   "ios/App/App/ModeParts.swift": ["WebKit"],
   "ios/App/App/ModePlugins.swift": ["Foundation", "Capacitor"],
@@ -59,6 +60,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/IntentAnswers.swift": [],
   "ios/App/App/Policy/IntentPolicy.swift": ["Foundation"],
   "ios/App/App/Policy/KeepAwakePolicy.swift": [],
+  "ios/App/App/Policy/LiveRiderTransport.swift": [],
   "ios/App/App/Policy/ModePolicy.swift": [],
   "ios/App/App/Policy/NavigationPolicy.swift": ["Foundation"],
   "ios/App/App/Policy/OriginPolicy.swift": ["Foundation"],
@@ -96,6 +98,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/KeepAwakePolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/KeepAwakeTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/KeychainSecretStoreTests.swift": ["XCTest", "Security", "@testable App"],
+  "ios/App/AppTests/LiveRiderTransportTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModeControllerTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModeHolderTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModePluginsTests.swift": ["XCTest", "Capacitor", "@testable App"],
@@ -144,6 +147,9 @@ const PAGE_WORDS: Readonly<Record<string, RegExp>> = {
   "ios/App/AppTests/PluginPolicyTests.swift": /"setServerBasePath"/g,
 };
 
+const BSD =
+  /\b(socket|socketpair|connect|connectx|bind|listen|accept|send|sendto|sendmsg|recv|recvfrom|recvmsg|setsockopt|getsockopt|getpeername|getsockname)\b/;
+
 /** One check per banned name (issue #894), and a few more ways to the same places. */
 const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["AVAudioPlayer", /\bAVAudioPlayer/, "AVAudioPlayer()"],
@@ -182,7 +188,7 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   // other ways to a host (CFHost, the stream pairs, Bonjour, the Network framework's C API).
   [
     "BSD sockets",
-    /\b(socket|socketpair|connect|connectx|bind|listen|accept|send|sendto|sendmsg|recv|recvfrom|recvmsg|setsockopt|getsockopt|getpeername|getsockname)\b/,
+    BSD,
     "let fd = socket(AF_INET, SOCK_STREAM, 0)",
   ],
   ["Socket addresses", /\b(sockaddr\w*|in6?_addr|[AP]F_(INET6?|UNIX|LOCAL|ROUTE|SYSTEM)|SOCK_(STREAM|DGRAM|RAW|SEQPACKET)|IPPROTO_\w+)\b/, "var a = sockaddr_in()"],
@@ -296,8 +302,11 @@ const CHECKS = new Map<string, Check>([
     }),
   ],
   ...BANNED.map(([name, re]): [string, Check] => [name, bans(re)]),
-  // The one exception (owner, 2026-12-22): the backend transport, for this check and by type name alone.
+  // The one exception (owner, 2026-12-22): the backend transport and the rider's socket, by type name alone.
   ["URLSession", networkOutside],
+  [`URLSession${SOCKET}Task`, socketOutside],
+  // And the one line with which the rider's socket puts out a frame.
+  ["BSD sockets", hitsWhen((path, v) => BSD.test(posix(path) === RIDER_SOCKET ? v.replace("task?.send(.string(text)) { _ in }", " ") : v))],
   [
     "WKWebView( only in the factory",
     hitsWhen((path, v) => {
@@ -384,6 +393,7 @@ const objc = (check: string, to: string, hidden = false): Mutation => [check, PL
 const FACTORY_PATH = join(...FACTORY.split("/"));
 const TRANSPORT = join(...BACKEND_TRANSPORT.split("/"));
 const inTransport = (check: string, line: string): Mutation => [check, TRANSPORT, "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
+const inSocket = (check: string, line: string): Mutation => [check, join(...RIDER_SOCKET.split("/")), "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
 
 /** One line for each system type or function that takes an address or opens a way out, none of them on the list. */
 const UNLISTED = [
@@ -443,6 +453,12 @@ const MUTATIONS: Mutation[] = [
   inTransport("URLSession", "let t: URLSessionUploadTask? = nil"),
   inTransport("URLSession", "let t: NSURLSession? = nil"),
   ...BANNED.filter(([name]) => name !== "URLSession").map(([name, , snippet]) => inTransport(name, `_ = ${snippet}`)),
+  // And in the rider's socket (issue #1144): every ban, each way to put something out but its own one among them.
+  ...BANNED.filter(([name]) => !name.startsWith("URLSession")).map(([name, , snippet]) => inSocket(name, `_ = ${snippet}`)),
+  ...["task.send(.data(d)) { _ in }", "task?.send(.string(other)) { _ in }", "task?.send(.string(text)) { _ in }", "let f = task.send", "let c = connect"].map((line) => inSocket("BSD sockets", line)),
+  inSocket("URLSession", "let t: URLSessionStreamTask? = nil"),
+  plant("BSD sockets", "task?.send(.string(text)) { _ in }"),
+  inTransport("BSD sockets", "task?.send(.string(text)) { _ in }"),
   objc(WRITE, `- (void)p { [peripheral ${WRITE}:d forCharacteristic:c type:0]; }`),
   objc("Loading by name", '- (void)p { dlopen("x", 0); }'),
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),
