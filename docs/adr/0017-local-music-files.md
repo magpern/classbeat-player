@@ -72,7 +72,7 @@ The instructor shows the player where the files are, once per device:
     chooses the music folder once again; no music file and no chosen folder is touched. Every wipe of
     the class cache deletes the index first, and when that wipe waits for a playing class the index
     goes at once. An index that cannot be deleted leaves the wipe not done, to be tried again. Every
-    deletion goes through `main/safe-delete.ts`, which deletes only inside the folder it is given and
+    recursive deletion goes through `main/safe-delete.ts`, which deletes only inside the folder it is given and
     removes a link or junction itself without entering it.
 - **Checking before playing.** Before a class starts, each song's indexed file is checked: same
   size and modification time as indexed, or else hashed again. A file that changed or went

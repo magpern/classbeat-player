@@ -135,9 +135,12 @@ where it can run:
   leave. Say what the page shows at each step. A join that works also shows that the server received
   the `Origin` header it requires. The unit tests run on a fake backend and a connection in memory
   only.
-- [ ] **Close codes (#1144).** While joined, have the instructor remove the rider, end the session,
-  and join the same rider again from a second connection if you can. Say what the page shows each
-  time. These are meant to arrive as the close codes 4401, 4403 and 4409.
+- [ ] **Close codes (#1144).** While joined, have the instructor remove the rider; join again, then
+  have the instructor end the session. Say what the page shows each time. Both are meant to arrive as
+  the close code 4403. The server's other two codes for a rider are not reached this way: 4401 is a
+  refused or late `hello` (the lost-connection check below, after more than 5 minutes, may give it),
+  and 4409 needs a second connection with the same rider token, which the app does not open (a new
+  join gets a new token), so report it as not tried.
 - [ ] **Device only. A lost connection (#1144).** While joined, turn the network off and on, change
   from Wi-Fi to mobile data, lock the screen, and leave the app and come back, once within 5 minutes
   and once after more. Say whether the page reconnects.
