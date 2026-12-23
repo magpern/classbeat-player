@@ -12,6 +12,7 @@ import org.classbeat.player.fake.FakeClasses.classAnswer
 import org.classbeat.player.fake.FakeClasses.doc
 import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.MemoryCache
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingProtocol
@@ -22,13 +23,14 @@ import org.junit.Test
 
 /** A sync still running when the phone is paired again, to another account or to the same one (issue #1138). */
 class SyncInFlightTest {
+    private val work = HeldWork()
     private val backend = FakeBackend()
     private val first = PairingRecord(ORIGIN, Secrets.token('A'), "first@example.test", Accounts.A)
     private val second = PairingRecord(ORIGIN, Secrets.token('C'), "second@example.test", Accounts.B)
     private var record: PairingRecord? = first
     private val cache = MemoryCache().apply { account = Accounts.A }
     private val refusals = mutableListOf<PairingProtocol.Refusal>()
-    private val sync = ClassSync(backend, cache, { record }, { refusals += it }, { _, _ -> error("the account is known") })
+    private val sync = ClassSync(backend, work.watch(cache), work, { record }, { refusals += it }, { _, _ -> error("the account is known") })
     private val a = doc("Alpha")
 
     private fun isList(r: BackendRequest) = "after=" in r.path

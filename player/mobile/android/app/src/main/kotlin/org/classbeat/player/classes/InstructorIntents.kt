@@ -1,10 +1,10 @@
 package org.classbeat.player.classes
 
 import org.classbeat.player.backend.Calls
-import org.classbeat.player.backend.Json
 import org.classbeat.player.pairing.PairingService
 import org.classbeat.player.pairing.PairingView
 import org.classbeat.player.policy.AnswerPolicy
+import java.io.IOException
 import kotlin.math.roundToLong
 
 /** An intent's answer for the page, or null for the one refused word. */
@@ -17,13 +17,21 @@ typealias Reply = (Map<String, Any?>?) -> Unit
  * class reaches the page only from the cache, whose documents were checked against their content
  * hash, and only once the cache is bound to the account id of the pairing held ([open]); while that
  * id is unknown the list is empty, as before a first sync (issue #1137). Pure: the pairing,
- * the cache and the sync are given. Main thread only.
+ * the cache and the sync are given. Main thread only: classes are read and parsed off it, in [work]
+ * (issue #1215), and what was read is given only while the pairing it was read for is still the one held.
  */
 class InstructorIntents(
     private val pairing: PairingService,
     private val cache: ClassCache,
+    private val work: ClassWork,
     private val sync: ClassSync,
 ) {
+    /** The activity that made this is gone ([close]). */
+    private var closed = false
+
+    /** The pairing a piece of work was asked for is not the one held any more. */
+    private class Stale : IllegalStateException("another pairing")
+
     /**
      * The last sync's outcome in the class list's words, "waiting" until one has settled anything
      * (docs/design/class-list.md, "Classes that could not be read, on the phones"). While one runs the
@@ -45,15 +53,38 @@ class InstructorIntents(
     }
 
     /**
-     * Makes the cache the paired account's before anything is read from it: another account's classes,
-     * markers and last sync's word go first. False when no pairing says whose it is, or the one held
-     * does not know its account yet: nothing is served, and the cache is not touched.
+     * Reads for the pairing held now. [job] runs in [work], in one step with the bind that makes the cache
+     * its account's: another account's classes, markers and last sync's word go first. It gets a check to
+     * make at each file, which ends the read when the pairing goes. When no pairing says whose the classes
+     * are, or the one held does not know its account yet, the cache is not touched and the answer is [none].
+     *
+     * The phone may be unpaired or paired with another account meanwhile. Then what was read is let go, and
+     * the pairing held by then is read for instead. After [close] nobody is answered: the page that asked is
+     * gone. [then] gets the last sync's word as it was when this was asked for, so it is never newer than the
+     * classes, and null when they could not be read.
      */
-    private fun open(): Boolean {
+    private fun <T : Any> serve(none: T, job: (() -> Unit) -> T, then: (String, T?) -> Unit) {
         if (pairing.holding() != statusOf) say("waiting")
-        val account = pairing.holder()?.accountId ?: return false
-        if (cache.bind(account)) say("waiting")
-        return true
+        val held = pairing.holding()
+        val account = pairing.holder()?.accountId ?: return then(shownStatus(), none)
+        val word = shownStatus()
+        val same = { pairing.holding() == held && pairing.holder()?.accountId == account }
+        val check = { if (!same()) throw Stale() }
+        work.run({
+            check()
+            // Whether the bind wiped the cache, and what was read after it.
+            cache.bind(account) to try {
+                job(check)
+            } catch (e: Exception) {
+                null
+            }
+        }) { done ->
+            if (closed) return@run
+            if (!same()) return@run serve(none, job, then)
+            val (wiped, read) = done.getOrNull() ?: (false to null)
+            if (wiped) say("waiting")
+            then(if (wiped) shownStatus() else word, read)
+        }
     }
 
     /**
@@ -68,33 +99,30 @@ class InstructorIntents(
      * kept it from being a row (issue #1197): no reason is named here, so none can be forgotten. Only when
      * there are files and none of them could be read is the whole list "unavailable" (issue #1179).
      */
-    fun listClasses(reply: Reply) {
+    fun listClasses(reply: Reply) = serve(mapOf("classes" to emptyList<Any>()), ::list) { word, read ->
+        if (read == null) unavailable(reply) else answer(reply, read + ("status" to word))
+    }
+
+    /** The list without its status: every class file is read and parsed once. Throws when it is unavailable. */
+    private fun list(check: () -> Unit): Map<String, Any?> {
         val rows = ArrayList<ClassRows.Row>()
         val files = HashSet<String>()
         var unread = 0
-        val skipped: Set<String>
-        try {
-            val mine = open()
-            if (mine) {
-                cache.eachSaved { id, saved ->
-                    files += id
-                    if (saved is ClassCache.Saved.Unread) unread++
-                    if (saved is ClassCache.Saved.Whole) ClassRows.row(id, Json.tryParse(saved.text).getOrNull())?.let(rows::add)
-                }
-            }
-            skipped = if (mine) cache.skipped() else emptySet()
-        } catch (e: Exception) {
-            return unavailable(reply)
+        cache.eachSaved { id, saved ->
+            check()
+            files += id
+            if (saved is ClassCache.Saved.Unread) unread++
+            if (saved is ClassCache.Saved.Whole) ClassRows.row(id, saved.document)?.let(rows::add)
         }
-        if (files.isNotEmpty() && unread == files.size) return unavailable(reply)
+        if (files.isNotEmpty() && unread == files.size) throw IOException("no class can be read")
+        val skipped = cache.skipped()
         val list = ClassRows.sorted(rows).map {
             val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
             val source = it.source?.let { name -> mapOf("source" to name) } ?: emptyMap()
             row + source + listOf("notUpdated" to (it.id in skipped), "needsNewer" to it.newer).filter { (_, on) -> on }
         }
         val shown = rows.map { it.id }.toSet()
-        val reading = mapOf("classes" to list, "status" to shownStatus())
-        answer(reply, if ((files + skipped).any { it !in shown }) reading + ("incomplete" to true) else reading)
+        return mapOf("classes" to list) + if ((files + skipped).any { it !in shown }) mapOf("incomplete" to true) else emptyMap()
     }
 
     /** What this read found, never kept: the next one that works shows the list again. */
@@ -111,13 +139,8 @@ class InstructorIntents(
     /** `{document}` for a cached class, or `{error: "not_found"}`. */
     fun getClass(id: String, reply: Reply) {
         if (!Calls.isClassId(id)) return reply(null)
-        val text = try {
-            if (open()) cache.document(id) else null
-        } catch (e: Exception) {
-            null
-        }
-        val document = text?.let { Json.tryParse(it).getOrNull() } ?: return answer(reply, mapOf("error" to "not_found"))
-        answer(reply, mapOf("document" to document))
+        val none = mapOf<String, Any?>("error" to "not_found")
+        serve(none, { cache.whole(id)?.let { mapOf("document" to it.document) } ?: none }) { _, read -> answer(reply, read ?: none) }
     }
 
     /** Unpairs this phone: the token and the cache go, and instructor mode closes (the edge's forgotten). */
@@ -127,10 +150,12 @@ class InstructorIntents(
     }
 
     /**
-     * The activity is being destroyed: its sync and its pairing stop, and neither reads, stores or
-     * deletes anything more. The activity made next starts from what is stored.
+     * The activity is being destroyed: its reads, its sync and its pairing stop. Nobody is answered, and
+     * work that has not started reads, stores and deletes nothing. Only the piece under way ends, and a wipe
+     * asked for is still done, both before the first read of the activity made next ([ClassQueue]).
      */
     fun close() {
+        closed = true
         pairing.close()
         sync.stop()
     }

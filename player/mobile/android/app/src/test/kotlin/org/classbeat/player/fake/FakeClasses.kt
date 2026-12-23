@@ -2,6 +2,7 @@ package org.classbeat.player.fake
 
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.backend.Json
 import org.classbeat.player.classes.ClassCache
 
 /** Class documents and the player API's answers about them, as the fake backend sends them. */
@@ -82,15 +83,17 @@ class MemoryCache : ClassCache {
     override fun cursor() = position
 
     override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
-        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else ClassCache.Saved.Whole(doc.second)) }
+        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else read(doc.second)) }
         damaged.forEach { visit(it, ClassCache.Saved.Damaged) }
     }
 
-    override fun held(): Map<String, String?> = (docs - unread).mapValues { it.value.first } + damaged.associateWith { null }
+    private fun read(text: String) = ClassCache.Saved.Whole(text, Json.tryParse(text).getOrNull())
+
+    override fun held(going: () -> Unit): Map<String, String?> = (docs - unread).mapValues { it.value.first } + damaged.associateWith { null }
 
     override fun ids(): Set<String> = docs.keys + damaged
 
-    override fun document(id: String) = docs[id]?.second?.takeIf { id !in unread }
+    override fun whole(id: String) = docs[id]?.second?.takeIf { id !in unread }?.let(::read)
 
     override fun put(account: String, id: String, hash: String, text: String) {
         mine(account)

@@ -13,6 +13,7 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.MemoryCache
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingPorts
@@ -30,6 +31,7 @@ import org.junit.Test
  * pairing that is valid, whether a new sync is asked for or not, and nothing of the first sync is kept.
  */
 class PairedAgainInFlightTest {
+    private val work = HeldWork()
     private val tokenA = Secrets.token('A')
     private val tokenB = Secrets.token('C')
 
@@ -60,11 +62,11 @@ class PairedAgainInFlightTest {
         val cache = MemoryCache()
         val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test", Accounts.A).text())
         val ports = object : PairingPorts by fake {
-            override fun forgetCache() = cache.clear()
+            override fun forgetCache() = work.forget(cache)
         }
         val gate = Gate(backend, tokenA, onlyClass)
         val pairing = PairingService(ORIGIN, false, "1.0.0", gate, store, ports)
-        val intents = InstructorIntents(pairing, cache, ClassSync(gate, cache, pairing::credential, pairing::refused, pairing::checked))
+        val intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(gate, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         // Every account here has the same email: only the id tells them apart.
         val second = if (change == Change.SAME_ACCOUNT) Accounts.A else Accounts.B
         backend.route = { r: BackendRequest ->

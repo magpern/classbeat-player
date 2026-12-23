@@ -14,6 +14,7 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.MemoryCache
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingRecord
@@ -25,16 +26,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InstructorIntentsTest {
+    private val work = HeldWork()
     private val backend = FakeBackend()
     private val store = FakeStore(text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", Accounts.A).text())
     private val cache = MemoryCache()
     private val fakePorts = FakePorts()
     private val ports = object : org.classbeat.player.pairing.PairingPorts by fakePorts {
-        override fun forgetCache() = cache.clear()
+        override fun forgetCache() = work.forget(cache)
     }
     private val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-    private val sync = ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked)
-    private val intents = InstructorIntents(pairing, cache, sync)
+    private val sync = ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked)
+    private val intents = InstructorIntents(pairing, work.watch(cache), work, sync)
 
     private val a = doc("bravo", lengthMs = 2_730_000.0, songs = 3)
     private val b = doc("Alpha")

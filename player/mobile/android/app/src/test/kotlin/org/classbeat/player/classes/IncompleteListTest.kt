@@ -15,7 +15,9 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.Secrets
+import org.classbeat.player.fake.TestDisk
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingRecord
 import org.classbeat.player.pairing.PairingService
@@ -34,6 +36,8 @@ import java.io.File
  * over the same folder.
  */
 class IncompleteListTest {
+    private val work = HeldWork()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -54,12 +58,12 @@ class IncompleteListTest {
     /** A fresh app process over the same folder and the same stored pairing. */
     private fun launch() {
         backend = FakeBackend()
-        cache = FileClassCache(tmp.root)
+        cache = FileClassCache(tmp.root, TestDisk())
         val ports = object : PairingPorts by FakePorts() {
-            override fun forgetCache() = cache.clear()
+            override fun forgetCache() = work.forget(cache)
         }
         pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+        intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         backend.route = { r: BackendRequest ->
             val after = Regex("after=(\\d+)").find(r.path)?.groupValues?.get(1)?.toLong()
             when {

@@ -14,6 +14,7 @@ import org.classbeat.player.fake.FakeClasses.classAnswer
 import org.classbeat.player.fake.FakeClasses.doc
 import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.MemoryCache
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingProtocol
@@ -23,13 +24,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClassSyncTest {
+    private val work = HeldWork()
     private val backend = FakeBackend()
     private var record: PairingRecord? = PairingRecord(ORIGIN, Secrets.token(), null, Accounts.A)
 
     /** Already the paired account's, so what a test puts in it before a sync is kept. */
     private val cache = MemoryCache().apply { account = Accounts.A }
     private val refusals = mutableListOf<PairingProtocol.Refusal>()
-    private val sync = ClassSync(backend, cache, { record }, { refusals += it }, { _, _ -> error("the account is known") })
+    private val sync = ClassSync(backend, work.watch(cache), work, { record }, { refusals += it }, { _, _ -> error("the account is known") })
 
     private val a = doc("Alpha")
     private val b = doc("Bravo")
@@ -234,7 +236,7 @@ class ClassSyncTest {
         cache.damaged += id(1)
         serve(mapOf(0L to page(4, false), 4L to page(4, false)), mapOf(id(1) to FakeBackend.ok(TooLong)))
         var out: Outcome? = null
-        ClassSync(backend, watched, { record }, { }, { _, _ -> }).run { out = it }
+        ClassSync(backend, work.watch(watched), work, { record }, { }, { _, _ -> }).run { out = it }
         backend.flush()
         assertEquals(Outcome.STORAGE, out)
         assertEquals("the page's own commit worked", listOf("commit []", "commit [${id(1)}]"), order)
