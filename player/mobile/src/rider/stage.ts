@@ -44,11 +44,16 @@ export class Stage {
     this.host.replaceChildren(root);
   }
 
-  /** Runs `draw`; if the control that had the focus is gone after it, the page's heading has it. */
+  /**
+   * Runs `draw`; if the control that had the focus is gone after it, the page's heading has it. A
+   * control drawn anew in another place (a sensor's row that changed places) is the same one by its id.
+   */
   keepFocus(draw: () => void): void {
-    const had = this.host.contains(document.activeElement) && document.activeElement !== this.host;
+    const had = this.host.contains(document.activeElement) && document.activeElement !== this.host ? document.activeElement : null;
     draw();
-    if (had && (document.activeElement === null || document.activeElement === document.body)) this.focus(HEADING);
+    const lost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+    if (had && had.id !== "" && lost()) document.getElementById(had.id)?.focus();
+    if (had && lost()) this.focus(HEADING);
   }
 
   /** The focus on the first element `selector` finds; a view with no such thing takes it itself. */

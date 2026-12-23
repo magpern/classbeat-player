@@ -39,6 +39,23 @@ for (const [name, platform] of PLATFORMS) {
     assert.equal(await r.focused(), "rider-code");
     assert.deepEqual(await r.said(), ["alert: Codes are 8 letters."]);
     assert.deepEqual((await r.order()).slice(2, 6), ["Type the class code from the room screen.", "rider-code", "Codes are 8 letters.", "[Continue]"]);
+    // A held Enter is one press: the error is not shown again and again, nor the next page's field pressed.
+    await r.page.fill("#rider-code", "KXPDRMT");
+    for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
+    await r.page.keyboard.up("Enter");
+    assert.deepEqual(await r.said(), ["alert: Codes are 8 letters."]);
+    await r.page.fill("#rider-code", "KXPDRMTB");
+    for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
+    await r.page.keyboard.up("Enter");
+    assert.deepEqual([await r.focused(), await r.said()], ["rider-nickname", []]);
+    // Held on "Back" it goes back once: its repeats, now in the code field, do not continue again.
+    await r.tabTo("Back");
+    for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
+    await r.page.keyboard.up("Enter");
+    assert.equal(await r.focused(), "rider-code");
+    await r.page.fill("#rider-code", "KXPD");
+    await r.tap("Continue");
+    await r.said();
     // Pressed again: the same error is not said a second time.
     await r.tap("Continue");
     assert.deepEqual(await r.said(), []);
@@ -179,6 +196,8 @@ for (const [name, platform] of PLATFORMS) {
     assert.deepEqual([await r.focused(), await r.order()], ["key Keep riding", ["Leave the class?", "To join again, type the class code again.", "[Leave]", "[Keep riding]"]]);
     const dialog = r.page.getByRole("alertdialog", { name: "Leave the class?" });
     assert.equal(await dialog.evaluate((d) => document.getElementById(d.getAttribute("aria-describedby") ?? "")?.textContent), "To join again, type the class code again.");
+    // The dialog is inside the page's one `main`, which has no other role.
+    assert.deepEqual(await r.page.evaluate(() => [...document.querySelectorAll("main, [role=alertdialog]")].map((e) => [e.tagName, e.getAttribute("role"), e.contains(document.activeElement)])), [["MAIN", null, true], ["DIV", "alertdialog", true]]);
     await r.tap("Keep riding");
     assert.deepEqual([await r.focused(), await r.page.inputValue("#rider-ftp")], ["key Leave", "26"]);
     await r.tap("Done");
@@ -191,6 +210,42 @@ for (const [name, platform] of PLATFORMS) {
     assert.equal(await r.focused(), "rider-hrmax");
     await r.tap("Done");
     assert.equal(await r.focused(), "key My numbers");
+  });
+
+  it("the sensor sheet: the app's own words, its heading and order, and the ways to close it", async (r) => {
+    await r.inClass(RUNNING);
+    const sheet = ["This app cannot connect to a sensor yet", "Readings stay on this phone. Nothing is sent, saved or compared.", "[Done]"];
+    const opened = async (): Promise<void> => {
+      assert.deepEqual([await r.focused(), await r.order()], [`heading ${sheet[0]}`, sheet]);
+      assert.doesNotMatch(await r.page.innerText("body"), /browser|this page|Chrome|build/i);
+      assert.deepEqual(await r.tabTo("Done"), ["key Done"]);
+    };
+    const calls = (await r.calls()).length;
+    for (const press of [
+      () => r.tap("Connect a sensor"),
+      () => r.tabTo("Connect a sensor").then(() => r.page.keyboard.press("Enter")),
+      () => r.key("Connect a sensor").evaluate((k: HTMLElement) => k.click()),
+    ]) {
+      await press();
+      await r.settle();
+      await opened();
+      // A state that comes under it leaves it, and its focus, alone.
+      await r.frame({ ...RUNNING, seq: 13 });
+      assert.equal(await r.focused(), "key Done");
+      await r.page.keyboard.press("Enter");
+      await r.settle();
+      assert.equal(await r.focused(), "the view");
+    }
+    assert.equal((await r.calls()).slice(calls).filter((c) => c !== "receive").length, 0, "the sheet asks native code for nothing");
+    // Android's Back closes it, and does not ask to leave.
+    await r.tap("Connect a sensor");
+    if (platform === "web") {
+      await r.back();
+      assert.equal(await r.focused(), "the view");
+      await r.tap("Connect a sensor");
+    }
+    await r.frame({ ...DONE, seq: 14 });
+    assert.equal(await r.focused(), "heading Class complete");
   });
 
   it("Class complete: its heading, also when My numbers had the focus, and after the sheet", async (r) => {

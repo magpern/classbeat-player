@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
+import type { Plugin } from "esbuild";
 import type { Browser, Page } from "playwright-core";
 import { buildOptions } from "../../build-config.mjs";
 import { PAGES, pageHtml, type PageName } from "../../src/page.ts";
@@ -23,10 +24,10 @@ export function launchChrome(): Promise<Browser> {
   return chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb"] });
 }
 
-/** Builds the pages as build.mjs does, into a new temporary folder; returns it and how to remove it. */
-export async function buildSite(swift?: string): Promise<{ dir: string; remove: () => void }> {
+/** Builds the pages as build.mjs does, into a new temporary folder; returns it and how to remove it. `plugins`: a stand-in for a module (rider-sensors.test.ts). */
+export async function buildSite(swift?: string, plugins: Plugin[] = []): Promise<{ dir: string; remove: () => void }> {
   const dir = mkdtempSync(join(tmpdir(), "classbeat-mobile-shots-"));
-  await build({ ...buildOptions(dir, swift), absWorkingDir: MOBILE, logLevel: "silent" });
+  await build({ ...buildOptions(dir, swift), absWorkingDir: MOBILE, logLevel: "silent", plugins });
   for (const name of Object.keys(PAGES) as PageName[]) writeFileSync(join(dir, name), pageHtml(name));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

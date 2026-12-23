@@ -20,8 +20,8 @@ after(async () => {
   site?.remove();
 });
 
-/** `form`: it may scroll down, since the keyboard covers much of a phone (rider.md, R6). */
-const STATES: Readonly<Record<string, { form?: true; keys: readonly string[]; bring: (r: Rider) => Promise<void> }>> = {
+/** `form`: it may scroll down, since the keyboard covers much of a phone (rider.md, R6). `last`: its last key, "Leave" unless said. */
+const STATES: Readonly<Record<string, { form?: true; last?: string; keys: readonly string[]; bring: (r: Rider) => Promise<void> }>> = {
   joining: { form: true, keys: ["remember", "leave"], bring: (r) => r.join() },
   "joining-no-connection": {
     form: true,
@@ -65,6 +65,15 @@ const STATES: Readonly<Record<string, { form?: true; keys: readonly string[]; br
       await r.back();
     },
   },
+  "sensor-sheet": {
+    form: true,
+    last: "Done",
+    keys: ["done"],
+    bring: async (r) => {
+      await r.inClass(RUNNING);
+      await r.tap("Connect a sensor");
+    },
+  },
   "class-complete": { keys: ["leave"], bring: (r) => r.inClass(RUNNING, DONE) },
 };
 
@@ -92,7 +101,7 @@ const faults = (r: Rider, form: boolean): Promise<string[]> =>
     return out;
   }, form);
 
-for (const [state, { form, keys, bring }] of Object.entries(STATES)) {
+for (const [state, { form, last = "Leave", keys, bring }] of Object.entries(STATES)) {
   test(`${state}: its keys, at every size`, async () => {
     for (const size of SIZES) {
       const r = await Rider.open(browser, site.dir, "web", size);
@@ -103,8 +112,8 @@ for (const [state, { form, keys, bring }] of Object.entries(STATES)) {
       if (size[0] === 390 || size[0] === 844) await shoot(r.page, `rider-${state}-${size[0]}x${size[1]}`);
       if (form && size[0] !== 390) {
         // A form longer than the screen: its last key can be reached.
-        await r.key("Leave").evaluate((k) => k.scrollIntoView({ block: "end" }));
-        const box = (await r.key("Leave").boundingBox())!;
+        await r.key(last).evaluate((k) => k.scrollIntoView({ block: "end" }));
+        const box = (await r.key(last).boundingBox())!;
         assert.ok(box.y >= 0 && box.y + box.height <= size[1] + 0.5, `${label}: ${JSON.stringify(box)}`);
         if (size[0] === 844) await shoot(r.page, `rider-${state}-foot-${size[0]}x${size[1]}`);
       }
