@@ -21,7 +21,7 @@ export const APP_NAMES = new Set(
     "UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
     "WKNavigationDelegate WKPermissionDecision WKScriptMessage WKScriptMessageHandler WKSecurityOrigin WKUIDelegate WKURLSchemeHandler " +
     "WKURLSchemeTask WKUserContentController WKWebView WKWebViewConfiguration WKWebsiteDataStore WKWindowFeatures WebViewAssetHandler " +
-    "WebViewDelegationHandler"
+    "WebViewDelegationHandler CGSize NSCoder UIContentSizeCategory UIFontMetrics UITraitCollection"
   ).split(" "),
 );
 
@@ -31,7 +31,7 @@ export const TEST_NAMES = new Set(
     "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory ObjCBool RunLoop Selector StaticString Thread " +
     "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
     "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
-    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase"
+    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase UIUserInterfaceStyle"
   ).split(" "),
 );
 
@@ -49,35 +49,35 @@ export const APP_WORDS = new Set(
 export const APP_MEMBERS = new Set(
   (
     "absoluteString accessibilityAttributedLabel accessibilityIdentifier accessibilityLabel accessibilitySpeechSpellOut accessibilityTraits " +
-    "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview adjustsFontForContentSizeCategory " +
+    "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview " +
     "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
     "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
     "appStartPath append appendingPathComponent appendingPathExtension applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
-    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive centerYAnchor cgColor checkResourceIsReachable children closeCode " +
+    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive cgColor checkResourceIsReachable children closeCode " +
     "compactMap compare completeFileProtection constraint contains contentEdgeInsets contents contentsOfDirectory cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
     "default defaultLow delegateClass deny destructive diacriticInsensitive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
     "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst dropLast edges elementsEqual enumerated ephemeral " +
     "errorPath evaluatePolicy expectedContentLength failure fileExists fileReadNoSuchFile fileReadUnknown fileWriteUnknown fill fillEqually filter finishTasksAndInvalidate first " +
     "firstBaseline firstIndex firstMatch flatMap flexibleHeight flexibleWidth font forEach foregroundColor formResubmitted formSubmitted " +
-    "getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header height heightAnchor horizontal " +
+    "getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header heightAnchor horizontal " +
     "httpBody httpCookieAcceptPolicy httpCookieStorage httpMethod httpShouldHandleCookies httpShouldSetCookies indices init insert invalidate invalidateAndCancel " +
     "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey isFinite " +
     "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque isProtectedDataAvailable " +
     "isReduceMotionEnabled isSubset isUserInteractionEnabled isValidJSONObject isWebDebuggable javaScriptCanOpenWindowsAutomatically jsonObject " +
-    "kern layer layoutMarginsGuide leadingAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
+    "kern layer leadingAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
     "makeKeyAndVisible max maxConcurrentOperationCount maximumMessageSize mediaTypesRequiringUserActionForPlayback milliseconds navigationDelegate navigationType " +
     "never noFileProtection nonPersistent normal normalClosure numberOfLines options orderedAscending orderedDescending percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
-    "preferences preferredAction preferredFont presentingViewController primaryActionTriggered protectedDataDidBecomeAvailableNotification protocolClasses range rawValue recognized " +
+    "preferences preferredAction presentingViewController primaryActionTriggered protectedDataDidBecomeAvailableNotification protocolClasses range rawValue recognized " +
     "registerPluginInstance regularExpression reject reloadIgnoringLocalCacheData remove removeAll removeAllCachedResourceValues removeData " +
     "removeFirst removeFromSuperview removeItem removeLast removeObserver removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +
     "reversed rootViewController rounded safeAreaLayoutGuide scheduledTimer screenChanged scrollView send serverURL set setAssetPath " +
     "setContentCompressionResistancePriority setContentHuggingPriority setCustomSpacing setResourceValues setTitle setTitleColor " +
     "setURLSchemeHandler setValue sorted sortedKeys spacing split standard statusCode stopLoading substring success suppressesIncrementalRendering " +
-    "systemBackground systemFont targetFrame textAlignment textColor timeoutIntervalForRequest timeoutIntervalForResource title2 titleLabel " +
+    "systemFont targetFrame textAlignment textColor timeoutIntervalForRequest timeoutIntervalForResource titleLabel " +
     "topAnchor trailingAnchor translatesAutoresizingMaskIntoConstraints trimmingCharacters uiDelegate underlyingQueue unicodeScalars union unlock " +
     "unsupportedURL urlCache urlCredentialStorage urlHostname urlScheme urlSchemeHandler userDomainMask utf16 utf8 vertical waitsForConnectivity " +
     `web${"Socket"}Task ` +
-    "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines width widthAnchor willEnterForegroundNotification " +
-    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes"
+    "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines widthAnchor willEnterForegroundNotification " +
+    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes allSatisfy frame greatestFiniteMagnitude inset insetBy layoutIfNeeded maxY minX minY preferredContentSizeCategory safeAreaInsets scaledValue setNeedsLayout sizeThatFits traitCollection"
   ).split(" "),
 );

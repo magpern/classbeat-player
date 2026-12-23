@@ -4,6 +4,8 @@ import UIKit
 // alerts; the switching screen covers the page and takes every touch until the new page is up.
 final class AlertScreens: ModeScreens {
     private weak var host: UIViewController?
+    private let textSize: (UIView) -> UIContentSizeCategory
+    private let announce: (UIView) -> Void
     private var alert: UIAlertController?
     private var cover: UIView?
 
@@ -12,8 +14,14 @@ final class AlertScreens: ModeScreens {
     static let noLockMessage = "Instructor mode needs a passcode on this device. Set one in Settings, then come back."
     static let noLockStay = "Stay in rider mode"
 
-    init(host: UIViewController) {
+    init(
+        host: UIViewController,
+        textSize: @escaping (UIView) -> UIContentSizeCategory = { $0.traitCollection.preferredContentSizeCategory },
+        announce: @escaping (UIView) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
+    ) {
         self.host = host
+        self.textSize = textSize
+        self.announce = announce
     }
 
     func noLock(stay: @escaping () -> Void) {
@@ -54,22 +62,8 @@ final class AlertScreens: ModeScreens {
     func switching(rider: Bool) {
         hide()
         guard let view = host?.view else { return }
-        let screen = UIView(frame: view.bounds)
-        screen.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        screen.backgroundColor = .systemBackground
-        let title = UILabel()
-        title.text = rider ? "Switching to rider mode" : "Switching to instructor mode"
-        title.font = .preferredFont(forTextStyle: .title2)
-        title.adjustsFontForContentSizeCategory = true
-        title.textAlignment = .center
-        title.numberOfLines = 0
-        title.translatesAutoresizingMaskIntoConstraints = false
-        screen.addSubview(title)
-        NSLayoutConstraint.activate([
-            title.centerYAnchor.constraint(equalTo: screen.centerYAnchor),
-            title.leadingAnchor.constraint(equalTo: screen.layoutMarginsGuide.leadingAnchor),
-            title.trailingAnchor.constraint(equalTo: screen.layoutMarginsGuide.trailingAnchor),
-        ])
+        // A screen reader goes to the title and says it, once.
+        let screen = SwitchingScreen(rider: rider, frame: view.bounds, textSize: textSize, appeared: announce)
         view.addSubview(screen)
         cover = screen
     }
