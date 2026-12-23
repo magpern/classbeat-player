@@ -75,7 +75,7 @@ final class PairedAgainTests: XCTestCase {
         let pairing = PairingService(
             origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: gate, store: storeA, ports: ports
         )
-        let intents = InstructorIntents(pairing: pairing, cache: cache, transport: gate)
+        let intents = InstructorIntents(pairing: pairing, cache: cache, transport: gate, work: HeldWork())
         pairing.load()
         backend.flush()
 
@@ -99,7 +99,7 @@ final class PairedAgainTests: XCTestCase {
 
         XCTAssertFalse(words.contains("expired"), "\(label): \(words)")
         XCTAssertNil(cache.docs[F.id(1)], label)
-        XCTAssertEqual(words.last, newSync ? "synced" : "syncing", label)
+        XCTAssertEqual(words.last, newSync ? "synced" : "waiting", label)
         if newSync { XCTAssertEqual(Array(cache.docs.keys), [F.id(3)], label) }
     }
 
@@ -128,7 +128,7 @@ final class PairedAgainTests: XCTestCase {
         if unpairFirst { rig.pairing.unpair() }
         rig.pair(tokenB, line: line)
         let first = rig.list()
-        XCTAssertEqual(F.status(first), "syncing", line: line)
+        XCTAssertEqual(F.status(first), "waiting", line: line)
         XCTAssertEqual(F.titles(first), kept, line: line)
         online = !offline
         var during: [String: Any]?
@@ -139,17 +139,17 @@ final class PairedAgainTests: XCTestCase {
         XCTAssertEqual(F.titles(during), after, line: line)
     }
 
-    func testTheSameAccountPairedAgainAfterExpiringStartsAtSyncingItsClassesKept() throws {
+    func testTheSameAccountPairedAgainAfterExpiringStartsAtWaitingItsClassesKept() throws {
         try check(Accounts.a, offline: false, kept: ["Alpha of A"], after: ["Alpha of A"])
         try check(Accounts.a, offline: true, kept: ["Alpha of A"], after: ["Alpha of A"])
     }
 
-    func testAnotherAccountAfterExpiringStartsAtSyncingWithNoneOfTheFirstsClasses() throws {
+    func testAnotherAccountAfterExpiringStartsAtWaitingWithNoneOfTheFirstsClasses() throws {
         try check(Accounts.b, offline: false, kept: [], after: ["Bravo of B"])
         try check(Accounts.b, offline: true, kept: [], after: [])
     }
 
-    func testUnpairedThenPairedAgainStartsAtSyncing() throws {
+    func testUnpairedThenPairedAgainStartsAtWaiting() throws {
         try check(Accounts.a, unpairFirst: true, offline: false, kept: [], after: ["Bravo of B"])
     }
 

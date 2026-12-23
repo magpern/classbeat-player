@@ -23,10 +23,16 @@ export interface Faults {
   readonly lasting: boolean;
 }
 
+/** The wait before a class whose asking failed is asked for again: its failures in a row, and when it is due. */
+export interface MendWait {
+  readonly failures: number;
+  readonly at: number;
+}
+
 /** `unavailable`: the cache could not be read; it is kept, and read again later. */
 export type Status = "unpaired" | "syncing" | "synced" | "offline" | "waiting" | "expired" | "unavailable";
 
-export type Applied = { readonly set: readonly [id: string, hash: string, publishedAt: string | null] } | { readonly drop: readonly string[] } | { readonly shed: readonly string[] } | { readonly cursor: number; readonly skipped: ReadonlySet<string> };
+export type Applied = { readonly set: readonly [id: string, hash: string, publishedAt: string | null] } | { readonly drop: readonly string[] } | { readonly shed: readonly string[] } | { readonly cursor: number; readonly skipped: ReadonlySet<string>; readonly again: ReadonlyMap<string, string | null> };
 export type Wait = { readonly for: "list" } | { readonly for: "fetch"; readonly id: string; readonly publishedAt: string | null } | { readonly for: "write"; readonly then: Applied };
 
 export interface Run {
@@ -34,6 +40,8 @@ export interface Run {
   readonly account: string;
   /** A full resync: the cursor is committed only at its end. */
   readonly full: boolean;
+  /** Asks only for damaged classes that are due, between two syncs: no page of changes is asked for. */
+  readonly mending: boolean;
   /** The cursor the current page was asked after. */
   readonly after: number;
   readonly page: { readonly cursor: number; readonly more: boolean } | null;
@@ -47,6 +55,8 @@ export interface Run {
   readonly asked: ReadonlySet<string>;
   /** The skip markers as this run last wrote them. */
   readonly markers: ReadonlySet<string>;
+  /** Which of them are asked for again, as this run last wrote it. */
+  readonly again: ReadonlyMap<string, string | null>;
   readonly wait: Wait;
 }
 
@@ -71,10 +81,22 @@ export interface SyncState {
    */
   readonly notUpdated: ReadonlySet<string>;
   /**
+   * The skip markers whose class the server did not answer for (a 5xx, an answer that is not JSON): asked
+   * for by their id until it does. With the time the page gave, for the copy that comes. Each is in
+   * `notUpdated` too, and is written with it.
+   */
+  readonly again: ReadonlyMap<string, string | null>;
+  /**
    * The damaged classes: their file was read and is not the class that was kept. Never in `held`; the
    * file stays on disk as the mark. In the order they are asked for: one that could not be, goes last.
    */
   readonly damaged: ReadonlySet<string>;
+  /** Held classes whose file reads back as it was kept, and that the list still has no row for (class-list.ts). */
+  readonly hidden: ReadonlySet<string>;
+  /** The classes that wait on their own, by id, because their asking failed; none that a finished sync does not ask for by id. In memory only. */
+  readonly mends: ReadonlyMap<string, MendWait>;
+  /** When the next page of changes is due after a sync that went well; 0 when the last one did not. */
+  readonly listAt: number;
   /** What the last read of the list could not read, or null. */
   readonly faults: Faults | null;
   /** The last run ended because a write to the cache failed. */
@@ -100,4 +122,6 @@ export interface SyncState {
 export const EMPTY: ReadonlyMap<string, string> = new Map();
 export const NONE: ReadonlySet<string> = new Set();
 export const NO_STAMPS: ReadonlyMap<string, string> = new Map();
-export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, damaged: NONE, faults: null, unsaved: false, lasting: false, run: null, runs: 0, failures: 0, asks: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
+export const NO_AGAIN: ReadonlyMap<string, string | null> = new Map();
+export const NO_WAITS: ReadonlyMap<string, MendWait> = new Map();
+export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, again: NO_AGAIN, damaged: NONE, hidden: NONE, mends: NO_WAITS, listAt: 0, faults: null, unsaved: false, lasting: false, run: null, runs: 0, failures: 0, asks: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };

@@ -75,6 +75,8 @@ final class MemoryCache: ClassCache {
     var docs: [String: (hash: String, text: [UInt8])] = [:]
     /// The ids whose file is damaged.
     var damaged: Set<String> = []
+    /// Makes the commit that stores this id's marker throw: the app stopping right before it.
+    var failsMarking: String?
     var position = 0
     var skippedIds: Set<String> = []
     var fails = false
@@ -95,12 +97,16 @@ final class MemoryCache: ClassCache {
     }
 
     func cursor() throws -> Int { position }
+    func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
+        for (id, doc) in docs { visit(id, .whole(doc.text, StrictJson.parse(doc.text) ?? NSNull())) }
+        for id in damaged { visit(id, .damaged) }
+    }
     func held() throws -> [String: String?] {
         var out: [String: String?] = docs.mapValues { $0.hash }
         for id in damaged { out.updateValue(nil, forKey: id) }
         return out
     }
-    func document(_ id: String) throws -> [UInt8]? { docs[id]?.text }
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { docs[id].map { (text: $0.text, document: StrictJson.parse($0.text) ?? NSNull()) } }
     func skipped() throws -> Set<String> { skippedIds }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {
@@ -120,6 +126,7 @@ final class MemoryCache: ClassCache {
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws {
         try mine(account)
         if fails || failsCommit { throw Full() }
+        if let id = failsMarking, skipped.contains(id) { throw Full() }
         position = cursor
         skippedIds = skipped
     }
@@ -192,6 +199,10 @@ final class ClassRig {
     private(set) var cache: ClassCache!
     private(set) var pairing: PairingService!
     private(set) var intents: InstructorIntents!
+    /// Kept across launches, as the phone's one queue is.
+    let work = HeldWork()
+    /// Stands in for the disk; the real one unless a test gives another.
+    var flush: (URL) throws -> Void = DiskFlush.flush
 
     init(_ store: FakeStore, cache: ClassCache? = nil) throws {
         base = try CacheBase()
@@ -201,17 +212,19 @@ final class ClassRig {
 
     /// Starts the app; `flush` false leaves the start's own device check unanswered.
     func launch(flush: Bool = true) {
-        let made = given ?? FileClassCache(folder: base.folder) { [unowned self] file in try self.delete(file) }
+        let made = given ?? FileClassCache(
+            folder: base.folder, flush: { [unowned self] url in try self.flush(url) }, delete: { [unowned self] file in try self.delete(file) }
+        )
         let backend = FakeBackend(), ports = FakePorts()
         backend.route = { [unowned self] request in self.route(request) }
-        ports.forgets = { [unowned self] in if self.forgets { try? made.clear() } }
+        ports.forgets = { [unowned self] in if self.forgets { self.work.now { try? made.clear() } } }
         self.backend = backend
         self.ports = ports
         cache = made
         pairing = PairingService(
             origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: backend, store: store, ports: ports
         )
-        intents = InstructorIntents(pairing: pairing, cache: made, transport: backend)
+        intents = InstructorIntents(pairing: pairing, cache: WatchedCache(made, work), transport: backend, work: work)
         pairing.load()
         if flush { backend.flush() }
     }
@@ -259,6 +272,12 @@ final class ClassRig {
         ports.fireNext()
         backend.flush()
         XCTAssertEqual(pairing.credential()?.token, token, file: file, line: line)
+    }
+
+    /// Puts a folder in the file's place: it is there, and cannot be read as a file.
+    func makeUnreadable(_ file: URL) throws {
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
     }
 
     var storedId: String? { store.text.flatMap { PairingRecord.parse($0, allowLoopbackHttp: false) }?.accountId }

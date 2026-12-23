@@ -10,6 +10,18 @@ interface ClassCache {
     /** A write named an account the cache is not bound to. Nothing was written. Carries no id. */
     class NotThisAccount : IllegalStateException("not this account's cache")
 
+    /** What one class file was when it was read just now. */
+    sealed class Saved {
+        /** The class as it was stored: canonical JSON text. */
+        class Whole(val text: String) : Saved()
+
+        /** It was read, and it is not that any more. */
+        object Damaged : Saved()
+
+        /** It could not be read, so nothing is known about it, stored for it or deleted (issue #1179). */
+        object Unread : Saved()
+    }
+
     /**
      * Makes the cache [account]'s. Called with the current pairing's account id before anything is
      * read, served or synced. A cache of another account, or of none on record, is wiped first
@@ -21,9 +33,15 @@ interface ClassCache {
     fun cursor(): Long
 
     /**
+     * Reads every class file once and gives [visit] its id and what it is. Every one is given, so that
+     * the list can account for each. Throws when the files are there and cannot be listed.
+     */
+    fun eachSaved(visit: (String, Saved) -> Unit)
+
+    /**
      * Every class held, by id, with the content hash of its stored document; null for one whose file is
      * damaged. That file stays, never served, until the class is fetched again ([put]) or removed: it is
-     * the trace that a class is missing here (issue #1184).
+     * the trace that a class is missing here (issue #1184). One whose file cannot be read is left out.
      */
     fun held(): Map<String, String?>
 

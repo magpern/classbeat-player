@@ -7,7 +7,7 @@ import Capacitor
 // The running shell, as the hosted test app launched it (issue #894).
 final class ShellTests: XCTestCase {
     private func shell() throws -> ShellViewController {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(Patience.seconds)
         while Date() < deadline {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             let roots = scenes.flatMap { $0.windows }.compactMap { $0.rootViewController as? ShellViewController }
@@ -76,7 +76,7 @@ final class ShellTests: XCTestCase {
     /// The shell once rider mode's start page is up (the app opens through the blank page).
     private func riderShell() throws -> ShellViewController {
         let shell = try shell()
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(Patience.seconds)
         while Date() < deadline, !(shell.mode == .rider && shell.webView?.url?.path == "/rider.html") {
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         }

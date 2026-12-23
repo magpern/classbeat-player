@@ -43,7 +43,10 @@ const BRIDGE = `
     nativePromise: (plugin, method, options) => {
       window.__native.push([plugin, method, options ?? null]);
       if (!(method in window.__answers)) return new Promise(() => {});
-      return Promise.resolve(JSON.parse(JSON.stringify(window.__answers[method])));
+      // A method a test holds is answered when the test releases it, with the answer of that moment.
+      const answer = () => JSON.parse(JSON.stringify(window.__answers[method]));
+      if (window.__hold?.includes(method)) return new Promise((resolve) => (window.__held ??= []).push(() => resolve(answer())));
+      return Promise.resolve(answer());
     },
   };
 `;
@@ -86,6 +89,17 @@ export async function openPhonePage(browser: Browser, dir: string, path: string,
     close: () => context.close(),
   };
 }
+
+/**
+ * Lets every answer already due be shown. By a message and never a timer: the page's clock is paused, so
+ * `setTimeout(…, 0)` fires only if it is asked for soon enough after the load, and on a slow machine never.
+ */
+export const settle = (page: Page): Promise<unknown> =>
+  page.evaluate(() => new Promise((r) => {
+    const c = new MessageChannel();
+    c.port1.onmessage = () => r(null);
+    c.port2.postMessage(0);
+  }));
 
 /** Saves a picture of the page as screenshots/<name>.png. */
 export async function shoot(page: Page, name: string): Promise<void> {

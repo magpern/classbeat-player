@@ -101,6 +101,9 @@ const MUTATIONS: Mutation[] = [
   ["another body", TRANSPORT, "var out = URLRequest(url: url,", "var out = URLRequest(url: other,", false],
   ["another body", TRANSPORT, "min(request.maxBodyBytes, TransportContract.maxBodyBytes)", "request.maxBodyBytes", false],
   ["another body", TRANSPORT, "            self?.finish(.unreachable)\n", "", false],
+  // Each limit on time, by itself: the XCTest cannot tell which one ended a call (#1183).
+  ["another body", TRANSPORT, "timeoutInterval: Double(timeoutMs) / 1000)", "timeoutInterval: 600)", false],
+  ["another body", TRANSPORT, "deadline: .now() + .milliseconds(timeoutMs))", "deadline: .now() + .milliseconds(600_000))", false],
   ["another body", TRANSPORT, "        if bytes.count + data.count > cap {", "        if false {", false],
   ["another body", TRANSPORT, "        self.answer = nil\n", "        dataTask.resume()\n", false],
   // A loosened certificate check: in the transport, by any of its ways, and in any other file.
@@ -127,6 +130,7 @@ const MUTATIONS: Mutation[] = [
   ["something kept", TRANSPORT, "configuration.urlCache = nil", "configuration.urlCache = .shared", false],
   ["something kept", TRANSPORT, "configuration.httpShouldSetCookies = false", "configuration.httpShouldSetCookies = true", false],
   ["something kept", TRANSPORT, "        configuration.urlCredentialStorage = nil\n", "", false],
+  ["something kept", TRANSPORT, "configuration.timeoutIntervalForRequest = Double(timeoutMs) / 1000", "configuration.timeoutIntervalForRequest = 600", false],
   ["something kept", TRANSPORT, "configuration.timeoutIntervalForResource = Double(timeoutMs) / 1000", "configuration.timeoutIntervalForResource = 600", false],
   // Made with something other than the build's own origin and limits, or by another file.
   ["made elsewhere", TRANSPORT, "timeoutMs: TransportContract.timeoutMs, standIns: []", "timeoutMs: 60_000, standIns: []", false],

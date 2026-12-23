@@ -22,7 +22,7 @@ import org.junit.Test
 
 /**
  * The pairing ran out and its sync ended "expired"; the phone is paired again (issue #1138). The word
- * belongs to the pairing it came from, so the new pairing starts at "syncing" at once, also for the same
+ * belongs to the pairing it came from, so the new pairing starts at "waiting" at once, also for the same
  * account, and the classes of that account stay. The real pairing, intents and sync over a fake backend.
  */
 class ExpiredThenPairedAgainTest {
@@ -92,7 +92,7 @@ class ExpiredThenPairedAgainTest {
         expired()
         pairAgain(account, unpairFirst)
         val first = list()
-        assertEquals("syncing", first["status"])
+        assertEquals("waiting", first["status"])
         assertEquals(kept, titles(first))
         online = !offline
         var during: Map<String, Any?>? = null
@@ -104,19 +104,19 @@ class ExpiredThenPairedAgainTest {
     }
 
     @Test
-    fun `the same account paired again after expiring starts at syncing, online`() = check(Accounts.A, false, false, listOf("Alpha"), listOf("Alpha"))
+    fun `the same account paired again after expiring starts at waiting, online`() = check(Accounts.A, false, false, listOf("Alpha"), listOf("Alpha"))
 
     @Test
-    fun `the same account paired again after expiring starts at syncing, offline, classes kept`() = check(Accounts.A, false, true, listOf("Alpha"), listOf("Alpha"))
+    fun `the same account paired again after expiring starts at waiting, offline, classes kept`() = check(Accounts.A, false, true, listOf("Alpha"), listOf("Alpha"))
 
     @Test
-    fun `another account after expiring starts at syncing with none of the first's classes, online`() = check(Accounts.B, false, false, emptyList(), listOf("Bravo"))
+    fun `another account after expiring starts at waiting with none of the first's classes, online`() = check(Accounts.B, false, false, emptyList(), listOf("Bravo"))
 
     @Test
-    fun `another account after expiring starts at syncing, offline`() = check(Accounts.B, false, true, emptyList(), emptyList())
+    fun `another account after expiring starts at waiting, offline`() = check(Accounts.B, false, true, emptyList(), emptyList())
 
     @Test
-    fun `unpaired then paired again starts at syncing`() = check(Accounts.A, true, false, emptyList(), listOf("Bravo"))
+    fun `unpaired then paired again starts at waiting`() = check(Accounts.A, true, false, emptyList(), listOf("Bravo"))
 
     @Test
     fun `a cancelled pair again keeps the state expired, also in a second pair again`() {

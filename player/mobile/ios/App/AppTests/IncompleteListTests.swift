@@ -92,7 +92,7 @@ final class IncompleteListTests: XCTestCase {
     }
 
     /// A class over the answer limit could not be loaded: the list says it is not complete. One answered with
-    /// no body is waited for: no cue, the sync's own word, and it is there after the next sync.
+    /// no body is waited for: the others are listed, the list is not complete, and the sync's own word stays.
     func testAClassOverTheLimitMakesTheListIncomplete() {
         pages[0] = F.page(5, false, F.change(F.id(1), 3, v2), F.change(F.id(2), 5, b))
         classes[F.id(1)] = FakeBackend.answered(nil)
@@ -100,7 +100,8 @@ final class IncompleteListTests: XCTestCase {
         rig.launch()
         let waiting = rig.sync()
         XCTAssertEqual(F.status(waiting), "waiting")
-        XCTAssertNil(F.incomplete(waiting))
+        XCTAssertEqual(F.titles(waiting), ["Bravo"])
+        XCTAssertEqual(F.incomplete(waiting), true)
         classes[F.id(1)] = FakeBackend.answered(TooLong())
         let list = rig.sync()
         XCTAssertEqual(F.status(list), "synced")

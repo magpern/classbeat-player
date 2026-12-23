@@ -58,8 +58,8 @@ final class AccountIdTests: XCTestCase {
     func testAPhonePairedByAnEarlierVersionServesNothingUntilItKnowsItsAccountThenFetchesAgain() throws {
         try oldCache()
         rig.launch(flush: false)
-        // Before any answer: the ordinary first-sync state.
-        nothing(rig.list(), "syncing")
+        // Before any answer: the ordinary state while no sync runs.
+        nothing(rig.list(), "waiting")
         XCTAssertEqual(F.titles(rig.sync()), ["Alpha"])
         XCTAssertEqual(F.status(rig.list()), "synced")
         XCTAssertEqual(rig.storedId, Accounts.a)
@@ -77,7 +77,7 @@ final class AccountIdTests: XCTestCase {
         online = false
         for _ in 0..<2 {
             rig.launch()
-            nothing(rig.list(), "syncing")
+            nothing(rig.list(), "waiting")
             nothing(rig.sync(), "offline")
             nothing(rig.sync(), "offline")
             XCTAssertEqual(rig.classCalls, [], "only the device is asked for")
@@ -100,7 +100,7 @@ final class AccountIdTests: XCTestCase {
             rig.launch()
             for _ in 0..<2 {
                 rig.backend.requests = []
-                nothing(rig.sync(), "syncing")
+                nothing(rig.sync(), "waiting")
                 XCTAssertEqual(rig.backend.requests.map { $0.path }, ["/api/player/device"], label)
             }
             XCTAssertNil(rig.storedId, label)
@@ -131,7 +131,7 @@ final class AccountIdTests: XCTestCase {
         rig.launch(flush: false)
         XCTAssertEqual(F.titles(rig.list()), ["Alpha"])
         // A sync of the first id is running when the answer comes: it writes nothing more.
-        nothing(rig.sync(), "syncing")
+        nothing(rig.sync(), "waiting")
         XCTAssertEqual(rig.storedId, Accounts.b)
         XCTAssertFalse(rig.base.holds(F.id(1)))
         rig.backend.requests = []
@@ -152,7 +152,7 @@ final class AccountIdTests: XCTestCase {
             rig.recover()
             online = false
             rig.launch()
-            nothing(rig.list(), "syncing")
+            nothing(rig.list(), "waiting")
             online = true
         }
     }
@@ -186,7 +186,7 @@ final class AccountIdTests: XCTestCase {
             rig.recover()
             online = false
             rig.launch()
-            nothing(rig.list(), "syncing")
+            nothing(rig.list(), "waiting")
             online = true
             XCTAssertEqual(F.titles(rig.sync()), ["Alpha"])
             XCTAssertTrue(rig.classCalls[0].contains("after=0"))
@@ -203,7 +203,7 @@ final class AccountIdTests: XCTestCase {
         XCTAssertEqual(rig.store.text, oldRecord, "the pairing is not lost")
         online = false
         rig.launch()
-        nothing(rig.list(), "syncing")
+        nothing(rig.list(), "waiting")
         online = true
         rig.store.saves = true
         XCTAssertEqual(F.titles(rig.sync()), ["Alpha"])

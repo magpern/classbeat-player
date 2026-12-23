@@ -33,8 +33,18 @@ object ClassAnswers {
         /** Not a class to keep, or one over the answer limit: that class is skipped, its cached copy kept. */
         object Unusable : FetchResult()
 
+        /**
+         * An answer that cannot be read and may be about this one class: a server fault, or a body that is
+         * not a JSON object. The class is asked for again at the next sync, and the others go on (issue #1197).
+         */
+        data class Unreadable(val why: Refusal) : FetchResult()
+
+        /** An answer about the pairing, the connection or the rate: nothing more is asked for now. */
         data class Refused(val why: Refusal) : FetchResult()
     }
+
+    /** Statuses that say nothing of the class asked for: the token's, and the rate limit. */
+    private val NOT_THE_CLASS = setOf(401, 403, 429)
 
     const val PAGE_MAX = 500
     private const val MAX_SOURCE = 10_000
@@ -113,13 +123,14 @@ object ClassAnswers {
      * sha256 over RFC 8785 JSON) is the one the answer states. Checked here, in native code, so the
      * web view never gets a class whose hash was not checked. An answer over the transport's limit is a
      * class that could not be loaded, and the ones after it still are (issue #1177). One with no body, or
-     * a body that is not a JSON object, says nothing of the class: the sync stops there and asks again.
+     * a body that is not a JSON object, says nothing of the class: it is asked for again, after the others.
      */
     fun parseClass(a: HttpAnswer, id: String): FetchResult {
         if (a is HttpAnswer.Http && a.status == 404 && only(a.body, setOf("error"))?.get("error") == "not_found") return FetchResult.NotFound
-        if (a !is HttpAnswer.Http || a.status != 200) return FetchResult.Refused(refusal(a))
+        if (a !is HttpAnswer.Http || a.status in NOT_THE_CLASS) return FetchResult.Refused(refusal(a))
+        if (a.status != 200) return FetchResult.Unreadable(refusal(a))
         if (a.body === TooLong) return FetchResult.Unusable
-        if (a.body !is Map<*, *>) return FetchResult.Refused(Refusal.UNEXPECTED)
+        if (a.body !is Map<*, *>) return FetchResult.Unreadable(Refusal.UNEXPECTED)
         val body = only(a.body, CLASS_KEYS) ?: return FetchResult.Unusable
         val hash = body["content_hash"] as? String
         val document = body["document"] as? Map<*, *>

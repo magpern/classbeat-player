@@ -142,9 +142,10 @@ intents** with checked arguments and answers, never a general channel. In partic
   *As built (#666):* rider mode has "join", "open", "receive" and "leave". "Send the rider's
   message" is not built: in PL8 a rider sends only its `hello` (ADR 0007). The intent comes with
   the first rider message the web view builds, with its own argument test.
-  *As built (2026-12-23):* on Android these intents have no real transport behind them: the app
-  wires `OfflineRiderTransport`, so no join reaches a server. The connection is approved (section 8)
-  and not built (#1171).
+  *As built (#1171, 2026-12-23):* on Android, when the build is given an HTTPS
+  backend origin, the app wires `LiveRiderTransport` over the socket of section 8. As committed, no
+  build has one: the release origin is empty and the debug origin is loopback over http, so both
+  wire `OfflineRiderTransport` and no join reaches a server.
 - Every intent has a test that rejects unexpected arguments.
 
 ### 4. The web view is locked down
@@ -188,6 +189,20 @@ intents** with checked arguments and answers, never a general channel. In partic
 
 - *As built (#1137):* the class cache, cursor and markers are bound to the account's stable id
   (ADR 0002, section 6).
+- *As built (#1179, #1197, #1201; the same on iOS):* every class file and every marker is either a
+  row or the reason for "List incomplete".
+  - A file that cannot be read is not marked, deleted or asked for because of that. If none can be
+    read, or the class folder or the state file cannot, the list is "could not be read".
+  - An answer that may be about one class (a 5xx, another 4xx, no body, not a JSON object) marks that
+    class as missing and keeps the cursor before its page. The others are fetched, and the sync ends
+    as "Sync is waiting". While a class stays unanswered, each sync repeats the pages from there. A
+    damaged class that is asked for again by its id is marked already and has no page: its mark stays.
+  - A 401, 403, 429 or no connection (a timeout or a redirect counts) stops the sync at once.
+  - A marker is stored before a damaged file is removed.
+  - The page syncs on load, after a new pairing and on coming to the front. The last is at most once a
+    minute and never while a sync is unanswered or a class plays. It reads the list each time.
+  - The status is "Syncing" only while a sync runs, and "Sync is waiting" until one has settled.
+  - A class of an unknown major version of the format is listed as needing a newer version.
 - Pairing is the desktop's (ADR 0002, pairing): the app shows a code, the instructor approves it
   on the site while signed in with classbeat (ADR 0010). That sign-in happens in the system
   browser or a Custom Tab, never in the app's own web view.
@@ -256,7 +271,31 @@ only additions; no existing check is loosened.
   else. The web view
   still blocks network loads. No app Kotlin file may loosen certificate or hostname checks, and
   only `MainActivity.kt` constructs the transport.
-  The second file, for rider mode's connection, is approved and not built (#1171).
+  As built (#1171): `rider/RiderSocket.kt` is the second and last Kotlin file on the network. It
+  opens one WebSocket on the platform's `SSLSocket`, to `/api/live/ws` on the HTTPS origin fixed in
+  the build, over TLS in debug builds too. It keeps the system's certificate checks and switches the
+  host name check on. Any answer but a correct 101 is refused, redirects included. There is no
+  extension, subprotocol or new dependency: Android has no WebSocket of its own, and the libraries
+  looked at (Java-WebSocket, OkHttp) add a supplier and give less control over limits or logging.
+  - The host's addresses are tried in turn, each with an equal share of the time left, inside one
+    limit of 10 s for the whole opening. The certificate and name checks are made in full at each,
+    and nothing is sent before they pass. A name lookup cannot be interrupted, but nothing connects
+    after the limit or after leaving. A system proxy is not used.
+  - `RiderHandshake.kt` and `RiderFrames.kt` hold the rules and have no network: a head of at most
+    8 KiB, a message of at most 64 KiB in at most 256 parts, and any protocol error ends the link. At
+    most 8 texts and pongs wait to go out; a close and the end always go in, so both threads end with
+    the link.
+  - A link that is quiet for 10 s while the instructor is in is lost. In the background the link is
+    closed; the token stays in memory. The join is a fixed call through `BackendTransport.kt`, and
+    `hello` is the only message a rider sends.
+  - Guards: `kotlin-network.ts` lists by file every network, socket, `java.security` and system-call
+    class that Kotlin may name. `kotlin-process.ts` refuses the listed forms of output and of
+    changing the process's defaults in every app source, with one whole line of `BridgeLockdown.kt`
+    excepted, and pins the way from the build's origin to the two transports.
+    `rider-socket-rules.test.ts` pins the socket's connection, its request, its one maker
+    (`MainActivity.kt`), what goes out, and what each rider file uses.
+  - One test class runs the socket, against loopback servers only. No device and no real backend has
+    been tried.
 - **Spotify's media session (#653).** `SpotifySessionReader.kt` may name only the media-session
   types it reads (the session manager, `MediaController`, `MediaMetadata`, `PlaybackState` and its
   `TransportControls`) and the package `com.spotify.music`. Everything else stays banned in that

@@ -125,7 +125,7 @@ Only a real device and a real backend can show these, and none has been tried:
 - a lost network, a change from Wi-Fi to mobile, the lock screen and a return from the background;
 - a server with an untrusted certificate is refused.
 
-The Android app's rider connection is approved and not built (#1171).
+The Android app has the same connection (#1171; ADR 0011, section 8).
 
 *(As built, #1133, 2026-12-23.)* Class sync exists and uses the same transport file. The cache
 belongs to one account: a state file holds the account id of the contract, the cursor and the
@@ -133,11 +133,16 @@ markers, and every read and write is checked against the paired account. When th
 the pairing ends, the state file is deleted first and the classes after it, so a wipe that is cut
 short leaves nothing that can be served, and the next sync starts from the beginning. Class files are
 readable only while the phone is unlocked, and the folder is left out of backups (section 3). A class
-over 64 KiB is skipped and the list says that it is incomplete; an answer that cannot be read ends
-the sync there, the list says "Sync is waiting", and the next sync asks again (when the page loads or
-after a new pairing). Only `FileClassCache.swift` may read or write class files, and an
-allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). Open: reading off the main
-thread and an explicit flush to disk (#1185).
+over 64 KiB is skipped and the list says that it is incomplete; an unreadable
+answer about one class marks it as missing and keeps the cursor before its page. The other classes
+are still fetched, the list says "Sync is waiting", and each later sync asks again: on load, after a
+new pairing, or on coming to the front, at most once a minute. A 401, 403, 429 or no connection stops
+the sync (#1197; ADR 0011, section 5). One class file that cannot be read does not fail the sync, nor
+the list while another can be read. On a locked phone the state file cannot be read, so the list says "could not be read" and
+comes back at the next read after unlocking (#1179). Only `FileClassCache.swift` may read or write class files, and an
+allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). A damaged class file is
+kept as the mark, the list says that it is incomplete, and the next sync asks for the class again
+(#1184, #1191). Open: reading off the main thread and an explicit flush to disk (#1185).
 
 ### 5. The music: the manual clock
 

@@ -94,6 +94,9 @@ export const KT_BACKEND = ["android", "app", "src", "main", "kotlin", "org", "cl
 export const KT_FOLLOW = [...KT_BACKEND.slice(0, -1), "follow"];
 export const BACKEND_TRANSPORT = join(...KT_BACKEND, "BackendTransport.kt");
 export const SESSION_READER = join(...KT_FOLLOW, "SpotifySessionReader.kt");
+export const KT_RIDER = [...KT_BACKEND.slice(0, -1), "rider"];
+export const RIDER_SOCKET = join(...KT_RIDER, "RiderSocket.kt");
+export const RIDER_HANDSHAKE = join(...KT_RIDER, "RiderHandshake.kt");
 export const MAIN_ACTIVITY = join(...KT_BACKEND.slice(0, -1), "MainActivity.kt");
 
 /**

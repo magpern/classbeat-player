@@ -71,7 +71,7 @@ choice, no zone profile, no rider data, no ranking (rule 13).
    instructor.
 4. **Open a class file.**
 5. **The filter** (from eight classes) and the count; hidden while the file-error plate is shown
-   at 1000×720, so five rows stay whole.
+   at 1000×720, so five rows stay whole (four beside the incomplete line, L3).
 
 Items 1 to 4 are visible at once in every state with classes, at every size below. Nothing in
 the window is behind a menu.
@@ -104,7 +104,7 @@ wide, centred; side padding 32 px; vertical order is fixed.
 |---|---|---|
 | 1920×1080 | As drawn; column 1280 px, centred | 11 / 10 |
 | 1280×800 | As drawn | 7 / 6 |
-| 1000×720 (the player's default window less its title bar, and the smallest) | As drawn | 6 / 5; 5 rows is the minimum when a plate is shown (expired, file error) |
+| 1000×720 (the player's default window less its title bar, and the smallest) | As drawn | 6 / 5; 5 rows is the minimum when a plate is shown (expired, file error), 4 with the file-error plate and the incomplete line |
 
 The class list keeps the presenter's minimum window size, 1000×720, because both use the same
 window; nothing smaller is a design size. The shell sets that minimum (#123, merged in #126).
@@ -113,7 +113,7 @@ window; nothing smaller is a design size. The shell sets that minimum (#123, mer
 |---|---|---|
 | Header | "Classes" (Big Shoulders 800, 40 px), the count in grey, "Settings" (Ctrl+, or Cmd+,) and "Open a class file…", each with its shortcut | "Settings" is absent, not disabled, while a class is open ([updates.md](updates.md), "The class gate"); the rest always there; the count is the number of cached classes, or "1 class" |
 | Status | A marker and one line of words, a grey detail line; or a white plate with a button | See "States" |
-| Filter | A text field and, once typed in, "n of N" | Only from 8 classes; absent otherwise; hidden while the file-error plate is shown at 1000×720, so five rows stay whole |
+| Filter | A text field and, once typed in, "n of N" | Only from 8 classes; absent otherwise; hidden while the file-error plate is shown at 1000×720, so five rows stay whole (four beside the incomplete line, L3) |
 | List header | "Class", "Length", "Updated" in grey 14 px | Fixed, outside the scrolling region |
 | List | Rows, sorted by title A to Z | The only region that scrolls (always-visible scroll bar, `scrollbar-width: auto`) |
 | Footer | The selected class's title (at most two lines, then an ellipsis; the full title is in its row) and the Start button | Fixed; absent where there is no list |
@@ -168,9 +168,9 @@ states that need the instructor (the system's only alert form, as on the room sc
 |---|---|---|---|---|
 | Up to date | `status: synced` | Filled circle, "Up to date" (the class list is in sync; it says nothing about the player's own version, which the update notice reports separately, [updates.md](updates.md)), detail "Paired as *email*, “*device*”" (the device name only when there is one) | List, footer | [synced](mockups/class-list-synced.html) |
 | Syncing, with classes | `status: syncing`, `classes > 0` | Hollow circle, "Syncing", detail "Checking for new and changed classes" | List, footer: classes start while syncing | [syncing](mockups/class-list-syncing.html) |
-| First sync | `status: syncing`, `classes: 0` | Hollow circle, "Syncing", detail "Paired as *email*, “*device*”" | Panel "Getting your classes" | [first sync](mockups/class-list-first-sync.html) |
+| First sync | `status: syncing`, `classes: 0`, the list is complete and no sync has had a result since the app started or was paired ("A sync moves nothing") | Hollow circle, "Syncing", detail "Paired as *email*, “*device*”" | Panel "Getting your classes" | [first sync](mockups/class-list-first-sync.html) |
 | Offline | `status: offline` | Hollow square, "Offline", detail "Showing the classes saved on this computer. Trying again later." (with no class listed the first sentence changes, see "Saved classes in a status line"). Not a plate: offline is a normal state (plan, "Offline") | List, footer; with none, the panel of the list | [offline](mockups/class-list-offline.html), [no classes](mockups/class-list-offline-empty.html), [no classes, incomplete](mockups/class-list-offline-incomplete-empty.html) |
-| Refused or failing | `status: waiting` (a 429 with its Retry-After, a 5xx, or an answer the player does not understand) | Hollow square, "Sync is waiting", detail "The server is busy or not answering well. Trying again later. Saved classes still play." (with no class listed the last sentence goes, see "Saved classes in a status line"). No number of seconds is shown | List, footer; with none, the panel of the list | [waiting](mockups/class-list-waiting.html), [no classes](mockups/class-list-waiting-empty.html) |
+| Refused or failing | `status: waiting` (a 429 with its Retry-After, a 5xx, or an answer the player does not understand). Also, on the desktop, after a sync that otherwise went well while a class is not answered for (#1208) | Hollow square, "Sync is waiting", detail "The server is busy or not answering well. Trying again later. Saved classes still play." (with no class listed the last sentence goes, see "Saved classes in a status line"). No number of seconds is shown | List, footer; with none, the panel of the list | [waiting](mockups/class-list-waiting.html), [no classes](mockups/class-list-waiting-empty.html) |
 | A class could not be saved | `status: waiting` because the sync's last write to disk failed ("A class that could not be saved") | Hollow square, "Sync is waiting", detail "The classes could not be saved on this computer. Trying again later." | List, footer; with none, the panel of the list | None: the look of "Refused or failing" |
 | Saved classes cannot be read | `status: unavailable` (a local disk fault reading the cache; the files are kept and the read is retried with the fault backoff, #121); `classes: 0`. Also after the load, when the folder or every class file cannot be read ("A class file that cannot be read on the desktop") | **Plate** "The saved classes could not be read", detail "They are still on this computer. Trying again soon. You can still open a class file." | Panel "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works. It never says "no classes" or offers pairing: the classes are there | [unavailable](mockups/class-list-unavailable.html) |
 | Saved classes cannot be reached (lasting) | `status: unavailable` with `SyncView.unavailable: "lasting"`: the read failed with a fault that reading again finds unchanged (`ENOTDIR`, `EISDIR`; `core/sync/fault-policy.ts`), shown from the first failed read; the read is still retried; `classes: 0` | **Plate** "The saved classes cannot be reached", detail "They are still on this computer, but the player cannot reach them. Restart the app; if it keeps happening, reinstall it." | Same panel as above: "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works | unavailable-lasting (screenshot state) |
@@ -180,15 +180,15 @@ states that need the instructor (the system's only alert form, as on the room sc
 | Pairing | `PairingView.waiting` | Hollow circle, "Waiting for the code to be confirmed on the website", detail "The pairing page was opened in your browser" | The code at 76 px (it is typed on another device), the page address, three steps, "The code runs out in m:ss" from `secondsLeft`, "Open the page again", Cancel (Esc) | [pairing](mockups/class-list-pairing.html) |
 | Unpaired on the website | `PairingView.unpaired` with `message` (`revoked_on_site`, or any other `NOTICE_TEXT`) | **Plate** with the notice text verbatim from `NOTICE_TEXT`; for `revoked_on_site` and `unpaired` a detail "The classes saved here were removed." | Panel "Pair this computer to get your classes", primary "Pair this computer" | [revoked](mockups/class-list-revoked.html) |
 | Cache being wiped | `wipePending` | Hollow circle, "Clearing the saved classes", detail "This computer was unpaired. The classes saved here are being removed." | Panel "One moment": "Nothing can start until this is done. You can still open a class file." No list, no Start, no pairing button until it is done | [wiping](mockups/class-list-wiping.html) |
-| Empty | `status: synced`, `classes: 0` | As "Up to date" | Panel "No classes yet": "Classes you send to the player appear here." and, only while the status is "Up to date", "The list checks again every 5 minutes." (`SYNC_EVERY_MS`, see "Saved classes in a status line"), "Open a class file…" | [empty](mockups/class-list-empty.html) |
+| Empty | `status: synced`, `classes: 0` | As "Up to date" | Panel "No classes yet": "Classes you send to the player appear here." and, only under "Up to date" and during a sync that began from it, "The list checks again every 5 minutes." (`SYNC_EVERY_MS`, see "Saved classes in a status line"), "Open a class file…". It stays while a later sync runs ("A sync moves nothing") | [empty](mockups/class-list-empty.html) |
 | Long list | `classes ≥ 8` | As the state of the sync | Filter, scrolling list, a scroll bar that is always visible | [long list](mockups/class-list-long-list.html) |
 | Filter with no match | filter text, no rows | unchanged | Panel "No class matches “*text*”": "Check the spelling, or press Esc to clear the filter." | [no match](mockups/class-list-no-match.html) |
 | Long titles | 80-character titles, wide capitals, one unbroken word | unchanged | Rows grow to the lines they need; footer clamps to two lines | [long titles](mockups/class-list-long-titles.html) |
 | Class playing | `SyncView.pinned` is set | As the state of the sync | The pinned row, in its own A to Z place, marked "Playing now" and carrying the bar and outline of the selection (it is not moved to the top), with "Newer version after this class" when `after: "newer"` or "Removed: plays to the end" when `after: "removed"`; every other row greyed (light-2) and not startable; the footer button reads "Back to the class" and the line under the title "Other classes can start when this one has ended" | [class playing](mockups/class-list-pinned-newer.html) |
-| Class could not be updated | The server answered `unusable` for the class (#113) and a verified copy of it is cached: it is skipped, the older copy stays and nothing is marked newer. The cue is kept across a restart (see "Data") | Unchanged ("Up to date": sync itself went well) | That row's second line carries the outlined tag "Could not be updated: older copy shown"; the class still starts, as the copy it is. The tag goes when a later sync keeps a verified version of that class, or the server removes it, or the cache is wiped, unpaired or changes account. It does not go on an empty change page, nor on a restart. No ranking, no rider data, no count of failures | [not updated](mockups/class-list-not-updated.html) |
+| Class could not be updated | The server answered `unusable` for the class (#113) and a verified copy of it is cached: it is skipped, the older copy stays and nothing is marked newer. The cue is kept across a restart (see "Data"). On the desktop also while the server does not answer for the class (#1208) | As the sync leaves it: "Up to date", or on the desktop "Sync is waiting" while the server does not answer for the class | That row's second line carries the outlined tag "Could not be updated: older copy shown"; the class still starts, as the copy it is. The tag goes when a later sync keeps a verified version of that class, or the server removes it, or the cache is wiped, unpaired or changes account. It does not go on an empty change page, nor on a restart. No ranking, no rider data, no count of failures | [not updated](mockups/class-list-not-updated.html) |
 | List incomplete, with classes | A class the server returned was rejected as `unusable` and **no verified copy of it is cached**, or a saved class is damaged ("A damaged saved class"), or on the desktop its file could not be read after the load ("A class file that cannot be read on the desktop"), and at least one row is listed. Which words show depends on the status, see "A list that is incomplete" | With status "synced": hollow square, **"List incomplete"**, detail "Not every class could be loaded. The classes shown still play.", in place of "Up to date". With any other status the status line keeps its own words and the same line sits under it | The rows, footer and Start exactly as without it. No row, tag, title, id or count stands for the class that failed | [incomplete](mockups/class-list-incomplete.html), [with offline](mockups/class-list-incomplete-offline.html) |
-| List incomplete, no classes | As above, and no row is listed, and the status is not "syncing" | Status "synced": hollow square, **"List incomplete"**, detail "Paired as *email*, “*device*”". Any other status keeps its own words, with no second line | Panel **"The class list is incomplete"**: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." and "Open a class file…". It takes the place of "No classes yet", which is only for a list that is empty and complete | [incomplete, no classes](mockups/class-list-incomplete-empty.html) |
-| Class needs a newer player | The class has a music source or a format major this player does not know (#917, #931; the same tests that stop the class playing, so the list never offers what Start cannot do) | Unchanged ("Up to date") | That row's meta line (the second line, where the source and song count usually are) reads "This class needs a newer version of the player", in the same 16 px light-2 type, with no tag and no marker. The row stays selectable and keeps its title, length and date. When it is selected, the footer detail reads the same sentence and Start is disabled (see "A class that needs a newer player"). Nothing else on the screen changes | [needs newer](mockups/class-list-needs-newer.html) |
+| List incomplete, no classes | As above, and no row is listed. While a sync runs the status line says "Syncing" and the panel stays ("A sync moves nothing") | Status "synced": hollow square, **"List incomplete"**, detail "Paired as *email*, “*device*”". Any other status keeps its own words, with no second line | Panel **"The class list is incomplete"**: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." and "Open a class file…". It takes the place of "No classes yet", which is only for a list that is empty and complete | [incomplete, no classes](mockups/class-list-incomplete-empty.html) |
+| Class needs a newer player | The class has a music source or a format major this player does not know (#917, #931; the same tests that stop the class playing, so the list never offers what Start cannot do) | As the sync leaves it; this state changes nothing there | That row's meta line (the second line, where the source and song count usually are) reads "This class needs a newer version of the player", in the same 16 px light-2 type, with no tag and no marker. The row stays selectable and keeps its title, length and date. When it is selected, the footer detail reads the same sentence and Start is disabled (see "A class that needs a newer player"). Nothing else on the screen changes | [needs newer](mockups/class-list-needs-newer.html) |
 | Class file not opened | a failed read | A **second plate** under the status: the message (`INVALID_MESSAGE`, `NOT_JSON_MESSAGE`, `TOO_LARGE_MESSAGE` or `NEWER_VERSION_MESSAGE`), the file's name, up to five `details` lines, "Close" (Esc) | The list as it was | [file error](mockups/class-list-file-error.html) |
 
 Notes on the states:
@@ -217,7 +217,7 @@ shows nothing):
 | Status | With rows | No rows |
 |---|---|---|
 | synced | Status line "List incomplete", detail "Not every class could be loaded. The classes shown still play." | Status line "List incomplete", detail "Paired as …"; panel "The class list is incomplete" |
-| syncing | "Syncing" as it is; second line "List incomplete" with the rows detail | "Syncing" and the panel "Getting your classes", exactly as without the state; **no cue at all**; the marker is kept, and the cue appears when the sync settles |
+| syncing | "Syncing" as it is; second line "List incomplete" with the rows detail | "Syncing" and the panel "The class list is incomplete", which stays until the sync has a result ("A sync moves nothing") |
 | offline, waiting | Own status line; second line with the rows detail | Own status line; panel "The class list is incomplete"; no second line |
 | expired | The plate in its place; second line under it with the rows detail | The plate (its detail with no rows: "A pairing that ran out"); panel "The class list is incomplete"; no second line |
 
@@ -228,9 +228,11 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   placeholder or dimmed row; no count of failures, so the words say "not every" and never "a class"
   or "2 classes". The header count stays the number of cached classes.
 - **Second line.** The same marker, a 20 px bold line and a 16 px detail as the status line, 6 px
-  under it. At 1000×720 with a plate it takes the plate's budget: five whole rows remain (L3).
+  under it. At 1000×720 with a plate it takes the plate's budget: at least five whole rows remain, and four
+  where the file-error plate is shown as well (L3).
 - **Placement.** Status line and panel sit where the states they replace sit at 1920×1080, 1280×800
-  and 1000×720. With rows nothing else moves.
+  and 1000×720. With rows the second line has its place in every status while the state lasts ("A sync
+  moves nothing").
 - **Focus.** Initial focus follows the existing rule: the list with rows; with none, the panel's
   button "Open a class file…". The state never takes the focus.
 - **Screen reader.** The status line is in the polite live region (`role="status"`), so "List
@@ -238,10 +240,45 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   until it ends; the second line is in the same region. The marker is `aria-hidden`. The panel's
   heading is a level 2 heading and its text an ordinary paragraph; nothing is `role="alert"`. When
   the state ends the region says the new status ("Up to date"), once.
+- **Screen reader, with no rows.** With a status that keeps its own words (offline, waiting, a pairing
+  that ran out), the region says those words and then the same sentence, once ("Offline. List
+  incomplete. Not every class could be loaded."; with the plate, its heading first), and after that
+  the status words alone. A sync at the app's start over an incomplete list with no rows says both,
+  once: "List incomplete. Not every class could be loaded. Syncing." No new words. The desktop does
+  not do this today with no rows, at the app's start or later: #1213 AC3. The phones do once a
+  sync has ended; during any sync with no rows the line is still hidden: #1209 AC5.
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
   change. An empty change page does not clear it, and neither does a restart (see "Data"). For a class
   file that could not be read on the desktop it also clears at the first read of the list that reads it.
+
+### A sync moves nothing
+
+**A sync that starts or ends moves no key, filter or row**, on the desktop and on both phones. What
+its result changes may move things: a row that arrives, changes or goes, the list becoming or ceasing
+to be incomplete, or a plate that now needs the instructor (the pairing ran out, the saved classes
+cannot be read).
+
+| Rule | Desktop | Phones |
+|---|---|---|
+| With rows, while the list is incomplete, the second line keeps its place in every status, with or without text | Under the status line. With "Up to date" replaced by "List incomplete" the place is empty; while syncing it holds the second line. It is exactly as tall as that line, shows nothing, and a screen reader skips it ([mock-up](mockups/class-list-incomplete.html)). **Today** the rows move down at each sync's start: #1213 AC1 | **Today** already so: the detail line holds the same words before, during and after |
+| With no rows, the cue stays while a sync runs | The panel "The class list is incomplete" stays, with its key, until the result, and the header keeps the count it had before the sync. Also at the app's start, when what is saved is incomplete. **Today** "Getting your classes" takes its place: #1213 AC2 | The no-classes detail line stays, so the rider-mode key does not move. **Today** it is hidden while syncing: #1209 AC5 |
+| With no rows and a complete list, the last result's panel stays while a sync runs | "No classes yet" stays as it was, with its sentences ("checks again every 5 minutes" too, where the sync began from "Up to date"), its key and the header count. "Getting your classes" is only for a sync with no result before it since the app started or was paired. **Today** it takes the panel's place at every sync: #1213 AC2 | No panel: nothing to do |
+| The key on the status row does not depend on the status words | No key there | "Unpair this phone" has its own full-width line under the words in **both** orientations ([mock-up](mockups/app-instructor-start.html)). **Today** only upright; sideways it moves as the words change: #1209 AC5 |
+| A plate that is shown stays while a sync runs | No sync runs while the pairing has run out | **Today** already so |
+
+Where a long email or device name makes "Paired as …" take two lines, the status line keeps that
+height while the sync runs.
+
+The second line's place is kept only while the list is incomplete. Kept always, it would cost a row in
+every list and leave four whole rows at 1000×720 beside the plates that leave five. So the rows move
+once when the list becomes incomplete and once when it is complete again. While the list is
+incomplete and the file-error plate is shown, at least four whole rows stay at 1000×720 (L3).
+
+**Checked by** screenshots before, during and after a sync, at each size of each app, for: rows and
+incomplete, rows and complete, no rows and incomplete, no rows and complete (#1213 AC4, #1209 AC5).
+Every key, the filter and every row has the same position in all three where the result changes
+nothing.
 
 ### A damaged saved class
 
@@ -249,6 +286,11 @@ A saved class is **damaged** when its file is read and is not the class that was
 parse, or it does not check out (on the desktop, the hash it was kept with). A file that cannot be
 read at all is not damaged: nothing was learned about it ("Classes that could not be read, on the
 phones"; "A class file that cannot be read on the desktop").
+
+**As built on the desktop** (#1208), a saved class also counts as damaged when its file is gone, is
+another version or names another account. It is found when the list is read or the class is opened; a
+class found at Start does not start, its row goes and the cue shows. Nothing watches the folder, and a
+file deleted or swapped while the app is closed is not noticed yet (#1214).
 
 **It counts as a class that could not be loaded**, on the desktop, Android and iOS alike:
 
@@ -262,6 +304,8 @@ phones"; "A class file that cannot be read on the desktop").
 - **The next sync asks for it again**, by its id, also when the change page is empty. The mark is kept
   across a restart. A sync that is offline, refused or stopped leaves the cue; a pairing that ran out
   asks only after "Pair again".
+  On the desktop a class whose asking fails waits on its own, 30 seconds doubling to 30 minutes (a
+  longer Retry-After counts). The changes are still asked for every 5 minutes.
 - **It clears** when the class is saved anew or removed by the server, or the cache is wiped or changes
   account. If the server's answer cannot be loaded either, it stays as any class that could not be
   loaded. One such class never holds up the others.
@@ -288,12 +332,9 @@ that cannot be read fails the whole load: the plate of "States", no list.
 - **A class being played keeps its row**, from what was taken at Start, with "Playing now" and "Back to
   the class", and is not tagged "Removed". While it plays there is no plate: any other unread class
   gives the cue.
-
-**What the app does today** (`main`): after the load, `read` in `main/sync/cache.ts` returns nothing
-for a file it cannot read and `listed` in `main/sync/service.ts` leaves the class out, with no cue and
-no plate. With none readable the panel is "No classes yet" (status "waiting", "offline" or "synced").
-A played class loses its row too. The list is read again only after something it shows has changed, so
-after a pairing ran out it may not be read again. All of this is to build.
+- **A damaged or lost file of the class being played** (as built): it plays on and keeps its row, with
+  no "Removed" and no cue. The fetched copy takes over; if it cannot be fetched, the cue comes when the
+  class ends.
 
 ### A class that could not be saved
 
@@ -305,9 +346,8 @@ status stays "Syncing".
 
 **"Trying again later" is true** (`core/sync/sync-model.ts`): a failed write ends the run like an
 unexpected answer, and a timer starts the next one by itself, after 30 seconds and doubling to at most
-30 minutes. Nothing has to be built for that. The model does not yet tell a failed write from a server
-fault: the view needs one boolean for it, which holds no id or path and is false again when the next
-sync starts.
+30 minutes. The view tells a failed write from a server fault by one boolean (`SyncView.unsaved`),
+which holds no id or path and is false again when the next sync starts.
 
 The detail is the same with and without a class listed, as it says nothing about what is saved:
 
@@ -346,17 +386,12 @@ takes the place of the status line on both):
 | no | no | "...No classes are saved on this {place}." | none | Panel "No classes yet" as it is | The plate alone, no class key |
 | no | yes | "Pair again to get your classes." | Desktop: no second line, the panel carries it. Android: the detail line under the plate, the no-classes detail | Panel "The class list is incomplete" | Plate, then the no-classes detail line; no class key |
 
-What the apps show today, from `core/list/states.ts` and `core/list/screen.ts` (desktop) and
-`modes/classes.ts` and `instructor.ts` (Android):
+**As built**, both apps give these answers (`core/list/states.ts` and `core/list/screen.ts` on the
+desktop, `modes/classes.ts` and `instructor.ts` on the phones), except for "Classes that still play".
 
-- **Both apps** already give the right answer for the plate's heading and key and for the incomplete
-  cue in all four rows (the second line or detail line, the panel, and "no second line" with no
-  rows). The desktop did not handle the no-class rows before this change: its plate detail is the
-  one constant "Pair again to get new and changed classes. Saved classes still play." in every row,
-  over the empty panel. The Android page does the same with its one `plate` string.
-- **Both apps change**: the plate detail in the two "no" rows.
-- The panel of the desktop's "no / no" row is "No classes yet" without the sentence about checking
-  again: while the pairing has run out the app does not ask (see "Saved classes in a status line").
+- On the desktop's "no / no" row the plate stands where the status line would, and the panel under it
+  is "No classes yet" without the sentence about checking again: while the pairing has run out the app
+  does not ask (see "Saved classes in a status line").
 
 The screen reader says the plate's heading as before (`role="alert"` on the plate, the status live
 region on the phone); the detail is read with the plate. The status "List incomplete" is still said
@@ -377,7 +412,7 @@ saved classes written over a list that may have none):
 |---|---|---|
 | Desktop, Offline | "Showing the classes saved on this computer. Trying again later." | Yes, with no class listed. Fixed in "Saved classes in a status line" |
 | Desktop, Refused or failing | "...Trying again later. Saved classes still play." | Yes, with no class listed. Fixed in "Saved classes in a status line" |
-| Desktop, panel "No classes yet" | "The list checks again every 5 minutes." | Yes: true only while the status is "Up to date". Fixed in "Saved classes in a status line" |
+| Desktop, panel "No classes yet" | "The list checks again every 5 minutes." | Yes: true only under "Up to date" and during a sync that began from it. Fixed in "Saved classes in a status line" |
 | Android, Offline and Sync is waiting | Own words, no detail about saved classes (`STATUS_WORDS`) | No |
 | Desktop, A class could not be saved | "The classes could not be saved on this computer." | No: it says what failed, not what is held |
 | Desktop and Android, List incomplete | "The classes shown still play." | No: written only where a row or key is shown (already in the spec and the code) |
@@ -407,15 +442,15 @@ Only the first sentence of the offline detail changes, and only the last sentenc
 detail goes: "Trying again later." stays because the app does ask again (below). Nothing is left
 empty, so the fallback "No classes are saved on this computer." is not needed.
 
-**The panel "No classes yet"** (status "Up to date", offline, waiting or expired, no class, list
-complete) always says "Classes you send to the player appear here." and has "Open a class file…". Its
-second sentence, "The list checks again every 5 minutes.", is written **only when the status is
-"Up to date"**. Whether the app asks again by itself, from `core/sync/sync-model.ts` and
+**The panel "No classes yet"** (no class and the list complete; under the status line "Up to date",
+"Syncing", Offline or "Sync is waiting", or under the plate of a pairing that ran out) always says "Classes you send to the player appear here." and has "Open a class file…". Its
+second sentence, "The list checks again every 5 minutes.", is written **only under "Up to date" and
+during a sync that began from "Up to date"**, so that it does not come and go with each sync. Whether the app asks again by itself, from `core/sync/sync-model.ts` and
 `backoff-policy.ts`:
 
 | Status | Asks again by itself? | When | Panel sentence |
 |---|---|---|---|
-| Up to date (`synced`) | Yes | Every 5 minutes (`SYNC_EVERY_MS`) | "The list checks again every 5 minutes." |
+| Up to date (`synced`), and a sync that began from it | Yes | Every 5 minutes (`SYNC_EVERY_MS`) | "The list checks again every 5 minutes." |
 | Offline (no answer) | Yes | After 30 s, doubling to 30 minutes at most (`backoffMs`) | None: not every 5 minutes. The status line says "Trying again later." |
 | Sync is waiting, a 5xx or an answer not understood | Yes | The same doubling backoff | None, as above |
 | Sync is waiting, a 429 | Yes | After its Retry-After, held between 1 second and 1 hour (`retryWaitMs`); the doubling backoff when it gave none | None, as above |
@@ -459,6 +494,35 @@ The state is a fact about one class, so it follows the selection and changes not
   from disk that needs a newer player is not this state: it is refused with
   `NEWER_VERSION_MESSAGE` on the file-error plate.
 
+**On the phones.** The class's key keeps its place and title, and its second line, in place of
+"45 min · 11 songs", reads the desktop's sentence, verbatim: **"This class needs a newer version of
+the player"**, at the key's label tier, on up to three lines, with no tag and no marker. The key is
+not dimmed: pressing it comes back to the list with the plate "That class cannot be opened", detail
+"This class needs a newer version of the player.", as built (`room/plate-words.ts`). The phone has no
+footer and no Start of its own.
+
+| Case | Desktop today | Phones today | Built by |
+|---|---|---|---|
+| A class format major this app does not know | Row and Start as above | Row and plate as above (#1201) | Built |
+| A music source this app does not know | Row and Start as above | The key shows length and songs, and opening it says "This class file is not valid." | #1209 AC1 (phones) |
+
+### Classes that still play
+
+"The classes shown still play." and "Saved classes still play." are written **only when every listed
+row can be started**. A row cannot be started when it says "This class needs a newer version of the
+player" or, in the iOS app with Swedebeat off, "Not available in this app yet". The rest of each line
+stays, and no word is added:
+
+| Where | With such a row listed |
+|---|---|
+| Detail of "List incomplete", and the line under a status or plate (both) | "Not every class could be loaded." |
+| "Pairing ran out", with classes (both) | "Pair again to get new and changed classes." |
+| "Sync is waiting", with classes (desktop) | "The server is busy or not answering well. Trying again later." |
+
+The filter does not count: a row it hides is still listed. This rule comes before the words of every
+other table in this file. Neither the desktop nor the phones do it today: #1209 AC7 is to
+build it on the phones and #1213 AC5 on the desktop.
+
 ### The phone's class list (Android and iOS)
 
 The phone apps' instructor page (one page, shared by Android and iOS) is this list laid out for the phone ([app-modes.md](app-modes.md),
@@ -468,13 +532,13 @@ same rules as the desktop; the layout is the page's one column at the sizes of [
 the page derives the words from both.
 
 The status row holds the status words and "Unpair this phone". **The detail line sits under that
-row**, that is under the "Unpair this phone" key (portrait: the key has its own full-width line;
-landscape: it ends the row). The page has no panel, so the detail line stands in for it.
+row**, that is under the "Unpair this phone" key, which has its own full-width line in both
+orientations ("A sync moves nothing"). The page has no panel, so the detail line stands in for it.
 
 | Status | With classes | No classes |
 |---|---|---|
 | synced | Status row "List incomplete" (hollow square, in place of "Up to date"); detail line "Not every class could be loaded. The classes shown still play." | Status row "List incomplete"; detail line "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." |
-| syncing | "Syncing" as it is; the rows detail line | "Syncing" as it is; **no cue**; the cue appears when the sync settles |
+| syncing | "Syncing" as it is; the rows detail line | "Syncing" as it is; the no-classes detail line stays ("A sync moves nothing") |
 | offline, waiting | Own status words; the rows detail line | Own status words; the no-classes detail line |
 | expired | The plate in place of the status row; the rows detail line under the plate | The plate; the no-classes detail line under it. The plate's own detail follows "A pairing that ran out": with no class it no longer says "Saved classes still play" |
 | unpaired, unavailable | No cue: the page shows the existing plate or none, and no class ("unavailable": "Classes that could not be read, on the phones") | Same |
@@ -560,7 +624,7 @@ plate but the incomplete cue, also when nothing is listed.
 |---|---|---|---|---|
 | Could not be read | The plate alone, whatever is stored: no key and no cue | Same | Same | Same |
 | Some class files cannot be read, not all | Cannot happen: such a list is incomplete | The readable keys and the rows detail line; the status word as always ("List incomplete" in place of "Up to date") | Cannot happen: such a list is incomplete | Only when every file that was read is damaged: no key, the no-classes detail line; status word as left |
-| Some or all class files are damaged | Cannot happen: such a list is incomplete | As the row above | Cannot happen, as left | No key, the no-classes detail line; status word as left (no cue while syncing) |
+| Some or all class files are damaged | Cannot happen: such a list is incomplete | As the row above | Cannot happen, as left | No key, the no-classes detail line, also while syncing; status word as left |
 | Could not store, read works, no sync running | "Sync is waiting", keys | "Sync is waiting", the rows detail line, keys | "Sync is waiting", no key | "Sync is waiting", the no-classes detail line |
 | Account unknown, no sync running, the last ended offline | Cannot happen: no class is read before the account is known | Cannot happen, as left | "Offline", no key | Cannot happen: no marker is read either |
 | Account unknown, no sync running, otherwise | Cannot happen, as above | Cannot happen | "Sync is waiting", no key | Cannot happen |
@@ -631,7 +695,7 @@ numbers.
 |---|---|---|
 | L1 | Cap height of text (a capital H in its face), as pixels and as a share of the window height at 1000×720 | Row title and the selected class's title in the footer (22 px type): at least 15 px (2.1 %). Status line and plate headline (20 px): at least 14 px (1.9 %). Buttons (17 px; Start 22 px): at least 12 px (1.7 %); Start at least 15 px. The code in the pairing state: at least 40 px (5.6 %). Length (Big Shoulders 26 px): at least 18 px (2.5 %). Second lines, details, dates (16 px): at least 11 px (1.5 %). Labels, column heads, shortcuts, tags (14 px): at least 9.5 px (1.3 %). **No text is set below 14 px** |
 | L2 | Contrast of text against the pixels behind it, worst pixel | Titles, lengths, status line, buttons, details, dates: at least 7 : 1. Labels (14 px grey, `--light-3`): at least 4.5 : 1, and the label of a disabled button (checked as a label, with the cap height of its own type): at least 4.5 : 1. The measured worst pixel on the mock-ups is 19.1 : 1 for primary text |
-| L3 | What is visible at once | Header with count, Settings and Open, status, list header, at least **5 full rows** and the footer with Start, at every size with titles that fit one line (the table above: 5 to 11 rows; 5 rows is the minimum when a plate is shown (expired, file error) at 1000×720; the worst case of wide capitals at 1000×720 shows 4; with the update notice shown, [updates.md](updates.md) U4 holds: at least 5 with the filter, 6 without); the selected row always fully visible |
+| L3 | What is visible at once | Header with count, Settings and Open, status, list header, at least **5 full rows** and the footer with Start, at every size with titles that fit one line (the table above: 5 to 11 rows; 5 rows is the minimum when a plate is shown (expired, file error) at 1000×720, and **4 when the file-error plate and the incomplete line are both shown**; the worst case of wide capitals at 1000×720 shows 4; with the update notice shown, [updates.md](updates.md) U4 holds: at least 5 with the filter, 6 without); the selected row always fully visible |
 | L4 | Colour | **No hue anywhere** on this screen (the checker's "hue outside a zone" test, which every element must pass): it shows no zone, so it uses no zone colour (rule 7). States are carried by words and by the marker shapes |
 | L5 | Words with every marker | Every marker, plate and tag has its words beside it; the selected row also carries the bar and the outline |
 | L6 | Nothing is cut | No title, status, detail or button text is cut or ellipsised, except the footer's title (two lines, then an ellipsis, with the full title in the selected row) |
@@ -673,7 +737,7 @@ fields below, no account key. The gaps this spec first listed were closed by #13
 | Row: updated | `published_at` kept with each cached class (an optional field in the cache file), in the row's `updated`, shown through `updatedText` in `core/sync/updated-text.ts` |
 | "Needs a newer player" | The row's meta line and the footer's `aria-describedby` detail, from the same check that disables Start (#917, #931) |
 | "Could not be updated" tag | The row's `notUpdated`, from `SyncView.notUpdated` (the skipped ids that still have a held copy) |
-| "List incomplete" | One boolean in `SyncView` (`incomplete`): true while any skipped or damaged id has no row, and, after the load, while a held class's file could not be read at the last read of the list. It carries no id, title or count; the renderer never learns which class |
+| "List incomplete" | One boolean in `SyncView` (`incomplete`): true while any skipped or damaged id has no row, or there is a held class that has no row: its file could not be read at the last read of the list after the load, or it reads back and the list cannot show it (that one is not counted or tagged, nothing is asked for or deleted, and it clears when a version that can be shown arrives or the class is removed). It carries no id, title or count; the renderer never learns which class |
 | "Could not be saved" detail | One boolean in `SyncView`, true while the status is "waiting" because a write to disk failed |
 | A damaged saved class | Its file, kept as the mark; `SyncView.incomplete` is true while it has no row |
 | Cache being wiped | `SyncView.wiping` |
@@ -690,8 +754,8 @@ from the id's skip marker plus whether a verified copy is held.
 |---|---|---|
 | Is | A skip marker for an id that has a verified copy | A skip marker for an id with no verified copy |
 | Shown when | The marker's id has a row | Any marker has no row |
-| Desktop today | `SyncState.notUpdated` is set on `unusable` (`sync-model.ts`, `fetched`) and `SyncView.notUpdated` lists the held ids. It is memory only: the cache file holds `account` and `cursor` (`commit` in `main/sync/cache.ts`), so after a restart the cursor is past the skipped change, an empty page brings nothing back, and the tag is lost | `syncView` drops a marker with no held copy ("a class skipped that was never cached has no row to tag"), so the list shows "No classes yet" and "Up to date" |
-| Android today | Nothing: `FetchResult.Unusable -> next()` in `ClassSync.kt` keeps the old copy and records nothing; the list reply is `{classes, status}` with a strict shape (`classes.ts`) | Nothing: the outcome is `UP_TO_DATE`, the word is "synced", an empty cache reads as an empty list |
+| Desktop before the cues were built | `SyncState.notUpdated` is set on `unusable` (`sync-model.ts`, `fetched`) and `SyncView.notUpdated` lists the held ids. It is memory only: the cache file holds `account` and `cursor` (`commit` in `main/sync/cache.ts`), so after a restart the cursor is past the skipped change, an empty page brings nothing back, and the tag is lost | `syncView` drops a marker with no held copy ("a class skipped that was never cached has no row to tag"), so the list shows "No classes yet" and "Up to date" |
+| Android before the cues were built | Nothing: `FetchResult.Unusable -> next()` in `ClassSync.kt` keeps the old copy and records nothing; the list reply is `{classes, status}` with a strict shape (`classes.ts`) | Nothing: the outcome is `UP_TO_DATE`, the word is "synced", an empty cache reads as an empty list |
 | Needs, desktop | The marker is written to the cache with the cursor, so a fresh service on the same cache has both; `SyncView.notUpdated` unchanged | The marker survives without a row; `SyncView.incomplete`, true while any marker has no held copy |
 | Needs, Android | The marker kept in the cache beside the cursor; one optional boolean on each row of the list reply for the tag | The same stored markers; one optional boolean `incomplete` in the list reply, separate from the status word, which stays "synced"; the page derives "List incomplete" from both |
 | Clears for an id | A verified copy of that id is kept (`set`); the server removes it (`drop`); a **completed** full resync did not list it (counted as removed); the cache is wiped, unpaired or the account changes | The same, nothing else |
@@ -707,9 +771,8 @@ has not moved: the next sync gets the same page again, finds the class held at t
 clears the marker in that page's commit. A stale marker can therefore last only until the next
 successful sync, and no check on load is needed. This relies on one rule: a page entry whose class is
 already held, verified, at the same hash clears that class's marker, exactly as keeping a new copy
-does. Desktop does this in memory today (`sync-model.ts`, "Already held as it is"); the clear must go
-into the page's cursor commit, which is to build. Android does not: `ClassSync.apply` skips such an
-entry with `continue` and keeps no marker, so the clear is to build.
+does, and the clear goes into that page's cursor commit, as built on the desktop
+(`core/sync/sync-model.ts`) and on Android (`ClassSync.kt`).
 
 **Wire shape.** The Android list reply is read strictly and the parser is shared with iOS
 (`parseClassList`), so the new keys (`incomplete` on the list, `notUpdated` on a row) are optional
@@ -718,7 +781,21 @@ and a missing key means false.
 **A damaged saved class** needs no stored marker: the damaged file stays, is never served and is the
 mark, until a new copy replaces it, the server removes the class, its new answer cannot be loaded (it
 is then a skip marker, stored before the file goes) or the cache is wiped. "List incomplete" counts a
-damaged file as a marker with no row.
+damaged file as a marker with no row. Where the file itself is gone, see the next paragraphs.
+
+**As built on the desktop** (#1208):
+
+- A class the server does not answer for, while it answers for others, is a skip marker too, also
+  recorded as to be asked for again. An older copy keeps its row with the older-copy tag; with no copy
+  the cue shows. The cursor moves past it (the phones keep the cursor before its page and ask at every
+  sync). The status is "Sync is waiting" until it is answered.
+- A class published again while it was not answered, and then answered by its id before the next page
+  of changes, keeps the earlier "Updated" date until it is published again (#1214 AC2).
+- Where no damaged file is left (gone, or another version), the desktop writes a small one in its place
+  as the mark. The cursor does not move until that write works.
+- An earlier app version reads the newer `sync.json` and drops the record of what to ask for again at
+  its next write. Such a class keeps its cue or tag, and is not asked for by its id until it is
+  published again or a full resync runs.
 
 Neither cue changes the cursor's progress, the integrity checks or the payload limits.
 

@@ -122,7 +122,7 @@ final class ModeControllerTests: XCTestCase {
             awake: KeepAwake(flag),
             display: ExternalDisplay(source: displays, surface: surface),
             rider: RiderSession(transport: riderLive),
-            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend),
+            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend, work: HeldWork()),
             secrets: { [unowned self] in self.tokens },
             stop: { [unowned self] failed in self.stops.append(failed) }
         )
@@ -628,8 +628,9 @@ final class ModeControllerTests: XCTestCase {
 
     func testInstructorModeSyncsListsAndOpensAClass() {
         enterWithOneClass()
-        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "syncing")
+        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "waiting")
         let sync = call(.instructor, "syncNow")
+        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "syncing")
         XCTAssertEqual(sync.answers.count, 0)
         rig.backend.flush()
         XCTAssertEqual(FakeClasses.status(sync.answers.first), "synced")

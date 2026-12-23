@@ -5,8 +5,9 @@
 // companion.css, its fonts), served at /control, and the rider page in dist/j/ (index.html,
 // rider.js, rider.css, its fonts), served at /j. Bundled with the pinned esbuild; nothing is
 // fetched at run time, fonts included.
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
+import { PRELOADS, withPreloads } from "./src/design/preload.ts";
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist/site/play", { recursive: true });
@@ -20,6 +21,12 @@ const common = {
   logLevel: "warning",
   legalComments: "none",
 };
+
+/** Copies a page's HTML to dist/, with the font it asks for first (src/design/preload.ts). */
+function page(source, folder, fontBase) {
+  const tokens = readFileSync("src/design/tokens.css", "utf8");
+  writeFileSync(`dist/${folder}/index.html`, withPreloads(readFileSync(source, "utf8"), tokens, PRELOADS[folder], fontBase));
+}
 
 await build({ ...common, entryPoints: ["src/main.ts", "src/harness.ts"], outdir: "dist" });
 copyFileSync("src/harness.html", "dist/harness.html");
@@ -40,12 +47,12 @@ await build({
   outdir: "dist/site/play",
   publicPath: "/play/",
 });
-copyFileSync("src/play/index.html", "dist/site/play/index.html");
+page("src/play/index.html", "site/play", "/play/fonts/");
 
 // The handlebar companion: its own script and stylesheet under /control/, fonts beside them.
 await build({ ...common, entryPoints: { companion: "src/companion/main.ts" }, outdir: "dist/control" });
-copyFileSync("src/companion/index.html", "dist/control/index.html");
+page("src/companion/index.html", "control", "/control/fonts/");
 
 // The rider page: its own script and stylesheet under /j/, fonts beside them.
 await build({ ...common, entryPoints: { rider: "src/rider/main.ts" }, outdir: "dist/j" });
-copyFileSync("src/rider/index.html", "dist/j/index.html");
+page("src/rider/index.html", "j", "/j/fonts/");

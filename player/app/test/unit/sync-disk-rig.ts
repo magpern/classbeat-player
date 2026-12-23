@@ -60,13 +60,16 @@ export function diskRig() {
     /** The class folder cannot be listed, with this code. */
     folder: null as string | null,
     /** Which write to the cache fails. */
-    failing: new Set<"keep" | "remove" | "commit">(),
+    failing: new Set<"keep" | "remove" | "commit" | "stand">(),
     deleted: [] as string[],
+    /** The class files read from the disk, in order, by class id. */
+    reads: [] as string[],
     told: 0,
 
     cache(): ClassCache {
       const read = (f: string, max: number): Buffer | null => {
         const id = Object.keys(DOCS).find((x) => f === file(x));
+        if (id !== undefined) r.reads.push(id);
         const code = id === undefined ? undefined : r.unreadable.get(id);
         if (code !== undefined) throw Object.assign(new Error(code), { code });
         return readCapped(f, max);
@@ -76,7 +79,7 @@ export function diskRig() {
         deleteInside(from, path);
       };
       const real = classCache(dir, remove, read);
-      const guard = <A extends unknown[]>(what: "keep" | "remove" | "commit", fn: (...a: A) => void) => (...a: A): void => {
+      const guard = <A extends unknown[]>(what: "keep" | "remove" | "commit" | "stand", fn: (...a: A) => void) => (...a: A): void => {
         if (r.failing.has(what)) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
         fn(...a);
       };
@@ -84,7 +87,7 @@ export function diskRig() {
         if (r.folder !== null) throw Object.assign(new Error(r.folder), { code: r.folder });
         real.probe();
       };
-      return { ...real, probe, keep: guard("keep", real.keep), remove: guard("remove", real.remove), commit: guard("commit", real.commit) };
+      return { ...real, probe, keep: guard("keep", real.keep), remove: guard("remove", real.remove), commit: guard("commit", real.commit), stand: guard("stand", real.stand) };
     },
     /** The cache as a finished earlier run left it: these classes of Ann's, at cursor 5. */
     filled(ids: readonly string[] = [ID_A, ID_B, ID_C], skipped: string[] = []): void {

@@ -219,6 +219,119 @@ class ClassSyncTest {
     }
 
     @Test
+    fun `the app stopping between the marker and the damaged file loses neither`() {
+        // Over the limit now: only the marker is left of the class, so it is stored before the file goes.
+        val order = mutableListOf<String>()
+        val watched = object : ClassCache by cache {
+            override fun remove(account: String, id: String) = cache.remove(account, id).also { order += "remove" }
+
+            override fun commit(account: String, cursor: Long, skipped: Set<String>) {
+                order += "commit $skipped"
+                if (id(1) in skipped) error("stopped")
+                cache.commit(account, cursor, skipped)
+            }
+        }
+        cache.damaged += id(1)
+        serve(mapOf(0L to page(4, false), 4L to page(4, false)), mapOf(id(1) to FakeBackend.ok(TooLong)))
+        var out: Outcome? = null
+        ClassSync(backend, watched, { record }, { }, { _, _ -> }).run { out = it }
+        backend.flush()
+        assertEquals(Outcome.STORAGE, out)
+        assertEquals("the page's own commit worked", listOf("commit []", "commit [${id(1)}]"), order)
+        assertEquals("still the mark", setOf(id(1)), cache.damaged)
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertTrue(cache.damaged.isEmpty())
+        assertEquals(skipped(id(1)), cache.skipped())
+    }
+
+    /** Answers that say nothing of the class, for ever. */
+    private val never = listOf(FakeBackend.ok(null) to Outcome.UNEXPECTED, FakeBackend.status(500) to Outcome.RETRY)
+
+    @Test
+    fun `a damaged class that is never answered holds up no other damaged one`() {
+        for ((answer, outcome) in never) for (stuck in 1..3) {
+            cache.docs.clear()
+            cache.damaged += (1..3).map(::id)
+            cache.position = 9
+            serve(mapOf(9L to page(9, false)), (1..3).associate { id(it) to if (it == stuck) answer else classAnswer(id(it), a) })
+            repeat(2) {
+                assertEquals(outcome, run())
+                assertEquals(setOf(id(stuck)), cache.damaged)
+                assertEquals((1..3).filter { it != stuck }.map(::id).toSet(), cache.docs.keys)
+                assertEquals(9L, cache.position)
+            }
+            serve(mapOf(9L to page(9, false)), mapOf(id(stuck) to classAnswer(id(stuck), a)))
+            assertEquals(Outcome.UP_TO_DATE, run())
+        }
+    }
+
+    @Test
+    fun `a listed class that is never answered holds up no other, stays noted, and is asked for until it is answered`() {
+        for ((answer, outcome) in never) {
+            cache.clear()
+            cache.bind(Accounts.A)
+            cache.put(Accounts.A, id(4), FakeClasses.hash(a), CanonicalJson.write(a))
+            cache.damaged += id(5)
+            val pages = mapOf(
+                0L to page(3, true, change(id(1), 2, a), change(id(9), 3, a)),
+                3L to page(7, true, change(id(2), 4, a), change(id(4), 5, b), change(id(3), 6, b)),
+                7L to page(9, false, change(id(9), 9)),
+            )
+            val good = mapOf(id(1) to classAnswer(id(1), a), id(3) to classAnswer(id(3), b), id(5) to classAnswer(id(5), b), id(9) to classAnswer(id(9), a))
+            // One that is not held and one with an older copy, both on the second page.
+            serve(pages, good + mapOf(id(2) to answer, id(4) to answer))
+            repeat(2) {
+                assertEquals(outcome, run())
+                assertEquals("the later page's removal, and the damaged class, are done", setOf(id(1), id(3), id(4), id(5)), cache.docs.keys)
+                assertTrue(cache.damaged.isEmpty())
+                assertEquals(skipped(id(2), id(4)), cache.skipped())
+                assertEquals("the cursor stays before their page, never before what was reached", 3L, cache.position)
+                assertEquals("the older copy stays", CanonicalJson.write(a), cache.document(id(4)))
+            }
+            backend.sent.clear()
+            serve(pages, good + mapOf(id(2) to classAnswer(id(2), a), id(4) to classAnswer(id(4), b)))
+            assertEquals(Outcome.UP_TO_DATE, run())
+            assertEquals("only the missing ones", listOf(2, 4), fetched())
+            assertEquals(emptySet<String>(), cache.skipped())
+            assertEquals(9L, cache.position)
+        }
+    }
+
+    @Test
+    fun `a resync with a class that is never answered still removes what is gone, and asks for that class again`() {
+        cache.position = 50
+        cache.put(Accounts.A, id(8), FakeClasses.hash(b), CanonicalJson.write(b))
+        val pages = mapOf(
+            50L to HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null),
+            0L to page(3, true, change(id(1), 2, a)),
+            3L to page(6, false, change(id(2), 5, b)),
+        )
+        serve(pages, mapOf(id(1) to FakeBackend.status(500), id(2) to classAnswer(id(2), b)))
+        assertEquals(Outcome.RETRY, run())
+        assertEquals(setOf(id(2)), cache.docs.keys)
+        assertEquals(skipped(id(1)), cache.skipped())
+        assertEquals(0L, cache.position)
+        serve(pages, mapOf(id(1) to classAnswer(id(1), a)))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(setOf(id(1), id(2)), cache.docs.keys)
+        assertEquals(6L, cache.position)
+    }
+
+    @Test
+    fun `an answer about the token, the rate or the connection stops at that class`() {
+        for (answer in listOf(HttpAnswer.Unreachable, FakeBackend.status(429), FakeBackend.status(403), FakeBackend.error(401, "token_expired"))) {
+            cache.damaged += listOf(id(3), id(4))
+            for (pages in listOf(page(9, false, change(id(1), 2, a), change(id(2), 3, a)), page(9, false))) {
+                cache.position = 0
+                backend.sent.clear()
+                serve(mapOf(0L to pages)).also { backend.route = backend.route.let { r -> { q -> if ("after=" in q.path) r(q) else answer } } }
+                assertTrue(run() != Outcome.UP_TO_DATE)
+                assertEquals(1, fetched().size)
+            }
+        }
+    }
+
+    @Test
     fun `a resync that no longer lists a damaged class removes it and asks for nothing`() {
         cache.position = 50
         cache.damaged += id(1)

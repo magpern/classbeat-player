@@ -110,7 +110,7 @@ final class ShellViewController: CAPBridgeViewController {
     }
 
     /// This screen is gone for good, though the app may go on and make another (SceneDelegate): its
-    /// class sync and its pairing stop, so nothing of them reads, stores or deletes anything beside the
+    /// class sync, its reads and its pairing stop, so nothing of them reads, stores or deletes anything beside the
     /// next one's. What is stored stays.
     func close() {
         classes?.close()
@@ -139,7 +139,7 @@ final class ShellViewController: CAPBridgeViewController {
             store: store,
             ports: ports
         )
-        let classes = InstructorIntents(pairing: service, cache: cache, transport: calls)
+        let classes = InstructorIntents(pairing: service, cache: cache, transport: calls, work: ClassQueue.shared)
         return (service, ports, classes, riderTransport(origin: origin, debug: BuildFlavor.isDebug, calls: calls))
     }
 

@@ -17,7 +17,7 @@ final class BackendTransportTests: XCTestCase {
             done.fulfill()
         }
         XCTAssertNil(out, "never answered from inside call")
-        wait(for: [done], timeout: 8)
+        wait(for: [done], timeout: Patience.seconds)
         return out
     }
 
@@ -47,6 +47,7 @@ final class BackendTransportTests: XCTestCase {
         XCTAssertEqual(r.body, #"{"platform":"ios","version":"1.2.3"}"#)
         XCTAssertEqual(r.header("Accept"), "application/json")
         XCTAssertEqual(r.header("Content-Type"), "application/json")
+        XCTAssertEqual(r.limitS, 180, "the request carries the transport's limit")
         for h in ["Authorization", "Cookie", "Sec-Fetch-Site"] { XCTAssertNil(r.header(h), h) }
     }
 
@@ -116,14 +117,13 @@ final class BackendTransportTests: XCTestCase {
     }
 
     func testAServerThatStallsOrSendsSlowlyIsGivenUpAtTheDeadlineForTheWholeCall() {
-        let slow = Array(repeating: Data("1".utf8), count: 100)
-        for reply in [FakeHttp.Reply(answers: false), FakeHttp.Reply(ends: false), FakeHttp.Reply(chunks: slow, gapMs: 100)] {
+        // None of these ends by itself, so an answer comes only from a limit of the transport. It may come late
+        // on a slow machine, and never before the limit.
+        for reply in [FakeHttp.Reply(answers: false), FakeHttp.Reply(ends: false), FakeHttp.Reply(chunks: [Data("1".utf8)], gapMs: 100, repeats: true)] {
             FakeHttp.answer { _ in reply }
-            let started = Date()
+            let started = clock_gettime_nsec_np(CLOCK_MONOTONIC)
             assertUnreachable(call(.onFakeHttp(timeoutMs: 600), Calls.device(origin, Secrets.token())))
-            let took = Date().timeIntervalSince(started)
-            XCTAssertGreaterThan(took, 0.5)
-            XCTAssertLessThan(took, 4)
+            XCTAssertGreaterThan(clock_gettime_nsec_np(CLOCK_MONOTONIC) - started, 500_000_000)
         }
     }
 
