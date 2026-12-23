@@ -182,7 +182,9 @@ function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView):
   }
   // Syncing; also the moment between the pairing and sync's first run.
   const before = status === "syncing" ? v.lastSync : null;
-  const syncing = holding(line("work", "Syncing", shown ? "Checking for new and changed classes" : paired(p)), before === null ? null : resultLine(p, v, before).detail);
+  // A first sync has no line before it: it keeps the height of the one it is expected to end in.
+  const beside = resultLine(p, v, before ?? { status: "synced", unsaved: false }).detail;
+  const syncing = holding(line("work", "Syncing", shown ? "Checking for new and changed classes" : paired(p)), beside);
   // With no row, a sync over an incomplete list says both, the list first.
   const said = incomplete && !shown ? { first: `${INCOMPLETE_SAY} Syncing.`, again: "Syncing" } : say("Syncing");
   return { ...body(syncing, null, said), counted: shown || incomplete || before !== null };

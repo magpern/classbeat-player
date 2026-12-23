@@ -86,6 +86,14 @@ test("a sync's line keeps the height of the line it takes the place of", () => {
   assert.equal(unsaved.status?.holds, "The classes could not be saved on this computer. Trying again later.");
 });
 
+test("a first sync with rows keeps the height of the line it is expected to end in", () => {
+  for (const status of ["syncing", "unpaired"] as const) {
+    assert.equal(shown(at(status, { rows: SOME })).status?.holds, PAIRED_AS, status);
+    const incomplete = shown(at(status, { rows: SOME, incomplete: true }));
+    assert.equal(incomplete.status?.holds, shown(at("synced", { rows: SOME, incomplete: true })).status?.detail, status);
+  }
+});
+
 test("Classes that still play: left out when any listed row cannot be started", () => {
   const some = [...SOME, row("Zeta", 9, { source: "unknown" })];
   const detail = (status: SyncView["status"], c: Case): string | null => {
@@ -146,8 +154,9 @@ test("the shell keeps the last result across the window's loads, and starts agai
   let sync: SyncView = { ...SYNCED, status: "syncing" };
   let pairing: PairingView = PAIRED;
   let account = "a".repeat(64);
+  let changed = (): void => undefined;
   const controller = createListController({
-    sync: { view: () => sync, list: () => [], pin: () => null, unpin: () => undefined, watch: () => undefined, oneLook: (fn) => fn() },
+    sync: { view: () => sync, list: () => [], pin: () => null, unpin: () => undefined, watch: (l) => void (changed = l), oneLook: (fn) => fn() },
     pairing: { view: () => pairing },
     account: () => account,
     open: () => {
@@ -162,6 +171,10 @@ test("the shell keeps the last result across the window's loads, and starts agai
   assert.equal(look("syncing"), null);
   assert.deepEqual(look("synced"), { status: "synced", unsaved: false });
   assert.deepEqual(look("syncing"), { status: "synced", unsaved: false });
+  // A sync that ends while a class is on screen: the window asks nothing, sync tells of the change.
+  sync = { ...SYNCED, status: "offline" };
+  changed();
+  assert.deepEqual(look("syncing"), { status: "offline", unsaved: false });
   account = "b".repeat(64);
   assert.equal(look("syncing"), null, "another account's list");
   assert.ok(look("synced"));

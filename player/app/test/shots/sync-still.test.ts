@@ -148,6 +148,23 @@ test("a long Paired as line: the status line keeps its height while the sync run
   }
 });
 
+test("a first sync with rows and a long Paired as: its end moves nothing", async () => {
+  for (const size of SIZES) {
+    for (const incomplete of [false, true]) {
+      const done = view({ rows: TWELVE, pairing: LONG, sync: { status: "synced", classes: TWELVE.length, incomplete } });
+      const o = await openList(browser, size, { ...done, sync: { ...done.sync, status: "syncing" } }, "no-preference", null, (page) => page.clock.install());
+      try {
+        const at = await places(o.page);
+        await show(o, { ...done, lastSync: lastSync(null, done) });
+        assert.equal(await o.page.locator("#status-slot .st").first().innerText(), incomplete ? "List incomplete" : "Up to date");
+        assert.deepEqual(await places(o.page), at, `${size[0]}x${size[1]}, incomplete ${incomplete}`);
+      } finally {
+        await o.close();
+      }
+    }
+  }
+});
+
 test("with a row that cannot be started and with the file-error plate nothing moves either", { timeout: 120_000 }, async () => {
   const newer = [...TWELVE.slice(0, 11), row("Untitled class", 12, { source: "unknown", songs: 0 })];
   const fileError = { message: "This class file is not valid.", fileName: "broken.class.json", details: ["One thing is wrong"] };

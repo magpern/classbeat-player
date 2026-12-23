@@ -12,6 +12,8 @@ import type { ClassRow } from "../../core/sync/class-list.ts";
 import type { FileErrorView, ListView } from "../../core/list/view.ts";
 import type { MixView } from "../../core/mix/view.ts";
 import type { FilesPort } from "../../core/music-files/files-view.ts";
+import type { SyncView } from "../../core/sync/view.ts";
+import type { PairingView } from "../../core/pairing/view.ts";
 import type { PairingService } from "../pairing/service.ts";
 import type { SyncService } from "../sync/service.ts";
 
@@ -51,7 +53,21 @@ export function createListController(d: ListDeps): ListController {
   const stale = (): void => {
     fresh = false;
   };
-  d.sync.watch(stale);
+  /** The list's account and the last result under it. */
+  const remember = (sync: SyncView, pairing: PairingView): void => {
+    const key = d.account();
+    if (key !== null && key !== lastKey) {
+      lastKey = key;
+      listNo += 1;
+      last = null;
+    }
+    last = lastSync(last, { sync, pairing });
+  };
+  // Also at each change sync tells of: a result can come while the window shows a class and asks nothing.
+  d.sync.watch(() => {
+    stale();
+    remember(d.sync.view(), d.pairing.view());
+  });
 
   const look = (): ListView => {
     const pairing = d.pairing.view();
@@ -66,11 +82,6 @@ export function createListController(d: ListDeps): ListController {
       // The snapshot is the account's it was taken under: never shown under another pairing.
       snapshot = null;
     }
-    if (key !== null && key !== lastKey) {
-      lastKey = key;
-      listNo += 1;
-      last = null;
-    }
     // The rows before the view: reading them is what finds a class that cannot be listed.
     if (!fresh) {
       cached = d.sync.list();
@@ -79,7 +90,7 @@ export function createListController(d: ListDeps): ListController {
     const sync = d.sync.view();
     // It lives only while the class is being played, and not while the cache is being wiped.
     if (sync.pinned === null || sync.wiping) snapshot = null;
-    last = lastSync(last, { sync, pairing });
+    remember(sync, pairing);
     return { sync, pairing, listNo, lastSync: last, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
   };
 
