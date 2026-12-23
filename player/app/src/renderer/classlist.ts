@@ -291,8 +291,8 @@ $("open-key").textContent = shortcut("Ctrl+O");
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 
-setInterval(refresh, REFRESH_MS);
-refresh();
+// Painted only once the fonts are in: the plate's form and the list's scroll are measured with the real letters (#1160).
+void Promise.allSettled([...document.fonts].map((f) => f.load())).then(() => (setInterval(refresh, REFRESH_MS), refresh()));
 
 // A window that changes size changes how many rows show beside a plate.
 window.addEventListener("resize", () => fitPlate($("mix-slot"), listEl()));

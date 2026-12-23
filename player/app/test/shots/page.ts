@@ -59,7 +59,8 @@ const STUB = `
   };
 `;
 
-export async function openList(browser: Browser, size: readonly [number, number], view: ListView, motion: "no-preference" | "reduce" = "no-preference", update: unknown = null): Promise<Opened> {
+/** `prepare` runs on the new page before anything is loaded (a test that holds back the fonts). */
+export async function openList(browser: Browser, size: readonly [number, number], view: ListView, motion: "no-preference" | "reduce" = "no-preference", update: unknown = null, prepare?: (page: Page) => Promise<void>): Promise<Opened> {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, reducedMotion: motion });
   await context.clock.setFixedTime(FIXED_NOW);
   // Code serialised into the page by `evaluate` may be wrapped by the transpiler's `__name` helper.
@@ -75,6 +76,7 @@ export async function openList(browser: Browser, size: readonly [number, number]
   });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await prepare?.(page);
   await page.goto(`file://${join(APP_DIR, "dist", "classlist.html")}`);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForSelector("#app[data-body]");
