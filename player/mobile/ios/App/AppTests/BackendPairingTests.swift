@@ -63,7 +63,7 @@ final class BackendPairingTests: XCTestCase {
 
     /// Runs the main thread until `ready`, which the transport's answers bring about.
     private func until(_ what: String, line: UInt = #line, _ ready: () -> Bool) {
-        let end = Date().addingTimeInterval(5)
+        let end = Date().addingTimeInterval(Patience.seconds)
         while !ready(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertTrue(ready(), what, line: line)
     }

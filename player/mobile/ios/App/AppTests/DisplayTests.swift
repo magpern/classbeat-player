@@ -6,7 +6,7 @@ import WebKit
 // bridge, no script, no stored data, the bundle only, and in its main frame an idle page only.
 final class DisplayTests: XCTestCase {
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(Patience.seconds)
         while Date() < deadline, !done() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         }

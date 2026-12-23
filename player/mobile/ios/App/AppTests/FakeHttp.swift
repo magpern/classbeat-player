@@ -10,6 +10,8 @@ final class FakeHttp: URLProtocol {
         var chunks: [Data] = []
         /// Between chunks, and before the first.
         var gapMs = 0
+        /// True: once the chunks are out, the first one comes again and again, so the answer never ends.
+        var repeats = false
         /// False: the answer never ends after its last chunk.
         var ends = true
         /// False: nothing is ever answered.
@@ -25,6 +27,8 @@ final class FakeHttp: URLProtocol {
         let url: String
         let headers: [String: String]
         let body: String
+        /// The time limit the request itself carries, in seconds.
+        let limitS: Double
 
         func header(_ name: String) -> String? {
             headers.first { $0.key.lowercased() == name.lowercased() }?.value
@@ -64,7 +68,7 @@ final class FakeHttp: URLProtocol {
         guard let url = request.url else { return }
         let seen = Seen(
             method: request.httpMethod ?? "", url: url.absoluteString,
-            headers: request.allHTTPHeaderFields ?? [:], body: Self.text(of: request)
+            headers: request.allHTTPHeaderFields ?? [:], body: Self.text(of: request), limitS: request.timeoutInterval
         )
         let reply = Self.take(seen)
         if !reply.answers { return }
@@ -94,7 +98,7 @@ final class FakeHttp: URLProtocol {
         let over = stopped
         Self.lock.unlock()
         if over { return }
-        guard let next = chunks.first else {
+        guard let next = chunks.first ?? (reply.repeats ? reply.chunks.first : nil) else {
             if reply.ends { client?.urlProtocolDidFinishLoading(self) }
             return
         }
@@ -125,9 +129,10 @@ final class FakeHttp: URLProtocol {
 }
 
 extension HttpsBackendTransport {
-    /// The real transport with FakeHttp in the network's place, answering on the main thread.
+    /// The real transport with FakeHttp in the network's place, answering on the main thread. Its limit is
+    /// longer than a test waits unless the limit is what the test is about; the app's own is in testTheAppsTransportUsesTheFixedTimeout.
     static func onFakeHttp(
-        _ origin: String = FakeBackend.origin, allowLoopbackHttp: Bool = false, timeoutMs: Int = TransportContract.timeoutMs
+        _ origin: String = FakeBackend.origin, allowLoopbackHttp: Bool = false, timeoutMs: Int = Patience.limitMs
     ) -> HttpsBackendTransport {
         HttpsBackendTransport(
             buildOrigin: origin, allowLoopbackHttp: allowLoopbackHttp, post: { DispatchQueue.main.async(execute: $0) },

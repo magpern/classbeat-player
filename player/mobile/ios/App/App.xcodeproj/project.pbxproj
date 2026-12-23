@@ -51,6 +51,7 @@
 		CCA2F42189E7E28726AA74FE /* PairingMachineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1566B2F7CF9C0F6A56445355 /* PairingMachineTests.swift */; };
 		8893A802C2A14968B71CC910 /* PairingFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C096EDA3CA6C8887067452 /* PairingFakes.swift */; };
 		A5D1143A0000000000000006 /* FakeHttp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1143B0000000000000006 /* FakeHttp.swift */; };
+		A5D1183A0000000000000001 /* Patience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1183B0000000000000001 /* Patience.swift */; };
 		A5D1144A0000000000000003 /* LiveRiderTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000003 /* LiveRiderTransportTests.swift */; };
 		5F6C6DC1740FC73FB1E9868A /* PhonePairingPorts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */; };
 		7BA1EC1B87DBC19A9D6BA30E /* ClassCacheFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */; };
@@ -197,6 +198,7 @@
 		1566B2F7CF9C0F6A56445355 /* PairingMachineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingMachineTests.swift; sourceTree = "<group>"; };
 		E1C096EDA3CA6C8887067452 /* PairingFakes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFakes.swift; sourceTree = "<group>"; };
 		A5D1143B0000000000000006 /* FakeHttp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeHttp.swift; sourceTree = "<group>"; };
+		A5D1183B0000000000000001 /* Patience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patience.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000003 /* LiveRiderTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRiderTransportTests.swift; sourceTree = "<group>"; };
 		53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePairingPorts.swift; sourceTree = "<group>"; };
 		067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCacheFolder.swift; sourceTree = "<group>"; };
@@ -430,6 +432,7 @@
 				1566B2F7CF9C0F6A56445355 /* PairingMachineTests.swift */,
 				E1C096EDA3CA6C8887067452 /* PairingFakes.swift */,
 				A5D1143B0000000000000006 /* FakeHttp.swift */,
+				A5D1183B0000000000000001 /* Patience.swift */,
 				A5D1144B0000000000000003 /* LiveRiderTransportTests.swift */,
 				521659EFFC64F01584F3097D /* AnswerPolicyTests.swift */,
 				F01FFB69E02FF5AAC04C5440 /* DefaultsModeStoreTests.swift */,
@@ -720,6 +723,7 @@
 				ECBDC80A580EC1682DD87C90 /* ShellTests.swift in Sources */,
 				8893A802C2A14968B71CC910 /* PairingFakes.swift in Sources */,
 				A5D1143A0000000000000006 /* FakeHttp.swift in Sources */,
+				A5D1183A0000000000000001 /* Patience.swift in Sources */,
 				A5D1144A0000000000000003 /* LiveRiderTransportTests.swift in Sources */,
 				CCA2F42189E7E28726AA74FE /* PairingMachineTests.swift in Sources */,
 				085E0EE07D823FBDF865A2F8 /* PairingProtocolTests.swift in Sources */,
