@@ -41,6 +41,8 @@ on:
       - scripts/fetch-electron.sh
       - scripts/gradle-resolve-deps.sh
       - scripts/ci-resolve-deps.init.gradle
+      # The release build has no cache, so it downloads and checks every library.
+      - player/mobile/android/gradle/verification-metadata.xml
 
 permissions:
   contents: read

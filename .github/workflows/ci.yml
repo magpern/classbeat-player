@@ -101,6 +101,8 @@ jobs:
           node --test scripts/test-workflow-scripts.mjs
           node --test scripts/test-retry-uses.mjs
           node --test scripts/test-tool-versions.mjs
+          node --test scripts/test-verification-metadata.mjs
+          bash scripts/test-check-gradle-checksums.sh
           bash scripts/test-worktree.sh
           bash scripts/test-node-packages.sh
           bash scripts/test-build-mac.sh
@@ -550,8 +552,9 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: gradle-mobile-${{ hashFiles('player/mobile/android/**/*.gradle.kts', 'player/mobile/android/gradle.properties', 'player/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}-complete
+      # Not after a library was refused for its checksum: that file would come back with every restore (#1194).
       - name: Save Gradle downloads (mobile, partial after a failed download)
-        if: always() && steps.resolve.outcome == 'failure'
+        if: always() && steps.resolve.outcome == 'failure' && steps.resolve.outputs.refused != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
@@ -562,6 +565,10 @@ jobs:
         id: android_tests
         working-directory: player/mobile/android
         run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease
+      # Every library and plugin is checked against player/mobile/android/gradle/verification-metadata.xml, also one from
+      # the cache. This changes one cached library and expects the build to refuse it (#1194).
+      - name: A changed library is refused
+        run: bash scripts/check-gradle-checksums.sh player/mobile/android org.apache.cordova framework :app:checkDebugAarMetadata
       - name: Check the built APKs
         run: |
           set -euo pipefail

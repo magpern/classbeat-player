@@ -8,6 +8,8 @@
 # Every download is shown while Gradle runs (it holds its lines back for up to a minute). An attempt that has not ended after 8 minutes is ended and counts as a
 # failed download; all attempts together get 18 minutes, less than the jobs' limits, and the message names the
 # last address (#1194).
+# A library that does not match the project's gradle/verification-metadata.xml fails at once (#1194). The step output
+# "refused" then keeps the workflow from saving the cache with that file in it.
 # GRADLE_RESOLVE_WAIT_UNIT, GRADLE_RESOLVE_LIMIT and GRADLE_RESOLVE_TOTAL (seconds; default 30, 480, 1080) are for
 # the test script.
 set -uo pipefail
@@ -33,6 +35,11 @@ for attempt in 1 2 3 4 5; do
   if [ "$status" -eq 0 ]; then
     echo "dependencies resolved (attempt $attempt)"
     exit 0
+  fi
+  if grep -q 'Dependency verification failed' "$log"; then
+    [ -z "${GITHUB_OUTPUT:-}" ] || echo "refused=true" >>"$GITHUB_OUTPUT"
+    echo "::error::a library does not match gradle/verification-metadata.xml; see the Gradle output above" >&2
+    exit 1
   fi
   why=""
   if [ "$status" -eq 124 ]; then
