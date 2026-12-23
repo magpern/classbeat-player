@@ -87,8 +87,8 @@ this checklist.
 With no address set (the state as committed) the pairing transport is the offline stand-in
 (`OfflineTransport` in `ShellViewController.swift`) and the phone never becomes paired. With an
 address set as above (ADR 0016 section 4, #1143 and #1144), pairing and rider mode run through the
-real transports; with none, rider mode is offline too (`OfflineRiderTransport`). Classes do not sync
-until #1133. The unit tests (#895 to #898, #1143, #1144) run on fakes of the screen lock, the Keychain, the
+real transports, and the account's classes sync (#1133); with none, rider mode is offline too
+(`OfflineRiderTransport`). The unit tests (#895 to #898, #1133, #1143, #1144) run on fakes of the screen lock, the Keychain, the
 network and the display. They show the logic is right, not that a device, a backend or Bluetooth
 works; nothing in this file has been tried on a device or against a real backend. Each line says
 where it can run:
@@ -130,6 +130,11 @@ where it can run:
   whose certificate the phone does not trust (self-signed) and try to pair. The app must not pair
   and must show the plate for a server that could not be reached. If it pairs, stop and report it
   at once. No test reaches a real TLS server, so this is the only check of it.
+- [ ] **Class sync (#1133).** Paired with that backend, publish two classes, open instructor mode and
+  open one. Say what the list shows before, during and after the sync. Then unpair, pair with
+  another account, and say whether any class of the first account is shown.
+- [ ] **Device only. A locked phone (#1133).** With classes saved, lock the phone for a minute, unlock
+  it and open the app. Say what the list shows.
 - [ ] **Rider mode (#898, #1144).** With a live session running on that backend (started by a paired
   instructor app), join from rider mode with the class code and a nickname, follow the class, then
   leave. Say what the page shows at each step. A join that works also shows that the server received
@@ -140,7 +145,8 @@ where it can run:
   the close code 4403. The server's other two codes for a rider are not reached this way: 4401 is a
   refused or late `hello` (the lost-connection check below, after more than 5 minutes, may give it),
   and 4409 needs a second connection with the same rider token, which the app does not open (a new
-  join gets a new token), so report it as not tried.
+  join gets a new token), so report it as not tried. The server may also close with the standard codes
+  1008 and 1009; the page does not name them and treats them as a lost connection.
 - [ ] **Device only. A lost connection (#1144).** While joined, turn the network off and on, change
   from Wi-Fi to mobile data, lock the screen, and leave the app and come back, once within 5 minutes
   and once after more. Say whether the page reconnects.
@@ -168,8 +174,7 @@ disconnect.
 - [ ] **Device only.** Connect a display by cable or AirPlay. Before any class, say what appears on
   it: it should be a black window, never the phone's screen. Say what is on the phone too.
 - [ ] **Device only, and needs a paired phone.** The full procedure above. Without a paired phone,
-  instructor mode and so a class cannot start; report that. Even paired, classes do not sync
-  until #1133, so the room runs only the bundled demo class.
+  instructor mode and so a class cannot start; report that.
 - [ ] **Device only.** Disconnect the display and reconnect it. Say what the phone and the display
   show each time.
 

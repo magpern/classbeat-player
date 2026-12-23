@@ -49,16 +49,12 @@ with other work; nothing in the development loop waits for an answer.
   handed it over; it is replaced later (users then uninstall once). Still open: add it as the
   repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and
   `ANDROID_KEY_ALIAS` (Settings, Secrets and variables, Actions). Agents do not change settings.
-- **Let design reviews see the CI screenshots** (2026-11-25). Pick one:
-  - Allow a wildcard or unrestricted network for the agents' cloud environment (claude.ai, the
-    environment's Settings). This is the simplest.
-  - Or say you want CI to publish the screenshots somewhere the agents can reach, and an issue will
-    be opened for it.
-
-  Why it is needed: GitHub Actions artifacts are served from a storage host
-  (`*.blob.core.windows.net`) whose name changes on every run, and the environment's allowed hosts
-  take exact names only, so no fixed entry works (PR #722 review note). Until then the Designer
-  gives its verdict from the source, the spec and green CI, and its comment says so.
+- **Resolved: design reviews see the CI screenshots.** The owner allowed it, and since December 2026
+  the Designer downloads them.
+- **GitHub's storage for CI files is full (2026-12-23).** Uploads of test reports fail in the owner's
+  private repository, and the space is counted per owner. Please look at Settings, Billing: what
+  uses the space, and whether to delete old files or raise the limit. Agents delete no stored files
+  and change no billing.
 
 ## Decisions waiting
 
@@ -105,7 +101,8 @@ with other work; nothing in the development loop waits for an answer.
   other file keeps the full check, and a test pins it. Recorded in ADR 0011, section 8.
   **Open question (2026-11-26):** the backend contract (#631) allows a change page up to 1 MiB and a
   class document up to 2 MiB, but the approved limit is 64 KiB for every answer, so a larger class
-  does not sync (it fails safely as "unexpected"). Default until the owner answers: keep 64 KiB.
+  does not sync (it fails safely as "unexpected"). Default until the owner answers: keep 64 KiB. The
+  iOS app has the same limit (#1175): it skips such a class and says that the list is incomplete.
   Proposal: per-call limits equal to the contract's (64 KiB for small calls, 1 MiB changes, 2 MiB
   class documents).
 - **Decided (owner, 2026-11-26): the phone app's music follower (#632, #653).** Approved as
@@ -117,9 +114,9 @@ with other work; nothing in the development loop waits for an answer.
   proposed: one Swift file, `BackendTransport.swift`, may use the network (`URLSession` with an
   ephemeral configuration, only the backend origin fixed in the build, no redirects, a 64 KiB
   answer limit, a 10 s timeout, no relaxed certificate or host checks), and one Swift file may hold
-  the rider socket to the same origin. Every other Swift file stays banned from the network. Until
-  the work lands (#1143, #1144, #1133), the iOS app still runs with these calls faked: it pairs
-  nothing and syncs no classes. Recorded in ADR 0016, section 4.
+  the rider socket to the same origin. Every other Swift file stays banned from the network. The
+  work is merged (#1143, #1144, #1133). With no backend address in the build, as committed, the app
+  still pairs nothing. Recorded in ADR 0016, section 4.
 - **Font licence files in the built iOS app (#995, 2026-11-28).** The iOS app bundles three
   font files (Big Shoulders Display, Atkinson Hyperlegible). Their `OFL-*.txt` files now sit
   beside them in the source, byte-identical to the other copies in the repository, but are not
