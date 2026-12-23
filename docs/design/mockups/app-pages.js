@@ -199,20 +199,20 @@ add('join-details', 'app-rider-join.md', 'App: join, step 2', 'State: "Continue"
 add('join-joining', 'app-rider-join.md', 'App: joining, with Leave', 'State: the join request or hello is out. "Leave" is where "Joining…" would be and is the last control. The heading has the focus.',
   joining(), { form: true });
 
-add('join-joining-no-connection', 'app-rider-join.md', 'App: joining, no connection', 'State: no welcome 10 s after "Joining the class" appeared. The plate has a head and nothing else; the app keeps trying.',
+add('join-joining-no-connection', 'app-rider-join.md', 'App: joining, no connection', 'State: the join was answered and no welcome has come for 10 s. The plate has a head and nothing else; the app keeps trying.',
   joining({ plate: plate('No connection') }), { form: true });
 
 add('join-waiting', 'app-rider-join.md', 'App: waiting, with Leave', 'State: joined, no class to show yet. "Leave" leaves at once.',
   page(h1('Waiting for the instructor') + p('You are in. The class shows here when the instructor is back.', true)
     + `<div class="work" role="status">${T('minor', 'Joined as Anna', 1)}</div>`, duo(LEAVE)));
 
-add('my-numbers-leave', 'app-rider-join.md', 'App: My numbers, with Leave', 'State: the "My numbers" key of the class view was pressed. "Leave" is last, under a line, and asks "Leave the class?".',
+add('my-numbers-leave', 'app-rider-join.md', 'App: My numbers, with Leave', 'State: the "My numbers" key of the class view was pressed. "Leave" is last, under a line, and asks "Leave the class?". The focus is on the heading: no keyboard.',
   page(h1('My numbers') + p('Used on this phone to work out your effort. Never sent.', true),
-    NUMBERS_IN({ ftp: { value: '250', focus: true }, hr: { value: '185' } }) + R.remember(false)
+    NUMBERS_IN({ ftp: { value: '250' }, hr: { value: '185' } }) + R.remember(false)
     + `<div class="duo">${key('forget', 'Forget')}${key('done', 'Done', { main: true })}</div>`
     + `<div class="leave-row">${LEAVE}</div>`, 'form'), { form: true });
 
-add('class-complete-leave', 'app-rider-join.md', 'App: class complete, with Leave', 'State: status ended with the session still open. "Leave" takes the foot, where "My numbers" was; it covers nothing.',
+add('class-complete-leave', 'app-rider-join.md', 'App: class complete, with Leave', 'State: status ended with the session still open. "Leave" takes the foot, where "My numbers" was; it leaves at once and covers nothing. The focus is on "Class complete".',
   R.run(R.top('Joined as Anna', '', '42:00', 'ridden') + R.gel(0, 'Class complete', [], { blank: true, sub: '42:00 ridden' })
     + `<p class="done">${T('minor', 'Thank you for riding.', 2)}</p>` + `<nav class="keys">${LEAVE}</nav>`));
 
