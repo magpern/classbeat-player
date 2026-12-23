@@ -80,4 +80,5 @@ export const OWN: Readonly<Record<string, string>> = {
   "AppTests/RiderSessionTests.swift": "Heard",
   "AppTests/ScreenGoneTests.swift": "F Screen",
   "AppTests/ShellTests.swift": "FakeAction FakeFrame FakeTask RecordingHandler ShellMissing",
+  "AppTests/ShownListTimeTests.swift": "F",
 };

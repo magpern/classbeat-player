@@ -28,6 +28,7 @@
 		A5D1133A0000000000000016 /* PairedAgainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000016 /* PairedAgainTests.swift */; };
 		A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000015 /* InstructorIntentsTests.swift */; };
 		A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000014 /* IncompleteListTests.swift */; };
+		A5D1185A0000000000000001 /* ShownListTimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000001 /* ShownListTimeTests.swift */; };
 		A5D1179A0000000000000001 /* EveryClassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1179B0000000000000001 /* EveryClassTests.swift */; };
 		A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000013 /* FileClassCacheTests.swift */; };
 		A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000018 /* ClassWipeTests.swift */; };
@@ -174,6 +175,7 @@
 		A5D1133B0000000000000016 /* PairedAgainTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PairedAgainTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000015 /* InstructorIntentsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstructorIntentsTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000014 /* IncompleteListTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncompleteListTests.swift; sourceTree = "<group>"; };
+		A5D1185B0000000000000001 /* ShownListTimeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShownListTimeTests.swift; sourceTree = "<group>"; };
 		A5D1179B0000000000000001 /* EveryClassTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EveryClassTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000013 /* FileClassCacheTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileClassCacheTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000018 /* ClassWipeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassWipeTests.swift; sourceTree = "<group>"; };
@@ -404,6 +406,7 @@
 				A5D1133B0000000000000016 /* PairedAgainTests.swift */,
 				A5D1133B0000000000000015 /* InstructorIntentsTests.swift */,
 				A5D1133B0000000000000014 /* IncompleteListTests.swift */,
+				A5D1185B0000000000000001 /* ShownListTimeTests.swift */,
 				A5D1179B0000000000000001 /* EveryClassTests.swift */,
 				A5D1133B0000000000000013 /* FileClassCacheTests.swift */,
 				A5D1133B0000000000000018 /* ClassWipeTests.swift */,
@@ -688,6 +691,7 @@
 				A5D1133A0000000000000016 /* PairedAgainTests.swift in Sources */,
 				A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */,
 				A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */,
+				A5D1185A0000000000000001 /* ShownListTimeTests.swift in Sources */,
 				A5D1179A0000000000000001 /* EveryClassTests.swift in Sources */,
 				A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */,
 				A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */,

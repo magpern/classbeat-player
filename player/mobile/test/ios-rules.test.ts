@@ -144,6 +144,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/PairedAgainTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ScreenGoneTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ShellTests.swift": ["XCTest", "UIKit", "WebKit", "Capacitor", "@testable App"],
+  "ios/App/AppTests/ShownListTimeTests.swift": ["XCTest", "@testable App"],
 };
 const FACTORY = "ios/App/App/WebViewFactory.swift";
 const BUILD_FLAVOR = "ios/App/App/Policy/BuildFlavor.swift";
