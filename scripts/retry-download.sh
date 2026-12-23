@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Runs a command that only downloads, and tries it again after a short outage (#1182). Never wrap a
-# test, a build, an install or a write in it: scripts/test-retry-uses.mjs lists every use and fails on a new one.
+# Runs a command that only downloads, and tries it again after a short outage (#1182). The command may also unpack
+# what it downloaded, if doing that again after half of it is safe (sdkmanager, pod install, Electron's install.js).
+# Never wrap a test, a build, a system package install or a write to a service in it: scripts/test-retry-uses.mjs
+# lists every use and fails on a new one.
 # Usage: scripts/retry-download.sh [--data] <what: the host and the file or package> <command> [args...]
 # Up to 5 attempts with a growing wait (15, 30, 45, 60 seconds). A checksum or integrity error is not
 # an outage: it fails at once. An attempt that has not ended after 150 seconds is ended and counts as a failed

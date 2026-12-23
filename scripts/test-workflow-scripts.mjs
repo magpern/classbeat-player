@@ -82,6 +82,23 @@ jobs:
   });
   it("refuses a workflow it cannot read, instead of finding nothing", () => {
     assert.throws(() => jobs("name: ci\n"), /no job found/);
+    const job = (key) => `jobs:\n  a:\n    ${key}\n    steps: []\n`;
+    for (const key of [
+      "if: needs.changes.outputs['red'] == 'true'",
+      'if: ${{ needs["changes"].outputs.red == \'true\' }}',
+      "if: needs.changes.outputs.red != 'false'",
+      "if: needs.changes.outputs.red",
+      "if: Needs.Changes.Outputs.red == 'true'",
+      "if: needs.changes.outputs.red == 'true' || needs.changes.outputs['blue'] == 'true'",
+      "if: contains(needs.*.outputs.red, 'true')",
+      "if: contains(toJSON(needs), 'red')",
+      "if: >-\n      always() &&\n      needs.changes.outputs['red'] == 'true'",
+      "\"if\": needs.changes.outputs.red == 'true'",
+    ]) {
+      assert.throws(() => jobs(job(key)), /cannot read (the condition|a key) of the job/, key);
+    }
+    assert.equal(jobs(job("if: needs.other.outputs.x == 'true' && needs.changes.outputs.red == 'true'")).get("a").flag, "red");
+    assert.equal(jobs(job("if: always() && needs.other.result == 'success'")).get("a").flag, "");
     assert.throws(() => jobs("jobs:\n  ? odd\n  : x\n"), /cannot read the job/);
     writeFileSync(join(dir, CI), "1234\n");
     assert.throws(() => flags("scripts/one.sh"), /no job found/);
@@ -130,7 +147,7 @@ describe("this repository", () => {
     // The job's first flag is the one turned on. A step with a condition on another flag would still be skipped.
     for (const [name, { flag, text }] of ci) {
       for (const step of flag ? text.split(/^ {6}- /m).slice(1) : []) {
-        if (/needs\.changes\.outputs/.test(step)) assert.equal(reached(step, files, read).size, 0, `${name}: ${step.split("\n")[0]}`);
+        if (/\bneeds\b/i.test(step)) assert.equal(reached(step, files, read).size, 0, `${name}: ${step.split("\n")[0]}`);
       }
     }
   });

@@ -1,5 +1,6 @@
 // The commands that scripts/retry-download.sh may run (#1194). It runs a command up to five times and ends one that
-// takes too long, so it is for downloads only: never a test, a build, an install or a write. Every line that names
+// takes too long, so it is for downloads only, with at most the unpacking that is safe to do again: never a test, a
+// build, a system package install or a write. Every line that names
 // the script, in any file but the documentation and the scripts' own tests, must be one of these, word for word.
 // A new use is added here only when all it does is download.
 import assert from "node:assert/strict";
@@ -25,6 +26,11 @@ const LISTED = [
   [ci, `bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" ${sdk} "platforms;android-36" "build-tools;36.0.0"`],
   [release, `bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" ${sdk} "platforms;android-36" "build-tools;36.0.0"`],
   [release, `bash scripts/retry-download.sh "dl.google.com, Android SDK build tools 36.0.0" ${sdk} "build-tools;36.0.0"`],
+  // Accepting the licences reads the package list; saying yes again changes nothing.
+  ...[ci, release].map((file) => [
+    file,
+    `bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" bash -c 'yes | ${sdk} --licenses' >/dev/null`,
+  ]),
   // Both pods are local paths: this reads the CDN's index at most.
   [ci, 'run: bash "$GITHUB_WORKSPACE/scripts/retry-download.sh" "cdn.cocoapods.org, pods" pod install'],
   [release, 'bash scripts/retry-download.sh "github.com, refs of main" git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main'],
@@ -61,6 +67,11 @@ describe("scripts/retry-download.sh", () => {
   it("is put around reads only by the release workflow's fetch", () => {
     const uses = lines.filter(([file, line]) => file === release && /(^|[^\w-])fetch\s+[^-]/.test(line) && !/^git fetch|git fetch /.test(line));
     assert.deepEqual(uses.map(([, line]) => line), FETCHED);
+  });
+  it("has every sdkmanager call in it: each one reaches dl.google.com", () => {
+    const calls = lines.filter(([, line]) => /sdkmanager/.test(line));
+    assert.ok(calls.length > 0);
+    for (const [file, line] of calls) assert.match(line, /^bash scripts\/retry-download\.sh /, `${file}: ${line}`);
   });
   it("sees a use on more than one line, and one in a folded step", () => {
     assert.deepEqual(commands('a \\\n  b\n# c\nrun: >-\n  d\n  e\n'), ["a b", "run: d e"]);

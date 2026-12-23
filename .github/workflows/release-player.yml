@@ -223,7 +223,9 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
           bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Build the bundled page
@@ -268,7 +270,9 @@ jobs:
           persist-credentials: false
       - name: Android build tools from the runner image
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
           bash scripts/retry-download.sh "dl.google.com, Android SDK build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
