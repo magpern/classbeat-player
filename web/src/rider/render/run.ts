@@ -10,7 +10,7 @@ import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
-import { pageKey } from "./parts.ts";
+import { leaveKey, pageKey } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
@@ -27,9 +27,15 @@ function renderTop(t: TopView, wake: boolean): HTMLElement {
   return el("header", { class: "top" }, wake ? [first, time] : [first, time, label(WAKE_WORDS, "wake-l", 2)]);
 }
 
-function renderGel(g: GelView): HTMLElement {
+/** `heading`: "Class complete" is the page's heading, which the phone apps move the focus to. */
+function renderGel(g: GelView, heading: boolean): HTMLElement {
   if (g.blank) {
-    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [el("span", { class: "gel-name n", tier: "value", text: g.name }), el("span", { class: "gel-tg", tier: "minor", text: g.sub })])]);
+    const name = el("span", { class: "gel-name n", tier: "value", text: g.name });
+    if (heading) {
+      name.setAttribute("role", "heading");
+      name.setAttribute("aria-level", "1");
+    }
+    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [name, el("span", { class: "gel-tg", tier: "minor", text: g.sub })])]);
   }
   const name = el("span", { class: `gel-name n${g.name.length > 24 ? " long" : ""}`, tier: "value", lines: 2, clamp: 2, text: g.name });
   const txt = el("div", { class: "gel-txt" }, g.label ? [label(g.label), name] : [name]);
@@ -83,11 +89,18 @@ export class RiderRun {
   readonly release: () => void;
   private readonly myNumbers: () => void;
   private readonly sensors: (() => void) | null;
+  private readonly leave: (() => void) | null;
+  /** What the top line shows but its time. */
+  private topWords = "";
 
-  /** `sensors`: the second key's press; null where the page has no sensors key. */
-  constructor(myNumbers: () => void, sensors: (() => void) | null = null) {
+  /**
+   * `sensors`: the second key's press; null where the page has no sensors key. `leave`: the press of
+   * "Leave", which Class complete shows where My numbers was; null (the browser page): no such key.
+   */
+  constructor(myNumbers: () => void, sensors: (() => void) | null = null, leave: (() => void) | null = null) {
     this.myNumbers = myNumbers;
     this.sensors = sensors;
+    this.leave = leave;
     this.release = fitAgainOnFonts(this.root, () => this.fit());
   }
 
@@ -105,6 +118,24 @@ export class RiderRun {
     node.classList.add(part);
     this.root.insertBefore(node, after);
     this.shown.set(part, { key, node });
+  }
+
+  /**
+   * The top line. In the phone apps a new time alone is written in its place, so a screen reader is
+   * told of a plate when it comes and not again each second (app-rider-join.md, "Keyboard, screen
+   * reader and focus").
+   */
+  private putTop(t: TopView, wake: boolean): void {
+    const words = JSON.stringify([{ ...t, time: "" }, wake]);
+    const old = this.shown.get("top");
+    if (this.leave && old && words === this.topWords) {
+      const key = JSON.stringify([t, wake]);
+      if (key !== old.key) old.node.querySelector(".ct .val")?.replaceChildren(...digits(t.time));
+      this.shown.set("top", { key, node: old.node });
+      return;
+    }
+    this.topWords = words;
+    this.put("top", [t, wake], () => renderTop(t, wake));
   }
 
   /** Where a new part goes: before the first part that comes after it. */
@@ -142,8 +173,8 @@ export class RiderRun {
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
     const wake = wakeWorks || v.done;
     const before = [this.shown.get("effort")?.key, this.shown.get("coming")?.key];
-    this.put("top", [v.top, wake], () => renderTop(v.top, wake));
-    this.put("gel", v.gel, () => renderGel(v.gel));
+    this.putTop(v.top, wake);
+    this.put("gel", v.gel, () => renderGel(v.gel, this.leave !== null));
     this.put("clock", v.clock, () => (v.clock ? renderClock(v.clock) : null));
     const block = v.effort ? (sv?.block ?? null) : null;
     const zone = v.gel.blank ? null : v.gel.zone;
@@ -152,7 +183,7 @@ export class RiderRun {
     this.put("coming", v.coming, () => (v.coming ? renderComing(v.coming) : null));
     const k = this.sensors && sv ? sv.key : null;
     this.put("keys", [v.done, k], () => {
-      if (v.done) return null;
+      if (v.done) return this.leave ? el("nav", {}, [leaveKey(this.leave)]) : null;
       const mine = pageKey("my_numbers", "My numbers", { full: !k }, () => this.myNumbers());
       return nav(k ? [mine, pageKey(k.action, k.label, { full: false, dis: k.dis }, () => (k.dis ? undefined : this.sensors?.()))] : [mine]);
     });
