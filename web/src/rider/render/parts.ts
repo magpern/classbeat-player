@@ -10,8 +10,23 @@ export function pageKey(action: PageAction, label: string, o: { main?: boolean; 
   b.type = "button";
   b.dataset.action = action;
   if (o.dis) b.setAttribute("aria-disabled", "true");
-  if (onPress) b.addEventListener("click", () => onPress());
+  // A click that was prevented is no press (press-guard.ts).
+  if (onPress) b.addEventListener("click", (e) => void (e.defaultPrevented || onPress()));
   return b;
+}
+
+/** Writes `text` where it is new, so what has not changed is not told again. */
+export function rewrite(at: Element | null, text: string): void {
+  if (at && at.textContent !== text) at.textContent = text;
+}
+
+/** Changes what a key says and is for in its place: it stays the same control, with its focus. */
+export function rename(k: HTMLButtonElement, action: PageAction, label: string, dis = false): void {
+  k.dataset.action = action;
+  k.classList.toggle("dis", dis);
+  if (dis) k.setAttribute("aria-disabled", "true");
+  else k.removeAttribute("aria-disabled");
+  rewrite(k.querySelector(".kl"), label);
 }
 
 /** "Leave", last on its page: only where the page is given a handler for it, as the phone apps' is (app-rider-join.md, "Leaving"). */

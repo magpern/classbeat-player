@@ -8,9 +8,9 @@ import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
-import type { SensorView } from "../core/sensor-view.ts";
+import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
-import { leaveKey, pageKey } from "./parts.ts";
+import { leaveKey, pageKey, rename } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
@@ -138,6 +138,24 @@ export class RiderRun {
     this.put("top", [t, wake], () => renderTop(t, wake));
   }
 
+  /** The foot row. New words of the sensors key are written on it, so either key keeps the focus and the finger on it. */
+  private putKeys(done: boolean, k: SensorKey | null): void {
+    const old = this.shown.get("keys")?.node;
+    const second = old?.querySelectorAll("button")[1];
+    if (old && second && k) {
+      rename(second, k.action, k.label, k.dis);
+      this.shown.set("keys", { key: JSON.stringify([done, k]), node: old });
+      return;
+    }
+    this.put("keys", [done, k], () => {
+      if (done) return this.leave ? el("nav", {}, [leaveKey(this.leave)]) : null;
+      const mine = pageKey("my_numbers", "My numbers", { full: !k }, () => this.myNumbers());
+      if (!k) return nav([mine]);
+      const sensors: HTMLButtonElement = pageKey(k.action, k.label, { full: false, dis: k.dis }, () => (sensors.classList.contains("dis") ? undefined : this.sensors?.()));
+      return nav([mine, sensors]);
+    });
+  }
+
   /** Where a new part goes: before the first part that comes after it. */
   private place(part: Part): Node | null {
     for (const p of ORDER.slice(ORDER.indexOf(part) + 1)) {
@@ -183,11 +201,7 @@ export class RiderRun {
     this.put("coming", v.coming, () => (v.coming ? renderComing(v.coming) : null));
     // Class complete has no sensors key, so a late change of it draws nothing again.
     const k = this.sensors && sv && !v.done ? sv.key : null;
-    this.put("keys", [v.done, k], () => {
-      if (v.done) return this.leave ? el("nav", {}, [leaveKey(this.leave)]) : null;
-      const mine = pageKey("my_numbers", "My numbers", { full: !k }, () => this.myNumbers());
-      return nav(k ? [mine, pageKey(k.action, k.label, { full: false, dis: k.dis }, () => (k.dis ? undefined : this.sensors?.()))] : [mine]);
-    });
+    this.putKeys(v.done, k);
     if (before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key) this.fit();
   }
 }

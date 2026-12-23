@@ -14,11 +14,13 @@ import type { FieldName, Form } from "./core/join.ts";
 import { NOT_LIVE_FOR_MS, startLive, step } from "./core/session.ts";
 import type { Event, Live } from "./core/session.ts";
 import { liveView } from "./core/view.ts";
+import { focusText, replacePage } from "./focus.ts";
 import { join } from "./net.ts";
 import { joinPage, numbersSheet } from "./render/form.ts";
 import type { FormHandlers } from "./render/form.ts";
 import { endedPage, refusedPage, removedPage, waitingPage } from "./render/pages.ts";
 import { RiderRun } from "./render/run.ts";
+import { onDevice } from "./render/sensors.ts";
 import { SensorPanel } from "./sensor-panel.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import { RiderSocket } from "./socket.ts";
@@ -235,18 +237,14 @@ export class RiderApp {
     if (id) document.getElementById(id)?.focus();
   }
 
-  private mount(key: string, build: () => HTMLElement, force: boolean): void {
+  /** `redraw`: changes the page in place where it is already shown; false where it is not. */
+  private mount(key: string, build: () => HTMLElement, force: boolean, redraw?: (host: HTMLElement) => boolean): void {
     if (!force && key === this.shown) return;
-    const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.id : "";
     this.shown = key;
+    if (redraw?.(this.host)) return;
     this.run?.release();
     this.run = null;
-    this.host.replaceChildren(build());
-    const again = focused ? document.getElementById(focused) : null;
-    if (again instanceof HTMLInputElement) {
-      again.focus();
-      again.setSelectionRange(again.value.length, again.value.length);
-    }
+    replacePage(this.host, build());
   }
 
   private formKey(kind: string, f: Form): string {
@@ -279,11 +277,14 @@ export class RiderApp {
       case "run": {
         if (v.done) this.sensors.stop();
         const s = this.sensors.sheet();
-        if (s) return this.mount(s.key, s.build, force);
+        if (s) return this.mount(s.key, s.build, force, s.redraw);
         if (this.sheet) return this.mount(this.formKey("sheet", f), () => numbersSheet(f, this.handlers), force);
         if (!this.run || this.shown !== "run") {
           const screen = new RiderRun(() => this.openSheet(), () => this.sensors.press());
+          // The last sensor was removed, so its sheet closed: the view has the focus its key had.
+          const gone = !v.done && onDevice(document.activeElement);
           this.mount("run", () => screen.root, true);
+          if (gone) focusText(screen.root);
           this.run = screen;
         }
         this.run.update(v, this.wake.works, this.sensors.view(v.effort));
