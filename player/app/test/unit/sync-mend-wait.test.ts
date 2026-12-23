@@ -86,7 +86,8 @@ test("the failing class is published again and still fails: the cursor passes it
   const v2 = document("Alpha two");
   r.changes = (after) => ok(after < 7 ? page([changeOf(ID_A, 6, v2), changeOf(ID_B, 7, null)], 7) : page([], after));
   await pass(5 * MIN);
-  assert.equal(r.onDisk().cursor, 7, "the changes after it are applied");
+  assert.deepEqual(r.onDisk(), { v: 1, account: ANN, cursor: 7 }, "the changes after it are applied");
+  assert.ok(existsSync(r.file(ID_A)), "its damaged file is still the mark");
   assert.equal(existsSync(r.file(ID_B)), false);
   assert.equal(r.fetched.length, 4, "at the start, 0.5, 1.5 and 3.5 minutes: not for the page as well");
   r.classes.set(ID_A, ok(classBody(ID_A, v2, 6)));

@@ -125,7 +125,9 @@ test("a full resync that no longer lists it lets go of it, and one that does kee
     classCache(r.dir).commit(ANN, 0);
     await r.start();
     r.changes = (after) => (after === 3 ? err(409, { error: "resync_required", cursor: 0 }) : ok(page([...(listed ? [changeOf(ID_A, 1, DOCS[ID_A])] : []), changeOf(ID_B, 2, DOCS[ID_B]), changeOf(ID_C, 4, DOCS[ID_C])], 4)));
+    r.fetched = [];
     const s = await r.start();
+    assert.equal(r.fetched.includes(ID_A), listed);
     assert.deepEqual([s.view().incomplete, "again" in r.onDisk()], [listed, listed]);
   }
 });
