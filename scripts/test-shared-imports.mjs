@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PACKAGES, affected, code, hits, imports, index, tokens } from "./shared-imports.mjs";
+import { PACKAGES, affected, hits, index } from "./shared-imports.mjs";
+import { code, imports, tokens } from "./source-paths.mjs";
 
 const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: dirname(fileURLToPath(import.meta.url)), encoding: "utf8" }).trim();
 const paths = (src, file = "x.ts") => tokens(code(file, src)).map((t) => t.p);
@@ -98,6 +99,27 @@ describe("the chain of imports", () => {
 describe("an import written inside a string", () => {
   it("is data for a lint test, not an import", () => {
     assert.deepEqual(imports("x.ts", `lint('import { x } from "../../nowhere/x.ts";'); await import("./real.ts");`), ["./real.ts"]);
+    assert.deepEqual(imports("x.ts", String.raw`const a = "it's"; lint("import { x } from './nowhere.ts';", 'import \'./no.ts\'');`), []);
+  });
+  it("does not hide a real import after a quote that stands alone (#1194)", () => {
+    for (const before of [
+      `/"/.test(a);`,
+      `/'/.test(a);`,
+      `/["']/.test(a);`,
+      `if (/[/"]/.test(a))`,
+      `a.replace(/\\"/g, "x");`,
+      `/* don't */`,
+      `/* a " */`,
+      "const t = `it's`;",
+      `const t = "it's";`,
+      `const n = a / b; /'/.test(n);`,
+      `return /"/.test(a) ? "yes" : 'no';`,
+    ]) {
+      for (const real of [`await import("./real.ts");`, `await import('./real.ts');`]) {
+        // What follows the import has quotes too, so that the lone one finds a partner behind it.
+        for (const after of ["", ` f("z", 'z');`]) assert.deepEqual(imports("x.ts", before + real + after), ["./real.ts"], before + real + after);
+      }
+    }
   });
 });
 

@@ -1,0 +1,3 @@
+# The uv version of the CI jobs that use Python (setup-uv's version-file in .github/workflows/ci.yml). Dependabot
+# reads this file (.github/dependabot.yml). A new version needs its checksum in UV_SHA256 in ci.yml (#1194).
+uv==0.14.0

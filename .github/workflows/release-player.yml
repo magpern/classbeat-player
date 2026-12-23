@@ -37,6 +37,7 @@ on:
       - scripts/test-sign-android-apk.sh
       - scripts/check-apk-manifest.sh
       - scripts/retry-download.sh
+      - scripts/watched-run.sh
       - scripts/fetch-electron.sh
       - scripts/gradle-resolve-deps.sh
       - scripts/ci-resolve-deps.init.gradle
@@ -53,6 +54,7 @@ concurrency:
 # 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
 env:
   npm_config_fetch_retries: "4"
+  npm_config_fetch_timeout: "60000"
   UV_HTTP_RETRIES: "5"
   GRADLE_OPTS: >-
     -Dorg.gradle.internal.repository.max.tentatives=6
@@ -221,8 +223,10 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
+          bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Build the bundled page
         working-directory: player/mobile
@@ -266,8 +270,10 @@ jobs:
           persist-credentials: false
       - name: Android build tools from the runner image
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
+          bash scripts/retry-download.sh "dl.google.com, Android SDK build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -347,7 +353,7 @@ jobs:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
           set -euo pipefail
-          refs="$(bash scripts/retry-download.sh "github.com, refs of tag $TAG" \
+          refs="$(bash scripts/retry-download.sh --data "github.com, refs of tag $TAG" \
             git ls-remote "$REPO_URL" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
           # An annotated tag lists the tag object and its commit (^{}); a lightweight tag only the commit.
           remote="$(awk -v r="refs/tags/$TAG^{}" '$2 == r { print $1 }' <<<"$refs")"
@@ -432,7 +438,7 @@ jobs:
           set -euo pipefail
           file=web/src/site/releases.json
           # The release downloads are retried; the writes below are not.
-          fetch() { bash scripts/retry-download.sh "api.github.com, this repository's releases and files" "$@"; }
+          fetch() { bash scripts/retry-download.sh --data "api.github.com, this repository's releases and files" "$@"; }
           fetch gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq 'add // []' >"$RUNNER_TEMP/releases.json"
           latest="$(node scripts/site-releases-json.mjs tag "$RUNNER_TEMP/releases.json")"
           sums="$RUNNER_TEMP/SHA256SUMS"

@@ -38,12 +38,14 @@ if [ "$all" -eq 0 ] && [ -n "$files" ] && ! grep -Evq '^(docs/|[^/]+\.md$)' <<<"
   docs_only=1
 fi
 
-# Two things beyond the path rules below make a flag true (issue #1166), both failing closed:
+# Three things beyond the path rules below make a flag true (issues #1166, #1194), all failing closed:
 # (The greps read here-strings, not pipes: under pipefail, grep -q leaving early fails a pipeline on a long list.)
 #  - Shared code. A package also uses files outside its own folder (the phone app imports player/app/src/core and
 #    web/src, the web tests read player/ and backend/ sources, the scene reads web/src/design, ...). The list is
 #    found from the source by scripts/shared-imports.mjs, not written by hand, and a change to any file a package
 #    uses turns on that package's flags, here in `shared`. If the script fails, everything counts as changed.
+#  - A script. The jobs that run a changed script are found from the workflow file itself (scripts/workflow-scripts.mjs,
+#    called by shared-imports.mjs, #1194), so a new use of a script needs no rule here.
 #  - A path nobody knows. Only the top-level folders and root files in $known have a rule; a change to anything else
 #    (a new top-level folder, a root file such as package.json) turns on every flag, so a new package or a moved one
 #    is never silently skipped.
