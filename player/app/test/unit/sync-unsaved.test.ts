@@ -69,7 +69,9 @@ test("the four cells: the same detail with and without a class; a server fault k
   for (const listed of [true, false]) {
     for (const incomplete of [true, false]) {
       const s = at(listed, incomplete, true);
-      assert.deepEqual(s.status, { marker: "away", text: "Sync is waiting", detail: DETAIL });
+      // With no row the line is as tall as "Paired as …" too, so that a sync moves nothing.
+      const holds = listed ? {} : { holds: "Paired as ana@example.com, “Studio PC”" };
+      assert.deepEqual(s.status, { marker: "away", text: "Sync is waiting", detail: DETAIL, ...holds });
       assert.equal(s.plate, null);
       assert.equal(s.second?.text ?? null, listed && incomplete ? "List incomplete" : null);
       const body = s.body.kind === "panel" ? [s.body.panel.heading, s.body.panel.text] : s.body.kind;

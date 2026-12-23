@@ -25,7 +25,8 @@ const panelOf = (s: Screen): { kind: string; heading: string; text: string | nul
 test("synced with rows: the status line says so, in place of Up to date, with the rows' detail", () => {
   const s = screenFor("synced", true);
   assert.deepEqual(s.status, { marker: "away", text: "List incomplete", detail: DETAIL });
-  assert.equal(s.second, null);
+  // The second line keeps its place, shows nothing and is not read ("A sync moves nothing").
+  assert.deepEqual(s.second, { marker: "away", text: "List incomplete", detail: DETAIL, blank: true });
   assert.equal(s.plate, null);
   assert.equal(s.announce, "List incomplete. Not every class could be loaded.");
   assert.equal(s.body.kind, "list");
@@ -41,15 +42,15 @@ test("synced with no rows: the status line names the pairing, and the panel repl
   assert.equal(s.announce, "List incomplete. Not every class could be loaded.");
 });
 
-test("syncing: with rows a second line, with none no cue at all", () => {
+test("syncing: with rows a second line, with none the incomplete panel stays", () => {
   const withRows = screenFor("syncing", true);
   assert.equal(withRows.status?.text, "Syncing");
   assert.deepEqual(withRows.second, { marker: "away", text: "List incomplete", detail: DETAIL });
   const none = screenFor("syncing", false);
   assert.deepEqual(none.status, screenFor("syncing", false, false).status);
   assert.equal(none.second, null);
-  assert.equal(panelOf(none)?.kind, "first-sync");
-  assert.equal(none.announce, "Syncing");
+  assert.equal(panelOf(none)?.kind, "incomplete");
+  assert.equal(none.announce, "List incomplete. Not every class could be loaded. Syncing.");
 });
 
 test("offline and waiting: their own words, a second line with rows, the panel with none", () => {
@@ -136,9 +137,9 @@ test("once the state ends the new status is said, and a later start is said agai
   assert.deepEqual(said(at("synced"), at("syncing"), at("synced", false), at("syncing", false), at("synced")), [SENTENCE, "Syncing", "Up to date", "Syncing", SENTENCE]);
 });
 
-test("with no rows it is said once too, though a sync shows no cue", () => {
+test("with no rows it is said once too, with a sync first", () => {
   const none = (status: SyncView["status"]): ListView => at(status, true, {}, []);
-  assert.deepEqual(said(none("syncing"), none("synced"), none("syncing"), none("synced")), ["Syncing", SENTENCE, "Syncing"]);
+  assert.deepEqual(said(none("syncing"), none("synced"), none("syncing"), none("synced")), [`${SENTENCE} Syncing.`, "Syncing"]);
   assert.equal(count(said(none("offline"), none("synced"), none("offline"))), 1, "the first status that shows it says it");
 });
 

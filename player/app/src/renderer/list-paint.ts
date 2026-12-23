@@ -11,6 +11,16 @@ import type { Act } from "./paint-base.ts";
 export { buttonEl, h, shortcut };
 export type { Act };
 
+/** The detail; `holds`: a second text in the same place, never seen, whose height the line has as well. */
+function detailEl(text: string, holds: string | undefined): HTMLElement {
+  if (holds === undefined) return h("span", "dt", text);
+  const box = h("span", "dt held");
+  const unseen = h("span", "holds", holds);
+  unseen.setAttribute("aria-hidden", "true");
+  box.append(h("span", null, text), unseen);
+  return box;
+}
+
 /** `second`: the line under the status line or the plate ("List incomplete"), 6 px below it. */
 export function statusEl(s: StatusLine, second = false): HTMLElement {
   const box = h("div", second ? "status second" : "status");
@@ -19,9 +29,13 @@ export function statusEl(s: StatusLine, second = false): HTMLElement {
   mark.setAttribute("aria-hidden", "true");
   const words = h("div", null);
   words.append(h("span", "st", s.text));
-  if (s.detail !== null) words.append(h("span", "dt", s.detail));
+  if (s.detail !== null) words.append(detailEl(s.detail, s.holds));
   what.append(mark, words);
   box.append(what);
+  if (s.blank) {
+    box.classList.add("kept");
+    box.setAttribute("aria-hidden", "true");
+  }
   return box;
 }
 
