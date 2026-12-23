@@ -4,15 +4,14 @@ import android.webkit.WebView
 
 /**
  * A change of the system's text size while the app runs (issue #1271). The activity is not made anew for it, so that
- * the pairing goes on with the same code; what a new activity would have done is done here. The native screen
- * showing is built again at the new size ([screens]), and the web views take it, the phone's and the external
- * display's ([room]): a web view reads the system's text size by itself only when it is made.
+ * the pairing goes on with the same code; what a new activity would have done for the web views is done here, for
+ * the phone's and the external display's ([room]): a web view reads the system's text size by itself only when it
+ * is made. The native screen showing follows every change of the configuration ([ModeScreens.resized]).
  */
-internal class TextSize(private var fontScale: Float, private val screens: () -> Unit, private val room: (zoom: Int) -> Unit) {
+internal class TextSize(private var fontScale: Float, private val room: (zoom: Int) -> Unit) {
     fun follow(fontScale: Float, page: WebView) {
         if (fontScale == this.fontScale) return
         this.fontScale = fontScale
-        screens()
         page.settings.textZoom = zoom(fontScale)
         room(zoom(fontScale))
     }

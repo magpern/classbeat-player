@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.FrameLayout
 import org.classbeat.player.MainActivity
@@ -16,8 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowDisplayManager
 import java.io.File
 
 /**
@@ -94,6 +99,31 @@ class TextSizeChangeTest {
     }
 
     @Test
+    fun `a screen reader is put back where it was`() {
+        val shown = open(1f) { show(it) }
+        val reader = shown.activity.getSystemService(AccessibilityManager::class.java)
+        shadowOf(reader).setEnabled(true)
+        shadowOf(reader).setTouchExplorationEnabled(true)
+        val title = shown.text("Pair this phone")
+        title.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertTrue(title.isAccessibilityFocused)
+        change(shown, 2f)
+        assertNotSame("the screen was built again", title, shown.text("Pair this phone"))
+        assertTrue(shown.text("Pair this phone").isAccessibilityFocused)
+    }
+
+    @Test
+    fun `the external display's web view takes a new text size`() {
+        val display = ShadowDisplayManager.addDisplay("w960dp-h540dp")
+        val surface = AndroidRoomSurface(PairingHarness.activity())
+        surface.show(display, "/display.html", {}, {})
+        val web = (ShadowDialog.getLatestDialog() as RoomPresentation).web!!
+        surface.textSized(130)
+        assertEquals(130, web.settings.textZoom)
+        surface.dismiss()
+    }
+
+    @Test
     fun `the code is in no saved state`() {
         val shown = open(2f) { show(it) }
         change(shown, 1.5f)
@@ -112,30 +142,29 @@ class TextSizeChangeTest {
         assertNotSame(code, shown.text(CODE))
     }
 
-    /** MainActivity cannot run in a JVM test (its lockdown needs a real service worker controller): read as text. */
+    /** The wiring, as text; SystemBarsTest runs the real MainActivity through a change. */
     @Test
     fun `the activity hands the change on, to the screens and to both web views`() {
         fun source(name: String) = File("src/main/kotlin/org/classbeat/player/$name").readText()
         assertTrue(source("MainActivity.kt").contains("super.onConfigurationChanged(newConfig)\n        modes?.configured(newConfig)\n"))
         val controller = source("mode/ModeController.kt")
-        assertTrue(controller.contains("TextSize(activity.resources.configuration.fontScale, screens::resized, room::textSized)"))
-        assertTrue(controller.contains("fun configured(config: Configuration) = textSize.follow(config.fontScale, webView)"))
+        assertTrue(controller.contains("TextSize(activity.resources.configuration.fontScale, room::textSized)"))
+        assertTrue(controller.contains("fun configured(config: Configuration) {\n        screens.resized()\n        textSize.follow(config.fontScale, webView)\n    }"))
         assertTrue(controller.contains("ExternalDisplay(AndroidDisplays(activity), room)"))
     }
 
     @Test
     fun `the web views take the new size, once for each change`() {
         val page = WebView(PairingHarness.activity())
-        var drawn = 0
         val room = mutableListOf<Int>()
-        val size = TextSize(1f, { drawn++ }, room::add)
+        val size = TextSize(1f, room::add)
         size.follow(1f, page)
-        assertEquals(listOf(0, emptyList<Int>(), 100), listOf(drawn, room, page.settings.textZoom))
+        assertEquals(listOf(emptyList<Int>(), 100), listOf(room, page.settings.textZoom))
         size.follow(1.3f, page)
         size.follow(1.3f, page)
-        assertEquals(listOf(1, listOf(130), 130), listOf(drawn, room, page.settings.textZoom))
+        assertEquals(listOf(listOf(130), 130), listOf(room, page.settings.textZoom))
         size.follow(1f, page)
-        assertEquals(listOf(2, listOf(130, 100), 100), listOf(drawn, room, page.settings.textZoom))
+        assertEquals(listOf(listOf(130, 100), 100), listOf(room, page.settings.textZoom))
         for ((scale, zoom) in listOf(0.85f to 85, 1.15f to 115, 1.5f to 150, 1.8f to 180, 2f to 200)) assertEquals(zoom, TextSize.zoom(scale))
     }
 }

@@ -38,7 +38,7 @@ class ModeController(
     private val opener = PageOpener(this)
     private val room = AndroidRoomSurface(activity)
     private val externalDisplay = ExternalDisplay(AndroidDisplays(activity), room)
-    private val textSize = TextSize(activity.resources.configuration.fontScale, screens::resized, room::textSized)
+    private val textSize = TextSize(activity.resources.configuration.fontScale, room::textSized)
     private lateinit var pairing: PairingUi
 
     /** Instructor mode's class intents. */
@@ -203,8 +203,11 @@ class ModeController(
         }
     }
 
-    /** The system's settings changed while the activity stays. */
-    fun configured(config: Configuration) = textSize.follow(config.fontScale, webView)
+    /** The system's settings or the window's shape changed while the activity stays. */
+    fun configured(config: Configuration) {
+        screens.resized()
+        textSize.follow(config.fontScale, webView)
+    }
 
     /** Leaving the app while the question shows means "Stay". */
     fun stopped() {

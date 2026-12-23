@@ -72,6 +72,7 @@ test("the Android options allow no mixed content, no debugging and no service-wo
 });
 
 test("the cookie and HTTP plugins are switched off and no plugin is shipped", () => {
-  assert.deepEqual(config.plugins, { CapacitorCookies: { enabled: false }, CapacitorHttp: { enabled: false } });
+  // SystemBars: light icons on the app's black (issue #1270; SystemBarsTest.kt).
+  assert.deepEqual(config.plugins, { CapacitorCookies: { enabled: false }, CapacitorHttp: { enabled: false }, SystemBars: { style: "DARK" } });
   assert.deepEqual(json("capacitor.plugins.json"), []);
 });
