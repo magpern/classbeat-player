@@ -245,7 +245,8 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   incomplete. Not every class could be loaded."; with the plate, its heading first), and after that
   the status words alone. A sync at the app's start over an incomplete list with no rows says both,
   once: "List incomplete. Not every class could be loaded. Syncing." No new words. The desktop does
-  not do this today with no rows: #1213 AC3. The phones do: their detail line is in a live region.
+  not do this today with no rows, at the app's start or later: #1213 AC3. The phones do once a
+  sync has ended; during any sync with no rows the line is still hidden: #1209 AC5.
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
   change. An empty change page does not clear it, and neither does a restart (see "Data"). For a class
@@ -442,7 +443,7 @@ detail goes: "Trying again later." stays because the app does ask again (below).
 empty, so the fallback "No classes are saved on this computer." is not needed.
 
 **The panel "No classes yet"** (no class and the list complete; under the status line "Up to date",
-Offline or "Sync is waiting", or under the plate of a pairing that ran out) always says "Classes you send to the player appear here." and has "Open a class file…". Its
+"Syncing", Offline or "Sync is waiting", or under the plate of a pairing that ran out) always says "Classes you send to the player appear here." and has "Open a class file…". Its
 second sentence, "The list checks again every 5 minutes.", is written **only under "Up to date" and
 during a sync that began from "Up to date"**, so that it does not come and go with each sync. Whether the app asks again by itself, from `core/sync/sync-model.ts` and
 `backoff-policy.ts`:
@@ -519,8 +520,8 @@ stays, and no word is added:
 | "Sync is waiting", with classes (desktop) | "The server is busy or not answering well. Trying again later." |
 
 The filter does not count: a row it hides is still listed. This rule comes before the words of every
-other table in this file. Neither the desktop nor the phones do it today: it is built on the
-phones (#1209 AC7) and #1213 AC5 on the desktop.
+other table in this file. Neither the desktop nor the phones do it today: #1209 AC7 is to
+build it on the phones and #1213 AC5 on the desktop.
 
 ### The phone's class list (Android and iOS)
 

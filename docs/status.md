@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1192; `main` at 06563ea).
+Updated 2026-12-23 (after #1216; `main` at 8e51d8f).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -315,21 +315,25 @@ still pairs nothing. Nothing of this has run on a device or against a real backe
 Also merged since: rider mode's live connection on Android, on a small WebSocket client of our own
 (#1171, #1192), used only by a build with an HTTPS backend address; an interrupted wipe, damaged class files and a class over the size limit on the
 phones (#1184, #1177, #1191); damaged, unreadable and unsaved classes on the desktop (#1193, #1181,
-#1198), with the spec (#1195, #1196).
+#1198), with the spec (#1195, #1196); the phones' words when classes could not be read or shown, a
+sync when the app comes back to the front, and one unanswered class that no longer holds up the others
+(#1179, #1197, #1201); a class file on the desktop that is gone or not the one the app holds (#1200,
+#1208); and the spec for a list that stays still during a sync (#1216).
 
 Open:
-- Phones: the words when classes could not be read or shown, and a sync when the app comes back to
-  the front (#1179, #1197, #1201); a rider on an iPhone has no way to leave a class, and one
-  on Android has only the Back button (#1199). One class whose answer is never readable holds up the
-  sync on both phones, shown as "Sync is waiting" (#1197).
-- iOS: reading the list off the main thread and flushing to disk (#1185); a slow-server test that
-  depends on time (#1183); tests that open pages through a fake (#1165).
-- Desktop: a class file that is gone or not the one the app holds (#1200).
+- Phones: a rider on an iPhone has no way to leave a class, and one on Android has only the Back
+  button (#1199; spec #1207).
+- iOS: reading the list off the main thread and flushing to disk (#1185, #1212); a slow-server test that
+  depends on time (#1183, #1211); tests that open pages through a fake (#1165).
+- Both phones: rows for newer classes and a list that stays still during a sync (#1209); reading off
+  the main thread on Android and a faster list (#1215).
+- Desktop: a list that stays still during a sync (#1213); a class file deleted while the app was closed
+  (#1214).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
-rider pages fit their text again when the fonts are ready (#1176, #1186). Open: pages that load
-their fonts first (#1188, #1203). A fallback font shown at once does not fit the layouts (#1186 design
+rider pages fit their text again when the fonts are ready (#1176, #1186). The web pages
+load their fonts first (#1188, #1203). A fallback font shown at once does not fit the layouts (#1186 design
 review).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
@@ -438,7 +442,7 @@ Also merged: a change to shared code runs the jobs of every package that uses it
 does not fail a job (#1182, #1187).
 
 Open: exact tool versions, checksums for the Android libraries, and jobs that follow the scripts they
-run (#1194, #1202, #1204); small desktop test leftovers (#1167).
+run (#1194, #1202, #1204); shorter runs, and a pull request judged by its own changes only (#1210); small desktop test leftovers (#1167).
 
 ## Scene spike
 
