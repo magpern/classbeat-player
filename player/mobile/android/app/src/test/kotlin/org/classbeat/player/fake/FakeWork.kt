@@ -6,8 +6,7 @@ import org.classbeat.player.classes.Disk
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.channels.FileChannel
-import java.nio.file.StandardOpenOption
+import java.io.IOException
 
 /**
  * The class cache's work in the tests (issue #1215): done at once, on the test's own thread, or held until a
@@ -90,9 +89,11 @@ private class Watched(private val cache: ClassCache, private val work: HeldWork)
     override fun clear() = inner().clear()
 }
 
-/** The JVM's disk: a folder's names are flushed as [org.classbeat.player.classes.PhoneDisk] does, with Java's own call. */
+/** The tests' disk: a folder's names are not flushed (Java has no call for it), but the folder must be there. */
 open class TestDisk : Disk {
     override fun bytes(file: File, out: FileOutputStream) = out.fd.sync()
 
-    override fun names(folder: File) = FileChannel.open(folder.toPath(), StandardOpenOption.READ).use { it.force(true) }
+    override fun names(folder: File) {
+        if (!folder.isDirectory) throw IOException("no such folder")
+    }
 }

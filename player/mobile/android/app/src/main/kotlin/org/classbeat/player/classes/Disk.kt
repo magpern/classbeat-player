@@ -1,11 +1,7 @@
 package org.classbeat.player.classes
 
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 
 /**
  * Puts what was written on the disk (issue #1215). The system keeps a write in memory for a while and decides
@@ -21,21 +17,13 @@ interface Disk {
 }
 
 /**
- * The phone's disk. A file's own flush says nothing of its name, which is written with its folder. Java has no
- * call that is promised to flush a folder, so this is the system's own; the app's private storage, where the
- * classes are, takes it for a folder as for a file.
+ * The phone's disk. A file's own flush says nothing of its name, which is written with its folder. A folder
+ * is opened to be read, as a file is, and flushed the same way: the app's private storage, where the classes
+ * are, takes that for a folder too.
  */
 object PhoneDisk : Disk {
     override fun bytes(file: File, out: FileOutputStream) = out.fd.sync()
 
-    override fun names(folder: File) = try {
-        val fd = Os.open(folder.path, OsConstants.O_RDONLY, 0)
-        try {
-            Os.fsync(fd)
-        } finally {
-            Os.close(fd)
-        }
-    } catch (e: ErrnoException) {
-        throw IOException("the names were not flushed", e)
-    }
+    override fun names(folder: File) =
+        android.os.ParcelFileDescriptor.open(folder, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { it.fileDescriptor.sync() }
 }

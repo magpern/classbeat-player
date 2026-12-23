@@ -1,74 +1,95 @@
 package org.classbeat.player.classes
 
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
+import android.os.ParcelFileDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import java.io.File
 import java.io.FileDescriptor
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.SyncFailedException
 
-/** What the phone's own flush of a folder asks the system for (issue #1215); the JVM's stand-in is TestDisk. */
+/** What the phone's own flush of a folder asks the system for (issue #1215); the other tests use TestDisk. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [PhoneDiskTest.OsCalls::class])
+@Config(sdk = [35], shadows = [PhoneDiskTest.Opened::class])
 class PhoneDiskTest {
-    @Implements(Os::class)
-    class OsCalls {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    /** Stands in for the system's open: the JVM's own way of opening a file refuses a folder. */
+    @Implements(ParcelFileDescriptor::class)
+    class Opened {
+        @Implementation
+        fun getFileDescriptor(): FileDescriptor = given.also { calls += "flush" }
+
+        @Implementation
+        fun close() {
+            calls += "close"
+        }
+
         companion object {
             val calls = mutableListOf<String>()
-            var fails: String? = null
 
-            private fun call(name: String) {
-                calls += name
-                if (name.startsWith(fails ?: return)) throw ErrnoException(name, OsConstants.EIO)
+            /** What the flush is asked of: one that is not open fails to be flushed. */
+            var given = FileDescriptor()
+            var opens = true
+
+            @JvmStatic
+            @Implementation
+            fun open(file: File, mode: Int): ParcelFileDescriptor {
+                calls += "open ${file.path} ${mode == ParcelFileDescriptor.MODE_READ_ONLY}"
+                if (!opens) throw FileNotFoundException()
+                return Shadow.newInstanceOf(ParcelFileDescriptor::class.java)
             }
-
-            @JvmStatic
-            @Implementation
-            fun open(path: String, flags: Int, mode: Int): FileDescriptor {
-                call("open $path ${flags == OsConstants.O_RDONLY} $mode")
-                return FileDescriptor()
-            }
-
-            @JvmStatic
-            @Implementation
-            fun fsync(fd: FileDescriptor) = call("fsync")
-
-            @JvmStatic
-            @Implementation
-            fun close(fd: FileDescriptor) = call("close")
         }
     }
 
-    private val whole = listOf("open /data/classes true 0", "fsync", "close")
+    private val classes = File("/data/classes")
 
     @Before
     fun clean() {
-        OsCalls.calls.clear()
-        OsCalls.fails = null
+        Opened.calls.clear()
+        Opened.opens = true
     }
 
     @Test
     fun `a folder is opened to be read, flushed and closed`() {
-        PhoneDisk.names(File("/data/classes"))
-        assertEquals(whole, OsCalls.calls)
+        FileOutputStream(tmp.newFile()).use {
+            Opened.given = it.fd
+            PhoneDisk.names(classes)
+        }
+        assertEquals(listOf("open /data/classes true", "flush", "close"), Opened.calls)
     }
 
     @Test
-    fun `a folder that could not be flushed is an error, and is closed`() {
-        for ((call, made) in listOf("open" to whole.take(1), "fsync" to whole, "close" to whole)) {
-            clean()
-            OsCalls.fails = call
-            assertThrows(IOException::class.java) { PhoneDisk.names(File("/data/classes")) }
-            assertEquals(made, OsCalls.calls)
-        }
+    fun `a folder that could not be opened or flushed is an error, and is closed`() {
+        Opened.given = FileDescriptor()
+        assertThrows(SyncFailedException::class.java) { PhoneDisk.names(classes) }
+        assertEquals(listOf("open /data/classes true", "flush", "close"), Opened.calls)
+        clean()
+        Opened.opens = false
+        assertTrue(assertThrows(IOException::class.java) { PhoneDisk.names(classes) } is FileNotFoundException)
+        assertEquals(listOf("open /data/classes true"), Opened.calls)
+    }
+
+    @Test
+    fun `a file's bytes are flushed, and one that could not be is an error`() {
+        val file = tmp.newFile()
+        val out = FileOutputStream(file)
+        PhoneDisk.bytes(file, out)
+        out.close()
+        assertThrows(SyncFailedException::class.java) { PhoneDisk.bytes(file, out) }
     }
 }
