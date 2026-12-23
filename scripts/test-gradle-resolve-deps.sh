@@ -33,6 +33,12 @@ GRADLE_RESOLVE_LIMIT=1 run_case "a hang that never ends fails after 5 attempts" 
 says() { if grep -Fq -- "$2" "$tmp/out"; then echo "ok   $1"; else echo "FAIL $1: no [$2] in:"; cat "$tmp/out"; fail=1; fi; }
 says "it names the last download" "after 5 attempts (no end after 1s) (last address: https://repo.test/a.jar)"
 says "each download is shown" "Downloading https://repo.test/a.jar?<redacted> to /x"
+# A library that is not the one gradle/verification-metadata.xml names is never fetched again, even when a download
+# error came before it, and the workflow is told not to save it in the cache (#1194).
+: >"$tmp/output"
+GITHUB_OUTPUT="$tmp/output" run_case "a library with a wrong checksum fails at once" 'echo "Received status code 429 from server"; echo "Dependency verification failed for configuration :app:x"; exit 1' 1 1
+says "with a message" "::error::a library does not match gradle/verification-metadata.xml"
+if [ "$(cat "$tmp/output")" = refused=true ]; then echo "ok   and the output that keeps it out of the cache"; else echo "FAIL no refused=true"; fail=1; fi
 # Gradle is asked for the downloads only, never for a test or a build task: this script runs it again.
 # shellcheck disable=SC2016 # "$@" belongs to the fake gradlew
 run_case "Gradle runs the one download task" 'echo "args: $*"' 0 1

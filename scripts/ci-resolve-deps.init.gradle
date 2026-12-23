@@ -9,7 +9,8 @@
 // Only external modules are resolved (a project dependency would need building). Each configuration is
 // tried as Gradle resolves it by default and, in an Android project, with the `android-classes-jar`
 // artifact type AGP asks for (variant selection differs between the two). A download error (429, 5xx,
-// timeout, reset) fails the task at once, so the script retries it. Any other error on a configuration
+// timeout, reset) fails the task at once, so the script retries it. So does a library that does not match
+// gradle/verification-metadata.xml (#1194), which the script does not retry. Any other error on a configuration
 // (for example one that cannot be resolved on its own, as it needs attributes only its consumer sets) is
 // listed at the end and skipped: the real build then reports it if it matters, and nothing was
 // downloaded for it anyway.
@@ -21,6 +22,11 @@ def transientError = { Throwable t ->
     for (def e = t; e != null; e = e.cause) {
         if (e.message != null && re.matcher(e.message).matches()) return true
     }
+    return false
+}
+
+def refused = { Throwable t ->
+    for (def e = t; e != null; e = e.cause) if (e.message?.contains("Dependency verification failed")) return true
     return false
 }
 
@@ -47,7 +53,7 @@ allprojects { p ->
                         done = true
                         break
                     } catch (Throwable t) {
-                        if (transientError(t)) throw t
+                        if (transientError(t) || refused(t)) throw t
                         failure = t
                     }
                 }

@@ -1,0 +1,98 @@
+{
+  ".github/workflows/ci.yml": [
+    "GRADLE_OPTS: >- -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000",
+    "node --test scripts/test-verification-metadata.mjs",
+    "run: ./gradlew --no-daemon :core:test :app:assembleDebug",
+    "run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease"
+  ],
+  ".github/workflows/release-player.yml": [
+    "- scripts/ci-resolve-deps.init.gradle",
+    "- player/mobile/android/gradle/verification-metadata.xml",
+    "GRADLE_OPTS: >- -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000",
+    "run: ./gradlew --no-daemon assembleRelease",
+    "cp \"$apk\" \"$RUNNER_TEMP/android/classbeat-player-android-unsigned.apk\"",
+    "run: rm -rf -- \"$RUNNER_TEMP/android-signing\""
+  ],
+  "player/mobile/android/gradle.properties": [
+    "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8",
+    "android.useAndroidX=true",
+    "kotlin.code.style=official"
+  ],
+  "player/mobile/android/gradle/wrapper/gradle-wrapper.properties": [
+    "distributionBase=GRADLE_USER_HOME",
+    "zipStoreBase=GRADLE_USER_HOME"
+  ],
+  "player/spikes/android-follower/gradle.properties": [
+    "org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8",
+    "android.useAndroidX=true",
+    "kotlin.code.style=official"
+  ],
+  "player/spikes/android-follower/gradle/wrapper/gradle-wrapper.properties": [
+    "distributionBase=GRADLE_USER_HOME",
+    "zipStoreBase=GRADLE_USER_HOME"
+  ],
+  "player/spikes/android-follower/settings.gradle.kts": [
+    "val localProperties = java.util.Properties().apply {"
+  ],
+  "scripts/check-gradle-checksums.sh": [
+    "[ $# -eq 4 ] || { echo \"usage: check-gradle-checksums.sh <gradle project dir> <group> <module> <task>\" >&2; exit 2; }",
+    "cache=\"${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/$2/$3\"",
+    "(cd \"$1\" && ./gradlew --no-daemon --offline \"$4\") >\"$tmp/log\" 2>&1 || status=$?",
+    "if ! grep -q 'Dependency verification failed' \"$tmp/log\" || ! grep -Fq \"$name\" \"$tmp/log\"; then"
+  ],
+  "scripts/ci-resolve-deps.init.gradle": [
+    "for (def e = t; e != null; e = e.cause) if (e.message?.contains(\"Dependency verification failed\")) return true",
+    "def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }"
+  ],
+  "scripts/export-xcresult-screenshots.sh": [
+    "find \"$out\" -maxdepth 1 -type f -name '*.png' -delete"
+  ],
+  "scripts/gradle-resolve-deps.sh": [
+    "dir=${1:?usage: gradle-resolve-deps.sh <gradle project dir>}",
+    "init=\"$here/ci-resolve-deps.init.gradle\"",
+    "watched_run \"$left\" \"$log\" \"$log\" ./gradlew --no-daemon --info -I \"$init\" ciResolveDependencies",
+    "if grep -q 'Dependency verification failed' \"$log\"; then",
+    "echo \"::error::a library does not match gradle/verification-metadata.xml; see the Gradle output above\" >&2",
+    "url=$(grep -Ev 'https://(docs|help)\\.gradle\\.org' \"$log\" | last_address)"
+  ],
+  "scripts/shared-imports.mjs": [
+    "{ name: \"android-follower\", root: \"player/spikes/android-follower\", flags: [\"android\"], shares: \"player/spikes/android-follower/settings.gradle.kts\" },",
+    "const TEXT = /\\.(ts|tsx|mts|cts|js|mjs|cjs|css|html|json|kt|kts|gradle|swift|pbxproj|py|toml|sh|yml|yaml|rb|properties)$|(^|\\/)(Podfile|Dockerfile[^/]*|uv\\.lock)$/;",
+    "const BUILD_OUTPUT = /(^|\\/)(dist|build|out|node_modules|\\.venv|\\.gradle)(\\/|$)/;"
+  ],
+  "scripts/test-backend-deploy.sh": [
+    "sed -i 's|^COPY player/scene/model/src/flash-marks.ts .*|COPY player/scene/model/src /player/scene/model/src/|' \"$tmp/Dockerfile.dir\""
+  ],
+  "scripts/test-check-gradle-checksums.sh": [
+    "export GRADLE_USER_HOME=\"$tmp/home\"",
+    "library=\"$GRADLE_USER_HOME/caches/modules-2/files-2.1/a.group/lib/1.0/abc/lib-1.0.jar\"",
+    "printf '#!/usr/bin/env bash\\ncmp -s \"%s\" \"%s\" && { echo \"the library was not changed\"; exit 0; }\\n%s\\n' \"$library\" \"$tmp/original\" \"$2\" >\"$tmp/project/gradlew\"",
+    "chmod +x \"$tmp/project/gradlew\"",
+    "run_case \"a build that refuses the changed library\" 'echo \"Dependency verification failed for configuration x: lib-1.0.jar (a.group:lib:1.0)\"; exit 1' 0 lib",
+    "run_case \"a build that refuses another library\" 'echo \"Dependency verification failed: other-1.0.jar\"; exit 1' 1 lib",
+    "mkdir -p \"$GRADLE_USER_HOME/caches/modules-2/files-2.1/a.group/described/1.0/abc\"",
+    "touch \"$GRADLE_USER_HOME/caches/modules-2/files-2.1/a.group/described/1.0/abc/described-1.0.pom\"",
+    "run_case \"the build is asked for the task, offline\" '[ \"$*\" = \"--no-daemon --offline :app:x\" ] && echo \"Dependency verification failed: lib-1.0.jar\"; exit 1' 0 lib"
+  ],
+  "scripts/test-downloads.sh": [
+    "for line in 'npm_config_fetch_retries: \"4\"' 'npm_config_fetch_timeout: \"60000\"' 'UV_HTTP_RETRIES: \"5\"' '-Dorg.gradle.internal.repository.max.tentatives=6' '-Dorg.gradle.internal.repository.initial.backoff=2000'; do"
+  ],
+  "scripts/test-gradle-resolve-deps.sh": [
+    "printf '#!/usr/bin/env bash\\nn=$(( $(cat \"%s/count\" 2>/dev/null || echo 0) + 1 )); echo $n >\"%s/count\"\\n%s\\n' \"$tmp\" \"$tmp\" \"$2\" >\"$tmp/gradlew\"",
+    "chmod +x \"$tmp/gradlew\"",
+    "GITHUB_OUTPUT=\"$tmp/output\" run_case \"a library with a wrong checksum fails at once\" 'echo \"Received status code 429 from server\"; echo \"Dependency verification failed for configuration :app:x\"; exit 1' 1 1",
+    "says \"with a message\" \"::error::a library does not match gradle/verification-metadata.xml\"",
+    "says \"and nothing else\" \"args: --no-daemon --info -I $here/ci-resolve-deps.init.gradle ciResolveDependencies\"",
+    "init=\"$here/ci-resolve-deps.init.gradle\""
+  ],
+  "scripts/test-shared-imports.mjs": [
+    "\"player/spikes/android-follower/app/build.gradle.kts\": `val dist = rootProject.file(\"../../scene/render/dist\")`,"
+  ],
+  "scripts/test-sign-android-apk.sh": [
+    "! grep -Eq 'npm|gradlew' \"$tmp/job-android-sign\"",
+    "grep -q 'rm -rf -- \"$RUNNER_TEMP/android-signing\"' \"$tmp/job-android-sign\""
+  ],
+  "scripts/test-workflow-scripts.mjs": [
+    "[\"android\", \"ci-resolve-deps.init.gradle\"],"
+  ]
+}
