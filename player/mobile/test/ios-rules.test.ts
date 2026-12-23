@@ -102,6 +102,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/SwitchingScreen.swift": ["UIKit"],
   "ios/App/App/UnlockWait.swift": ["UIKit"],
   "ios/App/App/UnpairQuestion.swift": [],
+  "ios/App/App/WebGround.swift": ["UIKit"],
   "ios/App/App/WebViewFactory.swift": ["UIKit", "WebKit", "Capacitor"],
   "ios/App/AppTests/AnswerPolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/BackendPairingTests.swift": ["XCTest", "@testable App"],

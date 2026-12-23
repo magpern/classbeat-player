@@ -38,7 +38,7 @@ export const TEST_NAMES = listed(
     "ArraySlice Character Date Dictionary NSDictionary NSError NSHomeDirectory ObjCBool RunLoop Selector StaticString Thread " +
     "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
     "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
-    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase UIUserInterfaceStyle"
+    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase UIUserInterfaceStyle CGColorSpaceCreateDeviceRGB CGContext CGImageAlphaInfo UIGraphicsImageRendererFormat"
   ).split(" "),
 );
 
@@ -60,7 +60,7 @@ export const APP_MEMBERS = listed(
     "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
     "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
     "appStartPath append appendingPathComponent appendingPathExtension applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
-    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive cgColor checkResourceIsReachable children closeCode " +
+    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive cgColor checkResourceIsReachable children clipsToBounds closeCode " +
     "compactMap compare completeFileProtection constraint contains contentEdgeInsets contents contentsOfDirectory cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
     "default defaultLow delegateClass deny destructive diacriticInsensitive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
     "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst dropLast edges elementsEqual enumerated ephemeral " +
@@ -71,13 +71,13 @@ export const APP_MEMBERS = listed(
     "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey isFinite " +
     "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque isProtectedDataAvailable " +
     "isReduceMotionEnabled isSubset isUserInteractionEnabled isValidJSONObject isWebDebuggable javaScriptCanOpenWindowsAutomatically jsonObject " +
-    "kern layer leadingAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
+    "kern layer leadingAnchor leftAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
     "makeKeyAndVisible max maxConcurrentOperationCount maximumMessageSize mediaTypesRequiringUserActionForPlayback milliseconds navigationDelegate navigationType " +
     "never noFileProtection nonPersistent normal normalClosure numberOfLines options orderedAscending orderedDescending percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
     "preferences preferredAction presentingViewController primaryActionTriggered protectedDataDidBecomeAvailableNotification protocolClasses range rawValue recognized " +
     "registerPluginInstance regularExpression reject reloadIgnoringLocalCacheData remove removeAll removeAllCachedResourceValues removeData " +
     "removeFirst removeFromSuperview removeItem removeLast removeObserver removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +
-    "reversed rootViewController rounded safeAreaLayoutGuide scheduledTimer screenChanged scrollView send serverURL set setAssetPath " +
+    "reversed rightAnchor rootViewController rounded safeAreaLayoutGuide scheduledTimer screenChanged scrollView send serverURL set setAssetPath " +
     "setContentCompressionResistancePriority setContentHuggingPriority setCustomSpacing setResourceValues setTitle setTitleColor " +
     "setURLSchemeHandler setValue sorted sortedKeys spacing split standard statusCode stopLoading substring success suppressesIncrementalRendering " +
     "systemFont targetFrame textAlignment textColor timeoutIntervalForRequest timeoutIntervalForResource titleLabel " +

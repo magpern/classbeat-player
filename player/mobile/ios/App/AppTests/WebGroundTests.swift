@@ -89,15 +89,24 @@ final class WebGroundTests: XCTestCase {
         ].filter { !$0.isEmpty }
     }
 
-    /// Whether the window as it is drawn is all black in `rect`.
-    private func isBlack(_ rect: CGRect) -> Bool {
-        let renderer = UIGraphicsImageRenderer(bounds: rect)
-        let drawn = renderer.pngData { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        let black = renderer.pngData {
-            UIColor.black.setFill()
-            $0.fill(rect)
+    /// The brightest there is of the window as it is drawn in `rect`, 0 for black; what is not drawn at all counts as 255.
+    private func brightest(_ rect: CGRect) -> UInt8 {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        return drawn == black
+        guard let drawn = image.cgImage else { return 255 }
+        let row = drawn.width * 4
+        var bytes = [UInt8](repeating: 0, count: row * drawn.height)
+        bytes.withUnsafeMutableBytes { room in
+            let context = CGContext(
+                data: room.baseAddress, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: row,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            context?.draw(drawn, in: CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height))
+        }
+        return bytes.enumerated().map { $0.offset % 4 == 3 ? 255 - $0.element : $0.element }.max() ?? 255
     }
 
     // The page has the space inside the insets and no more: its sizes are shares of that height, the page's own
@@ -125,9 +134,9 @@ final class WebGroundTests: XCTestCase {
             become(device.size, device.insets)
             for y in [CGFloat(0), 50, 90] {
                 page.scrollView.contentOffset.y = y
-                XCTAssertFalse(isBlack(shell.view.bounds.inset(by: device.insets)), "\(device.name): the page is not drawn")
+                XCTAssertGreaterThan(brightest(shell.view.bounds.inset(by: device.insets)), 200, "\(device.name): the page is not drawn")
                 for strip in strips(device.insets) {
-                    XCTAssertTrue(isBlack(strip), "\(device.name), scrolled by \(y): something is drawn in \(strip)")
+                    XCTAssertLessThan(brightest(strip), 4, "\(device.name), scrolled by \(y): something is drawn in \(strip)")
                 }
             }
             page.scrollView.contentOffset.y = 0
@@ -149,7 +158,7 @@ final class WebGroundTests: XCTestCase {
         wait { self.evaluate(script) == "true true true" }
         XCTAssertEqual(evaluate(script), "true true true", "the keyboard is open, the field is in view, its key is in view")
         XCTAssertGreaterThan(shell.view.safeAreaInsets.top, 0)
-        XCTAssertTrue(isBlack(CGRect(x: 0, y: 0, width: window.bounds.width, height: shell.view.safeAreaInsets.top)))
+        XCTAssertLessThan(brightest(CGRect(x: 0, y: 0, width: window.bounds.width, height: shell.view.safeAreaInsets.top)), 4)
         _ = evaluate("document.activeElement.blur(), ''")
     }
 }
