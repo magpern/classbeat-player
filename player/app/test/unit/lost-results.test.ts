@@ -37,6 +37,12 @@ test('a file that reported every test it registered is clean, nested tests and s
   assert.deepEqual(t.problems(), []);
 });
 
+test("a file's console output is not a second file that registered nothing", () => {
+  const relativeName = { type: 'test:stdout', data: { file: 'test/unit/a.test.ts' } };
+  const t = tally([fileEntry, ev('test:enqueue', 'a'), relativeName, ev('test:pass', 'a')]);
+  assert.deepEqual(t.problems(), []);
+});
+
 test('a file that reported fewer results than it registered is named, with both numbers', () => {
   const t = tally([fileEntry, ev('test:enqueue', 'a'), ev('test:enqueue', 'b'), ev('test:pass', 'a')]);
   assert.deepEqual(t.problems(), [`${FILE}: 2 tests registered, 1 reported`]);

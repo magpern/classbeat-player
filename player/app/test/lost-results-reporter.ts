@@ -9,7 +9,8 @@ import { LostResults, type RunEvent } from './lost-results.ts';
 // Quiet time before a file with every test reported is called stuck. Not a test timeout: it only
 // names a file the runner would otherwise wait on for ever. Tests may set it shorter.
 const QUIET_MS = Number(process.env['LOST_RESULTS_QUIET_MS'] ?? 60_000);
-const label = (file: string) => relative(process.cwd(), file);
+// Forward slashes on every system, so a line reads the same in all three CI logs.
+const label = (file: string) => relative(process.cwd(), file).replaceAll('\\', '/');
 
 export default async function* lostResultsReporter(source: AsyncIterable<RunEvent>) {
   const tally = new LostResults();

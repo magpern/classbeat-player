@@ -27,6 +27,10 @@ export function isFileEntry(data: NonNullable<RunEvent['data']>): boolean {
   return file === name || file.endsWith(`/${name}`);
 }
 
+// The events about a test or a file. The others (a file's console output, diagnostics) are left
+// out: the runner names their file by a relative path, which would count as a second, empty file.
+const COUNTED = ['test:enqueue', 'test:dequeue', 'test:start', 'test:complete', 'test:pass', 'test:fail'];
+
 export class LostResults {
   private readonly files = new Map<string, FileCount>();
 
@@ -41,7 +45,7 @@ export class LostResults {
 
   add(event: RunEvent, now: number = Date.now()): void {
     const data = event.data;
-    if (data?.file === undefined) return;
+    if (data?.file === undefined || !COUNTED.includes(event.type)) return;
     const count = this.entry(data.file, now);
     count.lastEventAt = now;
     // The file's own entry (named after the file) is the runner's, not a test the file registered.
