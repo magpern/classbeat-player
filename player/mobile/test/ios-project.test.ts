@@ -203,7 +203,9 @@ const CONFIG = {
   loggingBehavior: "debug",
   server: { iosScheme: "capacitor", hostname: "localhost" },
   ios: { allowsLinkPreview: false, limitsNavigationsToAppBoundDomains: false, zoomEnabled: false },
-  plugins: { CapacitorCookies: { enabled: false }, CapacitorHttp: { enabled: false } },
+  // SystemBars: light status bar icons on the app's black in either appearance (#1279). Capacitor's plugin sets its
+  // style, "DEFAULT" when none is named, over the one the view controller read from Info.plist.
+  plugins: { CapacitorCookies: { enabled: false }, CapacitorHttp: { enabled: false }, SystemBars: { style: "DARK" } },
   packageClassList: [],
 };
 export function configFindings(json: string): string[] {
@@ -370,6 +372,8 @@ test("each project check fails on a planted example", () => {
     ["allowNavigation", () => configFindings(swap(CONFIG_JSON, '"hostname": "localhost"', '"hostname": "localhost", "allowNavigation": ["*"]'))],
     ["web debugging", () => configFindings(swap(CONFIG_JSON, '"zoomEnabled": false', '"zoomEnabled": false, "webContentsDebuggingEnabled": true'))],
     ["HTTP switched on", () => configFindings(swap(CONFIG_JSON, '"CapacitorHttp": { "enabled": false }', '"CapacitorHttp": { "enabled": true }'))],
+    ["dark icons on the black", () => configFindings(swap(CONFIG_JSON, '"style": "DARK"', '"style": "LIGHT"'))],
+    ["no bar style", () => configFindings(swap(CONFIG_JSON, /,\s*"SystemBars": \{ "style": "DARK" \}/, ""))],
     ["a plugin class", () => configFindings(swap(CONFIG_JSON, '"packageClassList": []', '"packageClassList": ["SpeechPlugin"]'))],
   ];
   const missed = planted

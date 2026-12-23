@@ -14,7 +14,8 @@
   },
   "plugins": {
     "CapacitorCookies": { "enabled": false },
-    "CapacitorHttp": { "enabled": false }
+    "CapacitorHttp": { "enabled": false },
+    "SystemBars": { "style": "DARK" }
   },
   "packageClassList": []
 }

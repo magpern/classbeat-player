@@ -68,8 +68,9 @@ final class ShellTests: XCTestCase {
     }
 
     // Issue #1279: the clock and the battery are light on the app's black in light appearance too. The style in
-    // Info.plist is the launch screen's, and Capacitor's view controller takes it from there; the pages and the
-    // native screens are all that controller's. The last line is the style the system then draws the bar in.
+    // Info.plist is the launch screen's. The shell's is what Capacitor's SystemBars plugin sets from
+    // capacitor.config.json as the bridge loads; the pages and the native screens are all that controller's.
+    // The last line is the style the system then draws the bar in.
     func testTheStatusBarIsLightInLightAppearance() throws {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIStatusBarStyle") as? String, "UIStatusBarStyleLightContent")
         let shell = try shell()
