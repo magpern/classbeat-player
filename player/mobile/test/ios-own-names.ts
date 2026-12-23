@@ -48,6 +48,8 @@ export const OWN: Readonly<Record<string, string>> = {
   "App/Policy/StrictJson.swift": "JsonReader NotJson",
   "App/Policy/TransportContract.swift": "BackendRequest BackendTransport HttpAnswer HttpMethod OfflineTransport TooLong",
   "App/ShellViewController.swift": "AppIdleTimer WebPageLoader",
+  "App/FirstLaunch.swift": "Presence",
+  "App/UnlockWait.swift": "PhoneData SystemPhoneData",
   "App/UnpairQuestion.swift": "UnpairSteps",
   "AppTests/AccountChangeTests.swift": "F Who",
   "AppTests/AccountIdTests.swift": "F",
@@ -87,5 +89,6 @@ export const OWN: Readonly<Record<string, string>> = {
   "AppTests/ScreenGoneTests.swift": "F Screen",
   "AppTests/ShellTests.swift": "FakeAction FakeFrame FakeTask RecordingHandler ShellMissing",
   "AppTests/ShownListTimeTests.swift": "F",
+  "AppTests/UnlockWaitTests.swift": "FakePhone",
   "AppTests/WorkFakes.swift": "HeldWork Out WatchedCache",
 };

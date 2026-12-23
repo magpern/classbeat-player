@@ -20,7 +20,7 @@ const FILES = new RegExp(
     // The types that reach files, and what FileManager does.
     /\b(?:FileManager|FileHandle|FileWrapper|InputStream|OutputStream|Stream|FileDescriptor|DispatchIO|NSFileCoordinator|NSKeyedArchiver)\b/,
     /\b(?:contents|contentsEqual|createFile|createDirectory|createSymbolicLink|(?:copy|move|replace|link|remove|trash)Item(?:At)?|enumerator|(?:attributesOf|destinationOf)\w+|setAttributes)\b/,
-    /\b(?:contentsOf\w+|subpaths\w*|fileExists|is(?:Readable|Writable|Deletable|Executable)File|temporaryDirectory|(?:set)?[rR]esourceValues|resourceBytes)\b/,
+    /\b(?:contentsOf\w+|subpaths\w*|fileExists|checkResourceIsReachable|is(?:Readable|Writable|Deletable|Executable)File|temporaryDirectory|(?:set)?[rR]esourceValues|resourceBytes)\b/,
     // Something made from a file: `Data(contentsOf:)`.
     /\bcontentsOf\s*:/,
   ]
@@ -37,7 +37,7 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     "try files.createDirectory(at: url, withIntermediateDirectories: true)",
     "try marked.setResourceValues(values)",
     "guard try check.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else {",
-    "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
+    "static func launch(base: () throws -> URL, store: (URL, Presence) -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
     "if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }",
     "return (try? check.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true",
   ],
@@ -67,6 +67,10 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     "for file in both where exists(file) { try files.removeItem(at: file) }",
     "for name in try files.contentsOfDirectory(atPath: documents.path) { try? delete(documents.appendingPathComponent(name)) }",
     "guard try files.contentsOfDirectory(atPath: documents.path).isEmpty else { throw ClassCacheError.notCleared }",
+  ],
+  "FirstLaunch.swift": [
+    "guard try url.checkResourceIsReachable() else { throw CocoaError(.fileReadUnknown) }",
+    "try Data().write(to: mark, options: [.noFileProtection])",
   ],
   "ModeHolder.swift": [
     "func write(_ value: String) throws",

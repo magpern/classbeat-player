@@ -140,7 +140,7 @@ final class AccountIdTests: XCTestCase {
     }
 
     func testTheAppStoppingAnywhereInTheWipeAfterAnotherIdLeavesNothingOfTheFirstToServe() throws {
-        for at in 0...2 {
+        for at in 0...3 {
             try afresh()
             answers(Accounts.a)
             rig.launch()

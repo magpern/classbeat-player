@@ -41,10 +41,10 @@ final class ClassCacheFolderTests: XCTestCase {
         let file = base.appendingPathComponent("not-a-folder")
         XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: Data([0])))
         var opened = 0
-        let open: () -> SecretStore = { opened += 1; return FakeStore() }
+        let made: (URL, Presence) -> SecretStore = { _, _ in opened += 1; return FakeStore() }
         let roots: [() throws -> URL] = [{ file }, { throw CocoaError(.fileNoSuchFile) }]
         for root in roots {
-            let (store, cache) = ClassCacheFolder.launch(base: root, store: open)
+            let (store, cache) = ClassCacheFolder.launch(base: root, store: made)
             XCTAssertTrue(cache is ClosedClassCache)
             XCTAssertTrue(store is ClosedSecretStore)
             XCTAssertFalse(store.available())
@@ -61,8 +61,18 @@ final class ClassCacheFolderTests: XCTestCase {
 
     func testALaunchWithAReadyCacheOpensTheStore() throws {
         let fake = FakeStore()
-        let (store, cache) = ClassCacheFolder.launch(base: { self.base }) { fake }
+        var before: [Presence] = []
+        let launch = {
+            ClassCacheFolder.launch(base: { self.base }) { root, classes in
+                XCTAssertEqual(root, self.base)
+                before.append(classes)
+                return fake
+            }
+        }
+        let (store, cache) = launch()
         XCTAssertTrue(store === fake)
+        _ = launch()
+        XCTAssertEqual(before, [.missing, .there], "as it was before the launch made it")
         _ = try cache.claim(Accounts.a)
         let folder = ClassCacheFolder(base: base)
         XCTAssertTrue(folder.excludedFromBackup())

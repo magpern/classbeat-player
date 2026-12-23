@@ -125,7 +125,7 @@ final class ShellViewController: CAPBridgeViewController {
     private static func makePairing() -> (PairingService, PairingPorts, InstructorIntents, RiderTransport) {
         // A cache that cannot be kept out of backup closes pairing, never the app (issue #926).
         let (store, cache) = ClassCacheFolder.launch(base: { try ClassCacheFolder.applicationSupport() }) {
-            FirstLaunch.store(defaults: .standard, keychain: SystemKeychain())
+            FirstLaunch(base: $0, classesBefore: $1, startedLocked: SystemPhoneData.startedLocked).store(SystemKeychain())
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let ports = PhonePairingPorts(cache: cache, browser: SafariBrowser())

@@ -61,6 +61,9 @@ const ANSWERS = "ios/App/App/PageAnswers.swift";
 const ANSWERS_FIRST = "    func answer(_ call: PageCall, _ data: [String: Any]) {\n";
 const SHELL = "ios/App/App/ShellViewController.swift";
 const SCENE = "ios/App/App/SceneDelegate.swift";
+const APP_START = "ios/App/App/AppDelegate.swift";
+/** The shell reads the Keychain and the classes as it is made, so it is made only once the phone can be read (issue #1244). */
+const SHELL_MADE = "self.window = window shellWait.whenReadable { [weak self] in self?.window?.rootViewController = ShellViewController() } if window.rootViewController == nil { window.rootViewController = UIViewController() } window.makeKeyAndVisible() }";
 const flat = (v: string): string => v.replace(/\s+/g, " ");
 /** The one write: the folder is left out of backups first, the file is whole and readable only while the phone is unlocked, and it is
  * flushed before it takes its name (issue #1185). */
@@ -78,6 +81,14 @@ const CHECKS = new Map<string, Check>([
   ["a flush that may fail unseen", hitsWhen((path, v) => posix(path) === FLUSHES && !code(v).includes(FLUSH))],
   // The state is written only once the classes it counts, and their names, are on the disk (issue #1185).
   ["a state before its classes", hitsWhen((path, v) => posix(path) === CACHE && !/try flush\(documents\) \} try flush\(folder\.url\) try write\(stateFile, [^;]*?\) try flush\(folder\.url\) \}/.test(code(v)))],
+  [
+    "a shell before the unlock",
+    hitsWhen((path, v) => {
+      const made = code(v).match(/\bShellViewController\s*(?:\.\s*init\s*)?\(/g)?.length ?? 0;
+      if (posix(path) === APP_START) return made > 0 || !code(v).includes("SystemPhoneData.startedLocked = !application.isProtectedDataAvailable return true");
+      return posix(path) === SCENE ? made !== 1 || !code(v).includes(SHELL_MADE) : made > 0 && posix(path).startsWith("ios/App/App/");
+    }),
+  ],
   [
     "a screen gone that goes on",
     hitsWhen((path, v) => {
@@ -137,6 +148,10 @@ const MUTATIONS: Mutation[] = [
   swap("a flush that may fail unseen", FLUSHES, "guard fd >= 0 else { throw NotFlushed() }", "guard fd >= 0 else { return }"),
   swap("a state before its classes", CACHE, "        if exists(documents) { try flush(documents) }\n        try flush(folder.url)\n", ""),
   swap("files elsewhere", CACHE, "                try? files.removeItem(at: documents.appendingPathComponent(name))\n", ""),
+  swap("a shell before the unlock", SCENE, "shellWait.whenReadable { [weak self] in self?.window?.rootViewController = ShellViewController() }", "window.rootViewController = ShellViewController()"),
+  swap("a shell before the unlock", SCENE, "window.rootViewController = UIViewController()", "window.rootViewController = ShellViewController()"),
+  swap("a shell before the unlock", APP_START, "!application.isProtectedDataAvailable", "false"),
+  swap("a shell before the unlock", ANSWERS, ANSWERS_FIRST, `    let planted = ShellViewController()\n${ANSWERS_FIRST}`),
   swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
   swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),
 ];

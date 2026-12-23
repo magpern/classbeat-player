@@ -23,7 +23,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "init(base: URL, files: FileManager = .default) {",
     "static func applicationSupport(_ files: FileManager = .default) throws -> URL {",
     "var values = URLResourceValues()",
-    "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
+    "static func launch(base: () throws -> URL, store: (URL, Presence) -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
   ],
   "DisplayScene.swift": [
     "load(page)",
@@ -33,6 +33,13 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   "DiskFlush.swift": [
     "static func flush(_ url: URL) throws {",
     "let fd = open(url.path, O_RDONLY)",
+  ],
+  "FirstLaunch.swift": [
+    "static func of(_ url: URL, _ look: (URL) throws -> Void = Presence.reach) -> Presence {",
+    "static func reach(_ url: URL) throws {",
+    "let base: URL",
+    "var look: (URL) throws -> Void = Presence.reach",
+    "private var mark: URL { base.appendingPathComponent(Self.fileName) }",
   ],
   "ExternalDisplay.swift": [
     "surface.load(page)",
@@ -84,6 +91,9 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "func open(_ page: URL)",
     "func open(_ page: URL) {",
     "UIApplication.shared.open(page, options: [:], completionHandler: nil)",
+  ],
+  "UnlockWait.swift": [
+    "var readable: Bool { UIApplication.shared.isProtectedDataAvailable }",
   ],
   "Policy/ExternalDisplayPolicy.swift": [
     "guard let raw = URLComponents(string: url)?.percentEncodedPath,",
