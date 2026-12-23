@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1216; `main` at 8e51d8f).
+Updated 2026-12-23 (after #1204; `main` at 3f53f8b).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -318,17 +318,17 @@ phones (#1184, #1177, #1191); damaged, unreadable and unsaved classes on the des
 #1198), with the spec (#1195, #1196); the phones' words when classes could not be read or shown, a
 sync when the app comes back to the front, and one unanswered class that no longer holds up the others
 (#1179, #1197, #1201); a class file on the desktop that is gone or not the one the app holds (#1200,
-#1208); and the spec for a list that stays still during a sync (#1216).
+#1208); a list that stays still during a sync, on the desktop and both phones, with rows for classes that
+need a newer version (#1216, #1213, #1219, #1209, #1220, #1221; as built #1222, #1223); a class file
+deleted or swapped while the desktop app was closed (#1214, #1224); on iOS, the class list read off the
+main thread and flushed to disk (#1185, #1212) and a slow-server test that no longer depends on time
+(#1183, #1211); and the spec for leaving a class (#1207) with the shared rider pages' part (#1225).
 
 Open:
 - Phones: a rider on an iPhone has no way to leave a class, and one on Android has only the Back
-  button (#1199; spec #1207).
-- iOS: reading the list off the main thread and flushing to disk (#1185, #1212); a slow-server test that
-  depends on time (#1183, #1211); tests that open pages through a fake (#1165).
-- Both phones: rows for newer classes and a list that stays still during a sync (#1209); reading off
-  the main thread on Android and a faster list (#1215).
-- Desktop: a list that stays still during a sync (#1213); a class file deleted while the app was closed
-  (#1214).
+  button (#1199, #1226).
+- iOS: tests that open pages through a fake (#1165).
+- Both phones: reading off the main thread on Android and a faster list (#1215).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
@@ -439,10 +439,15 @@ of passing tests short (#1163, #1164).
 
 Also merged: a change to shared code runs the jobs of every package that uses it, and no run on
 `main` is cancelled by the next merge (#1166, #1169); a failed download says so, and a short outage
-does not fail a job (#1182, #1187).
+does not fail a job (#1182, #1187); exact tool versions, jobs that follow the scripts they run, and
+checksums for the Android libraries, with a [runbook](runbooks/android-dependencies.md) for updates
+(#1194, #1202, #1204).
 
-Open: exact tool versions, checksums for the Android libraries, and jobs that follow the scripts they
-run (#1194, #1202, #1204); shorter runs, and a pull request judged by its own changes only (#1210); small desktop test leftovers (#1167).
+The test runs on `main` failed for 1facabc, 98744eb and 32dc791 on 2026-12-23: the docs-only #1216 changed a mock-up style sheet
+that a phone test compares with the app, and docs-only pull requests run no tests. #1221 fixed it; the
+question is in owner.md.
+
+Open: shorter runs, and a pull request judged by its own changes only (#1210); small desktop test leftovers (#1167).
 
 ## Scene spike
 
