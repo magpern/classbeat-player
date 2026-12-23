@@ -255,8 +255,14 @@ class ModeController(
     /** The room screen on an external display follows the pure decision, as the window flag does (issue #738). */
     private fun syncExternalDisplay() = externalDisplay.update(current, page, foreground)
 
-    /** The activity is going: the room screen comes down and the displays are no longer watched. */
-    fun destroyed() = externalDisplay.stop()
+    /**
+     * The activity is going: a drop still running opens nothing when it ends ([ModeHolder.close]), the room
+     * screen comes down and the displays are no longer watched.
+     */
+    fun destroyed() {
+        if (::holder.isInitialized) holder.close()
+        externalDisplay.stop()
+    }
 
     private fun riderJoined() = ::rider.isInitialized && rider.joined
 

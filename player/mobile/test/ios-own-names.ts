@@ -77,6 +77,7 @@ export const OWN: Readonly<Record<string, string>> = {
   "AppTests/LiveRiderTransportTests.swift": "FakePipe",
   "AppTests/ModeControllerTests.swift": "FakeCall FakeLoader FakeLock FakeScreens MemoryStore PairedDevice",
   "AppTests/ModeHolderTests.swift": "Effects FakeDevice Log Store Stuck",
+  "AppTests/ModeStartTests.swift": "Lock Phone Run Stuck",
   "AppTests/PageOpenerTests.swift": "Steps",
   "AppTests/PageQuestionTests.swift": "Call",
   "AppTests/PairedAgainTests.swift": "Change F Gate",

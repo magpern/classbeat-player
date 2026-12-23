@@ -8,7 +8,8 @@ import Foundation
 // The mark of a switch that has not finished is a file as well, kept as FirstLaunch keeps its own: UserDefaults
 // may read as empty, with no error, in a process made before the phone's first unlock, while a file with no
 // protection is there or is missing for certain. The switch counts as finished only when nothing speaks
-// against it; any doubt has every part dropped again, which costs nothing.
+// against it; any doubt has every part dropped again. That costs a rider the numbers "Remember on this phone"
+// keeps in the web storage, never the pairing or a class.
 final class DefaultsModeStore: ModeStore {
     static let modeKey = "classbeat.mode"
     static let wipeKey = "classbeat.modeWipePending"

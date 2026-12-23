@@ -36,8 +36,8 @@ enum Presence {
 }
 
 struct FirstLaunch {
-    /// The mark in UserDefaults, the only one of the versions before #1244. It is still made, once the file is
-    /// on the disk for certain.
+    /// The mark in UserDefaults, the only one of the versions before #1244. It is still made, on a first launch
+    /// only, once the file is on the disk for certain.
     static let markerKey = "classbeat.firstLaunchDone"
     static let fileName = "opened"
 

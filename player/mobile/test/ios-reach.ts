@@ -78,7 +78,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "loader.load(path)",
   ],
   "ModeHolder.swift": [
-    "effects.open(.rider)",
+    "effects?.open(.rider)",
     "effects.open(target)",
   ],
   "PageOpener.swift": [

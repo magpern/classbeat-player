@@ -113,11 +113,12 @@ final class ModeHolderTests: XCTestCase {
         return (h, device)
     }
 
-    /// Passes the screen lock a reopen in instructor mode asked for, every drop finishing at once.
+    /// Reopens in instructor mode and passes the screen lock it asks for, every drop finishing at once.
     private func enter(_ h: ModeHolder, file: StaticString = #filePath, line: UInt = #line) {
         let held = (failing, later)
         failing = []
         later = []
+        h.start()
         XCTAssertTrue(h.lockAnswered(true), file: file, line: line)
         failing = held.0
         later = held.1
@@ -126,7 +127,6 @@ final class ModeHolderTests: XCTestCase {
 
     private func instructor() -> ModeHolder {
         let (h, _) = holder("instructor", paired: true, lock: true)
-        h.start()
         enter(h)
         for key in state.keys { state[key]!.append("instructor") }
         log.lines.removeAll()
@@ -153,11 +153,12 @@ final class ModeHolderTests: XCTestCase {
         // Rider mode, the safe one, is open under the prompt; instructor mode is not.
         XCTAssertEqual(h.current, .rider)
         XCTAssertEqual(h.pending, .lock)
-        XCTAssertEqual(lines, ["write rider", "open RIDER", "askLock"])
+        let reopened = ["close", "switching RIDER"] + drops() + ["write rider", "open RIDER", "askLock"]
+        XCTAssertEqual(lines, reopened)
         XCTAssertTrue(h.lockAnswered(true))
         XCTAssertEqual(h.current, .instructor)
         XCTAssertEqual(store.value, "instructor")
-        XCTAssertEqual(Array(lines.dropFirst(3)), ["close", "switching INSTRUCTOR"] + drops() + ["write instructor", "open INSTRUCTOR"])
+        XCTAssertEqual(Array(lines.dropFirst(reopened.count)), ["close", "switching INSTRUCTOR"] + drops() + ["write instructor", "open INSTRUCTOR"])
     }
 
     func testAReopenWhoseLockIsRefusedStaysInRiderModeAndTheNextReopenAsksNothing() {
@@ -183,7 +184,7 @@ final class ModeHolderTests: XCTestCase {
             h.start()
             XCTAssertEqual(h.current, .rider)
             XCTAssertNil(h.pending)
-            XCTAssertEqual(lines, ["write rider", "open RIDER"])
+            XCTAssertEqual(lines, ["close", "switching RIDER"] + drops() + ["write rider", "open RIDER"])
         }
     }
 
@@ -205,7 +206,7 @@ final class ModeHolderTests: XCTestCase {
         XCTAssertFalse(lines.contains("askLock"))
         unfinished["webStorage"]!(nil)
         XCTAssertEqual(h.current, .rider)
-        XCTAssertEqual(Array(lines.suffix(3)), ["dropped webStorage", "open RIDER", "askLock"])
+        XCTAssertEqual(Array(lines.suffix(4)), ["dropped webStorage", "write rider", "open RIDER", "askLock"])
         XCTAssertEqual(h.pending, .lock)
         later = []
         XCTAssertTrue(h.lockAnswered(true))
@@ -360,7 +361,6 @@ final class ModeHolderTests: XCTestCase {
         failing = []
         let failingStore = Store("instructor", log)
         let (j, _) = holder("instructor", paired: true, lock: true, store: failingStore)
-        j.start()
         enter(j)
         failingStore.fails = true
         _ = j.askRider()
@@ -463,7 +463,6 @@ final class ModeHolderTests: XCTestCase {
         later.insert("webStorage")
         let store = Store("instructor", log)
         let (h, _) = holder("instructor", paired: true, lock: true, store: store)
-        h.start()
         enter(h)
         for key in state.keys { state[key]!.append("instructor") }
         _ = h.askRider()
@@ -487,7 +486,6 @@ final class ModeHolderTests: XCTestCase {
     func testAFlagThatCannotBeWrittenStopsTheSwitch() {
         let store = Store("instructor", log)
         let (h, _) = holder("instructor", paired: true, lock: true, store: store)
-        h.start()
         enter(h)
         log.lines.removeAll()
         store.flagFails = true

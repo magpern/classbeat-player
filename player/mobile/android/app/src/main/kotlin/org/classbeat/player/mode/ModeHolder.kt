@@ -94,13 +94,19 @@ class ModeHolder(
      * mode (ModePolicy.startMode: still paired, with a secure lock), the screen lock is asked again
      * at once, as for any entry from rider mode (ADR 0011 section 1): a reopen never skips it, and
      * nothing of instructor mode shows before it passes. A switch the app was stopped in the middle
-     * of (killed while the storage wipe ran) is finished first: every part is dropped again before
-     * any page loads, so nothing the last page left survives.
+     * of (killed while the storage wipe ran) is finished first, and an app that ended in instructor
+     * mode switches to rider mode, also when it is no longer paired: every part is dropped before any
+     * page loads, so nothing the last page left survives. The pairing and the classes are no part of
+     * it. The mode kept stays the last one until every part is dropped, so a start stopped on the way
+     * asks for the lock as this one does. An app that ended in rider mode drops nothing: the rider's
+     * numbers stay.
      */
     fun start() {
-        reask = ModePolicy.startMode(store.read(), device.paired, device.secureLock) == Mode.INSTRUCTOR
-        if (store.wipePending()) {
-            switchTo(Mode.RIDER)
+        val cutShort = store.wipePending()
+        val last = store.read()
+        reask = ModePolicy.startMode(last, device.paired, device.secureLock) == Mode.INSTRUCTOR
+        if (cutShort || last == Mode.INSTRUCTOR.stored) {
+            switchTo(Mode.RIDER, starting = true)
             return
         }
         // Written back so a value that did not open instructor mode is gone; the lock writes it again.
@@ -112,6 +118,18 @@ class ModeHolder(
 
     /** The app reopened toward instructor mode: the lock is asked once rider mode is open. */
     private var reask = false
+
+    /** The activity is gone ([close]). */
+    private var closed = false
+
+    /**
+     * The activity is gone, and the next one starts a holder of its own. A drop still running goes on,
+     * but its end opens no page, asks for nothing and stores nothing: the mark stays, and the next start
+     * drops everything again.
+     */
+    fun close() {
+        closed = true
+    }
 
     private fun askAgain() {
         if (!reask) return
@@ -187,19 +205,23 @@ class ModeHolder(
     }
 
     /**
-     * Rider mode is written first, so a switch cut short opens in rider mode next time; instructor
-     * mode only after everything was dropped. Every part is dropped in both directions, and the
-     * page opens only once every drop has finished; if any fails the page is not opened and the app
-     * stops. Returns false if the switch stopped; true if it opened or is still dropping.
+     * The switch is marked first, before anything of it changes, so one cut short from here is
+     * finished at the next start. Rider mode is written before the first drop, but by a start
+     * ([starting]) only at its end; instructor mode is written only after the last drop. Every part is
+     * dropped in both directions, and the page opens only once every drop has finished; if any fails
+     * the page is not opened and the app stops. Returns false if the switch stopped; true if it opened
+     * or is still dropping.
      */
-    private fun switchTo(target: Mode): Boolean {
+    private fun switchTo(target: Mode, starting: Boolean = false): Boolean {
+        if (closed) return false
         current = null
         effects.closeBridge()
         effects.showSwitching(target)
         val failed = mutableListOf<String>()
-        if (target == Mode.RIDER) runCatching { store.write(Mode.RIDER.stored) }.onFailure { failed += STORE }
-        // Before the first drop: a switch cut short from here is finished at the next start.
-        runCatching { store.setWipePending(true) }.onFailure { if (STORE !in failed) failed += STORE }
+        runCatching { store.setWipePending(true) }.onFailure { failed += STORE }
+        if (target == Mode.RIDER && !starting) {
+            runCatching { store.write(Mode.RIDER.stored) }.onFailure { if (STORE !in failed) failed += STORE }
+        }
         var left = parts.size
         var stopped = false
         parts.forEach { part ->
@@ -210,7 +232,7 @@ class ModeHolder(
                     finished = true
                     if (error != null) failed += part.name
                     left -= 1
-                    if (left == 0) stopped = !finish(target, failed)
+                    if (left == 0) stopped = !finish(target, failed, starting)
                 }
             }
             runCatching { part.drop(done) }.onFailure(done)
@@ -218,8 +240,12 @@ class ModeHolder(
         return !stopped
     }
 
-    /** Every drop has finished: open [target], or stop. Returns false if the switch stopped. */
-    private fun finish(target: Mode, failed: MutableList<String>): Boolean {
+    /**
+     * Every drop has finished: open [target], or stop. Returns false if the switch stopped. With the
+     * activity gone nothing more happens, and the mark stays.
+     */
+    private fun finish(target: Mode, failed: MutableList<String>, starting: Boolean): Boolean {
+        if (closed) return false
         if (target == Mode.INSTRUCTOR && failed.isEmpty()) {
             runCatching { store.write(Mode.INSTRUCTOR.stored) }.onFailure { failed += STORE }
         }
@@ -229,6 +255,11 @@ class ModeHolder(
         }
         // Every part is dropped: the next start need not wipe. If this write fails, it only wipes again.
         runCatching { store.setWipePending(false) }
+        // Stopped before this line, the app ended in the mode it ended in before the start.
+        if (starting && runCatching { store.write(Mode.RIDER.stored) }.isFailure) {
+            effects.fatal(listOf(STORE))
+            return false
+        }
         current = target
         effects.open(target)
         if (target == Mode.RIDER) askAgain()

@@ -62,6 +62,8 @@ final class DefaultsModeStoreTests: XCTestCase {
     func testTheKeysAreTheAppsOwn() {
         XCTAssertEqual(DefaultsModeStore.modeKey, "classbeat.mode")
         XCTAssertEqual(DefaultsModeStore.wipeKey, "classbeat.modeWipePending")
+        // The two marks lie in one folder.
+        XCTAssertNotEqual(DefaultsModeStore.fileName, FirstLaunch.fileName)
     }
 
     func testTheFileCountsWhateverTheDefaultsSay() throws {
@@ -99,26 +101,44 @@ final class DefaultsModeStoreTests: XCTestCase {
         XCTAssertTrue(unflushed.wipePending())
     }
 
-    /// The mark is on the disk before anything of a switch changes, and goes after the last change.
+    /// The mark is on the disk before anything of a switch changes, and goes after the last change: of one that is
+    /// done again, and of the one that a start after instructor mode makes.
     func testASwitchIsMarkedOnTheDiskBeforeItsFirstChangeUntilAfterItsLast() throws {
-        defaults.set(Mode.instructor.stored, forKey: DefaultsModeStore.modeKey)
-        try store().setWipePending(true)
-        var flushed: [URL] = []
-        let marking = DefaultsModeStore(defaults, base: base, flush: { url in
-            XCTAssertEqual(self.defaults.string(forKey: DefaultsModeStore.modeKey), Mode.instructor.stored, "nothing changed yet")
-            flushed.append(url)
-        }, reread: {})
+        for cutShort in [true, false] {
+            defaults.set(Mode.instructor.stored, forKey: DefaultsModeStore.modeKey)
+            if cutShort { try store().setWipePending(true) }
+            var flushed: [URL] = []
+            let marking = DefaultsModeStore(defaults, base: base, flush: { url in
+                XCTAssertEqual(self.defaults.string(forKey: DefaultsModeStore.modeKey), Mode.instructor.stored, "nothing changed yet")
+                flushed.append(url)
+            }, reread: {})
+            var drops = 0
+            let made = try holder(marking, QuietScreen()) { done in
+                XCTAssertEqual(flushed, [self.file, self.base])
+                XCTAssertEqual(Presence.of(self.file), .there)
+                drops += 1
+                done(nil)
+            }
+            made.start()
+            XCTAssertEqual(drops, ModePolicy.teardown.count, "\(cutShort)")
+            XCTAssertEqual(made.current, .rider)
+            XCTAssertEqual(store().read(), Mode.rider.stored)
+            XCTAssertEqual(Presence.of(file), .missing)
+        }
+    }
+
+    /// The mode is read after UserDefaults are read from the disk again, so one that shows only then counts.
+    func testInstructorModeThatOnlyReadingAgainFindsIsDroppedToo() throws {
+        empty()
+        let late = store(reread: { self.defaults.set(Mode.instructor.stored, forKey: DefaultsModeStore.modeKey) })
         var drops = 0
-        let made = try holder(marking, QuietScreen()) { done in
-            XCTAssertEqual(flushed, [self.file, self.base])
-            XCTAssertEqual(Presence.of(self.file), .there)
+        let made = try holder(late, QuietScreen()) { done in
             drops += 1
             done(nil)
         }
         made.start()
         XCTAssertEqual(drops, ModePolicy.teardown.count)
-        XCTAssertEqual(made.current, .rider)
-        XCTAssertEqual(Presence.of(file), .missing)
+        XCTAssertEqual(made.pending, .lock)
     }
 
     /// The app is stopped at each step of a switch, and its next start finds UserDefaults empty.
