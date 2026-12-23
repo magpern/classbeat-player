@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Finds, from the source, every file a package uses from outside its own folder (issue #1166), so that
-// scripts/detect-changes.sh can run a package's CI jobs when one of those files changes.
+// scripts/detect-changes.sh can run a package's CI jobs when one of those files changes. The answer to --affected also
+// has the jobs whose scripts changed (scripts/workflow-scripts.mjs, #1194).
 //
 //   node scripts/shared-imports.mjs                  the list: <package> <flags> <target> <via>, tab separated
 //   git diff --name-only ... | node scripts/shared-imports.mjs --affected
@@ -32,6 +33,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { code, imports, tokens } from "./source-paths.mjs";
+import { scriptFlags } from "./workflow-scripts.mjs";
 
 // The packages and the detect-changes.sh flags that run their jobs. A folder that is not listed has no job of
 // its own (scripts/, docker/, docs/). `own` picks the files of the folder that belong to the package, all by default.
@@ -56,46 +59,6 @@ export const PACKAGES = [
 const TEXT = /\.(ts|tsx|mts|cts|js|mjs|cjs|css|html|json|kt|kts|gradle|swift|pbxproj|py|toml|sh|yml|yaml|rb|properties)$|(^|\/)(Podfile|Dockerfile[^/]*|uv\.lock)$/;
 const SKIP = /(^|\/)(package-lock\.json|node_modules|Podfile\.lock)(\/|$)|^docs\//;
 const BUILD_OUTPUT = /(^|\/)(dist|build|out|node_modules|\.venv|\.gradle)(\/|$)/;
-const TOP = "backend|schema|web|player|docs|docker|scripts";
-
-const REL = /(?<![\w.\/-])((?:\.\.\/)+[\w@.\-\/]*)/g;
-const DOTS = /["']\.\.["'](?:\s*[,\/]\s*["'][\w@.\-]+["'])*/g;
-const ROOT = new RegExp(`(?<![\\w.\\/-])((?:${TOP})\\/[\\w@.\\-][\\w@.\\-\\/]*)`, "g");
-const ANCHORED = new RegExp(`(?:\\b(?:REPO|ROOT|REPO_ROOT|repo|repoRoot)\\s*,|\\.parents\\[\\d+\\]\\s*/)\\s*["'](${TOP})["'](?=\\s*(?:[);]|$|,(?!\\s*["'])))`, "gm");
-const SEGS = new RegExp(`["'](?:${TOP})["'](?:\\s*[,\\/]\\s*["'][\\w@.\\-]+["'])+`, "g");
-
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
-const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire(?:\.resolve)?\s*\(\s*|\bnew\s+URL\s*\(\s*)(["'`])(\.{1,2}(?:\/[^"'`$\n]*)?)/g;
-const URL_META = /\bnew\s+URL\s*\(\s*(["'`])([^"'`$\n:]+)\1\s*,\s*import\.meta\.url/g;
-const CSS_REF = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)|\burl\(\s*["']?([^"')]+?)["']?\s*\)/g;
-const HTML_REF = /\b(?:src|href)\s*=\s*["']([^"']+)["']/g;
-
-// Is `at` inside a '...' or "..." string that opened on its own line? A lint test's source given as a string
-// ('import { x } from "../x.ts";') is data, not an import.
-function quoted(text, at) {
-  let quote = "";
-  for (let i = text.lastIndexOf("\n", at) + 1; i < at; i++) {
-    if (quote && text[i] === "\\") i++;
-    else if (quote) quote = text[i] === quote ? "" : quote;
-    else if (text[i] === "'" || text[i] === '"') quote = text[i];
-  }
-  return quote !== "";
-}
-
-// The paths a file loads: what a bundler would follow, resolved from the file's own folder. Read from the source
-// as it is, comments and all, so that nothing a comment stripper gets wrong can hide one.
-export function imports(file, text) {
-  const found = [];
-  if (CODE.test(file)) {
-    for (const m of [...text.matchAll(IMPORT), ...text.matchAll(URL_META)]) if (!quoted(text, m.index)) found.push(m[2]);
-  } else if (/\.(css|html)$/.test(file)) {
-    for (const m of text.matchAll(CSS_REF)) found.push(m[1] ?? m[2]);
-    if (file.endsWith(".html")) for (const m of text.matchAll(HTML_REF)) found.push(m[1]);
-  }
-  // An address of its own (https:, data:, "/x", "#x") is not a file of the repository.
-  return [...new Set(found.map((s) => s.replace(/[?#].*$/, "")).filter((s) => s !== "" && !/^([a-z][\w+.-]*:|\/|\$|\{)/i.test(s)))];
-}
-
 const EXT = ["", ".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".json", ".css"];
 const INDEX = ["index.ts", "index.tsx", "index.d.ts", "index.js", "index.mjs"];
 const AS_TS = { ".js": [".ts", ".tsx", ".d.ts"], ".mjs": [".mts", ".d.mts"], ".cjs": [".cts", ".d.cts"] };
@@ -104,30 +67,6 @@ const AS_TS = { ".js": [".ts", ".tsx", ".d.ts"], ".mjs": [".mts", ".d.mts"], ".c
 function candidates(c) {
   const js = /\.(js|mjs|cjs)$/.exec(c);
   return [...EXT.map((e) => c + e), ...(js ? AS_TS[js[0]].map((e) => c.slice(0, -js[0].length) + e) : []), ...INDEX.map((i) => posix.join(c, i))];
-}
-
-// Source without comments (strings are kept whole, so a "/*" inside one starts nothing): a "//" starts one only at
-// the start of a line or after a space, so "https://" stays.
-export function code(file, text) {
-  if (/\.json$/.test(file) && !/(^|\/)tsconfig[^/]*\.json$/.test(file)) return text;
-  if (/\.(py|sh|toml|ya?ml|rb|properties)$|(^|\/)(Podfile|Dockerfile[^/]*)$/.test(file)) return text.replace(/(^|\s)#.*$/gm, "$1");
-  if (/\.html$/.test(file)) return text.replace(/<!--[\s\S]*?-->/g, "");
-  return text.replace(
-    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm,
-    (_, string, space) => string ?? space ?? "",
-  );
-}
-
-export function tokens(text) {
-  const out = [];
-  const trim = (s) => s.replace(/[.,:\/]+$/, "");
-  const joined = (s) => [...s.matchAll(/["']([^"']+)["']/g)].map((x) => x[1]).join("/");
-  for (const m of text.matchAll(REL)) out.push({ rel: true, p: trim(m[1]) });
-  for (const m of text.matchAll(DOTS)) out.push({ rel: true, p: joined(m[0]) });
-  for (const m of text.matchAll(ROOT)) out.push({ rel: false, p: trim(m[1]) });
-  for (const m of text.matchAll(ANCHORED)) out.push({ rel: false, p: m[1] });
-  for (const m of text.matchAll(SEGS)) out.push({ rel: false, p: joined(m[0]) });
-  return out.filter((t) => !/^(\.\.\/?)+$/.test(t.p));
 }
 
 const inside = (p, root) => p === root || p.startsWith(root + "/");
@@ -270,6 +209,8 @@ export function affected(repo, changed) {
     if (targets.size === 0 && u.shares && existsSync(resolve(repo, u.shares))) throw new Error(`no shared file found for ${u.name}`);
     if (hits(targets, changed).length > 0) for (const f of u.flags) flags.add(f);
   }
+  // A script a CI job runs turns that job on, too (#1194).
+  for (const f of scriptFlags(repo, changed)) flags.add(f);
   return [...flags];
 }
 

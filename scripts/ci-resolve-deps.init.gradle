@@ -3,8 +3,8 @@
 // construction what Gradle resolves lazily later: the compile and runtime classpaths, the unit-test
 // classpaths, Robolectric's Android jar, the Kotlin compiler, build-tools and compiler-plugin
 // classpaths, lint, and anything a plugin adds. There is no list of names to keep up to date.
-// It runs no test and builds nothing. scripts/gradle-resolve-deps.sh runs it with a retry, because
-// Gradle does not retry HTTP 429 from Maven Central by itself.
+// It runs no test and builds nothing. Gradle retries an HTTP 429 or 5xx for about a minute (GRADLE_OPTS in the
+// workflows); scripts/gradle-resolve-deps.sh runs this again after an outage of Maven Central that lasts longer.
 //
 // Only external modules are resolved (a project dependency would need building). Each configuration is
 // tried as Gradle resolves it by default and, in an Android project, with the `android-classes-jar`

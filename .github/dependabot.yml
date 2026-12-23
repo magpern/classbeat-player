@@ -1,0 +1,10 @@
+# Only uv, the tool CI installs by version (#1194). Other dependencies are not updated by Dependabot.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /.github/uv
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: ci
