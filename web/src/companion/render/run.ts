@@ -79,18 +79,24 @@ export class RunScreen {
     };
   }
 
+  /**
+   * Draws a part again when what it shows has changed. The new node takes the old one's place, since
+   * a screen reader and the Tab key follow the order in the document, not the grid.
+   */
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): boolean {
     const key = JSON.stringify(value ?? null);
     const old = this.shown.get(part);
     if (old?.key === key) return false;
     const node = draw();
-    if (old) old.node.remove();
     if (node) {
       node.classList.add(part);
-      const after = old?.node.nextSibling ?? null;
-      this.root.insertBefore(node, old ? after : this.place(part));
+      if (old) old.node.replaceWith(node);
+      else this.root.insertBefore(node, this.place(part));
       this.shown.set(part, { key, node });
-    } else this.shown.delete(part);
+    } else {
+      old?.node.remove();
+      this.shown.delete(part);
+    }
     return true;
   }
 

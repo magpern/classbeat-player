@@ -268,3 +268,63 @@ describe("companion live: the end, the wake lock and the page's policy", () => {
     await f.context.close();
   });
 });
+
+describe("companion live: the reading order (issue #1283)", () => {
+  const PARTS = ["top", "gel", "clock", "cue", "coming", "keys"];
+  /** The parts of the class view in the order of the document, which a screen reader and Tab follow. */
+  const order = (f: Fake): Promise<string[]> =>
+    f.page.evaluate((parts) => Array.from(document.querySelectorAll(".run > :not([aria-hidden])"), (e) => parts.find((p) => e.classList.contains(p)) ?? e.className), PARTS);
+  const NOW = MANUAL.now as Record<string, unknown>;
+
+  it("a part drawn again keeps its place: running, held, a warning, complete and a new run", async () => {
+    const f = await connected(MANUAL);
+    const first = await order(f);
+    assert.deepEqual(first, PARTS);
+    let seq = MANUAL.seq as number;
+    /** Sends a state and waits until `shows` is on the page. */
+    const then = async (change: Record<string, unknown>, shows: string, want: readonly string[] = first): Promise<void> => {
+      f.live.send({ ...MANUAL, ...change, seq: ++seq });
+      await f.page.waitForSelector(shows);
+      assert.deepEqual(await order(f), want, shows);
+    };
+    await then({ now: { ...NOW, cue: "New cue" } }, ".cue >> text=New cue");
+    await then({ now: { ...NOW, cue: "Another cue", zone: { number: 5, name: "Sprint" } } }, ".gel >> text=Sprint");
+    await then({ status: "holding" }, "text=Until the next song");
+    await then({ status: "paused" }, ".pill >> text=Paused");
+    // The warning: nothing heard for 3 s.
+    await f.page.clock.runFor(3500);
+    await f.page.waitForSelector(".cl .lbl >> text=Not live");
+    assert.deepEqual(await order(f), first, "Not live");
+    await then({ next: [] }, ".coming >> text=End of class");
+    await then({ status: "ended" }, "text=Class complete", ["top", "gel", "keys"]);
+    // A new run brings the parts back, each between its neighbours.
+    await then({ run: "Q2xhc3NSdW4tMDAwMDAwMg", now: { ...NOW, cue: "Back again" } }, ".cue >> text=Back again");
+    await f.context.close();
+  });
+
+  it("another part drawn again leaves the focus and a held key alone", async () => {
+    const f = await connected(MANUAL);
+    await f.page.focus("[data-action=skip]");
+    await f.page.keyboard.down("Enter");
+    await f.page.clock.runFor(300);
+    f.live.send({ ...MANUAL, seq: (MANUAL.seq as number) + 1, now: { ...NOW, cue: "New cue" } });
+    await f.page.waitForSelector(".cue >> text=New cue");
+    assert.equal(await f.page.evaluate(() => document.activeElement?.getAttribute("data-action")), "skip");
+    await f.page.clock.runFor(600);
+    await f.page.keyboard.up("Enter");
+    assert.deepEqual(commands(f).map((c) => c.action), ["skip"]);
+    await f.context.close();
+  });
+
+  it("a lost link and the class view after it: the same order", async () => {
+    const f = await connected(MANUAL);
+    await f.live.close(1006);
+    await f.page.waitForSelector(".top >> text=Reconnecting");
+    assert.deepEqual(await order(f), PARTS, "the link dropped");
+    await f.page.clock.runFor(1100);
+    f.live.send({ ...MANUAL, seq: (MANUAL.seq as number) + 1 });
+    await f.page.waitForSelector("[data-action=pause]");
+    assert.deepEqual(await order(f), PARTS, "the link is back");
+    await f.context.close();
+  });
+});
