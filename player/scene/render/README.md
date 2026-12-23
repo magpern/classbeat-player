@@ -32,7 +32,14 @@ npm ci
 npm test            # lint, types, unit tests (incl. the Node frame log), then the browser run
 npm run test:unit   # no browser: the drive, rule and gate tests
 npm run test:shots  # builds dist/, then screenshots/ and artifacts/frame-log-browser.csv in headless Chrome
+npm run test:shots -- flash steady   # the named stages only
 ```
+
+The browser run is made of stages (`tools/shot-stages.ts`): `pictures` (the trap self-test, the scene and text
+screenshots and their page checks, the beam floor), `flash` (S6 and S5), `steady`, `frame-log` (also the
+unmasked-text check and reduced motion) and `shared-1-sway`, `shared-1-decay`, `shared-1-cut` and
+`shared-1-sweep`. Without a name every stage runs; an unknown or repeated name fails. A run of some stages
+writes only their files, and `artifacts/shared-one.json` holds only the shared-1 gates that were run.
 
 The browser run also checks the text layer on the real page, for each zone at 16:9, 16:10 and 4:3 and for the worst
 case in each link state (`tools/text-shots.ts`): cap heights (S1), the colour of every line (S2, S12), the safe area

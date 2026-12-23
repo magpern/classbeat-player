@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { genName, tempoName } from "../demo/generated.ts";
 import { violations } from "./guard-trap.ts";
+import { SHARED_GATES } from "./shot-stages.ts";
 import { REGIONS, probeSetup } from "./flash-shots.ts";
 import { frameTimes } from "./luminance-steps.ts";
 import { SHARED_MAX, burstFrames, decayCount, mostAround, wholeRun, worstRegion } from "./shared-one.ts";
@@ -150,12 +151,18 @@ async function sweepMatrix(open: Open, results: Result[]): Promise<void> {
 }
 
 /** Plays the gates, writes artifacts/shared-one.json, and fails on a case over 1, an asserted burst not placed, or a matrix with a hole. */
-export async function reportShared(open: Open, artifacts: string, only: readonly string[] = ["sway", "decay", "cut", "sweep"]): Promise<Result[]> {
+export async function reportShared(open: Open, artifacts: string, only: readonly string[] = SHARED_GATES): Promise<Result[]> {
   const results: Result[] = [];
-  if (only.includes("sway")) await swayMatrix(open, results);
-  if (only.includes("decay")) await namedBursts(open, results);
-  if (only.includes("cut")) await cutCases(open, results, lookByZone());
-  if (only.includes("sweep")) await sweepMatrix(open, results);
+  const played = async (gate: string, matrix: () => Promise<void>) => {
+    if (!only.includes(gate)) return;
+    const from = Date.now();
+    await matrix();
+    console.log(`Shared 1, ${gate}: played in ${Math.round((Date.now() - from) / 1000)} s`); // how a workflow divides the gates (tools/shot-stages.ts)
+  };
+  await played("sway", () => swayMatrix(open, results));
+  await played("decay", () => namedBursts(open, results));
+  await played("cut", () => cutCases(open, results, lookByZone()));
+  await played("sweep", () => sweepMatrix(open, results));
   for (const gate of only) {
     const mine = results.filter((r) => r.gate === gate);
     console.log(`Shared 1, ${gate}: ${mine.length} cases, worst ${Math.max(...mine.map((r) => r.most))} (limit ${SHARED_MAX}); ${mine.filter((r) => r.burst?.placed === false).length} skipped`);
