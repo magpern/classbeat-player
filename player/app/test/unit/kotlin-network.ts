@@ -34,7 +34,10 @@ export const NAMES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   // The tests' one server, on the loopback address.
   [
     join(...FAKES, "LoopbackHttps.kt"),
-    ["java.net.InetAddress", "javax.net.ssl.KeyManagerFactory", "javax.net.ssl.SSLContext", "javax.net.ssl.SSLSocketFactory", "javax.net.ssl.TrustManagerFactory", "org.conscrypt.OpenSSLProvider"],
+    [
+      "java.net.InetAddress", "javax.net.ssl.KeyManagerFactory", "javax.net.ssl.SSLContext", "javax.net.ssl.SSLSocketFactory", "javax.net.ssl.TrustManager",
+      "javax.net.ssl.TrustManagerFactory", "org.conscrypt.OpenSSLProvider", "org.conscrypt.TrustManagerImpl",
+    ],
   ],
 ]);
 

@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 
 /**
@@ -60,24 +61,28 @@ class LoopbackHttps(
     val connections = AtomicInteger()
     val origin = "https://127.0.0.1:${server.localPort}"
 
-    /** A client factory that trusts this run's certificate, and only it. */
-    val trusting: SSLSocketFactory by lazy { trustingWith(SSLContext.getInstance("TLS")) }
-
-    /** The same on Conscrypt, the TLS library Android has (the build Robolectric brings). */
-    val trustingAsAndroid: SSLSocketFactory by lazy {
-        val provider = Class.forName("org.conscrypt.OpenSSLProvider").getConstructor().newInstance() as Provider
-        trustingWith(SSLContext.getInstance("TLS", provider))
+    /** This run's certificate, and only it. */
+    private val only: KeyStore = KeyStore.getInstance("PKCS12").apply {
+        load(null, null)
+        setCertificateEntry("loopback", keys.getCertificate("loopback"))
     }
 
-    private fun trustingWith(context: SSLContext): SSLSocketFactory = context.run {
+    /** A client factory that trusts [only]. */
+    val trusting: SSLSocketFactory = SSLContext.getInstance("TLS").run {
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        val only = KeyStore.getInstance("PKCS12").apply {
-            load(null, null)
-            setCertificateEntry("loopback", keys.getCertificate("loopback"))
-        }
         tmf.init(only)
         init(null, tmf.trustManagers, null)
         socketFactory
+    }
+
+    /** The same on Conscrypt with its own certificate checks, as Android has them (the build Robolectric brings). */
+    val trustingAsAndroid: SSLSocketFactory by lazy {
+        val provider = Class.forName("org.conscrypt.OpenSSLProvider").getConstructor().newInstance() as Provider
+        val checks = Class.forName("org.conscrypt.TrustManagerImpl").getConstructor(KeyStore::class.java).newInstance(only) as TrustManager
+        SSLContext.getInstance("TLS", provider).run {
+            init(null, arrayOf(checks), null)
+            socketFactory
+        }
     }
 
     private val acceptor = Thread {
