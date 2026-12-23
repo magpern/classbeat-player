@@ -31,7 +31,7 @@ async function modules(): Promise<string[]> {
     ...buildOptions("unused"), absWorkingDir: MOBILE, write: false, metafile: true, logLevel: "silent",
     external: ["@capacitor/core"], nodePaths: [join(REPO, "player", "app", "node_modules")],
   });
-  const bundled = Object.keys(built.metafile.inputs).map((p) => join(MOBILE, p));
+  const bundled = Object.keys(built.metafile!.inputs).map((p) => join(MOBILE, p));
   const own = mobileFiles(join(MOBILE, "src"), /\.[cm]?[jt]s$/);
   return [...new Set([...bundled, ...own])].filter((p) => !/\.(css|woff2)$/.test(p)).map((p) => relative(REPO, p).split(sep).join("/")).sort();
 }
