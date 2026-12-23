@@ -55,6 +55,18 @@ class OwnLimitTest {
     }
 
     @Test
+    fun `in a narrow window the other text stops below the code`() {
+        // Beside another app: only here does the system's largest size bring the title as far as the code.
+        for ((w, h) in listOf(200 to 640, 240 to 640, 280 to 640)) for ((name, screen) in codes) {
+            val shown = PairingHarness.show(w, h, screen, 2f, touch = true, fontScale = 2f)
+            val code = shown.text(CODE)
+            for (other in shown.texts().filter { it !== code }) {
+                assertTrue("$name $w x $h '${other.text}': ${other.textSize} by ${code.textSize}", other.textSize * 1.05f <= code.textSize + 0.01f)
+            }
+        }
+    }
+
+    @Test
     fun `the other text grows on after the code has filled its line`() {
         for ((w, h) in listOf(360 to 640, 390 to 844, 640 to 360)) {
             val usual = PairingHarness.show(w, h, codes.getValue("code"), 2f, touch = true)

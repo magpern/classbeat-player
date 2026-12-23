@@ -33,8 +33,8 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
     private var page: Page? = null
     private var keyViews: List<View> = emptyList()
 
-    /** The text's growth the screen showing was built for ([Sizes.growth]). */
-    private var growth = 1f
+    /** The window and the text size the screen showing was built for ([builtFor]). */
+    private var built: List<Any> = emptyList()
 
     /** The lines showing and how to change each one's words, in order: [retext] uses them. */
     private var shownLines: List<ScreenLine> = emptyList()
@@ -107,13 +107,14 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
     }
 
     /**
-     * The system's text size changed: the screen showing is built again at the new size, in its place, with the
-     * words it has now. The key focus and a screen reader stay on what they were on, and nothing fades.
+     * The configuration changed. When the window's shape or the system's text size differ from what the screen
+     * showing was built for (the phone was turned, say), it is built again, in its place, with the words it has
+     * now. The key focus and a screen reader stay on what they were on, and nothing fades.
      */
     fun resized() {
         val root = shown ?: return
         val now = page ?: return
-        if (Sizes(activity, landscape).growth == growth) return
+        if (builtFor(Sizes(activity, landscape)) == built) return
         val read = tree(root).indexOfFirst { it.isAccessibilityFocused }
         val focus = keyViews.indexOfFirst { it.isFocused }.let { if (it < 0) now.focus else it }
         root.removeAllViews()
@@ -121,6 +122,9 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         keyViews.getOrNull(focus)?.requestFocus()
         tree(root).getOrNull(read)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
+
+    /** Everything of the window and the settings that [build] reads. */
+    private fun builtFor(size: Sizes): List<Any> = activity.resources.displayMetrics.let { listOf(landscape, size.growth, it.heightPixels, it.density) }
 
     private val landscape: Boolean get() = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -201,7 +205,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         }
         shownLines = lead + act
         val keyBox = if (arrangement == Keys.STACKED) actColumn else LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val built = mutableListOf<View>()
+        val keyList = mutableListOf<View>()
         keys.forEachIndexed { i, key ->
             val gap = size.dp(PairingLook.KEY_GAP_DP)
             val params = when (arrangement) {
@@ -218,7 +222,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
                     if (i > 0) topMargin = gap
                 }
             }
-            keyBox.addView(views.key(key).also { built += it }, params)
+            keyBox.addView(views.key(key).also { keyList += it }, params)
         }
         if (arrangement != Keys.STACKED) actColumn.addView(keyBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val height = if (pairing) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
@@ -237,8 +241,8 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         }
         val fitted = FittedPage(activity, page, size.growth, views::grow, scrolls = keys.isNotEmpty())
         root.addView(fitted, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        growth = size.growth
-        keyViews = built
+        this.built = builtFor(size)
+        keyViews = keyList
         this.page = content
     }
 

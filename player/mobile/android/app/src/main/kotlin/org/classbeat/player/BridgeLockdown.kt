@@ -61,7 +61,16 @@ object BridgeLockdown {
         check(bridge.appUrl.trimEnd('/') == org.classbeat.player.policy.NavigationPolicy.APP_ORIGIN) { "the app URL is not the bundle's" }
     }
 
-    /** Capacitor keeps its plugins in a private map; it has no public way to remove one. */
+    /**
+     * Capacitor keeps its plugins in a private map; it has no public way to remove one.
+     *
+     * The app still relies on one thing Capacitor's SystemBars plugin did when the bridge loaded it, before it
+     * is taken off here (issue #1270): its window insets listener on the window's decor view stays. It pads the
+     * whole window by the system bars, the display cutout and the keyboard, and passes no bars on, so no native
+     * screen and no page is drawn under them, on Android 15 and later too. Off the table, the plugin gets no
+     * start, so it never lets the bars through to a page that covers the viewport. Its status and navigation
+     * bar style is "DARK" (capacitor.config.json): light icons on the app's black. SystemBarsTest holds all this.
+     */
     private fun removePlugins(bridge: Bridge): Locked {
         val field = Bridge::class.java.getDeclaredField(PLUGIN_TABLE).apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")

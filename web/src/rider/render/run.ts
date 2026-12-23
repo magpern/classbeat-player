@@ -6,6 +6,7 @@
 import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
+import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
@@ -85,7 +86,7 @@ const ORDER: readonly Part[] = ["top", "gel", "clock", "effort", "done", "coming
 export class RiderRun {
   readonly root = el("main", { class: "run rider" });
   private readonly shown = new Map<Part, { key: string; node: HTMLElement }>();
-  /** Ends the fitting on fonts: for the page, when it replaces this view. */
+  /** Ends the fitting on fonts and on the text size: for the page, when it replaces this view. */
   readonly release: () => void;
   private readonly myNumbers: () => void;
   private readonly sensors: (() => void) | null;
@@ -101,7 +102,12 @@ export class RiderRun {
     this.myNumbers = myNumbers;
     this.sensors = sensors;
     this.leave = leave;
-    this.release = fitAgainOnFonts(this.root, () => this.fit());
+    const offFonts = fitAgainOnFonts(this.root, () => this.fit());
+    const offTextSize = fitAgainOnTextSize(this.root, () => this.fit());
+    this.release = () => {
+      offFonts();
+      offTextSize();
+    };
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): void {
@@ -169,7 +175,7 @@ export class RiderRun {
    * The next rows give way when the readings need the height (docs/design/sensors.md, "Fitting"):
    * three rows, then two, then one; the effort and the readings never do. The page calls it again when
    * the screen is resized or turned, since the room the readings have changes with it, and the view calls
-   * it when fonts arrive (font-refit.ts).
+   * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts).
    */
   fit(): void {
     const coming = this.shown.get("coming")?.node;
