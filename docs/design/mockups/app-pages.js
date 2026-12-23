@@ -185,8 +185,36 @@ add('follow-manual', 'app-follow.md', 'App: running on the manual clock', 'State
   running({ text: 'Manual clock', kind: 'manual' }) + '\n' + band('pause', { follow: true }), { room: true, shown: true });
 
 // ---------- Rider join in the app (app-rider-join.md) ----------
+// Leaving (issue #1199): the app's "Leave" while joining, while waiting, in My numbers and on
+// "Class complete". The browser page has none, so these are the app's own mock-ups.
+const LEAVE = key('leave', 'Leave', { full: true });
+const joining = (o = {}) => page(
+  mode('Rider mode') + h1('Joining the class') + codeLine('KXPD-RMTB') + work('Getting you into the class')
+  + (o.plate || ''),
+  field('Nickname', { value: 'Anna', dim: true }) + NUMBERS_IN({ ftp: { value: '250', dim: true }, hr: { value: '185', dim: true } })
+  + R.remember(true, true) + duo(LEAVE), 'form');
 add('join-details', 'app-rider-join.md', 'App: join, step 2', 'State: "Continue" pressed with a code of the right shape. The rider page\'s join form (rider.md), the code on a line; Back returns to step 1 with the code kept.',
   joinDetails(), { form: true });
+
+add('join-joining', 'app-rider-join.md', 'App: joining, with Leave', 'State: the join request or hello is out. "Leave" is where "Joining…" would be and is the last control. The heading has the focus.',
+  joining(), { form: true });
+
+add('join-joining-no-connection', 'app-rider-join.md', 'App: joining, no connection', 'State: no welcome 10 s after "Joining the class" appeared. The plate has a head and nothing else; the app keeps trying.',
+  joining({ plate: plate('No connection') }), { form: true });
+
+add('join-waiting', 'app-rider-join.md', 'App: waiting, with Leave', 'State: joined, no class to show yet. "Leave" leaves at once.',
+  page(h1('Waiting for the instructor') + p('You are in. The class shows here when the instructor is back.', true)
+    + `<div class="work" role="status">${T('minor', 'Joined as Anna', 1)}</div>`, duo(LEAVE)));
+
+add('my-numbers-leave', 'app-rider-join.md', 'App: My numbers, with Leave', 'State: the "My numbers" key of the class view was pressed. "Leave" is last, under a line, and asks "Leave the class?".',
+  page(h1('My numbers') + p('Used on this phone to work out your effort. Never sent.', true),
+    NUMBERS_IN({ ftp: { value: '250', focus: true }, hr: { value: '185' } }) + R.remember(false)
+    + `<div class="duo">${key('forget', 'Forget')}${key('done', 'Done', { main: true })}</div>`
+    + `<div class="leave-row">${LEAVE}</div>`, 'form'), { form: true });
+
+add('class-complete-leave', 'app-rider-join.md', 'App: class complete, with Leave', 'State: status ended with the session still open. "Leave" takes the foot, where "My numbers" was; it covers nothing.',
+  R.run(R.top('Joined as Anna', '', '42:00', 'ridden') + R.gel(0, 'Class complete', [], { blank: true, sub: '42:00 ridden' })
+    + `<p class="done">${T('minor', 'Thank you for riding.', 2)}</p>` + `<nav class="keys">${LEAVE}</nav>`));
 
 add('join-code-error', 'app-rider-join.md', 'App: join, the code is wrong', 'State: "Continue" pressed with a 7-letter code. Nothing was sent; the field keeps what was typed.',
   riderStart({ code: { value: 'KXPD-RMT', error: 'Codes are 8 letters.' } }), { form: true });
@@ -194,7 +222,7 @@ add('join-code-error', 'app-rider-join.md', 'App: join, the code is wrong', 'Sta
 add('join-error', 'app-rider-join.md', 'App: join, no nickname', 'State: "Join the class" pressed with no nickname. Nothing was sent; the other fields keep what was typed.',
   joinDetails({ nick: field('Nickname', { ph: '1 to 24 characters', error: 'Type a nickname, 1 to 24 characters.' }) }), { form: true });
 
-add('leave-ask', 'app-rider-join.md', 'App: leave the class?', 'State: Back pressed while joined. The page asks; "Keep riding" has the focus. Leaving closes the rider socket and drops the rider token (ADR 0011 section 1).',
+add('leave-ask', 'app-rider-join.md', 'App: leave the class?', 'State: Back pressed while joined, or "Leave" pressed in My numbers. The page asks; "Keep riding" has the focus. Leaving closes the rider socket and drops the rider token (ADR 0011 section 1).',
   page(h1('Leave the class?') + p('To join again, type the class code again.', true),
     duo(key('leave', 'Leave'), key('keep_riding', 'Keep riding', { main: true })).replace('class="key main"', 'class="key main focus"')));
 

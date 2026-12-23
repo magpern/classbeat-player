@@ -210,8 +210,10 @@ with three-digit watts and beats, the longest hint, three 80-character next name
 **My numbers** (at least 64 × 64 px) opens the form's number fields, Remember and Forget over the
 view as a sheet; **Done** closes it. The view goes on underneath (the countdown keeps its time) and
 is back on Done. While the sheet is open the effort updates as the rider types a valid number.
-Nothing the sheet does is sent. There is no Leave key: the rider closes the page, and the instructor
-sees the rider leave by the connection closing.
+Nothing the sheet does is sent. **In the browser there is no Leave key**: the rider closes the page,
+and the instructor sees the rider leave by the connection closing. The phone apps, which have no
+page to close, add "Leave" ([app-rider-join.md](app-rider-join.md), "Leaving"): while joining,
+while waiting, in this sheet and on Class complete.
 
 Touch targets: every key, field and switch is at least **64 × 64 CSS px** and **12 px** apart
 (the companion's number: wet or gloved thumb, bouncing bike). Labels say what the press does.
@@ -231,7 +233,7 @@ Every state has a mock-up at 390 × 844 and (except the forms) 844 × 390, check
 | Join, no code | `/j` with no fragment | The same form with a Class code field first and the line "Type the class code from the room screen." | [html](mockups/rider-enter-no-code.html), [portrait](mockups/rider-enter-no-code-390x844.png) |
 | Too many tries | `too_many_requests` | The form with the plate "Too many tries. Wait a minute and try again." (not mocked: the form with a plate, as "Away too long") | see [away](mockups/rider-away-390x844.png) |
 | Something went wrong | `invalid_request`, `body_too_large` or `internal_error` | The form with the plate "Something went wrong. Try again." | see [away](mockups/rider-away-390x844.png) |
-| Joining | The join request or `hello` is out | "Joining the class", "Getting you into the class"; the fields locked (dashed); the key says "Joining…" and cannot be pressed twice | [html](mockups/rider-joining.html), [portrait](mockups/rider-joining-390x844.png) |
+| Joining | The join request or `hello` is out | "Joining the class", "Getting you into the class"; the fields locked (dashed); the key says "Joining…" and cannot be pressed twice. In the phone apps "Leave" takes its place, and "No connection" shows after 10 s without a welcome ([app-rider-join.md](app-rider-join.md)) | [html](mockups/rider-joining.html), [portrait](mockups/rider-joining-390x844.png) |
 | Not joined | `cannot_join`: one text for every cause (unknown code, an old code, a locked class, a full class) | "Could not join", "Check the code with your instructor." (ADR 0007: "Could not join. Check the code with your instructor."), the code as text, **Try again** (back to the form, values kept) | [html](mockups/rider-not-joined.html), [portrait](mockups/rider-not-joined-390x844.png) |
 | No connection | The request could not be sent | The Not joined layout with "No connection" and "Check your phone's network, then try again." (not mocked) | |
 | Away too long | The rider token lapsed | The form with the plate "You were away too long" and "Join again to get back in."; the nickname and numbers kept for the tab | [html](mockups/rider-away.html), [portrait](mockups/rider-away-390x844.png) |

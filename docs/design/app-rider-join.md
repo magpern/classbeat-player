@@ -4,7 +4,9 @@ Status: proposed in the pull request for issue #628, for [ADR 0011](../adr/0011-
 section 1 (rider mode) and [ADR 0007](../adr/0007-riders-in-a-live-session.md). Overview, sizes and
 checks: [app.md](app.md). Everything after the join is the rider page of [rider.md](rider.md),
 unchanged. Mock-ups: `mockups/app-rider-start.html` (step 1), `app-join-details.html`,
-`app-join-code-error.html`, `app-join-error.html`, `app-leave-ask.html`, and their shots.
+`app-join-code-error.html`, `app-join-error.html`, `app-leave-ask.html`, `app-join-joining.html`,
+`app-join-joining-no-connection.html`, `app-join-waiting.html`, `app-my-numbers-leave.html`,
+`app-class-complete-leave.html`, and their shots.
 
 ## Purpose
 
@@ -28,10 +30,11 @@ page's join form: the class code.
    line: "Your instructor sees your nickname. FTP and max heart rate stay on this phone and are
    never sent."
 2. Nickname (focus), FTP and max heart rate (optional), Remember on this phone.
-3. "Back" and "Join the class" (main). Back returns to step 1 with the code kept.
+3. "Back" and "Join the class" (main). Back returns to step 1 with the code kept. While joining,
+   both give way to "Leave".
 
 The join itself goes through native code (ADR 0011 section 1); the page sends only the code and
-the nickname. After the join, rider.md's states hold, with no mode strip.
+the nickname. After the join, rider.md's states hold, with no mode strip and with the app's "Leave" (below).
 
 ## Layout
 
@@ -51,7 +54,55 @@ the nickname. After the join, rider.md's states hold, with no mode strip.
 | No nickname | `app-join-error` | The nickname field's error "Type a nickname, 1 to 24 characters." Nothing was sent |
 | Unknown or ended class, class full | rider.md's notices | The server's answer after Join, in rider.md's words, on step 2 |
 | Joined | rider.md | The rider page's class view |
-| Leave the class? | `app-leave-ask` | Back while joined: "Leave the class?", "To join again, type the class code again.", keys "Leave" and "Keep riding" (main, has the focus). Leaving closes the rider socket, drops the rider token and returns to step 1 |
+| Joining | `app-join-joining` | rider.md's Joining, with the mode tag, and "Leave" where "Joining…" would be |
+| Joining, no connection | `app-join-joining-no-connection` | No welcome 10 s after "Joining the class" appeared: a plate with the head "No connection" and nothing else. The app keeps trying; the plate goes when the rider is in |
+| Waiting, nothing to show | `app-join-waiting` | rider.md's "Waiting, nothing to show", with "Leave" under its words |
+| My numbers | `app-my-numbers-leave` | rider.md's sheet, then a line and "Leave", full width, last |
+| Class complete | `app-class-complete-leave` | rider.md's Class complete, with "Leave" where "My numbers" was |
+| Leave the class? | `app-leave-ask` | "Leave" in My numbers or on Class complete, or Android's Back while joined: "Leave the class?", "To join again, type the class code again.", keys "Leave" and "Keep riding" (main, has the focus) |
+
+## Leaving (issue #1199)
+
+The same on Android and iOS. **The browser page has no "Leave"**: the rider closes the page
+(rider.md).
+
+| Where the rider is | The control | A press |
+|---|---|---|
+| Joining | "Leave" at the foot, in the place of the disabled "Joining…" key, shown from the start | Leaves at once |
+| Waiting for the instructor, nothing to show | "Leave", the last thing on the page | Leaves at once |
+| Class view (running, before the start, paused, holding, last interval, instructor away, reconnecting) | "Leave" in the My numbers sheet. **The class view does not change** | Asks "Leave the class?" |
+| Class complete (no My numbers key) | "Leave" at the foot | Asks "Leave the class?" |
+
+- **Leaving** stops every try to connect, closes the link, forgets the rider token, releases the
+  screen wake lock, disconnects the sensors and opens step 1 with no plate. A late answer or a
+  late connection changes nothing, also after the rider has joined again.
+- **Numbers.** What the rider typed never leaves the phone, and leaving sends none of it. As on
+  every ending, leaving deletes the numbers from the phone (below).
+- **No key covers a number or a cue** in the class view: nothing is added over it, and the one key
+  added to Class complete takes the place My numbers had.
+- **A double tap on "Join the class" must not leave.** "Leave" ignores a press in the first 500 ms
+  after "Joining the class" appears.
+- **Android's Back** is unchanged: it closes an open sheet, and on a joined page asks "Leave the
+  class?". Before the server has answered the join, it does what it did.
+- An ending that arrives while the sheet or the question is open wins: step 1 with its plate.
+
+### Keyboard, screen reader and focus
+
+Every "Leave" is a button named "Leave", at least 64 px high and last in the keyboard and
+screen reader order. It is white, grey and black, and never the main key.
+
+| Moment | Focus | What the screen reader says |
+|---|---|---|
+| "Joining the class" appears | The heading; **not** "Leave", so a second Enter cannot leave | "Joining the class", and the status "Getting you into the class". Order: mode tag, heading, class code, status, plate, locked fields and switch, "Leave, button" |
+| "No connection" appears | Stays where it is | "No connection", once, as an alert; not again on each try |
+| "Waiting for the instructor" appears | The heading | The heading; order: heading, its line, "Reconnecting" when shown, "Joined as ...", "Leave, button" |
+| My numbers opens | As today | Order: heading, note, the two fields, switch, Forget, Done, "Leave, button" |
+| Class complete | As the class view | "Leave, button" after "Thank you for riding." |
+| "Leave the class?" opens | "Keep riding" | "Leave the class?", its line, "Keep riding, button" |
+| Declined ("Keep riding"), asked from My numbers | "Leave", in the sheet as it was, the typed numbers in their fields | "Leave, button" |
+| Declined, asked from Class complete | "Leave" | "Leave, button" |
+| Declined, asked by Android's Back | The page it came from: the "My numbers" key in the class view; the heading while joining or waiting | That control or heading |
+| After leaving | Step 1's Class code field, the keyboard up | "Class code", the field's name. No other announcement |
 
 ## What "Remember on this phone" keeps
 
@@ -68,7 +119,7 @@ its own.
 
 They are **cleared** (the fields come up empty and the switch is Off) when:
 
-- the rider leaves the class (the "Leave" key of "Leave the class?");
+- the rider leaves the class (any "Leave" of "Leaving" above that leaves);
 - the app changes mode, in either direction (switching ends the rider's session, app-modes.md);
 - the class ends (rider.md's **Ended** screen, "The class has ended");
 - the rider is dropped from the session (rider.md's **Removed** screen, "The instructor removed
