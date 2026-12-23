@@ -294,7 +294,7 @@ phones"; "A class file that cannot be read on the desktop").
 another version or names another account. It is found when the list is read or the class is opened; a
 class found at Start does not start, its row goes and the cue shows. Nothing watches the folder. At the
 start, a class in the saved list of held classes counts as damaged when its file is gone or has another
-hash (#1214); a class file that is not in that list is held. If any file cannot be read, the whole load
+hash (#1214); a whole class file that is not in that list is held. If any file cannot be read, the whole load
 fails and nothing is decided.
 
 **It counts as a class that could not be loaded**, on the desktop, Android and iOS alike:

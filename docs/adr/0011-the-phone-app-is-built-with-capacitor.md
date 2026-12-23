@@ -195,8 +195,8 @@ intents** with checked arguments and answers, never a general channel. In partic
     server says that the class is gone: by a removal, or by a completed full sync that does not list
     it. That is decided by the file's name, whether it can be read or not. If no file can be read, or
     the class folder or the state file cannot, the list is "could not be read".
-  - A full sync removes only after its last page. Cut short, it removes nothing. When a file cannot
-    go, the sync ends as "Sync is waiting" before the cursor and markers are stored, so the full sync
+  - What a full sync did not list is removed only after its last page. Cut short, it removes none of
+    that. When a file cannot go, the sync ends as "Sync is waiting" before the cursor and markers are stored, so the full sync
     comes again.
   - When a full sync starts, the cursor kept for an unanswered class is forgotten. One kept during the
     full sync is of the new history. The stored cursor stays the old one until the full sync ends.
