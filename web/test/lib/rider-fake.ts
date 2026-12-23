@@ -10,6 +10,7 @@ import { extname, join, normalize } from "node:path";
 import type { Browser, BrowserContext, Page, WebSocketRoute } from "playwright-core";
 import { DIST } from "./browser.ts";
 import { ASSET_RULE, isAssetPathBy } from "./control-rule.ts";
+import { watchFonts } from "./font-watch.ts";
 import { answerFont } from "./companion-fake.ts";
 import type { FontAnswer, Reply, Seen } from "./companion-fake.ts";
 import { installSensorApi } from "./sensor-fake.ts";
@@ -65,6 +66,8 @@ export interface RiderFake {
   readonly api: Seen[];
   /** Requests to anywhere but the site's own files and /api/ (aborted). */
   readonly external: string[];
+  /** Uncaught errors and unhandled rejections of the page. */
+  readonly errors: string[];
   /** Console output, page errors, storage, history, fetch and CSP violations, as the init script saw them. */
   traps(): Promise<{ kind: string; detail: string }[]>;
 }
@@ -160,9 +163,12 @@ function serveFile(path: string): { status: number; body: Buffer | string; conte
 export async function openRider(browser: Browser, o: RiderOptions): Promise<RiderFake> {
   const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, hasTouch: false, ...(o.userAgent && { userAgent: o.userAgent }) });
   await context.addInitScript("globalThis.__name = (f) => f;");
+  await context.addInitScript(watchFonts);
   await context.addInitScript(instrument, { stored: o.stored ?? null, remembered: o.remembered ?? null, noStorage: o.noStorage ?? false, wake: o.wake ?? "granted", tokenKey: TOKEN_KEY, numbersKey: NUMBERS_KEY });
   await context.addInitScript(installSensorApi, { api: o.sensors ?? "fake" });
   const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   const api: Seen[] = [];
   const external: string[] = [];
   let turn = 0;
@@ -231,5 +237,5 @@ export async function openRider(browser: Browser, o: RiderOptions): Promise<Ride
     await page.clock.pauseAt(new Date("2026-11-13T10:00:01Z"));
   }
   await page.goto(PAGE_URL + (o.hash ?? "#KXPD-RMTB"), { waitUntil: o.font ? "domcontentloaded" : "load" });
-  return { page, context, live, api, external, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
+  return { page, context, live, api, external, errors, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
 }

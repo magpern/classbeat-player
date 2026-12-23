@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page, WebSocketRoute } from "playwright-core";
 import { DIST, chromePath } from "./browser.ts";
 import { ASSET_RULE, isAssetPathBy } from "./control-rule.ts";
+import { watchFonts } from "./font-watch.ts";
 
 export const ORIGIN = "https://site.test";
 export const PAGE_URL = `${ORIGIN}/control`;
@@ -83,6 +84,8 @@ export interface Fake {
   readonly api: Seen[];
   /** Requests to anywhere but the site's own files and /api/ (aborted). */
   readonly external: string[];
+  /** Uncaught errors and unhandled rejections of the page. */
+  readonly errors: string[];
   /** Console output, page errors, storage, history and CSP violations, as the init script saw them. */
   traps(): Promise<{ kind: string; detail: string }[]>;
 }
@@ -187,8 +190,11 @@ function serveFile(path: string): { status: number; body: Buffer | string; conte
 export async function openCompanion(browser: Browser, o: OpenOptions): Promise<Fake> {
   const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, reducedMotion: o.reducedMotion ? "reduce" : "no-preference", hasTouch: false });
   await context.addInitScript("globalThis.__name = (f) => f;");
+  await context.addInitScript(watchFonts);
   await context.addInitScript(instrument, { stored: o.stored ?? null, wake: o.wake ?? "granted" });
   const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   const api: Seen[] = [];
   const external: string[] = [];
   const turns = { controller: 0, control: 0 };
@@ -259,5 +265,5 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
   }
   // The load event waits for fonts under way, and a held one is under way until the test says so.
   await page.goto(PAGE_URL + (o.hash ?? ""), { waitUntil: o.font ? "domcontentloaded" : "load" });
-  return { page, context, live, api, external, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
+  return { page, context, live, api, external, errors, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
 }
