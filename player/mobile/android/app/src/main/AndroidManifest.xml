@@ -22,11 +22,15 @@
         android:theme="@style/AppTheme.NoActionBar"
         tools:targetApi="36">
 
+        <!-- No change of the system's settings makes the activity anew (issue #1271): that would end a pairing
+             whose code is on the screen, and the class or the ride that is open. Every change is named but
+             mcc and mnc, for which Android no longer does it. What the system then leaves to the app is the
+             text size: mode/TextSize.kt. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density">
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|fontWeightAdjustment|layoutDirection|touchscreen|colorMode|grammaticalGender|assetsPaths">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

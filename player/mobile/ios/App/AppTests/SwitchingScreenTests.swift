@@ -181,6 +181,22 @@ final class SwitchingScreenTests: XCTestCase {
         XCTAssertGreaterThan(larger, usual * 1.3)
     }
 
+    func testTheTagsDotHasAColumnOfItsOwnWhenTheTextIsGrown() {
+        stage(width: 320, height: 568)
+        guard let usual = show(rider: false) else { return XCTFail("no screen") }
+        XCTAssertNil(usual.dot.text)
+        XCTAssertEqual(usual.tagLine.text, "\u{25CF}  Instructor mode")
+        category = .accessibilityExtraExtraExtraLarge
+        guard let screen = show(rider: false) else { return XCTFail("no screen") }
+        XCTAssertEqual(screen.dot.text, "\u{25CF}")
+        XCTAssertEqual(screen.tagLine.text, "Instructor mode")
+        XCTAssertEqual(screen.tagLine.accessibilityLabel, "Instructor mode")
+        XCTAssertFalse(screen.dot.isAccessibilityElement)
+        XCTAssertLessThan(screen.dot.frame.maxX, screen.tagLine.frame.minX)
+        XCTAssertEqual(screen.dot.frame.minY, screen.tagLine.frame.minY)
+        XCTAssertEqual(screen.dot.font.pointSize, screen.tagLine.font.pointSize)
+    }
+
     func testEachStateIsKeptAsAScreenshot() {
         let windows: [(String, CGFloat, CGFloat)] = [("", 390, 844), ("-landscape", 844, 390)]
         for (suffix, width, height) in windows {

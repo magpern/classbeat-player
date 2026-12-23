@@ -20,12 +20,17 @@ final class SwitchingScreen: UIView {
     private static let gap: CGFloat = 12
     private static let markerGap: CGFloat = 8
 
+    /// The tag's dot, a column of its own when the text is grown, so that it never stands alone on a line.
+    let dot = UILabel()
     let tagLine = UILabel()
     let title = UILabel()
     let marker = UILabel()
     let said = UILabel()
     private let textSize: (UIView) -> UIContentSizeCategory
     private let appeared: (UIView) -> Void
+    /// The tag line's words, with the dot and without.
+    private var dottedTag = ""
+    private var plainTag = ""
     private var told = false
 
     /// `appeared` hears the title once, when the screen is first on screen.
@@ -39,6 +44,11 @@ final class SwitchingScreen: UIView {
         for line in Self.words(rider: rider) {
             switch line {
             case let .tag(words):
+                dottedTag = line.words
+                plainTag = words
+                add(dot, "", PairingScreenView.light2)
+                dot.text = nil
+                dot.isAccessibilityElement = false
                 add(tagLine, line.words, PairingScreenView.light2)
                 tagLine.accessibilityLabel = words
             case let .working(words):
@@ -91,23 +101,30 @@ final class SwitchingScreen: UIView {
 
     /// Lays the lines out at `scale`; false when they run past the page or a word does not fit its line.
     private func arrange(_ sizes: PairingScreenView.Sizes, _ scale: CGFloat, _ page: CGRect, _ width: CGFloat) -> Bool {
+        let grown = scale > 1
+        dot.text = grown ? "\u{25CF}" : nil
+        tagLine.text = grown ? plainTag : dottedTag
         tagLine.font = PairingFonts.text(sizes.tag * scale, bold: true)
+        dot.font = tagLine.font
         title.font = PairingFonts.number(sizes.value * scale)
         marker.font = PairingFonts.text(sizes.status * scale, bold: false)
         said.font = marker.font
-        let mark = ceil(marker.sizeThatFits(page.size).width)
-        let indent = mark + Self.markerGap
         var y = page.minY
         var whole = true
-        for label in [tagLine, title, said] {
-            let x = label === said ? page.minX + indent : page.minX
-            let room = label === said ? width - indent : width
+        let rows: [(UILabel?, UILabel)] = [(grown ? dot : nil, tagLine), (nil, title), (marker, said)]
+        for (mark, label) in rows {
+            var indent: CGFloat = 0
+            if let mark {
+                let size = mark.sizeThatFits(page.size)
+                mark.frame = CGRect(x: page.minX, y: y, width: ceil(size.width), height: ceil(size.height))
+                indent = ceil(size.width) + Self.markerGap
+            }
+            let room = width - indent
             let height = ceil(label.sizeThatFits(CGSize(width: room, height: CGFloat.greatestFiniteMagnitude)).height)
-            label.frame = CGRect(x: x, y: y, width: room, height: height)
+            label.frame = CGRect(x: page.minX + indent, y: y, width: room, height: height)
             whole = whole && Self.wordsFit(label, room)
             y += height + Self.gap
         }
-        marker.frame = CGRect(x: page.minX, y: said.frame.minY, width: mark, height: ceil(marker.sizeThatFits(page.size).height))
         return whole && said.frame.maxY <= page.maxY
     }
 

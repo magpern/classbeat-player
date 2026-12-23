@@ -20,9 +20,13 @@ final class PairingScreenView: NSObject, PairingScreens {
     private var fitted: (size: CGSize, insets: UIEdgeInsets, growth: CGFloat)?
     var press: (PairingScreenModel.Action) -> Void = { _ in }
     var setters: [(ScreenLine) -> Void] = []
+    /// What gives each string that is never wrapped the size its line holds (PairingFit.swift), told the usual sizes.
+    var ownSizes: [(Sizes) -> Void] = []
     private var kinds: [Int] = []
     /// The key that holds the focus when the screen opens, for VoiceOver and the tests.
     private(set) var initialFocus: UIButton?
+    /// What VoiceOver was last sent to: it may not have got there yet when the page is built anew.
+    private weak var sent: UIView?
     /// The app is not in front: a page built now starts hidden, so a screen shown in the
     /// background (a poll answered, a notice) never reaches the app switcher's snapshot.
     private var away = false
@@ -95,11 +99,14 @@ final class PairingScreenView: NSObject, PairingScreens {
         self.scroll = scroll
         fit()
         root.changed = { [weak self] in self?.refit() }
+        // The safe area settles now, before VoiceOver is sent to a key of the page.
+        root.layoutIfNeeded()
         root.accessibilityViewIsModal = true
         if !reduceMotion() {
             root.alpha = 0
             UIView.animate(withDuration: Self.fade) { root.alpha = 1 }
         }
+        sent = initialFocus
         UIAccessibility.post(notification: .screenChanged, argument: initialFocus)
     }
 
@@ -109,13 +116,38 @@ final class PairingScreenView: NSObject, PairingScreens {
         let growth = Self.growth(textSize(root))
         let moved = root.bounds.size != fitted.size || root.safeAreaInsets != fitted.insets
         guard growth != fitted.growth || (growth > 1 && moved) else { return }
-        // The page is built anew, so a screen reader is taken back to what it was on.
+        // A safe area that only takes room leaves the views in place while the text still fits.
+        if growth == fitted.growth, root.bounds.size == fitted.size, root.bounds.inset(by: fitted.insets).contains(root.bounds.inset(by: root.safeAreaInsets)) {
+            self.fitted = (root.bounds.size, root.safeAreaInsets, growth)
+            if settles() { return }
+        }
+        // The page is built anew, so a screen reader is taken back to what it was on, or was on its way to.
         let held = focused().map { $0 as AnyObject }
-        let index = Self.stops(page).firstIndex { $0 === held }
+        let before = Self.stops(page)
+        let index = before.firstIndex { $0 === held } ?? before.firstIndex { $0 === sent }
         fit()
         guard let index else { return }
         let stops = Self.stops(page)
-        announce(stops.indices.contains(index) ? stops[index] : initialFocus)
+        sent = stops.indices.contains(index) ? stops[index] : initialFocus
+        announce(sent)
+    }
+
+    /// Lays the page out as it is, with what is never wrapped at the size its line holds; false when it does not fit.
+    private func settles() -> Bool {
+        guard let root, let scroll else { return true }
+        // A key's wrapped words change its height once its width is known.
+        for _ in 0..<2 {
+            root.setNeedsLayout()
+            root.layoutIfNeeded()
+        }
+        ownSize(root)
+        return Self.fits(scroll)
+    }
+
+    private func ownSize(_ root: UIView) {
+        let height = root.bounds.height
+        let usual = Sizes(height: height, landscape: root.bounds.width > height)
+        ownSizes.forEach { $0(usual) }
     }
 
     /// Builds the page at the system's text size, or at the largest below it that breaks no word.
@@ -125,10 +157,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         fitted = (root.bounds.size, root.safeAreaInsets, scale)
         build(screen, scale, root, scroll)
         while scale > 1 {
-            // A key's wrapped words change its height once its width is known.
-            root.layoutIfNeeded()
-            root.layoutIfNeeded()
-            if Self.wordsFit(scroll) { return }
+            if settles() { return }
             scale = max(1, scale * 0.95)
             build(screen, scale, root, scroll)
         }
@@ -137,6 +166,7 @@ final class PairingScreenView: NSObject, PairingScreens {
     private func build(_ screen: PairingScreenModel.Screen, _ scale: CGFloat, _ root: UIView, _ scroll: UIScrollView) {
         page?.removeFromSuperview()
         setters = []
+        ownSizes = []
         let landscape = root.bounds.width > root.bounds.height
         let size = Sizes(height: root.bounds.height, landscape: landscape, scale: scale)
 
@@ -202,6 +232,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         guard root != nil, lines.count == setters.count, lines.map({ $0.kind }) == kinds else { return false }
         zip(setters, lines).forEach { set, line in set(line) }
         current = screen
+        if let root, let fitted, fitted.growth > 1 { ownSize(root) }
         return true
     }
 
@@ -212,7 +243,9 @@ final class PairingScreenView: NSObject, PairingScreens {
         page = nil
         current = nil
         fitted = nil
+        sent = nil
         setters = []
+        ownSizes = []
         kinds = []
         initialFocus = nil
         press = { _ in }
@@ -236,26 +269,6 @@ final class PairingScreenView: NSObject, PairingScreens {
     @objc private func reveal() {
         away = false
         page?.isHidden = false
-    }
-}
-
-/// The pairing screen's ground: it tells when its window, safe area or text size may have changed.
-final class PairingStage: UIView {
-    var changed: () -> Void = {}
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        changed()
-    }
-
-    override func safeAreaInsetsDidChange() {
-        super.safeAreaInsetsDidChange()
-        self.setNeedsLayout()
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        self.setNeedsLayout()
     }
 }
 

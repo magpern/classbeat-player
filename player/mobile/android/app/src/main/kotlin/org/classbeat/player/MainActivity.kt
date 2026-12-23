@@ -1,6 +1,7 @@
 package org.classbeat.player
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -104,6 +105,12 @@ class MainActivity : BridgeActivity(), ModeHost {
         pairing.load()
         modes = controller
         controller.start(holder, locked, webView, InstructorParts(pairing, ports, intents, follower), RiderBridge(rider) { controller.current })
+    }
+
+    /** The manifest names every change of the configuration, so the activity stays and follows it here (issue #1271). */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        modes?.configured(newConfig)
     }
 
     override fun onStart() {

@@ -34,6 +34,9 @@ extension PairingScreenView {
                 Self.spell(label, code)
             }
             Self.spell(label, code)
+            ownSizes.append { [weak label] usual in
+                if let label { Self.keepOnOneLine(label, usual.value * Sizes.codeScale) }
+            }
             return box
         case let .plate(head, body):
             let box = panel(Self.light1)
@@ -110,6 +113,8 @@ extension PairingScreenView {
                 row?.accessibilityLabel = words
             }
             return row
+        case let .text(words) where size.grown && Self.address(words) != nil:
+            return addressLine(words, size)
         default:
             let label: UILabel
             switch line {
@@ -126,7 +131,7 @@ extension PairingScreenView {
         }
     }
 
-    private static func spell(_ label: UILabel?, _ code: String) {
+    static func spell(_ label: UILabel?, _ code: String) {
         label?.text = code
         label?.attributedText = NSAttributedString(string: code, attributes: [
             .font: label?.font ?? PairingFonts.number(21),
@@ -136,7 +141,7 @@ extension PairingScreenView {
         label?.accessibilityAttributedLabel = NSAttributedString(string: code, attributes: [.accessibilitySpeechSpellOut: true])
     }
 
-    private func text(_ words: String, _ points: CGFloat, _ color: UIColor, bold: Bool) -> UILabel {
+    func text(_ words: String, _ points: CGFloat, _ color: UIColor, bold: Bool) -> UILabel {
         let label = UILabel()
         label.text = words
         label.font = PairingFonts.text(points, bold: bold)
@@ -187,36 +192,6 @@ extension PairingScreenView {
         let action = key.action
         button.addAction(UIAction { [weak self] _ in self?.press(action) }, for: .primaryActionTriggered)
         return button
-    }
-
-    /// Whether every word under `view` fits its line. A line may also break after "/" or "-".
-    static func wordsFit(_ view: UIView) -> Bool {
-        if let label = view as? UILabel {
-            // The code is one line, with its letters spaced out.
-            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= label.bounds.width }
-            var parts = [""]
-            for letter in label.text ?? "" {
-                if letter == " " {
-                    parts.append("")
-                    continue
-                }
-                parts[parts.count - 1].append(letter)
-                if letter == "/" || letter == "-" { parts.append("") }
-            }
-            return parts.allSatisfy { oneLine($0, label) }
-        }
-        return view.subviews.allSatisfy { wordsFit($0) }
-    }
-
-    /// Whether `word` takes one line of `label`'s width, as a label itself breaks it: a measure of the
-    /// string alone can be a fraction of a point short of what the label needs.
-    private static func oneLine(_ word: String, _ label: UILabel) -> Bool {
-        let probe = UILabel()
-        probe.font = label.font
-        probe.numberOfLines = 0
-        probe.text = word
-        let room = CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)
-        return probe.sizeThatFits(room).height < label.font.lineHeight * 1.5
     }
 
     /// What a screen reader stops at under `view`, in reading order: a row read as one, a label or a key.
