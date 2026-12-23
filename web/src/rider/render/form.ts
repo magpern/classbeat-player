@@ -64,10 +64,10 @@ function field(f: Form, name: FieldName, h: FormHandlers, enter: () => void): HT
     h.typed(name, input.value);
   });
   input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      enter();
-    }
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    // A held Enter is one press: its repeats would join again on each form that comes back.
+    if (!ev.repeat) enter();
   });
   const lab = el("label", { class: "lab", tier: "label", lines: 2, text: spec.label });
   lab.htmlFor = input.id;

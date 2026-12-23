@@ -16,6 +16,15 @@ export const UNSUPPORTED = {
   iphone: "On an iPhone this page gives the targets and the timing. Sensor readings are not available in the current iPhone build.",
 } as const;
 
+/** The sheet of a page that cannot connect to a sensor: its heading, and the line under it where there is one. */
+export interface UnsupportedWords {
+  readonly head: string;
+  readonly line: string | null;
+}
+
+/** The browser page's words. The phone apps hand in their own (app-rider-join.md, "The sensor sheet in the apps"). */
+export const browserWords = (iphone: boolean): UnsupportedWords => ({ head: UNSUPPORTED.head, line: iphone ? UNSUPPORTED.iphone : UNSUPPORTED.android });
+
 const label = (text: string, cls: string, lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });
 
 function gaugeOf(r: Reading, zone: number | null): HTMLElement | null {
@@ -77,10 +86,17 @@ export interface SheetRow {
 }
 
 export interface SheetHandlers {
-  disconnect(id: string): void;
-  reconnect(id: string): void;
+  /** A device's own key: Disconnect, or Reconnect while it is lost. */
+  device(id: string): void;
   add(): void;
   done(): void;
+}
+
+/** A device's key has one id through its states, so a page that is patched in place can keep it, and its focus. */
+function deviceKey(d: SheetRow, h: SheetHandlers): HTMLButtonElement {
+  const k = pageKey(d.lost ? "reconnect_sensor" : "disconnect_sensor", d.lost ? "Reconnect" : "Disconnect", { full: false }, () => h.device(d.id));
+  k.id = `rider-sensor-${d.id}`;
+  return k;
 }
 
 /** The sensors sheet: each device with its state in words, Connect another sensor, Done. */
@@ -88,7 +104,7 @@ export function sensorsSheet(rows: readonly SheetRow[], h: SheetHandlers): HTMLE
   const devs = rows.map((d) =>
     el("div", { class: d.lost ? "dev lost" : "dev" }, [
       el("div", { class: "who" }, [el("span", { tier: "minor", lines: 2, clamp: 2, text: d.name }), label(d.words, "st", 3)]),
-      d.lost ? pageKey("reconnect_sensor", "Reconnect", { full: false }, () => h.reconnect(d.id)) : pageKey("disconnect_sensor", "Disconnect", { full: false }, () => h.disconnect(d.id)),
+      deviceKey(d, h),
     ]),
   );
   return page(
@@ -97,10 +113,10 @@ export function sensorsSheet(rows: readonly SheetRow[], h: SheetHandlers): HTMLE
   );
 }
 
-/** The sheet for a browser that cannot connect: it says so and names what works. */
-export function unsupportedSheet(iphone: boolean, done: () => void): HTMLElement {
+/** The sheet where no sensor can be connected: it says so and, in a browser, names what works. */
+export function unsupportedSheet(w: UnsupportedWords, done: () => void): HTMLElement {
   return page(
-    [h1(UNSUPPORTED.head, 3), para(iphone ? UNSUPPORTED.iphone : UNSUPPORTED.android), para(SHEET_NOTE, true)],
+    [h1(w.head, 3), ...(w.line === null ? [] : [para(w.line)]), para(SHEET_NOTE, true)],
     [el("div", { class: "duo solo" }, [pageKey("done", "Done", { main: true }, () => done())])],
   );
 }

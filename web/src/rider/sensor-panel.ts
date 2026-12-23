@@ -7,12 +7,12 @@ import type { Measure, Sensors } from "../sensors/core/readings.ts";
 import { RUN_MEASURES, runNow } from "../sensors/core/run-readings.ts";
 import type { RunMeasure } from "../sensors/core/running.ts";
 import { isIphone } from "../sensors/core/platform.ts";
-import type { Agent } from "../sensors/core/platform.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import type { Effort } from "./core/effort-calc.ts";
 import { sensorView, stepShown } from "./core/sensor-view.ts";
 import type { RunShown, SensorView, Shown } from "./core/sensor-view.ts";
-import { sensorsSheet, unsupportedSheet } from "./render/sensors.ts";
+import { browserWords, sensorsSheet, unsupportedSheet } from "./render/sensors.ts";
+import type { UnsupportedWords } from "./render/sensors.ts";
 
 type SensorSheet = "none" | "sensors" | "unsupported";
 
@@ -24,12 +24,13 @@ export class SensorPanel {
   private readonly unlisten: () => void;
   private readonly source: SensorSource;
   private readonly changed: () => void;
-  private readonly agent: Agent;
+  private readonly unsupported: UnsupportedWords;
 
-  constructor(source: SensorSource, changed: () => void, agent: Agent = navigator) {
+  /** `unsupported`: what the sheet says where the source cannot connect; the browser page's words unless told otherwise. */
+  constructor(source: SensorSource, changed: () => void, unsupported: UnsupportedWords = browserWords(isIphone(navigator))) {
     this.source = source;
     this.changed = changed;
-    this.agent = agent;
+    this.unsupported = unsupported;
     this.unlisten = source.listen((e) => {
       this.s = step(this.s, e);
       this.changed();
@@ -69,7 +70,7 @@ export class SensorPanel {
 
   /** The open sheet: a key that changes when what it shows changes, and its page. Null: none open. */
   sheet(): { readonly key: string; readonly build: () => HTMLElement } | null {
-    if (this.open === "unsupported") return { key: "sensors:unsupported", build: () => unsupportedSheet(isIphone(this.agent), () => this.show("none")) };
+    if (this.open === "unsupported") return { key: "sensors:unsupported", build: () => unsupportedSheet(this.unsupported, () => this.show("none")) };
     if (this.open !== "sensors") return null;
     if (!this.s.devices.length) {
       this.open = "none";
@@ -78,8 +79,7 @@ export class SensorPanel {
     const rows = this.s.devices.map((d) => ({ id: d.id, name: d.name, words: deviceWords(this.s, d), lost: d.lost }));
     const build = (): HTMLElement =>
       sensorsSheet(rows, {
-        disconnect: (id) => this.source.disconnect(id),
-        reconnect: (id) => this.source.reconnect(id),
+        device: (id) => this.devicePressed(id),
         add: () => {
           this.show("none");
           this.source.connect();
@@ -87,6 +87,13 @@ export class SensorPanel {
         done: () => this.show("none"),
       });
     return { key: `sensors:${JSON.stringify(rows)}`, build };
+  }
+
+  /** By the device's state when it is pressed: a page that keeps the key keeps its first listener. */
+  private devicePressed(id: string): void {
+    const d = this.s.devices.find((x) => x.id === id);
+    if (d?.lost) this.source.reconnect(id);
+    else if (d) this.source.disconnect(id);
   }
 
   /** Closes a sheet; true if one was open (the native back key). */
