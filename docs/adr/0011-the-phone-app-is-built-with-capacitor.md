@@ -142,9 +142,8 @@ intents** with checked arguments and answers, never a general channel. In partic
   *As built (#666):* rider mode has "join", "open", "receive" and "leave". "Send the rider's
   message" is not built: in PL8 a rider sends only its `hello` (ADR 0007). The intent comes with
   the first rider message the web view builds, with its own argument test.
-  *As built (2026-12-23):* on Android these intents have no real transport behind them: the app
-  wires `OfflineRiderTransport`, so no join reaches a server. The connection is approved (section 8)
-  and not built (#1171).
+  *As built (#1171, 2026-12-23):* on Android these intents reach a server: the app wires
+  `LiveRiderTransport` over the socket of section 8.
 - Every intent has a test that rejects unexpected arguments.
 
 ### 4. The web view is locked down
@@ -256,7 +255,31 @@ only additions; no existing check is loosened.
   else. The web view
   still blocks network loads. No app Kotlin file may loosen certificate or hostname checks, and
   only `MainActivity.kt` constructs the transport.
-  The second file, for rider mode's connection, is approved and not built (#1171).
+  As built (#1171): `rider/RiderSocket.kt` is the second and last Kotlin file on the network. It
+  opens one WebSocket on the platform's `SSLSocket`, to `/api/live/ws` on the HTTPS origin fixed in
+  the build, over TLS in debug builds too. It keeps the system's certificate checks and switches the
+  host name check on. Any answer but a correct 101 is refused, redirects included. There is no
+  extension, subprotocol or new dependency: Android has no WebSocket of its own, and the libraries
+  looked at (Java-WebSocket, OkHttp) add a supplier and give less control over limits or logging.
+  - The host's addresses are tried in turn, each with an equal share of the time left, inside one
+    limit of 10 s for the whole opening. The certificate and name checks are made in full at each,
+    and nothing is sent before they pass. A name lookup cannot be interrupted, but nothing connects
+    after the limit or after leaving. A system proxy is not used.
+  - `RiderHandshake.kt` and `RiderFrames.kt` hold the rules and have no network: a head of at most
+    8 KiB, a message of at most 64 KiB in at most 256 parts, and any protocol error ends the link. At
+    most 8 texts and pongs wait to go out; a close and the end always go in, so both threads end with
+    the link.
+  - A link that is quiet for 10 s while the instructor is in is lost. In the background the link is
+    closed; the token stays in memory. The join is a fixed call through `BackendTransport.kt`, and
+    `hello` is the only message a rider sends.
+  - Guards: `kotlin-network.ts` lists by file every network, socket, `java.security` and system-call
+    class that Kotlin may name. `kotlin-process.ts` refuses the listed forms of output and of
+    changing the process's defaults in every app source, with one whole line of `BridgeLockdown.kt`
+    excepted, and pins the way from the build's origin to the two transports.
+    `rider-socket-rules.test.ts` pins the socket's connection, its request, its one maker
+    (`MainActivity.kt`), what goes out, and what each rider file uses.
+  - One test class runs the socket, against loopback servers only. No device and no real backend has
+    been tried.
 - **Spotify's media session (#653).** `SpotifySessionReader.kt` may name only the media-session
   types it reads (the session manager, `MediaController`, `MediaMetadata`, `PlaybackState` and its
   `TransportControls`) and the package `com.spotify.music`. Everything else stays banned in that

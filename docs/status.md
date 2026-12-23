@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1174; `main` at 8da2d90).
+Updated 2026-12-23 (after #1192; `main` at 06563ea).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -312,20 +312,22 @@ iOS guards (#1152, #1161); as-built docs (#1153, #1154; #1172, #1173); and the s
 could not read their classes (#1178, #1180). With no backend address, as committed, the iOS app
 still pairs nothing. Nothing of this has run on a device or against a real backend.
 
+Also merged since: rider mode's live connection on Android, on a small WebSocket client of our own
+(#1171, #1192); an interrupted wipe, damaged class files and a class over the size limit on the
+phones (#1184, #1177, #1191); damaged, unreadable and unsaved classes on the desktop (#1193, #1181,
+#1198), with the spec (#1195, #1196).
+
 Open:
-- Android: rider mode's live connection (#1171); an interrupted wipe (#1184); one class over the size limit stops the sync (#1177).
-- Android and iOS: a damaged class file disappears without a cue (#1184).
+- Phones: the words when classes could not be read or shown, and a sync when the app comes back to
+  the front (#1179, #1197, #1201); no way to leave while a rider is still joining (#1199).
 - iOS: reading the list off the main thread and flushing to disk (#1185); a slow-server test that
   depends on time (#1183); tests that open pages through a fake (#1165).
-- Words: the phones when classes could not be read (#1179); the desktop when a class could not be
-  saved (#1181).
-- Note: one class whose answer is never readable holds up the sync on both phones, shown as "Sync is
-  waiting" (#1175 review).
+- Desktop: a class file that is gone or not the one the app holds (#1200).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
 rider pages fit their text again when the fonts are ready (#1176, #1186). Open: pages that load
-their fonts first (#1188). A fallback font shown at once does not fit the layouts (#1186 design
+their fonts first (#1188, #1203). A fallback font shown at once does not fit the layouts (#1186 design
 review).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
@@ -429,9 +431,12 @@ the scene can change, so the other Node package tests take about 8 minutes inste
 #645); and a unit test result that is lost now fails the desktop test run, which had cut the reports
 of passing tests short (#1163, #1164).
 
-Open: a change to shared code runs the jobs of every package that uses it (#1166, #1169); a failed
-download says so, and a short outage does not fail a job (#1182, #1187); small desktop test leftovers
-(#1167).
+Also merged: a change to shared code runs the jobs of every package that uses it, and no run on
+`main` is cancelled by the next merge (#1166, #1169); a failed download says so, and a short outage
+does not fail a job (#1182, #1187).
+
+Open: exact tool versions, checksums for the Android libraries, and jobs that follow the scripts they
+run (#1194, #1202, #1204); small desktop test leftovers (#1167).
 
 ## Scene spike
 

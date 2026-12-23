@@ -125,7 +125,7 @@ Only a real device and a real backend can show these, and none has been tried:
 - a lost network, a change from Wi-Fi to mobile, the lock screen and a return from the background;
 - a server with an untrusted certificate is refused.
 
-The Android app's rider connection is approved and not built (#1171).
+The Android app has the same connection (#1171; ADR 0011, section 8).
 
 *(As built, #1133, 2026-12-23.)* Class sync exists and uses the same transport file. The cache
 belongs to one account: a state file holds the account id of the contract, the cursor and the
