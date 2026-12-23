@@ -82,7 +82,8 @@ final class KeychainSecretStore: SecretStore {
 
     func save(_ text: String) -> Bool {
         let before = held()
-        // Neither there nor missing, but unreadable now: what it holds is not known, so it is not replaced.
+        // Neither there nor missing, but unreadable now: what it holds is not known, so it is not replaced here.
+        // A new pairing that was not saved is then ended by its caller, whose `delete` does replace it.
         guard before.status == errSecSuccess || before.status == errSecItemNotFound else { return false }
         // An item already there is changed in place, whole or not at all: a save that fails leaves the
         // pairing kept before (issue #1133). Its access class stays the one it was added with.
