@@ -290,7 +290,21 @@ final class OwnLimitTests: XCTestCase {
         XCTAssertEqual(broken("a\u{1F6B2}b@c", 0), ["a", "\u{1F6B2}", "b", "@", "c"])
     }
 
-    /// For the design review: the paired screen with a long address and a very long one.
+    private func keep(_ name: String, _ shot: UIView) {
+        // The page has no ground of its own: the stage is drawn under it.
+        let image = UIGraphicsImageRenderer(bounds: shot.bounds).image {
+            PairingScreenView.stage.setFill()
+            $0.fill(shot.bounds)
+            shot.layer.render(in: $0.cgContext)
+        }
+        let kept = XCTAttachment(image: image)
+        kept.name = name
+        kept.lifetime = .keepAlways
+        add(kept)
+    }
+
+    /// For the design review: the paired screen with a long address and a very long one; the window, and the whole
+    /// page where it scrolls.
     func testThePairedScreenWithALongAddressIsKeptAsAScreenshot() {
         let addresses = [
             ("long", "anna-lena.svensson@cycling.example"),
@@ -302,12 +316,14 @@ final class OwnLimitTests: XCTestCase {
                 for (name, email) in addresses {
                     stage(width: width, height: height)
                     show(paired(email))
-                    guard let root = view.shown else { return XCTFail("no screen") }
-                    let image = UIGraphicsImageRenderer(bounds: root.bounds).image { root.layer.render(in: $0.cgContext) }
-                    let kept = XCTAttachment(image: image)
-                    kept.name = "ios-pair-paired-\(name)-address-\(Int(width))x\(Int(height))\(suffix)"
-                    kept.lifetime = .keepAlways
-                    add(kept)
+                    let spot = "ios-pair-paired-\(name)-address-\(Int(width))x\(Int(height))\(suffix)"
+                    guard let root = view.shown, let scroll = all(root).compactMap({ $0 as? UIScrollView }).first else {
+                        return XCTFail("no screen for \(spot)")
+                    }
+                    keep(spot, root)
+                    if scroll.contentSize.height > scroll.bounds.height, let page = scroll.subviews.compactMap({ $0 as? UIStackView }).first {
+                        keep("\(spot)-whole", page)
+                    }
                 }
             }
         }
