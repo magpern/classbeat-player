@@ -70,7 +70,7 @@ jobs:
       - id: detect
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: bash scripts/detect-changes.sh
@@ -117,6 +117,7 @@ jobs:
           bash scripts/test-check-screenshot-uploads.sh
           bash scripts/test-export-xcresult-screenshots.sh
           bash scripts/test-check-ios-shots-fresh.sh
+          node --test scripts/test-ios-test-log.mjs
           bash scripts/check-screenshot-uploads.sh
       # Backend deploy files (issue #95): `docker compose config` with placeholder secret files,
       # the roles, the secrets and the purge scheduler. Reads files only; starts nothing.
@@ -691,6 +692,8 @@ jobs:
       # The marker is older than every shot this run makes; scripts/check-ios-shots-fresh.sh compares against it (#1004).
       - name: Mark the start of the iOS test run
         run: touch "$RUNNER_TEMP/ios-run-start"
+      # The end of xcodebuild's log is shown, and after a failed run every failed assertion with its file and line,
+      # read from the whole log (scripts/ios-test-log.mjs, #1210). Device identifiers are hidden in both.
       - name: Build and test on the pinned simulator (no signing)
         working-directory: player/mobile
         env:
@@ -701,12 +704,18 @@ jobs:
           rm -rf "$IOS_RESULT_BUNDLE" # xcodebuild refuses an existing bundle
           xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME" >/dev/null \
             || { echo "simulator '$SIM_NAME' on iOS $SIM_OS is not on the runner" >&2; exit 1; }
+          log="$RUNNER_TEMP/xcodebuild.log"
+          status=0
           xcodebuild test -workspace ios/App/App.xcworkspace -scheme App \
             -derivedDataPath "$IOS_DERIVED_DATA" \
             -destination "platform=iOS Simulator,name=$SIM_NAME,OS=$SIM_OS" \
             -resultBundlePath "$IOS_RESULT_BUNDLE" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tail -n 200
+            2>&1 | tee "$log" | tail -n 200 | node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --redact || status=$?
+          if [ "$status" -ne 0 ]; then
+            node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --failures "$log"
+          fi
+          exit "$status"
       # The XCTest screenshot attachments named ios-<screen>-<state> (#941), so the Designer can review the iOS
       # screens as it does Android's. always() exports after a red test run too; the script never fails, so an
       # export problem or zero attachments cannot hide a test failure or fail a green run. Only the ios-* PNGs
