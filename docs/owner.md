@@ -246,8 +246,9 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
     apps and open it again. "Switching to rider mode"
     shows briefly, then the join page, then the screen lock is asked.
   - Both: unpair, and pair again with another account: only that account's classes show.
-  - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size. The app
-    asks "Leave the class?" and then shows the first page of the join; every word can be read.
+  - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size. "Leave" in
+    My numbers, during the class, asks "Leave the class?" first; "Leave" while joining, waiting or after
+    the class leaves at once. Then the first page of the join shows, and every word can be read.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen
   appears on the external display and the screen stays awake for the whole class.
