@@ -9,7 +9,7 @@ final class FileClassCacheTests: XCTestCase {
     private let other = Accounts.b
     private let doc = FakeClasses.doc("Alpha")
     private var text: [UInt8] { F.text(doc) }
-    private var hash: String { F.hash(doc) }
+    private var digest: String { F.hash(doc) }
     private var base: CacheBase!
 
     override func setUpWithError() throws {
@@ -36,10 +36,10 @@ final class FileClassCacheTests: XCTestCase {
 
     func testKeepsAClassAndTheCursorAcrossInstances() throws {
         let c = try claimed()
-        try c.put(mine, F.id(1), hash, text)
+        try c.put(mine, F.id(1), digest, text)
         try c.commit(mine, 42, [])
         let again = fresh()
-        XCTAssertEqual(try again.held(), [F.id(1): hash])
+        XCTAssertEqual(try again.held(), [F.id(1): digest])
         XCTAssertEqual(try again.document(F.id(1)), text)
         XCTAssertEqual(try again.cursor(), 42)
         XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json"], "nothing half-written is left")
@@ -57,7 +57,7 @@ final class FileClassCacheTests: XCTestCase {
 
     func testAChangedOrStrayFileIsDeletedNeverRead() throws {
         let c = try claimed()
-        try c.put(mine, F.id(1), hash, text)
+        try c.put(mine, F.id(1), digest, text)
         let stray = base.folder.url.appendingPathComponent("documents").appendingPathComponent("stray.txt")
         try base.plant(base.file(F.id(1)), Array("{ \"class\": 1 }".utf8))
         try base.plant(stray, [1])
@@ -69,7 +69,7 @@ final class FileClassCacheTests: XCTestCase {
 
     func testClearDeletesEveryClassTheCursorAndTheAccount() throws {
         let c = try claimed()
-        try c.put(mine, F.id(1), hash, text)
+        try c.put(mine, F.id(1), digest, text)
         try c.commit(mine, 3, [F.id(2)])
         try c.clear()
         XCTAssertEqual(try c.held(), [:])
@@ -102,7 +102,7 @@ final class FileClassCacheTests: XCTestCase {
         ]
         for text in bad {
             let c = try claimed()
-            try c.put(mine, F.id(1), hash, self.text)
+            try c.put(mine, F.id(1), digest, self.text)
             try c.commit(mine, 12, [id2])
             try base.plant(base.state, Array(text.utf8))
             let again = fresh()
@@ -116,7 +116,7 @@ final class FileClassCacheTests: XCTestCase {
     }
 
     func testALostStateFileLeavesClassesOfNobodyWhichAreWiped() throws {
-        try claimed().put(mine, F.id(1), hash, text)
+        try claimed().put(mine, F.id(1), digest, text)
         try FileManager.default.removeItem(at: base.state)
         let c = fresh()
         XCTAssertTrue(try c.claim(mine))
@@ -125,7 +125,7 @@ final class FileClassCacheTests: XCTestCase {
 
     func testTheSameAccountKeepsEverythingAnotherOneFindsNothing() throws {
         let first = try claimed()
-        try first.put(mine, F.id(1), hash, text)
+        try first.put(mine, F.id(1), digest, text)
         try first.commit(mine, 12, [F.id(2)])
         let c = fresh()
         XCTAssertFalse(try c.claim(mine))
@@ -151,7 +151,7 @@ final class FileClassCacheTests: XCTestCase {
 
     /// As on a locked phone: the file is there and gives nothing. It is not taken for a missing one.
     func testAFileThatIsThereButCannotBeReadDecidesNothing() throws {
-        try claimed().put(mine, F.id(1), hash, text)
+        try claimed().put(mine, F.id(1), digest, text)
         // A folder in its place: there, and not readable as a file.
         try FileManager.default.removeItem(at: base.state)
         try FileManager.default.createDirectory(at: base.state, withIntermediateDirectories: true)
@@ -167,7 +167,7 @@ final class FileClassCacheTests: XCTestCase {
 
     func testEveryWriteForAnotherAccountIsRefusedAndChangesNothing() throws {
         let c = try claimed()
-        try c.put(mine, F.id(1), hash, text)
+        try c.put(mine, F.id(1), digest, text)
         try c.commit(mine, 12, [F.id(2)])
         let before = base.all()
         assertThrows(.notThisAccount) { try c.put(self.other, F.id(3), self.hash, self.text) }

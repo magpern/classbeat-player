@@ -40,7 +40,7 @@ final class ClassSyncTests: XCTestCase {
 
     private func start() { sync.run { [unowned self] in self.outs.append($0) } }
 
-    private func run() -> Outcome? {
+    private func outcome() -> Outcome? {
         outs = []
         start()
         backend.flush()
@@ -55,7 +55,7 @@ final class ClassSyncTests: XCTestCase {
             [0: F.page(5, true, F.change(F.id(1), 3, a)), 5: F.page(9, false, F.change(F.id(2), 7, b))],
             [F.id(1): F.answer(F.id(1), a), F.id(2): F.answer(F.id(2), b)]
         )
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.position, 9)
         XCTAssertEqual(try cache.document(F.id(1)), F.text(a))
         XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(2)])
@@ -66,14 +66,14 @@ final class ClassSyncTests: XCTestCase {
         cache.hold(F.id(1), a)
         cache.hold(F.id(2), b)
         serve([0: F.page(4, false, F.change(F.id(1), 2, a), F.change(F.id(2), 3))])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(Array(cache.docs.keys), [F.id(1)])
         XCTAssertEqual(sent.count, 1)
     }
 
     func testAClassWhoseContentDoesNotMatchItsHashNeverReachesTheCache() {
         serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), b, hash: F.hash(a))])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.docs.count, 0)
     }
 
@@ -85,13 +85,13 @@ final class ClassSyncTests: XCTestCase {
             [0: F.page(6, false, F.change(F.id(1), 2, b), F.change(F.id(2), 3, b), F.change(F.id(3), 5, a))],
             [F.id(1): FakeBackend.answered(nil), F.id(2): FakeBackend.answered(nil), F.id(3): F.answer(F.id(3), a)]
         )
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [F.id(1), F.id(2)])
         XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a), "the older copy stays")
         XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(3)])
         XCTAssertEqual(cache.position, 6)
         serve([6: FakeBackend.answered(nil)])
-        XCTAssertEqual(run(), .unexpected)
+        XCTAssertEqual(outcome(), .unexpected)
         XCTAssertEqual(cache.position, 6)
         XCTAssertEqual(cache.docs.count, 2)
     }
@@ -99,19 +99,19 @@ final class ClassSyncTests: XCTestCase {
     func testRevokedForgetsThroughThePairingExpiredKeepsTheCache() {
         cache.hold(F.id(1), a)
         serve([0: FakeBackend.tokenExpired])
-        XCTAssertEqual(run(), .expired)
+        XCTAssertEqual(outcome(), .expired)
         XCTAssertEqual(refusals, [.expired])
         XCTAssertEqual(cache.docs.count, 1)
         serve([0: FakeBackend.error(401, "token_revoked")])
-        XCTAssertEqual(run(), .gone)
+        XCTAssertEqual(outcome(), .gone)
         XCTAssertEqual(refusals, [.expired, .gone])
     }
 
     func testOfflineAndServerFaultsChangeNothing() {
         serve([0: .unreachable])
-        XCTAssertEqual(run(), .offline)
+        XCTAssertEqual(outcome(), .offline)
         serve([0: FakeBackend.error(503, "x")])
-        XCTAssertEqual(run(), .retry)
+        XCTAssertEqual(outcome(), .retry)
         XCTAssertEqual(refusals, [])
         XCTAssertEqual(cache.position, 0)
     }
@@ -120,12 +120,12 @@ final class ClassSyncTests: XCTestCase {
         cache.hold(F.id(9), b)
         cache.position = 50
         serve([50: F.resync, 0: F.page(3, true, F.change(F.id(1), 2, a)), 3: F.page(6, false)], [F.id(1): F.answer(F.id(1), a)])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(Array(cache.docs.keys), [F.id(1)])
         XCTAssertEqual(cache.position, 6)
         // One that asks for a resync again is not an answer to trust.
         serve([6: F.resync, 0: F.resync])
-        XCTAssertEqual(run(), .unexpected)
+        XCTAssertEqual(outcome(), .unexpected)
         XCTAssertEqual(cache.docs.count, 1)
     }
 
@@ -164,7 +164,7 @@ final class ClassSyncTests: XCTestCase {
 
     func testNoCredentialNoCall() {
         record = nil
-        XCTAssertEqual(run(), .notPaired)
+        XCTAssertEqual(outcome(), .notPaired)
         XCTAssertEqual(sent, [])
     }
 
@@ -173,7 +173,7 @@ final class ClassSyncTests: XCTestCase {
     func testAnUnusableClassIsNotedByIdWithThePagesCursorAndAHeldCopyIsKept() {
         cache.hold(F.id(1), a)
         serve([0: F.page(4, false, F.change(F.id(1), 2, b))], [F.id(1): F.answer(F.id(1), a, hash: F.hash(b))])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [F.id(1)])
         XCTAssertEqual(cache.position, 4)
         XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a))
@@ -182,7 +182,7 @@ final class ClassSyncTests: XCTestCase {
     func testAnEmptyPageAndAPageOfOtherIdsClearNothing() {
         cache.skippedIds = [F.id(1)]
         serve([0: F.page(3, true), 3: F.page(5, false, F.change(F.id(2), 4, b))], [F.id(2): F.answer(F.id(2), b)])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [F.id(1)])
     }
 
@@ -192,7 +192,7 @@ final class ClassSyncTests: XCTestCase {
             [0: F.page(6, false, F.change(F.id(1), 2, a), F.change(F.id(2), 3), F.change(F.id(3), 5, b))],
             [F.id(1): F.answer(F.id(1), a), F.id(3): FakeBackend.error(404, "not_found")]
         )
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [])
     }
 
@@ -200,7 +200,7 @@ final class ClassSyncTests: XCTestCase {
         cache.hold(F.id(1), a)
         cache.skippedIds = [F.id(1)]
         serve([0: F.page(4, false, F.change(F.id(1), 2, a))])
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [])
         XCTAssertEqual(sent.count, 1)
     }
@@ -210,13 +210,13 @@ final class ClassSyncTests: XCTestCase {
         cache.skippedIds = [F.id(1)]
         serve([0: F.page(4, false, F.change(F.id(1), 2, b))], [F.id(1): F.answer(F.id(1), b)])
         cache.failsCommit = true
-        XCTAssertEqual(run(), .storage)
+        XCTAssertEqual(outcome(), .storage)
         // The copy was kept, the cursor and the marker were not touched.
         XCTAssertEqual(cache.docs[F.id(1)]?.hash, F.hash(b))
         XCTAssertEqual(cache.position, 0)
         XCTAssertEqual(cache.skippedIds, [F.id(1)])
         cache.failsCommit = false
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [])
         XCTAssertEqual(cache.position, 4)
     }
@@ -224,10 +224,10 @@ final class ClassSyncTests: XCTestCase {
     func testACrashAfterAnUnusableClassDoesNotMoveTheCursorSoThePageComesAgain() {
         serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a, hash: F.hash(b))])
         cache.failsCommit = true
-        XCTAssertEqual(run(), .storage)
+        XCTAssertEqual(outcome(), .storage)
         XCTAssertEqual(cache.position, 0)
         cache.failsCommit = false
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [F.id(1)])
     }
 
@@ -238,13 +238,13 @@ final class ClassSyncTests: XCTestCase {
         var pages = [50: F.resync, 0: F.page(3, true, F.change(F.id(3), 2, a)), 3: HttpAnswer.unreachable]
         let classes = [F.id(3): F.answer(F.id(3), a, hash: F.hash(b))]
         serve(pages, classes)
-        XCTAssertEqual(run(), .offline)
+        XCTAssertEqual(outcome(), .offline)
         XCTAssertEqual(cache.skippedIds, [F.id(1), F.id(2), F.id(3)])
         XCTAssertEqual(cache.position, 50)
         XCTAssertEqual(cache.docs.count, 1)
         pages[3] = F.page(6, false)
         serve(pages, classes)
-        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(outcome(), .upToDate)
         // The third was listed and is still unusable: it stays. The others were not listed: gone.
         XCTAssertEqual(cache.skippedIds, [F.id(3)])
         XCTAssertEqual(cache.docs.count, 0)
