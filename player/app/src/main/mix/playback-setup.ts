@@ -3,6 +3,7 @@
 // play only; the room's reports and its closing reach the player. Call once the app is ready,
 // after `hardenSession` and `setupMix`, and before the room window is watched. The mixes the synced
 // classes name are downloaded ahead when the classes sync and when the account signs in.
+import { accountForClass } from "../class-account.ts";
 import type { Controller } from "../controller.ts";
 import type { RoomWindow } from "../room/room-window.ts";
 import { createMixPlayer } from "./mix-player.ts";
@@ -14,13 +15,13 @@ import { createPrefetch } from "./prefetch.ts";
 import type { Prefetch } from "./prefetch.ts";
 import type { SyncService } from "../sync/service.ts";
 
-export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Controller, "watch" | "align">, room: Pick<RoomWindow, "trusted" | "sendMix">, sync: Pick<SyncService, "mixes" | "named" | "watch">): { player: MixPlayer; prefetch: Prefetch } {
+export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Controller, "watch" | "align" | "openClass">, room: Pick<RoomWindow, "trusted" | "sendMix">, sync: Pick<SyncService, "mixes" | "named" | "watch">): { player: MixPlayer; prefetch: Prefetch } {
   const listed = (): readonly string[] => sync.mixes();
   const player = createMixPlayer({
     cache: mix.cache,
     plays,
     view: () => mix.service.view(),
-    account: mix.account,
+    account: accountForClass(controller, mix.account),
     roomId: () => room.trusted().roomId,
     cue: (c) => room.sendMix(c),
     align: (classMs) => controller.align(classMs),

@@ -3,10 +3,11 @@
 // schema's own, and its sources keep the rider token in memory only, naming no storage and no log.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bans, iosText, swiftFiles } from "./ios-sources.ts";
+import { swiftSource } from "./swift-lex.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const V1 = join(HERE, "..", "..", "..", "schema", "live", "v1");
@@ -16,6 +17,8 @@ const routes = (JSON.parse(readFileSync(join(V1, "routing.json"), "utf8")) as { 
 
 const RIDER_SOURCES = [
   "ios/App/App/RiderBridge.swift",
+  "ios/App/App/RiderSocket.swift",
+  "ios/App/App/Policy/LiveRiderTransport.swift",
   "ios/App/App/Policy/RiderSession.swift",
   "ios/App/App/Policy/RiderTransport.swift",
   "ios/App/App/Policy/RiderWire.swift",
@@ -52,6 +55,35 @@ test("the examples the XCTests replay are every routed message's valid examples,
   });
   assert.ok(expected.some((e) => e.toRider) && expected.some((e) => !e.toRider));
   assert.deepEqual(rows, expected);
+});
+
+/** Every line of the app that puts a frame out, by file: `hello`, handed on by the link to its connection. */
+const PUT_OUT: Readonly<Record<string, readonly string[]>> = {
+  "ios/App/App/Policy/LiveRiderTransport.swift": ["if isUp && events != nil { pipe.transmit(text) }"],
+  "ios/App/App/Policy/RiderSession.swift": ["link?.transmit(hello)"],
+  "ios/App/App/RiderSocket.swift": ["task?.send(.string(text)) { _ in }"],
+};
+const putsOut = (text: string): string[] => swiftSource(text).split("\n").map((l) => l.trim()).filter((l) => /(?<!func )\btransmit\b|\bsend\b/.test(l));
+
+test("a rider's only message is hello, as routing.json has it, and one line of the app starts it", () => {
+  const all = JSON.parse(readFileSync(join(V1, "routing.json"), "utf8")) as { messages: { type: string; from: string[] }[] };
+  assert.deepEqual(all.messages.filter((m) => m.from.includes("rider")).map((m) => m.type), ["hello"]);
+  const app = swiftFiles.filter((f) => f.path.startsWith(join("ios", "App", "App", sep)));
+  assert.deepEqual(Object.fromEntries(app.map((f) => [f.path.split(sep).join("/"), putsOut(f.text)] as const).filter(([, l]) => l.length > 0)), PUT_OUT);
+  // It can fail: a second message, or a line that hands the call on.
+  for (const line of ["link?.transmit(other)", "let f = link.transmit", "task.send(.data(d)) { _ in }"]) assert.deepEqual(putsOut(`func f() {\n${line}\n}`), [line]);
+});
+
+test("the join and the live address are the contract's, and the join sends exactly its body", () => {
+  const calls = swiftSource(iosText("ios/App/App/Policy/Calls.swift"));
+  const http = (JSON.parse(readFileSync(join(V1, "routing.json"), "utf8")) as { http: { route: string; credential: string; body: string | null }[] }).http;
+  const join_ = http.find((h) => h.route === "POST /api/live/join");
+  assert.equal(join_?.credential, "none");
+  const body = JSON.parse(readFileSync(join(V1, join_!.body!), "utf8")) as { required: string[] };
+  const m = /BackendRequest\(origin, \.post, "\/api\/live\/join", body: \[([^\]]*)\]\)/.exec(calls);
+  assert.ok(m, "the join is written as one call, with no token");
+  assert.deepEqual([...m[1]!.matchAll(/"(\w+)":/g)].map((x) => x[1]), body.required);
+  assert.deepEqual([...new Set([...calls.matchAll(/\/api\/live\/\w+/g)].map((x) => x[0]))].sort(), ["/api/live/join", "/api/live/ws"]);
 });
 
 const STORES_OR_LOGS = /\b(Keychain\w*|SecItem\w*|kSec\w*|UserDefaults|FileManager|NSKeyedArchiver|print|debugPrint|dump|NSLog|os_log|Logger|OSLog)\b/;

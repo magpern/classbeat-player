@@ -1,60 +1,21 @@
-// What the iOS app's Swift may reach (issue #1143, ADR 0016 section 8), as allowlists: the system names it
-// may use, and every line that makes an address, opens one or loads a page. Anything new fails until
-// it is added here on purpose. The network's own types stay with ios-transport-rules.ts.
+// What the iOS app's Swift may reach (issue #1143, ADR 0016 section 8), as an allowlist: every line that
+// makes an address, opens one or loads a page. Anything new fails until it is added here on purpose. The
+// names it may use are in ios-system-names.ts, and the network's own types in ios-transport-rules.ts.
 import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
-import { isSwift, swiftFiles } from "./ios-sources.ts";
+import { isSwift } from "./ios-sources.ts";
 import { BACKEND_TRANSPORT } from "./ios-transport-rules.ts";
+import { closing } from "./swift-names.ts";
 import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
 const APP = "ios/App/App/";
 
-/** Every name with a capital that the app uses and does not declare: types, C functions and constants. */
-export const APP_NAMES = new Set(
-  (
-    "Any AnyClass AnyObject Array Bool Bundle CAPBridgeViewController CAPBridgedPlugin CAPPlugin CAPPluginCall CAPPluginMethod " +
-    "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
-    "CapacitorRouter CaseIterable CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
-    "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
-    "Int64 JSONSerialization LAContext LaunchOptionsKey Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
-    "NSNumber NSObject NSRange NSRegularExpression NSString Names NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
-    "SecItemAdd SecItemCopyMatching SecItemDelete Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
-    "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
-    "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt8 URL URLComponents " +
-    "URLError URLRequest URLResourceValues URLResponse URLSession URLSessionConfiguration URLSessionDataDelegate URLSessionDataTask " +
-    "URLSessionTask UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
-    "WKNavigationDelegate WKPermissionDecision WKScriptMessage WKScriptMessageHandler WKSecurityOrigin WKUIDelegate WKURLSchemeHandler " +
-    "WKURLSchemeTask WKUserContentController WKWebView WKWebViewConfiguration WKWebsiteDataStore WKWindowFeatures WebViewAssetHandler " +
-    "WebViewDelegationHandler"
-  ).split(" "),
-);
-
-/** What the tests use besides. */
-export const TEST_NAMES = new Set(
-  (
-    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory NSLock ObjCBool RunLoop Selector StaticString Thread " +
-    "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
-    "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
-    "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase"
-  ).split(" "),
-);
-
-const DECLARES = /\b(?:class|struct|enum|protocol|typealias|associatedtype|actor)\s+([A-Z]\w*)/g;
-const declared = new Set(swiftFiles.flatMap((f) => [...swiftCode(f.text).matchAll(DECLARES)].map((m) => m[1]!)));
-
-/** A system name off the list. It reads the code alone, so the words of a string are no names. */
-export function unlistedNames(path: string, text: string): string[] {
-  const code = swiftCode(text).replace(/\bimport\s+[\w.]+/g, "");
-  const names = new Set([...code.matchAll(/\b[A-Z]\w*/g)].map((m) => m[0]));
-  const app = posix(path).startsWith(APP);
-  return [...names].filter((n) => !declared.has(n) && !APP_NAMES.has(n) && (app || !TEST_NAMES.has(n)));
-}
-export const unlistedName: Check = (path, text) => isSwift(path) && unlistedNames(path, text).length > 0;
-
-/** An address made, taken apart or opened, text with attributes, the bundle, and a load with an argument. */
+/** An address made, taken apart or opened, text with attributes, the bundle, and any call of a load or an
+ * open with an argument, whatever it is called on (issue #1152), our own openPage and the room screen's show
+ * among them. ios-readable.ts refuses a kept or split one. */
 const REACHES =
-  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b/;
+  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)/;
 /** Each such line of the app, by file and in order. The transport's own are pinned in ios-transport-shape.ts. */
 export const LINES: Readonly<Record<string, readonly string[]>> = {
   "ClassCacheFolder.swift": [
@@ -65,11 +26,13 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCacheFolder?) {",
   ],
   "DisplayScene.swift": [
+    "load(page)",
     "guard let url = URL(string: NavigationPolicy.appOrigin + page) else { return }",
     "webView?.load(URLRequest(url: url))",
   ],
   "ExternalDisplay.swift": [
     "surface.load(page)",
+    "surface.show(display, page,",
   ],
   "LockedNavigation.swift": [
     "UIApplication.shared.open(link, options: [:], completionHandler: nil)",
@@ -78,11 +41,21 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "urlSchemeTask.didFailWithError(URLError(.unsupportedURL))",
   ],
   "ModeController.swift": [
+    "pairing.open(instructor: false) { [weak self] made in self?.pairingLeft(made) }",
+    "pairing.open(instructor: true) { [weak self] made in self?.pairingLeft(made) }",
+    "opener.open(mode)",
     "loader.load(path)",
+  ],
+  "ModeHolder.swift": [
+    "effects.open(.rider)",
+    "effects.open(target)",
   ],
   "PageOpener.swift": [
     "steps.load(Self.blank)",
     "steps.load(ModePolicy.startPage(mode))",
+  ],
+  "PairingUi.swift": [
+    "if case let .waiting(_, page, _) = service.view() { _ = ports.openPage(page) }",
   ],
   "PairingScreenView.swift": [
     "label?.attributedText = NSAttributedString(string: code, attributes: [.font: label?.font ?? PairingFonts.number(21),.foregroundColor: light1,.kern: (label?.font.pointSize ?? 21) * 0.15,",
@@ -100,6 +73,18 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "guard let parts = URLComponents(string: url) else { return false }",
     'guard let parts = URLComponents(string: url), parts.scheme == "https" else { return .refuse }',
   ],
+  "Policy/RiderSession.swift": [
+    "let opened = transport.open(events)",
+  ],
+  "RiderBridge.swift": [
+    'case "open": session.open(reply)',
+  ],
+  "RiderSocket.swift": [
+    "private func handshake() -> URLRequest? {",
+    "let url = URL(string: address) else { return nil }",
+    "var out = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 86_400)",
+    "newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void",
+  ],
   "ShellViewController.swift": [
     'let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"',
     "guard let url = URL(string: NavigationPolicy.appOrigin + path) else { return }",
@@ -110,15 +95,99 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     'precondition(config.serverURL.absoluteString == NavigationPolicy.appOrigin, "classbeat: server URL")',
   ],
 };
-export const reachingLines = (text: string): string[] =>
+/** The tests' own: the same calls, a request, the app itself, the real transport, and the app's types and
+ * delegate methods that open or load for real. */
+const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|RiderSocket|riderTransport|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith)\b/;
+/** Each such line of the tests (issue #1152): a test loads the bundled page or uses FakeHttp, never the network. */
+export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
+  "BackendPairingTests.swift": [
+    'origin: FakeBackend.origin, allowLoopbackHttp: false, version: "1.0.0", transport: HttpsBackendTransport.onFakeHttp(),',
+  ],
+  "BackendTransportTests.swift": [
+    "private func call(_ transport: HttpsBackendTransport, _ request: BackendRequest) -> HttpAnswer? {",
+    "XCTAssertEqual(HttpsBackendTransport(buildOrigin: origin, allowLoopbackHttp: false) { _ in }.timeoutMs, 10_000)",
+    "let exchange = BackendExchange(cap: 1) { _ in }",
+    "let transport = HttpsBackendTransport.onFakeHttp()",
+    "XCTAssertTrue(ShellViewController.backendTransport(origin: nil, debug: true) is OfflineTransport)",
+    "XCTAssertTrue(ShellViewController.backendTransport(origin: origin, debug: false) is HttpsBackendTransport)",
+  ],
+  "ClassCacheFolderTests.swift": [
+    "PhonePairingPorts(cache: nil).forgetCache()",
+    "PhonePairingPorts(cache: folder).forgetCache()",
+  ],
+  "DisplayTests.swift": [
+    "webView.load(URLRequest(url: try XCTUnwrap(URL(string: NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage))))",
+    "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
+    "XCTAssertNil(navigation.webView(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures()))",
+    "fakeRequest = URLRequest(url: URL(string: url)!)",
+  ],
+  "FakeHttp.swift": [
+    "client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: next), redirectResponse: response)",
+    "extension HttpsBackendTransport {",
+    ") -> HttpsBackendTransport {",
+    "HttpsBackendTransport(",
+    "timeoutMs: timeoutMs, standIns: [FakeHttp.self]",
+  ],
+  "LiveRiderTransportTests.swift": [
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "session.open(reply)",
+    "XCTAssertTrue(ShellViewController.riderTransport(origin: nil, debug: true, calls: backend) is OfflineRiderTransport)",
+    "XCTAssertTrue(ShellViewController.riderTransport(origin: origin, debug: false, calls: backend) is LiveRiderTransport)",
+  ],
+  "PageOpenerTests.swift": [
+    "opener.open(.instructor)",
+    "opener.open(.instructor)",
+    "opener.open(.rider)",
+    "opener.open(.rider)",
+    "opener.open(.rider)",
+  ],
+  "PairingUiTests.swift": [
+    "ui.open(instructor: instructor) { [unowned self] made in self.left.append(made) }",
+    "open(instructor: instructor)",
+  ],
+  "RiderSessionTests.swift": [
+    "session.open(reply)",
+    "session.open(reply)",
+    "let link = OfflineRiderTransport { posted.append($0) }.open(heard)",
+    "OfflineRiderTransport { posted.append($0) }.open(shut).close()",
+  ],
+  "ShellTests.swift": [
+    "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+    "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
+    "let made = delegate.webView?(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures())",
+    "init(_ url: String) { request = URLRequest(url: URL(string: url)!) }",
+    "fakeRequest = URLRequest(url: URL(string: url)!)",
+  ],
+};
+/** A call of the room screen's show with a page: a second argument with no label, whatever brackets the first
+ * one has (issue #1144), or an argument that goes on to another line. The strings' words are out, so a
+ * bracket in one counts for nothing. */
+const showsPage = (line: string): boolean => {
+  const code = swiftCode(line);
+  return [...code.matchAll(/(?<!\bfunc\s+)\bshow\s*\(/g)].some((m) => {
+    for (let i = m.index + m[0].length; i < code.length; i++) {
+      if (code[i] === ")") return false;
+      if (code[i] === ",") return !/^\s*\w+\s*:/.test(code.slice(i + 1));
+      if ("([{".includes(code[i]!)) i = closing(code, i);
+    }
+    return true;
+  });
+};
+export const reachingLines = (text: string, re = REACHES): string[] =>
   // A line that only carries a chain on belongs to the one before it.
   swiftSource(text)
     .replace(/\s*\n\s*(?=\??\.\s*\w)/g, "")
+    // The room screen's show has its page on a line of its own.
+    .replace(/(\bshow\()\s*\n\s*([^\n]*,)\s*\n\s*/g, "$1$2 ")
     .split("\n")
-    .filter((l) => REACHES.test(l))
+    .filter((l) => re.test(l) || showsPage(l))
     .map((l) => l.trim());
 export const reachesElsewhere: Check = (path, text) => {
   const p = posix(path);
-  if (!isSwift(path) || !p.startsWith(APP) || p === BACKEND_TRANSPORT) return false;
+  if (isSwift(path) && !p.startsWith(APP)) return JSON.stringify(reachingLines(text, TEST_REACHES)) !== JSON.stringify(TEST_LINES[p.replace(/^.*\//, "")] ?? []);
+  if (!isSwift(path) || p === BACKEND_TRANSPORT) return false;
   return JSON.stringify(reachingLines(text)) !== JSON.stringify(LINES[p.slice(APP.length)] ?? []);
 };

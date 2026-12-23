@@ -58,6 +58,10 @@ choice, no zone profile, no rider data, no ranking (rule 13).
   hand comes back with "Back to the class" or with File > "Show the room screen"
   (CmdOrCtrl+Shift+R). That menu item is greyed out whenever the room window may not open (no
   class open, or the instructor is on the list with no class pinned) and enabled otherwise.
+- **A change of account** (as built, #1139). When the computer is paired to another account while a
+  class of the earlier one is open and not started, that class closes, the room window with it, and
+  the class list shows. A class that has started goes on to its end; one that has ended stays until
+  it is left (ADR 0002, section 6).
 
 ## Content, in priority order
 
@@ -297,7 +301,7 @@ saved classes written over a list that may have none):
 | Desktop, panel "No classes yet" | "The list checks again every 5 minutes." | Yes: true only while the status is "Up to date". Fixed in "Saved classes in a status line" |
 | Android, Offline and Sync is waiting | Own words, no detail about saved classes (`STATUS_WORDS`) | No |
 | Desktop and Android, List incomplete | "The classes shown still play." | No: written only where a row or key is shown (already in the spec and the code) |
-| Desktop and Android, Saved classes cannot be read | "They are still on this computer / phone." | No: the classes exist; the state says "never no classes" |
+| Desktop, Saved classes cannot be read | "They are still on this computer." | No: the files are kept and the read is tried again. The phones say nothing about the classes being there ("Classes that could not be read, on the phones") |
 | Desktop, Unpaired on the website; Cache being wiped; Android, Unpair this phone? and Unpaired on the website | "The classes saved here were removed / are being removed", "The classes saved on this phone are removed..." | No: they say what was done or will be done, not what is held |
 | Desktop, Swedebeat plates | "The mixes saved on this computer..." | No: another subject (mixes), see swedebeat.md |
 | Website, Account deleted | "Devices remove their saved classes the next time they connect" | No: a fact about devices in general (site.md) |
@@ -374,9 +378,9 @@ The state is a fact about one class, so it follows the selection and changes not
   from disk that needs a newer player is not this state: it is refused with
   `NEWER_VERSION_MESSAGE` on the file-error plate.
 
-### The phone's class list (Android)
+### The phone's class list (Android and iOS)
 
-The Android app's instructor page is this list laid out for the phone ([app-modes.md](app-modes.md),
+The phone apps' instructor page (one page, shared by Android and iOS) is this list laid out for the phone ([app-modes.md](app-modes.md),
 "Instructor mode"; it has no spec of its own for the list). Both cues use the words above and the
 same rules as the desktop; the layout is the page's one column at the sizes of [app.md](app.md).
 `incomplete` is one boolean in the list reply, separate from the status word, which does not change;
@@ -392,7 +396,7 @@ landscape: it ends the row). The page has no panel, so the detail line stands in
 | syncing | "Syncing" as it is; the rows detail line | "Syncing" as it is; **no cue**; the cue appears when the sync settles |
 | offline, waiting | Own status words; the rows detail line | Own status words; the no-classes detail line |
 | expired | The plate in place of the status row; the rows detail line under the plate | The plate; the no-classes detail line under it. The plate's own detail follows "A pairing that ran out": with no class it no longer says "Saved classes still play" |
-| unpaired, unavailable | No cue: the page shows the existing plate or none, and no class | Same |
+| unpaired, unavailable | No cue: the page shows the existing plate or none, and no class ("unavailable": "Classes that could not be read, on the phones") | Same |
 
 No marker: the existing page. "The classes shown still play" is written only where a class key is
 shown. No key or placeholder ever stands for the class that failed.
@@ -412,6 +416,74 @@ cues clear as on the desktop (a verified copy, removal by the server, a complete
 longer lists the class, unpairing or an account change); an empty change page and a restart do not
 clear them. The checks of [app.md](app.md) (A1 to A13) apply; the mock-ups pass them at the phone
 sizes.
+
+### Classes that could not be read, on the phones
+
+What the phone's list shows when something of it could not be read, stored or known, on Android and
+iOS alike. The page is shared; each app's native code gives it the status word.
+
+**The page reads the list** when it loads, after a native question ("Pair again", "Unpair this
+phone"), after each sync (the sync's answer is the list) and **when the app comes back to the
+front**, from another app or from a locked screen. Coming back reads; it does not start a sync.
+Nothing reads on a timer, so no words here promise a retry.
+
+**The status word and the sync**, one rule:
+
+- **While a sync runs, the word is "Syncing"**, from the moment the page asks for one until it
+  answers, whatever the last one ended with.
+- **When none runs, the word is the last sync's:** "Up to date" after one that brought the list up to
+  date, "Offline" after one that ended offline, and "Sync is waiting" otherwise (refused, not
+  stored, the account not named, or nothing settled). With the account unknown no sync has brought
+  the list up to date, so it is "Offline" or "Sync is waiting".
+- A failed read, a pairing that ran out and "Not paired" come before both.
+
+**"Could not be read"** is what this read found: the file of the cursor and markers, or the class
+folder, is there and cannot be read or listed, or there are class files and none of them can be read.
+A class file that cannot be read is one that was not read: with others readable, those are listed.
+
+| State | Status row or plate |
+|---|---|
+| The saved classes could not be read | Plate: heading **"The saved classes could not be read"**, detail **"Close the app and open it again."** The status line is hidden, "Unpair this phone" stays on its row, and there is no class key and no key on the plate |
+| Some class files cannot be read, not all | The readable classes are listed, with the incomplete cue ("The phone's class list") and no plate |
+| A sync could not store, and the saved classes can be read | Status row "Sync is waiting", no plate, with the class keys that were read |
+| The account is not known yet | No class key; the status word by the rule above |
+
+- **"Unavailable" means this read failed.** It is never kept from a sync: the next read that works
+  shows the list and the status it has then. On iOS this is what a locked phone gives, and the list
+  comes back by itself after the unlock.
+- **A class file that cannot be read is not a skip marker.** Nothing is stored or deleted for it, and
+  its cue goes with the next read that reads it.
+- **Nothing says that the classes are safe.** The phone cannot know it: a failed read also covers a
+  cache of another account that could not be wiped.
+- **A pairing that ran out** keeps its plate in the last three states ("A pairing that ran out"). A
+  failed read comes first, as on the desktop ("States").
+
+**One answer for each combination** (paired, pairing not run out):
+
+| State | Classes, complete | Classes, incomplete | No classes, complete | No classes, incomplete |
+|---|---|---|---|---|
+| Could not be read | The plate alone, whatever is stored: no key and no cue | Same | Same | Same |
+| Some class files cannot be read | Cannot happen: such a list is incomplete | The readable keys and the rows detail line; the status word as always ("List incomplete" in place of "Up to date") | Cannot happen: with none readable it is the plate | Cannot happen, as left |
+| Could not store, read works, no sync running | "Sync is waiting", keys | "Sync is waiting", the rows detail line, keys | "Sync is waiting", no key | "Sync is waiting", the no-classes detail line |
+| Account unknown, no sync running, the last ended offline | Cannot happen: no class is read before the account is known | Cannot happen, as left | "Offline", no key | Cannot happen: no marker is read either |
+| Account unknown, no sync running, otherwise | Cannot happen, as above | Cannot happen | "Sync is waiting", no key | Cannot happen |
+| Account unknown, sync running | Cannot happen, as above | Cannot happen | "Syncing", no key, no cue | Cannot happen |
+
+The two detail lines are those of "The phone's class list"; its rows for "offline, waiting" and
+"syncing" give the same answers.
+
+**The desktop compared.**
+
+| State | Desktop | Why it differs |
+|---|---|---|
+| Read fails | Keeps "They are still on this computer. Trying again soon. You can still open a class file.", its panel and its "lasting" words ("States") | It does read again by itself, on a backoff, and a failed read deletes and wipes nothing; it can open a class file |
+| Some class files cannot be read | The whole read fails, so the plate of the row above (`load` in `main/sync/cache.ts`) | It reads the whole cache once and keeps it, decides nothing about a cache it could not read whole, and reads again by itself; the phone reads at each showing and has no retry of its own |
+| Could not store | "Sync is waiting" and no plate, as the phones, with its usual detail and a retry on a backoff | Same word. **Known gap, not settled here:** the detail begins "The server is busy or not answering well.", which is not the cause |
+| Account unknown, between two asks | "Syncing" and "Getting your classes" (`viewFor` in `core/sync/view.ts`) | It asks again by itself, after 30 seconds and then at most every 5 minutes (`sync-model.ts`, `due`); the phone asks only when the page starts a sync |
+
+No new mock-up: the plate has the look of the phone's other plates, without a key, and the status
+rows that of every status word ("The phone's class list"). The build's CI screenshots cover the
+states.
 
 ### A class from Swedebeat in the iOS app
 

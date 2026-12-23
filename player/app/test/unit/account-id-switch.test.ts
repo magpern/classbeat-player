@@ -286,6 +286,7 @@ test("another id while a class plays: the class goes on, nothing more of it is s
   assert.doesNotMatch(a.shown(), /Ann's class/);
   assert.equal(a.list.view().listNo, 2, "the window can tell it from an account with the same email");
   assert.match(cacheText(), /Ann's class/, "the wipe waits");
+  assert.equal(existsSync(indexDir()), false, "the music files index does not");
   a.sync.unpin();
   assert.equal(cacheText(), "");
   await a.wake();

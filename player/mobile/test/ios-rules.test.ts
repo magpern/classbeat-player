@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { join, sep } from "node:path";
 import { test } from "node:test";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
-import { BACKEND_TRANSPORT, networkOutside, URL_SESSION } from "./ios-transport-rules.ts";
+import { BACKEND_TRANSPORT, networkOutside, RIDER_SOCKET, socketOutside, URL_SESSION } from "./ios-transport-rules.ts";
 import { bans, hitsWhen, iosText, isSwift, NATIVE_SOURCE, objcFiles, swiftFiles } from "./ios-sources.ts";
-import { reachesElsewhere, unlistedName } from "./ios-reach.ts";
+import { NAME_CHECKS } from "./ios-names.ts";
+import { reachesElsewhere } from "./ios-reach.ts";
 import { swiftCode, swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
@@ -38,6 +39,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/ModeHolder.swift": [],
   "ios/App/App/ModeSeams.swift": [],
   "ios/App/App/RiderBridge.swift": [],
+  "ios/App/App/RiderSocket.swift": ["Foundation"],
   "ios/App/App/ScreenFollower.swift": [],
   "ios/App/App/ModeParts.swift": ["WebKit"],
   "ios/App/App/ModePlugins.swift": ["Foundation", "Capacitor"],
@@ -58,6 +60,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/IntentAnswers.swift": [],
   "ios/App/App/Policy/IntentPolicy.swift": ["Foundation"],
   "ios/App/App/Policy/KeepAwakePolicy.swift": [],
+  "ios/App/App/Policy/LiveRiderTransport.swift": [],
   "ios/App/App/Policy/ModePolicy.swift": [],
   "ios/App/App/Policy/NavigationPolicy.swift": ["Foundation"],
   "ios/App/App/Policy/OriginPolicy.swift": ["Foundation"],
@@ -95,6 +98,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/KeepAwakePolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/KeepAwakeTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/KeychainSecretStoreTests.swift": ["XCTest", "Security", "@testable App"],
+  "ios/App/AppTests/LiveRiderTransportTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModeControllerTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModeHolderTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ModePluginsTests.swift": ["XCTest", "Capacitor", "@testable App"],
@@ -143,6 +147,9 @@ const PAGE_WORDS: Readonly<Record<string, RegExp>> = {
   "ios/App/AppTests/PluginPolicyTests.swift": /"setServerBasePath"/g,
 };
 
+const BSD =
+  /\b(socket|socketpair|connect|connectx|bind|listen|accept|send|sendto|sendmsg|recv|recvfrom|recvmsg|setsockopt|getsockopt|getpeername|getsockname)\b/;
+
 /** One check per banned name (issue #894), and a few more ways to the same places. */
 const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["AVAudioPlayer", /\bAVAudioPlayer/, "AVAudioPlayer()"],
@@ -181,7 +188,7 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   // other ways to a host (CFHost, the stream pairs, Bonjour, the Network framework's C API).
   [
     "BSD sockets",
-    /\b(socket|socketpair|connect|connectx|bind|listen|accept|send|sendto|sendmsg|recv|recvfrom|recvmsg|setsockopt|getsockopt|getpeername|getsockname)\b/,
+    BSD,
     "let fd = socket(AF_INET, SOCK_STREAM, 0)",
   ],
   ["Socket addresses", /\b(sockaddr\w*|in6?_addr|[AP]F_(INET6?|UNIX|LOCAL|ROUTE|SYSTEM)|SOCK_(STREAM|DGRAM|RAW|SEQPACKET)|IPPROTO_\w+)\b/, "var a = sockaddr_in()"],
@@ -204,6 +211,23 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ],
   ["Reads by key", /\bforKeyPath\b|\bvalue\s*\(\s*forKey\s*:|\bsetValue\s*\([^)]*\bforKey\s*:/, 'thing.value(forKey: "session")'],
   ["A module by name", /\b(Foundation|UIKit|WebKit|Security|LocalAuthentication|Capacitor|Darwin|Dispatch|ObjectiveC|CFNetwork)\s*\.\s*\w/, "Foundation.Data()"],
+  // Issue #1152: the ways round these that need no name with a capital: a page or a script by another
+  // member, a selector sent on, and C's own ways to a process, a file, a socket or the runtime.
+  ["A page by another way", /\b(interactionState|goBack|goForward|backForwardList|reloadFromOrigin|restoreData|createWebArchiveData|initialURL)\b|\bgo\s*\(\s*to\s*:/, "webView.go(to: item)"],
+  ["A script by the bridge", /\btrigger\w*JSEvent\b|\bevaluateScript\b|\bcallWithArguments\b|\binvokeMethod\b/, 'bridge.triggerWindowJSEvent(eventName: "x")'],
+  ["A selector sent on", /\b(sendAction|sendEvent|canOpenURL|loadNibNamed)\b/, "app.sendAction(s, to: nil, from: nil, for: nil)"],
+  ["Processes", /\b(_*syscall|rcmd\w*|rexec\w*|rresvport\w*|i?ruserok\w*|popen|pclose|system|v?fork|posix_spawn\w*|exec[lv]\w*|wordexp|ptrace|kill|killpg|daemon)\b/, 'popen("x", "r")'],
+  [
+    "Files in C",
+    /\b(f(?:re|d|mem)?open|funopen|openat\w*|open_dprotected\w*|creat|mkd?s?temps?\w*|mmap|munmap|shm_open|mkfifo\w*|mknod\w*|f?d?opendir\w*|scandir\w*|n?ftw\w*|fts_\w+|glob|aio_\w+|sendfile|f?copyfile|f?clonefile\w*|preadv?|pwritev?|readv|writev|fread|fwrite|fgets|fgetc|getline|getdelim|readlink\w*|symlink\w*|ioctl|fcntl|dbopen|catopen)\b/,
+    'fopen("x", "r")',
+  ],
+  ["Other ports and events in C", /\b(kqueue|kevent\w*|p?select|getifaddrs|if_\w+|bindresvport\w*|getservby\w+|xpc_\w+|mach_\w+|task_for_pid|bootstrap_\w+|notify_\w+|launch_\w+)\b|(?<!\.)\bpoll\s*\(/, "kqueue()"],
+  [
+    "The runtime",
+    /\b(class_\w+|object_\w+|method_\w+|sel_\w+|imp_\w+|ivar_\w+|property_\w+|protocol_\w+|_*dyld_\w+|dladdr|unsafeBitCast|unsafeDowncast|instanceMethod|methodSignature|instancesRespond|forwardingTarget|forwardInvocation|resolve(?:Instance|Class)Method|makeObjectsPerform|setValuesForKeys|dictionaryWithValues|mutable\w+Value|validateValue)\b|\bmethod\s*\(\s*for\b|\bforUndefinedKey\b/,
+    "class_getInstanceMethod(c, s)",
+  ],
   ["The Network framework", /\bnw_\w+|\bNW(Endpoint|Parameters|PathMonitor|Path|Protocol\w*|Interface|Error|EthernetChannel|Multicast\w*|ConnectionGroup)\b/, 'nw_connection_create(e, p)'],
 ];
 
@@ -255,6 +279,19 @@ function namedAdds(v: string): number {
 const scriptHandlers = (v: string): number => count(v, SCRIPT_NAMED) + namedAdds(v);
 const isApp = (path: string): boolean => posix(path).startsWith("ios/App/App/");
 
+/** The shell is the one controller of Capacitor's, and the web view it gives is the factory's (issue #1152). */
+const SHELL = "ios/App/App/ShellViewController.swift";
+const SHELL_CLASS = "final class ShellViewController: CAPBridgeViewController {";
+const SHELL_WEB_VIEW =
+  "override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView { WebViewFactory.make(frame: frame, configuration: configuration) }";
+const ownShell = (path: string, v: string): boolean => {
+  if (/\bsuper\s*\.\s*(?:webView|webViewConfiguration|instanceDescriptor|router)\b/.test(v)) return false;
+  const text = flavor(v);
+  if (posix(path) !== SHELL) return !/\bCAPBridgeViewController\b/.test(v);
+  return count(v, /\bCAPBridgeViewController\b/g) === 1 && text.includes(SHELL_CLASS) && text.includes(SHELL_WEB_VIEW) && count(v, /\bwebView\s*\(\s*with\b/g) === 1;
+};
+const WEB_VIEW_CLASS = /\bWKWebView\s*\.\s*(?:self|Type)\b|\bclass\s+\w+[^{]*:[^{]*\bWKWebView\b|=\s*WKWebView\b(?!\s*[.(?!])|\btypealias\s+\w+[^=]*=\s*WKWebView\b|[<,]\s*WKWebView\s*[>,]/;
+
 const CHECKS = new Map<string, Check>([
   [
     "imports",
@@ -265,15 +302,21 @@ const CHECKS = new Map<string, Check>([
     }),
   ],
   ...BANNED.map(([name, re]): [string, Check] => [name, bans(re)]),
-  // The one exception (owner, 2026-12-22): the backend transport, for this check and by type name alone.
+  // The one exception (owner, 2026-12-22): the backend transport and the rider's socket, by type name alone.
   ["URLSession", networkOutside],
+  [`URLSession${SOCKET}Task`, socketOutside],
+  // And the one line with which the rider's socket puts out a frame.
+  ["BSD sockets", hitsWhen((path, v) => BSD.test(posix(path) === RIDER_SOCKET ? v.replace("task?.send(.string(text)) { _ in }", " ") : v))],
   [
     "WKWebView( only in the factory",
     hitsWhen((path, v) => {
       const made = (v.match(/\bWKWebView\s*(?:\.init\s*)?\(|\[\s*WKWebView\s+(?:alloc|new)\b/g) ?? []).length;
+      // Its class handed on, a subclass or another name for it would make one out of sight (issue #1152).
+      if (isSwift(path) && WEB_VIEW_CLASS.test(v)) return true;
       return made !== (posix(path) === FACTORY ? 1 : 0);
     }),
   ],
+  ["one shell, with the factory's web view", hitsWhen((path, v) => isSwift(path) && !ownShell(path, v))],
   [
     "script handlers only in the factory's lock",
     hitsWhen((path, v) => {
@@ -290,7 +333,7 @@ const CHECKS = new Map<string, Check>([
       return count(v, INSPECT_NAME) !== INSPECT_USE.reduce((n, re) => n + count(v, re), 0);
     }),
   ],
-  ["a name off the list", unlistedName],
+  ...NAME_CHECKS.filter(([name]) => name === "a name off the list"),
   ["an address used elsewhere", reachesElsewhere],
   // Two tests name what they check is off, or read a page they loaded from the bundle: that word alone, there alone.
   ["A page from elsewhere", hitsWhen((path, v) => PAGE_ELSEWHERE.test(v.replace(PAGE_WORDS[posix(path)] ?? /$^/, " ")))],
@@ -350,6 +393,7 @@ const objc = (check: string, to: string, hidden = false): Mutation => [check, PL
 const FACTORY_PATH = join(...FACTORY.split("/"));
 const TRANSPORT = join(...BACKEND_TRANSPORT.split("/"));
 const inTransport = (check: string, line: string): Mutation => [check, TRANSPORT, "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
+const inSocket = (check: string, line: string): Mutation => [check, join(...RIDER_SOCKET.split("/")), "        task.resume()\n", `        task.resume()\n        ${line}\n`, false];
 
 /** One line for each system type or function that takes an address or opens a way out, none of them on the list. */
 const UNLISTED = [
@@ -365,6 +409,8 @@ const REACHING = [
   'let u = URL(string: "https://other.test")', "func planted(_ w: WKWebView, _ r: WKNavigationAction) { w.load(r.request) }",
   "func planted(_ u: URL) {}", "let c = URLComponents()", "let b = Bundle.main.bundleURL", "let a = UIApplication.shared",
   "let a = UIApplication\n        .shared", 'let u = anchor ?? .init(string: "x")', "func planted(_ a: UIApplication) { a.open(link, options: [:]) }",
+  // Issue #1152: with nothing after the address, and on the object itself.
+  "func planted(_ a: UIApplication) { a.open(link) }", "func planted() { load(asked) }",
 ];
 
 const MUTATIONS: Mutation[] = [
@@ -379,6 +425,10 @@ const MUTATIONS: Mutation[] = [
   ["imports", PLANTED_M, "#import <Foundation/Foundation.h>\n", "@import Network;\n", false],
   ["imports", PLANTED_M, "#import <Foundation/Foundation.h>\n", '#include "spotify.h"\n', false],
   ...BANNED.map(([name, , snippet]) => plant(name, `func planted() { _ = ${snippet} }`)),
+  // And each in a test file (issue #1152).
+  ...BANNED.map(([name, , snippet]): Mutation => [name, join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", `import XCTest\nfunc planted() { _ = ${snippet} }\n`, false]),
+  ...["go(to: x)", "app.sendAction(s, to: a, from: b, for: c)", "bridge.triggerJSEvent(eventName: e, target: t)", "syscall(1)", "let f = syscall", 'rcmd(&h, p, "a", "b", "c", nil)', 'system("x")', 'open(p, 0); fdopen(1, "r")', "webView.interactionState = s"].map((line) =>
+    plant(/go|interaction/.test(line) ? "A page by another way" : /send/.test(line) ? "A selector sent on" : /trigger/.test(line) ? "A script by the bridge" : /fdopen/.test(line) ? "Files in C" : "Processes", line)),
   plant("AVPlayer", 'let s = "//"; let p = AVPlayer()', true),
   plant("URLSession", 'let s = "//"; let t = URLSession.shared', true),
   plant("Spotify", 'let s = "/" + "/"; let u = "spotify:track:1"'),
@@ -403,11 +453,28 @@ const MUTATIONS: Mutation[] = [
   inTransport("URLSession", "let t: URLSessionUploadTask? = nil"),
   inTransport("URLSession", "let t: NSURLSession? = nil"),
   ...BANNED.filter(([name]) => name !== "URLSession").map(([name, , snippet]) => inTransport(name, `_ = ${snippet}`)),
+  // And in the rider's socket (issue #1144): every ban, each way to put something out but its own one among them.
+  ...BANNED.filter(([name]) => !name.startsWith("URLSession")).map(([name, , snippet]) => inSocket(name, `_ = ${snippet}`)),
+  ...["task.send(.data(d)) { _ in }", "task?.send(.string(other)) { _ in }", "task?.send(.string(text)) { _ in }", "let f = task.send", "let c = connect"].map((line) => inSocket("BSD sockets", line)),
+  inSocket("URLSession", "let t: URLSessionStreamTask? = nil"),
+  plant("BSD sockets", "task?.send(.string(text)) { _ in }"),
+  inTransport("BSD sockets", "task?.send(.string(text)) { _ in }"),
   objc(WRITE, `- (void)p { [peripheral ${WRITE}:d forCharacteristic:c type:0]; }`),
   objc("Loading by name", '- (void)p { dlopen("x", 0); }'),
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),
   plant("WKWebView( only in the factory", "let w = WKWebView.init(frame: .zero, configuration: c)"),
   plant("WKWebView( only in the factory", 'let s = "//"; let w = WKWebView()', true),
+  ...["let c = CAPBridgeViewController()", "class Planted: CAPBridgeViewController {}", "typealias Planted = CAPBridgeViewController", "let w = super.webView(with: a, configuration: b)", "let w = super\n        .webView(\n            with: a, configuration: b)"].flatMap(
+    (line): Mutation[] => [
+      plant("one shell, with the factory's web view", line),
+      ["one shell, with the factory's web view", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", `import XCTest\n${line}\n`, false],
+      ["one shell, with the factory's web view", join(...SHELL.split("/")), "    private var controller: ModeController?\n", `    private var controller: ModeController?\n    ${line}\n`, false],
+    ],
+  ),
+  ["one shell, with the factory's web view", join(...SHELL.split("/")), "WebViewFactory.make(frame: frame, configuration: configuration)", "super.webView(with: frame, configuration: configuration)", false],
+  ["one shell, with the factory's web view", join(...SHELL.split("/")), "override func webView(with frame: CGRect", "func other(with frame: CGRect", false],
+  ...["struct Planted { typealias A = WKWebView }", "typealias Planted = WKWebView?", "class Planted: WKWebView {}", "class Planted: UIView, WKWebView {}", "typealias Planted = WKWebView", "let c = make(WKWebView.self)", "let w = make<WKWebView>()"].map((line) =>
+    plant("WKWebView( only in the factory", line)),
   [
     "WKWebView( only in the factory",
     FACTORY_PATH,

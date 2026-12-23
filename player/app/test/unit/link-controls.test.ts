@@ -69,7 +69,7 @@ test("Start before the first lock: the clock runs, and a different song on the m
   const self = { t: 0, obs: null as Observation | null };
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => self.obs, send: (a) => void sent.push(a) };
   const c = createController(() => self.t, reader, reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   self.obs = { title: "Not in the class", artist: "Nobody", lengthMs: 100_000, positionMs: 1000, playing: true, at: 0, seenAt: 0 };
   assert.equal(c.snapshot().link?.state, "Off the list");
@@ -84,7 +84,7 @@ test("Start before the first lock sends play and starts the clock; the first loc
   const self = { t: 0, obs: null as Observation | null };
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => self.obs, send: (a) => void sent.push(a) };
   const c = createController(() => self.t, reader, reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   self.t = 100;
   assert.equal(c.command({ type: "start" }).view?.status, "running");
@@ -120,7 +120,7 @@ function rig(withTransport = true) {
   const reading = (positionMs: number, playing = true): void => {
     self.obs = { title: first.title, artist: first.artist, lengthMs: first.length_ms, positionMs, playing, at: self.t, seenAt: self.t };
   };
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   self.t = 1000;
   reading(5000);
@@ -184,7 +184,7 @@ test("Start after Follow, before anything has played, asks the music to play and
   const sent: TransportAction[] = [];
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => null, send: (a) => void sent.push(a) };
   const c = createController(() => 0, reader, reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   const snap = c.command({ type: "start" });
   assert.deepEqual(sent, ["play"]);

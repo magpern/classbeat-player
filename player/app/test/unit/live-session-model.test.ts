@@ -8,6 +8,7 @@ import type { HostInbound } from "../../src/core/live/host-wire.ts";
 import { BACKOFF_MS, CLOSE_ENDED, CLOSE_HELLO_REFUSED, CLOSE_REPLACED, KEEP_MS, step } from "../../src/core/live/session-model.ts";
 import { OFF } from "../../src/core/live/session-types.ts";
 import type { LiveEffect, LiveEvent, LiveModel, Place } from "../../src/core/live/session-types.ts";
+import type { StartFacts } from "../../src/core/live/start-policy.ts";
 import { RUN } from "./live-rig.ts";
 
 const TOKEN = `cbp_hst_${randomBytes(32).toString("base64url")}`;
@@ -23,18 +24,34 @@ function run(events: readonly LiveEvent[], m: LiveModel = OFF, now = 0): { model
   return { model: m, effects };
 }
 
-const start: LiveEvent = { type: "start", run: RUN, credential: "ok", classOpen: true };
+const FACTS: StartFacts = { openClass: { owner: null }, credential: "ok", account: null };
+const start: LiveEvent = { type: "start", run: RUN, facts: FACTS };
+const startWith = (over: Partial<StartFacts>): LiveEvent => ({ ...start, facts: { ...FACTS, ...over } });
 const answered: LiveEvent = { type: "answer", request: 1, answer: { ok: true, session: SESSION } };
 const msg = (message: HostInbound, socket = 1): LiveEvent => ({ type: "message", socket, message });
 const live = (): LiveModel => run([start, answered, { type: "open", socket: 1 }, msg({ type: "welcome" })]).model;
 
 test("off at first; a start needs an open class and a pairing that works", () => {
   assert.equal(OFF.phase, "idle");
-  assert.deepEqual(run([{ ...start, classOpen: false }]).model.refusal, "no_class");
-  assert.deepEqual(run([{ ...start, credential: "none" }]).model.refusal, "not_paired");
-  assert.deepEqual(run([{ ...start, credential: "expired" }]).model.refusal, "pair_again");
-  for (const e of [{ ...start, classOpen: false }, { ...start, credential: "none" as const }]) assert.deepEqual(run([e]).effects, []);
+  assert.deepEqual(run([startWith({ openClass: null })]).model.refusal, "no_class");
+  assert.deepEqual(run([startWith({ credential: "none" })]).model.refusal, "not_paired");
+  assert.deepEqual(run([startWith({ credential: "expired" })]).model.refusal, "pair_again");
+  for (const e of [startWith({ openClass: null }), startWith({ credential: "none" })]) assert.deepEqual(run([e]).effects, []);
   assert.deepEqual(run([start]).effects, [{ kind: "post_session", request: 1 }]);
+});
+
+test("a start is for the paired account's own class, or one from a file; for any other nothing is asked", () => {
+  const cases: [owner: string | null, account: string | null, allowed: boolean][] = [
+    ["ann", "ann", true],
+    ["ann", "bob", false],
+    ["ann", null, false],
+    [null, "bob", true],
+    [null, null, true],
+  ];
+  for (const [owner, account, allowed] of cases) {
+    const r = run([startWith({ openClass: { owner }, account })]);
+    assert.deepEqual([r.model.phase, r.model.refusal, r.effects.length], allowed ? ["starting", null, 1] : ["refused", "no_class", 0], `${owner} ${account}`);
+  }
 });
 
 test("a refused start says why and connects nothing", () => {

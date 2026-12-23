@@ -157,7 +157,7 @@ const text = readFileSync(converterExamples()[0], "utf8");
 test("the controller passes the reason into the link view while following, and clears it with the reading", () => {
   const r = rig();
   const c = createController(() => r.clock.t, r.mac, r.mac);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   assert.equal(c.snapshot().link?.noReading, null, "nothing yet");
   r.clock.t = MAC_TIMEOUT_MS + 1;
@@ -171,7 +171,7 @@ test("the controller passes the reason into the link view while following, and c
 test("the app quitting (controller.stop) ends the osascript child", () => {
   const r = rig();
   const c = createController(() => r.clock.t, r.mac, r.mac);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   assert.equal(r.live(), 1);
   c.stop();

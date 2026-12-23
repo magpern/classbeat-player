@@ -77,7 +77,7 @@ const playing = (title: string, artist: string, lengthMs: number, positionMs: nu
 test("no helper runs until the instructor picks Follow, and none after the manual clock is chosen", () => {
   const s = shell();
   s.c.snapshot();
-  const opened = s.c.open("a.json", text);
+  const opened = s.c.open("a.json", text, null);
   assert.equal(opened.link?.available, true);
   assert.equal(opened.link?.mode, "manual", "a class opens on the manual clock");
   s.c.command({ type: "start" });
@@ -111,7 +111,7 @@ test("no helper runs until the instructor picks Follow, and none after the manua
 
 test("when the helper goes quiet the class coasts within 3 s on the last reading (rule 8)", () => {
   const s = shell();
-  s.c.open("a.json", text);
+  s.c.open("a.json", text, null);
   s.c.command({ type: "follow" });
   s.clock.t = 100;
   s.runs[0].done(null, playing(first.title, first.artist, first.length_ms, 30_000));
@@ -136,7 +136,7 @@ test("music commands cross the bridge as names only, and reach busctl only while
   const send = (raw: unknown): unknown => handlers.get("player:command")?.(event, raw);
   const sent = (): readonly (readonly string[])[] => s.runs.map((r) => r.args).filter((a) => a !== LINUX_CALLS.read);
 
-  s.c.open("a.json", text);
+  s.c.open("a.json", text, null);
   assert.notEqual(send({ type: "music", action: "play" }), null);
   assert.deepEqual(sent(), [], "not following: nothing is sent");
 

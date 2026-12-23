@@ -4,6 +4,8 @@ import { performance } from "node:perf_hooks";
 import type { WebContents } from "electron";
 import classSchema from "../../../../schema/class-format/v1/class.schema.json" with { type: "json" };
 import { CH_UPDATE } from "../core/channels.ts";
+import { accountPaired } from "../core/class-owner.ts";
+import type { OpenClass } from "../core/class-owner.ts";
 import type { ClockCommand } from "../core/commands.ts";
 import { advance, alignClock, answerLoad, command, INITIAL, isFollowing, openText, playlistAtStart, readerStopped, refuse, snapshotOf, transportFor, withoutReader } from "../core/player-state.ts";
 import { createLoadGate } from "../core/link/load-gate.ts";
@@ -23,7 +25,12 @@ export interface Controller {
   snapshot(): Snapshot;
   /** The live session's view of the class (main process only): the state after the music was read, and when. */
   read(): { readonly state: PlayerState; readonly now: number; readonly canSend: boolean };
-  open(fileName: string, text: string): Snapshot;
+  /** `owner`: the key of the account the class is of, null for a class file. */
+  open(fileName: string, text: string, owner: string | null): Snapshot;
+  /** Whose the open class is, or null when none is open. For this process only. */
+  openClass(): OpenClass | null;
+  /** The account paired now (null: none, or not known). True when it closed the open class (core/class-owner.ts). */
+  accountPaired(account: string | null): boolean;
   refuse(message: string): Snapshot;
   command(cmd: ClockCommand): Snapshot;
   /** A named command for the music app; ignored unless the instructor follows the music. */
@@ -135,13 +142,22 @@ export function createController(now: () => number = () => performance.now(), re
       catchUp(t);
       return { state, now: t, canSend: transport !== null };
     },
-    open(fileName, text) {
-      state = openText(state, fileName, text, classSchema, now(), reader.kind !== "manual", !onDemand);
+    open(fileName, text, owner) {
+      state = openText(state, fileName, text, classSchema, now(), reader.kind !== "manual", !onDemand, owner);
       sync();
       push();
       const snap = snapshot();
       if (snap.error === null && snap.doc !== null) for (const l of openers) l();
       return snap;
+    },
+    openClass: () => (state.loaded === null ? null : { owner: state.loaded.owner }),
+    accountPaired(account) {
+      const had = state.loaded !== null;
+      catchUp(now());
+      state = accountPaired(state, account);
+      sync();
+      push();
+      return had && state.loaded === null;
     },
     refuse(message) {
       state = refuse(state, message);

@@ -33,7 +33,7 @@ function snapshotFor(reason: NoReadingReason): Snapshot {
     every: () => () => undefined,
   });
   const c = createController(() => clock.t, mac, mac);
-  c.open("thursday.json", text);
+  c.open("thursday.json", text, null);
   c.command({ type: "follow" });
   switch (reason) {
     case "waiting-for-permission":

@@ -90,7 +90,7 @@ test("Linux: while a passing status is held the other players are not asked, so 
 
 function shellOf(r: Rig): ReturnType<typeof createController> {
   const c = createController(() => r.clock.t, r.reader, r.reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   return c;
 }
@@ -148,7 +148,7 @@ function windowsShell(): { h: ReturnType<typeof createHarness>; c: ReturnType<ty
   const h = createHarness();
   const music = createWindowsMusic(h.deps);
   const c = createController(() => h.now, music, music);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   h.child.line(line());
   assert.equal(c.snapshot().link?.state, "Locked");

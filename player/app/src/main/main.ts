@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain } from "electron";
 import type { Trusted } from "../core/ipc-policy.ts";
+import { accountForClass, watchClassAccount } from "./class-account.ts";
 import { createController } from "./controller.ts";
 import { enableSandboxUnlessTest, handleLocalScheme, hardenSession, registerSchemes } from "./hardening.ts";
 import { registerIpc } from "./ipc.ts";
@@ -148,13 +149,20 @@ function endClass(): void {
   showList();
 }
 
+// The open class closed by itself (class-account.ts): as End class, but a class list already shown stays as it is.
+function classClosed(): void {
+  if (!onListPage()) return endClass();
+  list?.release();
+  room.close();
+}
+
 async function openClass(): Promise<void> {
   const win = live();
   if (!win || list === null) return;
   const l = list;
   await openClassFile({
     pick: () => pickClassFile(win),
-    open: (name, text) => controller.open(name, text),
+    open: (name, text) => controller.open(name, text, null),
     refuse: (message) => controller.refuse(message),
     fileFailed: (e) => l.fileFailed(e),
     dismiss: () => l.dismissFileError(),
@@ -218,30 +226,24 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession(APP_DIR_URL, [PRESENTER_PRELOAD, ROOM_PRELOAD], (id, wc) => plays.liveFrom(id, wc) !== null, (id, wc) => localPlays.liveFrom(id, wc) !== null);
     const paired = setupPairing();
     pairing = paired;
+    const accountNow = (): string | null => credentialOf(paired)?.account ?? null;
     // The instructor's own music files: found by content, and no path ever leaves this process.
     // Built before sync, as its index is wiped by every wipe of the class cache.
-    const musicFiles = setupMusicFiles({ account: () => credentialOf(paired)?.account ?? null, classDocument: (id) => sync?.document(id) ?? null, window: live, picked: () => filesState?.picked() });
+    const musicFiles = setupMusicFiles({ account: accountNow, classDocument: (id) => sync?.document(id) ?? null, window: live, picked: () => filesState?.picked() });
     // Keeps the account's classes offline, and the class list shows them.
     sync = setupSync(paired, () => musicFiles.wipe());
     // What the class list says of each local class's files: words from the class document, never anything from the disk.
     const files = createFilesState({ music: musicFiles, document: (id) => sync?.document(id) ?? null, now: () => Date.now() });
     filesState = files;
-    const accountNow = (): string | null => credentialOf(paired)?.account ?? null;
     // A file is served only for a live play, from the account's index, and a fault stops the audio.
     handleLocalScheme((req) => answerLocalRequest(req, { live: (id) => localPlays.live(id), indexed: (a, sha) => musicFiles.indexed(a, sha), onFault: (id) => localPlayer?.fault(id) }));
-    const local = createLocalPlayer({ plays: localPlays, check: (doc) => musicFiles.checkOpen(doc), cancelCheck: () => void musicFiles.cancel(), account: accountNow, roomId: () => room.trusted().roomId, cue: (c) => room.sendLocal(c), align: (ms) => controller.align(ms), now: () => Date.now() });
+    const local = createLocalPlayer({ plays: localPlays, check: (doc) => musicFiles.checkOpen(doc), cancelCheck: () => void musicFiles.cancel(), account: accountForClass(controller, accountNow), roomId: () => room.trusted().roomId, cue: (c) => room.sendLocal(c), align: (ms) => controller.align(ms), now: () => Date.now() });
     localPlayer = local;
-    // Sign-out or a new pairing ends the plays of the account before.
-    let playsAccount = accountNow();
-    paired.watch(() => {
-      const next = accountNow();
-      if (playsAccount !== null && playsAccount !== next) localPlays.endAccount(playsAccount);
-      playsAccount = next;
-    });
+    watchClassAccount({ pairing: paired, controller, account: accountNow, localPlays, closed: classClosed });
     // Swedebeat sign-in on the class list page; the token stays in the keychain and this process.
     const mixSetup = setupMix(paired, plays);
     const mix = mixSetup.service;
-    list = createListController({ sync, pairing: paired, account: () => credentialOf(paired)?.account ?? null, open: (name, text) => controller.open(name, text), mix: () => mix.view(), files });
+    list = createListController({ sync, pairing: paired, account: accountNow, open: (name, text, owner) => controller.open(name, text, owner), mix: () => mix.view(), files });
     const trusted = (): Trusted => ({ presenterId: live()?.webContents.id ?? null, presenterUrl: PRESENTER_URL, listUrl: LIST_URL });
     // The class clock reaching its end ends the pin: other classes can start, and a waiting wipe runs.
     controller.onEnded(() => list?.release());

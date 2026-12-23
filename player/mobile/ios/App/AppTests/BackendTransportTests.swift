@@ -68,6 +68,16 @@ final class BackendTransportTests: XCTestCase {
         assertHttp(call(.onFakeHttp(), Calls.device(origin, Secrets.token())), 200, nil)
     }
 
+    func testARidersJoinCarriesTheCodeAndTheNicknameAndNoCredential() {
+        FakeHttp.answer { _ in .json(403, #"{"error":"cannot_join"}"#) }
+        assertHttp(call(.onFakeHttp(), Calls.liveJoin(origin, "KXPD-RMTB", "Sam")), 403, ["error": "cannot_join"] as NSDictionary)
+        let r = FakeHttp.seen[0]
+        XCTAssertEqual(r.method, "POST")
+        XCTAssertEqual(r.url, origin + "/api/live/join")
+        XCTAssertEqual(r.body, #"{"nickname":"Sam","session":"KXPD-RMTB"}"#)
+        for h in ["Authorization", "Cookie"] { XCTAssertNil(r.header(h), h) }
+    }
+
     func testARedirectIsNeverFollowed() {
         for to in ["/api/player/device", "https://other.test/api/player/device"] {
             FakeHttp.answer { _ in FakeHttp.Reply(status: 302, headers: ["Location": to], redirect: to.hasPrefix("/") ? FakeBackend.origin + to : to) }

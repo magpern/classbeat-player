@@ -19,7 +19,9 @@ import type { RemoteView } from "../../core/room/remote.ts";
 import { heldOver } from "../../core/live/held-over.ts";
 import { step } from "../../core/live/session-model.ts";
 import { OFF } from "../../core/live/session-types.ts";
-import type { Credential, LiveEffect, LiveEvent, LiveModel } from "../../core/live/session-types.ts";
+import type { LiveEffect, LiveEvent, LiveModel } from "../../core/live/session-types.ts";
+import { offered, startFacts, startRefusal } from "../../core/live/start-policy.ts";
+import type { OpenClass } from "../../core/class-owner.ts";
 import type { BackendCall } from "../pairing/http.ts";
 import { endSession } from "./ender.ts";
 import { endLive } from "./end-live.ts";
@@ -34,6 +36,8 @@ export interface LiveCredential {
   readonly origin: string;
   readonly token: string;
   readonly expired: boolean;
+  /** Whose the token is, or null while that is not known. */
+  readonly account: string | null;
 }
 
 export interface LiveDeps {
@@ -45,7 +49,7 @@ export interface LiveDeps {
   readonly call: BackendCall;
   readonly connect: Connect;
   readonly host: LiveHost;
-  readonly classOpen: () => boolean;
+  readonly openClass: () => OpenClass | null;
   /** Whether a second display shows the room, so the presenter is not seen by the room. */
   readonly secondDisplay: () => boolean;
   readonly setTimer: (fn: () => void, ms: number) => unknown;
@@ -73,6 +77,8 @@ export interface LiveService {
   newJoinCode(): RidersView;
   /** Another class opened, or the class closed: the run's session ends. */
   classChanged(): void;
+  /** The computer was unpaired or paired anew: the session of the pairing before ends. */
+  pairingEnded(): void;
   /** The class may have changed: called with every snapshot. */
   tick(): void;
   /** The app quits or the presenter closed: ends the session. */
@@ -143,7 +149,9 @@ export function createLiveService(d: LiveDeps): LiveService {
       case "post_session": {
         const { request } = x;
         const c = d.credential();
-        if (c === null) return dispatch({ type: "answer", request, answer: { ok: false, refusal: "pair_again" } });
+        // Asked again of the very token that is sent: the session is for a class this account may use.
+        const refusal = startRefusal(startFacts(d.openClass(), c));
+        if (c === null || refusal !== null) return dispatch({ type: "answer", request, answer: { ok: false, refusal: refusal ?? "pair_again" } });
         origin = c.origin;
         track(
           d
@@ -229,22 +237,19 @@ export function createLiveService(d: LiveDeps): LiveService {
     dispatch({ type: "message", socket: n, message });
   };
 
-  const credential = (): Credential => {
-    const c = d.credential();
-    return c === null ? "none" : c.expired ? "expired" : "ok";
-  };
+  const classOpen = (): boolean => offered(startFacts(d.openClass(), d.credential()));
   const view = (): LivePanelView => (oneDisplayCheck(), panel());
-  const panel = (): LivePanelView => livePanelView(model, { now: d.now(), classOpen: d.classOpen(), secondDisplay: d.secondDisplay(), origin });
-  const riders = (): RidersView => ridersView(model, { now: d.now(), classOpen: d.classOpen() });
+  const panel = (): LivePanelView => livePanelView(model, { now: d.now(), classOpen: classOpen(), secondDisplay: d.secondDisplay(), origin });
+  const riders = (): RidersView => ridersView(model, { now: d.now(), classOpen: classOpen() });
 
   return {
     view,
-    roomView: () => roomSlotOf(model, { paired: d.credential() !== null, classOpen: d.classOpen(), site: origin }),
+    roomView: () => roomSlotOf(model, { paired: d.credential() !== null, classOpen: classOpen(), site: origin }),
     onChange(listener) {
       listeners.push(listener);
     },
     start() {
-      dispatch({ type: "start", run: d.runId(), credential: credential(), classOpen: d.classOpen() });
+      dispatch({ type: "start", run: d.runId(), facts: startFacts(d.openClass(), d.credential()) });
       return view();
     },
     end() {
@@ -275,6 +280,9 @@ export function createLiveService(d: LiveDeps): LiveService {
     },
     classChanged() {
       dispatch({ type: "class_changed" });
+    },
+    pairingEnded() {
+      dispatch({ type: "pairing_ended" });
     },
     tick() {
       oneDisplayCheck();

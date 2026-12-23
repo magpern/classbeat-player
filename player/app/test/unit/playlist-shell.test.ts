@@ -36,7 +36,7 @@ function fake(loads = true): Fake {
 function shell(text = WITH, f = fake()): { f: Fake; c: ReturnType<typeof createController>; clock: { t: number } } {
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", text);
+  c.open("class.json", text, null);
   return { f, c, clock };
 }
 
@@ -131,7 +131,7 @@ test("a late failed answer never presses play over a newer command, or for a cla
 
   const reopened = shell();
   reopened.c.command({ type: "start" });
-  reopened.c.open("other.json", WITH);
+  reopened.c.open("other.json", WITH, null);
   reopened.f.pending[0]("failed");
   assert.deepEqual(reopened.f.sent, []);
   assert.equal(reopened.c.snapshot().link?.playlistNotLoaded, false, "the new class has not been started");
@@ -191,7 +191,7 @@ test("on the manual clock Start loads nothing (the music app is not asked), and 
   const mac = Object.assign(f, { setActive: () => undefined });
   const clock = { t: 1000 };
   const c = createController(() => clock.t, mac, mac);
-  assert.equal(c.open("class.json", WITH).link?.mode, "manual");
+  assert.equal(c.open("class.json", WITH, null).link?.mode, "manual");
   c.command({ type: "start" });
   assert.deepEqual(f.requests, []);
   assert.deepEqual(f.sent, []);
@@ -199,7 +199,7 @@ test("on the manual clock Start loads nothing (the music app is not asked), and 
   for (const text of [WITH, WITHOUT]) {
     const mf = Object.assign(fake(), { setActive: () => undefined });
     const m = createController(() => 1000, mf, mf);
-    m.open("class.json", text);
+    m.open("class.json", text, null);
     m.command({ type: "start" });
     assert.equal(m.snapshot().link?.playlistNotLoaded, false);
   }

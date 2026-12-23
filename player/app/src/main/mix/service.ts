@@ -37,6 +37,8 @@ export interface MixService {
   tokenInvalid(account: string): void;
   /** The pairing was deleted (unpaired, or the account deleted): every account here is ended. */
   forgotten(): Promise<void>;
+  /** The pairing was saved, or its account learned: every account but that one is ended. Nothing while the account is not known. */
+  accountKnown(): Promise<void>;
   /** At start: what an ended account left behind (a crash between the steps) is deleted. */
   sweep(): void;
 }
@@ -90,15 +92,22 @@ export function createMixService(d: MixDeps): MixService {
     if (attempt(() => d.vault.removeFolder(a)) && forgotten) attempt(() => d.vault.clearEnding(a));
   }
 
-  /** False when the account could not be marked as ending, and nothing was deleted. */
-  async function endAccount(a: string): Promise<boolean> {
+  /**
+   * False when the account could not be marked as ending, and nothing was deleted. `unpaired`: this
+   * computer is no longer the account's, so what runs for it stops all the same.
+   */
+  async function endAccount(a: string, unpaired: boolean): Promise<boolean> {
     const forgotten = forget(a);
-    if (forgotten === null) return false;
+    if (forgotten === null && !unpaired) return false;
     // The folder goes only once no download of the account writes to it any more.
     await (d.cancelDownloads?.(a) ?? Promise.resolve()).catch(() => undefined);
     finish(a, forgotten);
-    return true;
+    return forgotten !== null;
   }
+  const endAllBut = async (kept: string | null): Promise<void> => {
+    const others = [...new Set([...d.vault.accounts(), ...held.keys()])].filter((a) => a !== kept);
+    await Promise.all(others.map((a) => endAccount(a, true)));
+  };
 
   function call(credentials: Parameters<MixSource["signIn"]>[0]): Promise<Outcome> {
     const out = Promise.resolve().then(() => d.source.signIn(credentials));
@@ -181,7 +190,7 @@ export function createMixService(d: MixDeps): MixService {
       try {
         const token = hasToken(a) ? d.vault.loadToken(a) : null;
         // Not ended: the token is still kept here, so it is not dropped at the source either.
-        if ((await endAccount(a)) && token !== null) dropRemote(token);
+        if ((await endAccount(a, false)) && token !== null) dropRemote(token);
       } finally {
         busy = null;
       }
@@ -197,10 +206,14 @@ export function createMixService(d: MixDeps): MixService {
       reconnect.add(a);
     },
     async forgotten() {
-      const ending = [...new Set([...d.vault.accounts(), ...held.keys()])].map(endAccount);
+      const ending = endAllBut(null);
       refused = null;
       reconnect.clear();
-      await Promise.all(ending);
+      await ending;
+    },
+    async accountKnown() {
+      const a = d.account();
+      if (a !== null) await endAllBut(a);
     },
     sweep() {
       // Not when the keychain cannot be read at all: the pairing may still be there.

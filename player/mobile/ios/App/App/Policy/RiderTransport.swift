@@ -1,6 +1,6 @@
-// How rider mode would reach the live process (issue #898, ADR 0011 sections 1 and 3), as a
+// How rider mode reaches the live process (issue #898, ADR 0011 sections 1 and 3), as a
 // contract: the Swift twin of Android's RiderTransport.kt, with the join request and the rider's
-// live link (open, one text frame out, close). Pure: no import at all; the I/O would live in an
+// live link (open, one text frame out, close). Pure: no import at all; the I/O lives in an
 // implementation.
 //
 // An implementation calls only the backend origin fixed in the build and its live paths, puts out
@@ -8,8 +8,9 @@
 // answers on the main thread, later, never from inside the call that started it. Every failure is
 // `.unreachable` for the join, and `closed(RiderClose.lost)` for the link.
 //
-// iOS has no live transport: it waits for the owner (ADR 0016 section 4), so the app wires
-// OfflineRiderTransport and the tests a fake.
+// The real one is LiveRiderTransport (issue #1144; owner, 2026-12-22, ADR 0016 section 4), with its
+// connection in RiderSocket.swift. A build with no backend address wires OfflineRiderTransport, and the
+// tests a fake.
 
 protocol RiderTransport: AnyObject {
     /// `POST /api/live/join` with exactly `{session, nickname}`.
@@ -40,7 +41,7 @@ protocol RiderLinkEvents: AnyObject {
     func closed(_ code: Int)
 }
 
-/// The stand-in the app runs while there is no live transport: every join and every link is
+/// The stand-in for a build with no backend address: every join and every link is
 /// offline, answered on a later turn.
 final class OfflineRiderTransport: RiderTransport {
     private let post: (@escaping () -> Void) -> Void

@@ -17,6 +17,8 @@ const FS = String.raw`["'](?:node:)?fs(?:\/promises)?["']`;
 const NAMED = new RegExp(String.raw`import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*${FS}`, "g");
 const ANY = new RegExp(FS, "g");
 const FORBIDDEN = /^(?:rm|rmdir|rmdirSync|promises|default)$/;
+/** Under another name, the checks of the calls below would not see it. */
+const RENAMED = /^["']?(?:rm|rmdir|unlink)(?:Sync)?["']?\s+as\s/;
 const ONE_FILE = /\brmSync\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*?, \{ force: true \}\)/g;
 
 /** What breaks the rule in one source, one line each. */
@@ -25,7 +27,10 @@ export function sourceGaps(path: string, text: string): string[] {
   const gaps: string[] = [];
   const imports = [...code.matchAll(NAMED)];
   if (imports.length !== [...code.matchAll(ANY)].length) gaps.push(`${path}: the file system is taken whole, not by named imports`);
-  for (const m of imports) for (const n of m[1]!.split(",")) if (FORBIDDEN.test(n.replace(/^\s*type\s+/, "").trim().split(/\s/)[0]!)) gaps.push(`${path}: imports ${n.trim()}`);
+  for (const m of imports) for (const n of m[1]!.split(",")) {
+    const name = n.replace(/^\s*type\s+/, "").trim();
+    if (FORBIDDEN.test(name.split(/\s/)[0]!.replace(/["']/g, "")) || RENAMED.test(name)) gaps.push(`${path}: imports ${name}`);
+  }
   const body = code.replace(NAMED, "");
   if ([...body.matchAll(/\brmSync\b/g)].length !== [...body.matchAll(ONE_FILE)].length) gaps.push(`${path}: rmSync is used for more than one file`);
   return gaps;

@@ -260,7 +260,7 @@ test("in the shell: following that cannot work goes to the manual clock, and Fol
   const r = macRig();
   r.missing = true;
   const c = createController(() => r.clock.t, r.reader, r.reader);
-  assert.equal(c.open("a.json", text).link?.available, true, "offered until it is known not to work");
+  assert.equal(c.open("a.json", text, null).link?.available, true, "offered until it is known not to work");
   c.command({ type: "start" });
   assert.equal(c.command({ type: "follow" }).link?.mode, "following");
   assert.equal(c.snapshot().link?.unavailable, false);
@@ -281,7 +281,7 @@ test("in the shell: following that cannot work goes to the manual clock, and Fol
   assert.equal(r.calls.length, calls);
   assert.equal(c.command({ type: "pause" }).view?.status, "paused");
   // A class opened later is manual only, as with no reader at all.
-  const again = c.open("b.json", text);
+  const again = c.open("b.json", text, null);
   assert.deepEqual([again.link?.mode, again.link?.available, again.link?.unavailable], ["manual", false, true]);
   assert.equal(c.command({ type: "follow" }).link?.mode, "manual");
   assert.equal(r.calls.length, calls);
@@ -291,7 +291,7 @@ test("in the shell: following that cannot work goes to the manual clock, and Fol
 test("in the shell: a reader that worked and then loses its program leaves a locked class running on the manual clock", () => {
   const r = macRig();
   const c = createController(() => r.clock.t, r.reader, r.reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   r.last("read").ok(`playing\tspotify:track:X\t${first.title}\t${first.artist}\t20\t${first.length_ms}\n`);
   assert.equal(c.snapshot().link?.state, "Locked");
@@ -309,7 +309,7 @@ test("in the shell (Windows): six failed starts, then the manual clock; the help
   h.failSpawn = true;
   const music = createWindowsMusic(h.deps);
   const c = createController(() => h.now, music, music);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   h.advance(30_000);
   assert.deepEqual([c.snapshot().link?.mode, c.snapshot().link?.available], ["following", true], "still trying");
@@ -318,7 +318,7 @@ test("in the shell (Windows): six failed starts, then the manual clock; the help
   assert.deepEqual([snap.link?.mode, snap.link?.state, snap.link?.available, snap.link?.unavailable], ["manual", "Manual", false, true]);
   h.failSpawn = false;
   c.command({ type: "follow" });
-  c.open("b.json", text);
+  c.open("b.json", text, null);
   c.command({ type: "follow" });
   h.advance(600_000);
   assert.equal(h.children.length, 0);
@@ -338,10 +338,10 @@ test("the reason is shown: the Music link line stays, with the words, and the ma
   // A reader that works, the manual reader, and a class before Follow never say it.
   const r = macRig();
   const c = createController(() => r.clock.t, r.reader, r.reader);
-  assert.equal(c.open("a.json", text).link?.unavailable, false);
+  assert.equal(c.open("a.json", text, null).link?.unavailable, false);
   c.command({ type: "follow" });
   r.last("read").ok(r.out.playing);
   assert.equal(c.snapshot().link?.unavailable, false);
   c.stop();
-  assert.equal(createController(() => 0).open("a.json", text).link?.unavailable, false);
+  assert.equal(createController(() => 0).open("a.json", text, null).link?.unavailable, false);
 });

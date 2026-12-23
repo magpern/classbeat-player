@@ -41,7 +41,7 @@ export function registerHandlers(bus: IpcBus, controller: Controller, trusted: (
     if (!presenter(e)) return null;
     const file = parseDroppedFile(raw);
     if (!file) return null;
-    const snapshot = controller.open(file.name, file.text);
+    const snapshot = controller.open(file.name, file.text, null);
     // Like "Open a class file": a class that opened replaces the one being played, and ends its pin.
     if (snapshot.error === null) onDropOpened();
     return snapshot;

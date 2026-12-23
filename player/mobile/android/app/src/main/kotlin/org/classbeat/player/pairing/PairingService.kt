@@ -138,7 +138,7 @@ class PairingService(
      * Tells the pairing of [holder] from any other this service held, also one of the same account; null
      * when none is held. A number that says nothing of the pairing.
      */
-    fun holding(): Int? = held()?.attempt
+    fun holding(): Int? = held()?.since
 
     private fun held(): State.Paired? = when (val s = state) {
         is State.Paired -> s

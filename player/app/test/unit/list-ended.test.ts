@@ -14,7 +14,7 @@ test("onEnded fires once when the clock reaches the end of the class, and once p
   const [first] = converterExamples();
   const text = readFileSync(first, "utf8");
   const lengthMs = (JSON.parse(text) as { class: { length_ms: number } }).class.length_ms;
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "start" });
   t += 1000;
   c.snapshot();
@@ -24,7 +24,7 @@ test("onEnded fires once when the clock reaches the end of the class, and once p
   c.snapshot();
   assert.equal(ended, 1, "once");
   // A new class that has not ended does not fire; its own end does.
-  c.open("b.json", text);
+  c.open("b.json", text, null);
   c.command({ type: "start" });
   t += 1000;
   c.snapshot();

@@ -53,7 +53,7 @@ function shell(): { h: ReturnType<typeof createHarness>; c: ReturnType<typeof cr
 
 test("a class opens on the manual clock; the helper starts only when the instructor follows", () => {
   const { h, c } = shell();
-  const opened = c.open("a.json", text);
+  const opened = c.open("a.json", text, null);
   assert.equal(opened.link?.mode, "manual");
   assert.equal(opened.link?.available, true, "following is offered");
   h.advance(5000);
@@ -71,18 +71,18 @@ test("a class opens on the manual clock; the helper starts only when the instruc
 
 test("a refused file leaves the helper running; a new class stops it until Follow is picked again", () => {
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
-  assert.ok(c.open("b.json", REFUSED).error);
+  assert.ok(c.open("b.json", REFUSED, null).error);
   assert.equal(h.child.killed, false);
-  assert.equal(c.open("c.json", text).link?.mode, "manual");
+  assert.equal(c.open("c.json", text, null).link?.mode, "manual");
   assert.equal(h.child.killed, true);
 });
 
 test("music commands reach the helper only while following; stopping the shell stops the helper", () => {
   const { h, c } = shell();
   c.music("play");
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.music("next");
   assert.equal(h.children.length, 0, "a command never starts a helper");
   c.command({ type: "follow" });
@@ -113,7 +113,7 @@ test("music commands reach the helper only while following; stopping the shell s
 
 test("follow, lock on the helper's reading, coast when it hangs or dies, lock again on its replacement", () => {
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   h.child.line(line(20_000));
   let snap = c.snapshot();
@@ -137,7 +137,7 @@ test("follow, lock on the helper's reading, coast when it hangs or dies, lock ag
 
 test("another app playing while Spotify is not: Off the list within 3 s, the clock runs on, and it locks again on return", () => {
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   h.child.line(line(20_000));
   assert.equal(c.snapshot().link?.state, "Locked");
@@ -168,7 +168,7 @@ test("another app playing while Spotify is not: Off the list within 3 s, the clo
 
 test("another app playing before anything was followed never moves the class", () => {
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   h.child.line(OTHER_APP);
   const snap = c.snapshot();
@@ -179,7 +179,7 @@ test("another app playing before anything was followed never moves the class", (
 
 test("a playing session that never dated its position is not followed: the class is not shown as locked", () => {
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   for (let i = 0; i < 40; i++) {
     h.advance(250);
@@ -194,7 +194,7 @@ test("quitting the application stops the controller, and with it a running helpe
   assert.match(main, /\n {2}app\.on\("will-quit", \(\) => controller\.stop\(\)\);\n/, "quitting from the menu skips window-all-closed");
   assert.match(main, /app\.on\("window-all-closed", \(\) => \{\n {4}controller\.stop\(\);/);
   const { h, c } = shell();
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   c.stop();
   c.stop();

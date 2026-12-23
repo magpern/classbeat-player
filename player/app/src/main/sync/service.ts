@@ -38,9 +38,9 @@ export interface SyncDeps {
   readonly setTimer: (fn: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
   /**
-   * Called each time the cache is wiped, whatever the cause (the pairing forgotten, another
-   * account's cache, a cache of no account, a wipe tried again), before the cache itself: what is
-   * kept with the cache (the music files index, ADR 0017 section 2) is wiped with it.
+   * Wipes what is kept with the cache (the music files index, ADR 0017 section 2). Called each time
+   * the cache is wiped, whatever the cause, before the cache itself, and at once when that wipe waits
+   * for the class being played, which does not need it. When it throws, the wipe is not done either.
    */
   readonly onWipe?: () => void;
 }
@@ -88,12 +88,13 @@ export const MAX_PAGE_ANSWER_BYTES = 1024 * 1024;
 /** An answer with a class document: a document is at most 1 MiB (ADR 0002, section 7). */
 export const MAX_CLASS_ANSWER_BYTES = 2 * 1024 * 1024;
 
-/** Runs `fn`; a fault in it stops nothing here. */
-const attempt = (fn: () => void): void => {
+/** Runs `fn`; a fault in it stops nothing here. False when there was one. */
+const attempt = (fn: () => void): boolean => {
   try {
     fn();
+    return true;
   } catch {
-    // Its own to deal with.
+    return false;
   }
 };
 
@@ -180,23 +181,18 @@ export function createSyncService(d: SyncDeps): SyncService {
         return write(e.run, () => d.cache.commit(e.account, e.cursor, e.skipped));
       case "wipe": {
         // Done only when the cache says so; otherwise tried again later and at every start.
-        attempt(() => d.onWipe?.());
-        let ok = true;
-        try {
-          d.cache.wipe();
-        } catch {
-          ok = false;
-        }
-        return dispatch({ type: "wiped", ok });
+        const ok = attempt(() => d.onWipe?.());
+        return dispatch({ type: "wiped", ok: attempt(() => d.cache.wipe(ok)) });
       }
       case "mark":
         // Not marked, the wipe still follows the class being played.
-        return attempt(() => d.cache.mark());
+        attempt(() => d.cache.mark());
+        return void attempt(() => d.onWipe?.());
       case "identify":
         return d.identify();
       case "report":
         // The pairing acts on it or not; sync has already stopped.
-        return attempt(() => d.report(e.kind));
+        return void attempt(() => d.report(e.kind));
       case "wake":
         if (timer !== null) d.clearTimer(timer);
         timer = d.setTimer(

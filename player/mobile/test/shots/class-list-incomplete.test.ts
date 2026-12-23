@@ -31,6 +31,7 @@ interface Seen {
   detail: string | null;
   rows: string[];
   plate: boolean;
+  plateDetail: string | null;
 }
 
 /** Opens the instructor page with [list] answered to listClasses and syncNow, and reads what it shows. */
@@ -51,6 +52,7 @@ async function states(list: unknown, shot?: string): Promise<Seen[]> {
           detail: detail.hidden ? null : detail.textContent,
           rows: [...document.querySelectorAll<HTMLElement>(".key.row")].map((r) => r.innerText.replace(/\n/g, " | ")),
           plate: document.querySelector(".plate") !== null,
+          plateDetail: document.querySelector(".plate .dt")?.textContent ?? null,
           after: detail.previousElementSibling?.className ?? "",
         };
       });
@@ -103,8 +105,21 @@ test("expired: the plate in place of the status row, the detail line under it", 
   assert.equal(s.plate, true);
   assert.equal(s.line, "");
   assert.equal(s.detail, INCOMPLETE_WITH_CLASSES);
-  const none = only(await states({ classes: [], status: "expired", incomplete: true }));
+  assert.equal(s.plateDetail, "Pair again to get new and changed classes. Saved classes still play.");
+  const none = only(await states({ classes: [], status: "expired", incomplete: true }, "app-instructor-start-expired-incomplete-empty"));
   assert.equal(none.detail, INCOMPLETE_NO_CLASSES);
+  assert.equal(none.plateDetail, "Pair again to get your classes.");
+  assert.deepEqual(none.rows, []);
+});
+
+test("expired with no class, the list complete: the plate says none is saved on this phone", async () => {
+  const s = only(await states({ classes: [], status: "expired" }, "app-instructor-start-expired-empty"));
+  assert.equal(s.plate, true);
+  assert.equal(s.detail, null);
+  assert.equal(s.plateDetail, "Pair again to get your classes. No classes are saved on this phone.");
+  assert.deepEqual(s.rows, []);
+  const some = only(await states({ classes: [TEMPO], status: "expired" }, "app-instructor-start-expired"));
+  assert.equal(some.plateDetail, "Pair again to get new and changed classes. Saved classes still play.");
 });
 
 test("offline and waiting keep their own words, with the detail line", async () => {
