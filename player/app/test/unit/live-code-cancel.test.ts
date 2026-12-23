@@ -16,6 +16,8 @@ import { CONTROL_CODE, HOST_TOKEN, ORIGIN, started } from "./live-relay.ts";
 import type { Rig } from "./live-relay.ts";
 import { liveSchema, RUN } from "./live-rig.ts";
 
+const START_OK = { openClass: { owner: null }, credential: "ok", account: null } as const;
+
 const validCancelCode = new Ajv2020({ allErrors: true, strict: false }).compile(liveSchema("cancel-code"));
 const SESSION = { sessionId: "6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b", joinCode: "BCDF-GHJK", hostToken: HOST_TOKEN };
 const CODE = { type: "control_code", code: CONTROL_CODE, expiresInMs: 120_000 } as const;
@@ -26,7 +28,7 @@ function run(events: readonly LiveEvent[], m: LiveModel = OFF): LiveModel {
 }
 const msg = (message: HostInbound, socket = 1): LiveEvent => ({ type: "message", socket, message });
 const live = (): LiveModel =>
-  run([{ type: "start", run: RUN, credential: "ok", classOpen: true }, { type: "answer", request: 1, answer: { ok: true, session: SESSION } }, { type: "open", socket: 1 }, msg({ type: "welcome" })]);
+  run([{ type: "start", run: RUN, facts: START_OK }, { type: "answer", request: 1, answer: { ok: true, session: SESSION } }, { type: "open", socket: 1 }, msg({ type: "welcome" })]);
 const coded = (): LiveModel => run([msg(CODE)], live());
 
 test("cancel_code is exactly the contract's message, and holds nothing", () => {

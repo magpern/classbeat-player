@@ -17,6 +17,8 @@ import { CONTROL_CODE, HOST_TOKEN, started } from "./live-relay.ts";
 import type { Rig } from "./live-relay.ts";
 import { liveSchema, RUN } from "./live-rig.ts";
 
+const START_OK = { openClass: { owner: null }, credential: "ok", account: null } as const;
+
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validCancelCode = ajv.compile(liveSchema("cancel-code"));
 const validDrop = ajv.compile(liveSchema("drop"));
@@ -31,7 +33,7 @@ function run(events: readonly LiveEvent[], m: LiveModel = OFF): LiveModel {
 const msg = (message: HostInbound, socket = 1): LiveEvent => ({ type: "message", socket, message });
 const live = (): LiveModel =>
   run([
-    { type: "start", run: RUN, credential: "ok", classOpen: true },
+    { type: "start", run: RUN, facts: START_OK },
     { type: "answer", request: 1, answer: { ok: true, session: SESSION } },
     { type: "open", socket: 1 },
     msg({ type: "welcome" }),

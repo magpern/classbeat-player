@@ -32,6 +32,7 @@ for (const [name, ending] of [
   ["End", (r: Rig) => void r.live.end()],
   ["stop (the app quits)", (r: Rig) => r.live.stop()],
   ["another class", (r: Rig) => r.live.classChanged()],
+  ["another pairing", (r: Rig) => r.live.pairingEnded()],
 ] as const) {
   test(`${name} while starting: the answer's session is ended on the backend and nothing connects for the host`, async () => {
     const r = rig();

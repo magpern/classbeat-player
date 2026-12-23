@@ -13,8 +13,8 @@ export * from "./player-reducers.ts";
  * keeps playing its other classes) and records the message. `following` says a reader exists;
  * with `followAtOnce` false the class opens on the manual clock until the instructor picks Follow.
  */
-export function openText(s: PlayerState, fileName: string, text: string, classSchema: unknown, now: number, following = false, followAtOnce = following): PlayerState {
+export function openText(s: PlayerState, fileName: string, text: string, classSchema: unknown, now: number, following = false, followAtOnce = following, owner: string | null = null): PlayerState {
   const r = readClassText(text, classSchema);
   if (!r.ok) return { ...s, error: { message: r.message, details: r.details } };
-  return openDocument(s, fileName, r.doc, now, following, followAtOnce);
+  return openDocument(s, fileName, r.doc, now, following, followAtOnce, owner);
 }

@@ -26,6 +26,8 @@ export interface Plays {
   endFor(webContentsId: number): void;
   /** Ends the play if it belongs to this account (sign-out, the pairing deleted). */
   endAccount(account: string): void;
+  /** Ends the play unless it belongs to this account, the one paired now (null: none, or not known). */
+  endOthers(account: string | null): void;
 }
 
 export function createPlays(random: (n: number) => Buffer = randomBytes): Plays {
@@ -49,6 +51,9 @@ export function createPlays(random: (n: number) => Buffer = randomBytes): Plays 
     },
     endAccount(account) {
       if (current?.account === account) current = null;
+    },
+    endOthers(account) {
+      if (current?.account !== account) current = null;
     },
   };
 }

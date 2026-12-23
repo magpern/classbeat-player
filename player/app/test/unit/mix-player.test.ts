@@ -66,6 +66,7 @@ function rig(
   let room: number | null = o.room === undefined ? 9 : o.room;
   const plays = createPlays();
   let view = o.view ?? SIGNED_IN;
+  let account: string | null = A;
   const cache: MixPlayerDeps["cache"] = {
     download: (a, m, opts) => {
       log.push(`download ${a === A} ${m} ${JSON.stringify(opts)}`);
@@ -82,7 +83,7 @@ function rig(
     cache,
     plays,
     view: () => view,
-    account: () => A,
+    account: () => account,
     roomId: () => room,
     cue: (c) => void cues.push(c),
     align: (ms) => void aligned.push(ms),
@@ -102,6 +103,7 @@ function rig(
     setComplete: (c: boolean) => (complete = c),
     setRoom: (r: number | null) => (room = r),
     setView: (v: MixView) => (view = v),
+    setAccount: (a: string | null) => (account = a),
     flush: () => new Promise((r) => setImmediate(r)),
   };
 }
@@ -401,6 +403,49 @@ test("the room window closed: its play ends; reopened, a new play is cued to the
   assert.notEqual(next.url, first);
   assert.ok(r.plays.liveFrom(next.url!.slice(-32), 12));
   assert.equal(r.plays.liveFrom(next.url!.slice(-32), 9), null);
+});
+
+test("another account's pairing, signed in too: the mix fetched for the earlier one is not played, asked for or read again", async () => {
+  const B = "b".repeat(64);
+  // Playing, the play ended with the change: silent, on the clock's own.
+  const r = rig();
+  r.player.snapshot(snap(1, "ready"));
+  r.player.snapshot(snap(1, "running", 0));
+  r.setAccount(B);
+  r.plays.endOthers(B);
+  r.player.snapshot(snap(1, "running", 100));
+  assert.equal(r.cues.at(-1)?.url, null);
+  assert.deepEqual(r.player.line(), { text: "Signed out of Swedebeat", shape: "news" });
+  // The room window opened again after the change, and a class opened before it and started after it.
+  const closed = rig();
+  closed.player.snapshot(snap(1, "ready"));
+  closed.player.snapshot(snap(1, "running", 0));
+  closed.player.roomClosed(9);
+  closed.setAccount(B);
+  closed.setRoom(12);
+  const before = closed.cues.length;
+  closed.player.snapshot(snap(1, "running", 100));
+  assert.equal(closed.cues.length, before);
+  for (const complete of [true, false]) {
+    const ready = rig({ complete });
+    ready.player.snapshot(snap(1, "ready"));
+    ready.setAccount(B);
+    ready.settle("interrupted");
+    await ready.flush();
+    ready.advance(2 * RETRY_MS);
+    ready.player.snapshot(snap(1, "ready"));
+    assert.equal(ready.log.filter((l) => l.startsWith("download")).length, 1);
+    ready.player.snapshot(snap(1, "running", 0));
+    assert.equal(ready.cues.length, 0);
+  }
+  // The same account back (its pairing renewed): the class may use its mix.
+  const back = rig({ complete: true });
+  back.player.snapshot(snap(1, "ready"));
+  back.setAccount(null);
+  back.player.snapshot(snap(1, "ready"));
+  back.setAccount(A);
+  back.player.snapshot(snap(1, "running", 0));
+  assert.equal(back.cues.length, 1);
 });
 
 test("the class ends: the audio stops, the mix is kept from eviction, the line goes", () => {

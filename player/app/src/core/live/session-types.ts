@@ -14,6 +14,7 @@ import type { Drops } from "./drop-policy.ts";
 import type { HeldOver } from "./held-over.ts";
 import { NO_RIDERS } from "./riders-model.ts";
 import type { Riders } from "./riders-model.ts";
+import type { StartFacts } from "./start-policy.ts";
 
 /** What the host sends the server of its own accord (the session's operations). */
 export type HostOperation = MakeCode | Drop | DropRider | Lock | NewJoinCode | CancelCode;
@@ -62,8 +63,8 @@ export interface LiveModel {
 export type Credential = "ok" | "none" | "expired";
 
 export type LiveEvent =
-  | { readonly type: "start"; readonly run: string; readonly credential: Credential; readonly classOpen: boolean }
-  | { readonly type: "answer"; readonly request: number; readonly answer: StartAnswer }
+  | { readonly type: "start"; readonly run: string; readonly facts: StartFacts }
+  | { readonly type: "answer"; readonly request: number; readonly answer: StartAnswer | { readonly ok: false; readonly refusal: Refusal } }
   | { readonly type: "open"; readonly socket: number }
   | { readonly type: "message"; readonly socket: number; readonly message: HostInbound }
   /** `unsent`: what the lost connection's queue still held of what must not be lost (held-over.ts). */
@@ -75,6 +76,8 @@ export type LiveEvent =
   | { readonly type: "drop"; readonly slot: Slot }
   | { readonly type: "end" }
   | { readonly type: "class_changed" }
+  /** The pairing the session was started with is no longer this computer's (ADR 0002 section 8, "Revocation"). */
+  | { readonly type: "pairing_ended" }
   | { readonly type: "applied"; readonly slot: Slot; readonly action: CompanionAction; readonly deltaMs: number | null }
   /** The presenter's riders panel (ADR 0007 section 3): Remove, Lock joining, New code. */
   | { readonly type: "drop_rider"; readonly rider: string }

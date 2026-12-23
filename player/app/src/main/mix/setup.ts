@@ -42,9 +42,11 @@ export function setupMix(paired: PairingService, plays: Plays): MixSetup {
   });
   const s = service;
   // Unpairing, deleting the account and another account's id for the same token all end here: key,
-  // token, then the mixes, for every account.
+  // token, then the mixes, for every account. A new pairing, or an account learned, ends every other
+  // account the same way. What plays of another account's stops first, whatever becomes of the deletion.
   paired.watch((change) => {
-    if (change === "forgotten" || change === "replaced") void s.forgotten();
+    plays.endOthers(account());
+    void (change === "forgotten" || change === "replaced" ? s.forgotten() : s.accountKnown());
   });
   // Also what an older version kept under a key made from the email (main/sync/old-state.ts).
   s.sweep();

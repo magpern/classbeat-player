@@ -24,7 +24,7 @@ function rig(): { c: ReturnType<typeof createController>; log: string[]; answer:
   Object.assign(f, { loadPlaylist: (_id: string, done: (o: LoadOutcome) => void) => void (log.push("load"), pending.push(done)) });
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", WITH);
+  c.open("class.json", WITH, null);
   return { c, log, answer: (o) => pending[0](o), clock };
 }
 
@@ -124,14 +124,14 @@ function rigMany(): { c: ReturnType<typeof createController>; log: string[]; ans
   Object.assign(f, { loadPlaylist: (_id: string, done: (o: LoadOutcome) => void) => void (log.push("load"), pending.push(done)) });
   const clock = { t: 1000 };
   const c = createController(() => clock.t, f, f);
-  c.open("class.json", WITH);
+  c.open("class.json", WITH, null);
   return { c, log, answer: (n, o) => pending[n](o), clock };
 }
 
 test("two loads out: the first answer does not end the hold of the second", () => {
   const { c, log, answer } = rigMany();
   c.command({ type: "start" });
-  c.open("class-b.json", WITH);
+  c.open("class-b.json", WITH, null);
   c.command({ type: "start" });
   assert.deepEqual(log, ["load", "load"]);
   c.music("pause");
@@ -144,7 +144,7 @@ test("two loads out: the first answer does not end the hold of the second", () =
 test("two loads out, answered in the other order: the Pause still waits for both", () => {
   const { c, log, answer } = rigMany();
   c.command({ type: "start" });
-  c.open("class-b.json", WITH);
+  c.open("class-b.json", WITH, null);
   c.command({ type: "start" });
   c.music("pause");
   answer(1, "asked");
@@ -157,7 +157,7 @@ test("a repeated answer of an old load does not end the hold of a newer one", ()
   const { c, log, answer } = rigMany();
   c.command({ type: "start" });
   answer(0, "asked");
-  c.open("class-b.json", WITH);
+  c.open("class-b.json", WITH, null);
   c.command({ type: "start" });
   c.music("pause");
   answer(0, "asked");
@@ -223,7 +223,7 @@ test("through the controller: an old load expires while a younger one is inside 
   const { c, log, answer, clock } = rigMany();
   c.command({ type: "start" }); // load A at t = 1000, never answers
   clock.t += 2900;
-  c.open("class-b.json", WITH);
+  c.open("class-b.json", WITH, null);
   c.command({ type: "start" }); // load B at t = 3900
   clock.t += 101; // t = 4001: A is 3001 old, B is 101 old
   c.music("pause");

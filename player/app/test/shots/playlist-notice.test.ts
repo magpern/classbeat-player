@@ -33,7 +33,7 @@ function started(text: string, outcome: LoadOutcome, title: string | null, at = 
   // A follower with `setActive` (macOS-like) opens a class on the manual clock; one without follows.
   const g = manual ? Object.assign({ ...f }, { setActive: () => undefined }) : f;
   const c = createController(() => clock.t, g, g);
-  c.open("class.json", text);
+  c.open("class.json", text, null);
   c.command({ type: "start" });
   clock.t = 1500;
   if (title !== null) obs = { title, artist: title === s0.title ? s0.artist : "Someone", lengthMs: s0.length_ms, positionMs: 400, playing: true, at: 1500, seenAt: 1500 };

@@ -236,6 +236,44 @@ test("unpairing or deleting the account ends every account here, key then token 
   assert.deepEqual(r.vault.accounts(), []);
 });
 
+test("another account's pairing ends every account but its own; while the account is not known, nothing goes", async () => {
+  const cancelled: string[] = [];
+  const r = rig({ cancelDownloads: async (a) => void cancelled.push(a.slice(0, 1)) });
+  await r.service.signIn(TYPED);
+  r.vault.keys.add(ACCT);
+  r.vault.folders.add(ACCT);
+  r.vault.log.length = 0;
+  for (const same of [ACCT, null]) {
+    r.setAccount(same);
+    await r.service.accountKnown();
+  }
+  assert.deepEqual([r.vault.log, cancelled], [[], []]);
+  // Not even marked: nothing is deleted now (the next start does), but its downloads stop.
+  r.setAccount(OTHER);
+  r.vault.tokens.set(OTHER, "own");
+  r.vault.failStep = "markEnding";
+  await r.service.accountKnown();
+  assert.deepEqual([r.vault.log, cancelled], [["markEnding a"], ["a"]]);
+  r.vault.failStep = null;
+  r.vault.log.length = 0;
+  await r.service.accountKnown();
+  assert.deepEqual(r.vault.log, ["markEnding a", "clearKey a", "clearToken a", "removeFolder a", "clearEnding a"]);
+  assert.deepEqual([r.vault.accounts(), r.vault.tokens.get(OTHER)], [[OTHER], "own"]);
+  // Each step that fails leaves the mark, and the next start's sweep finishes it.
+  for (const step of ["clearKey", "clearToken", "removeFolder", "clearEnding"]) {
+    r.vault.tokens.set(ACCT, "t");
+    r.vault.keys.add(ACCT);
+    r.vault.folders.add(ACCT);
+    r.vault.failStep = step;
+    await r.service.accountKnown();
+    assert.equal(r.vault.isEnding(ACCT), true, step);
+    assert.equal(r.vault.loadToken(ACCT), null, step);
+    r.vault.failStep = null;
+    r.service.sweep();
+    assert.deepEqual(r.vault.accounts(), [OTHER], step);
+  }
+});
+
 test("at start, what other accounts left is deleted, and the folder of an account with no key", () => {
   const r = rig();
   r.vault.tokens.set(OTHER, "old");

@@ -12,6 +12,7 @@ import { CLOSE_ABNORMAL } from "../../core/live/session-model.ts";
 import type { Controller } from "../controller.ts";
 import { createBackendCall } from "../pairing/http.ts";
 import type { PairingService } from "../pairing/service.ts";
+import { credentialOf } from "../sync/link.ts";
 import { watchDisplays } from "./displays.ts";
 import { webSocketConnect } from "./live-socket.ts";
 import { createLiveService } from "./live-service.ts";
@@ -23,17 +24,23 @@ export function setupLive(controller: Controller, pairing: PairingService): Live
     runId: () => randomBytes(16).toString("base64url"),
     credential: () => {
       const c = pairing.credential();
-      return c === null ? null : { origin: c.record.origin, token: c.record.token, expired: c.expired };
+      return c === null ? null : { origin: c.record.origin, token: c.record.token, expired: c.expired, account: credentialOf(pairing)?.account ?? null };
     },
     call: createBackendCall(),
     connect: webSocketConnect(CLOSE_ABNORMAL),
     host: { read: () => controller.read(), apply: (cmd) => void controller.command(cmd) },
-    classOpen: () => controller.snapshot().doc !== null,
+    openClass: () => controller.openClass(),
     secondDisplay: () => screen.getAllDisplays().length > 1,
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
   // A display removed, or mirrored, may leave only one: the control code held then ends (#353, #381).
   watchDisplays(screen, () => live.displaysChanged());
+  // A session lives no longer than the device token it was started with (ADR 0002 section 8). The server
+  // ends it within 30 s of the token's end; here it ends at once, also when the server was not told. Every
+  // change but "identified" (the same token, its account learned) ends the pairing before.
+  pairing.watch((change) => {
+    if (change !== "identified") live.pairingEnded();
+  });
   return live;
 }

@@ -57,6 +57,31 @@ test("not paired, or no class open: nothing is asked and the panel says why", as
   assert.equal(r.requests.length, 0);
 });
 
+test("another account's class, or one while the account is not known: nothing is asked, and no screen offers it", async () => {
+  for (const account of ["bob", null]) {
+    const r = rig();
+    Object.assign(r, { owner: "ann", account });
+    assert.deepEqual([r.live.view().shown, r.live.view().canStart, r.live.riders().canTurnOn, r.live.roomView()], [false, false, false, { slot: "absent" }]);
+    const v = r.live.start();
+    assert.deepEqual([v.status, v.detail, v.canStart], ["Not started", "Open a class first", false]);
+    await r.advance(0);
+    assert.equal(r.requests.length, 0);
+  }
+});
+
+test("the account is asked again where the request is sent: changed by then, nothing goes out", async () => {
+  const r = rig();
+  r.owner = "ann";
+  let asked = 0;
+  // The first answer is the start's own; the token has become another account's by the second.
+  Object.defineProperty(r, "account", { get: () => (asked++ === 0 ? "ann" : "bob") });
+  r.live.start();
+  assert.ok(asked >= 2);
+  await r.advance(0);
+  assert.equal(r.requests.length, 0);
+  assert.equal(r.live.view().detail, "Open a class first");
+});
+
 test("the server unreachable or full: the panel says so and the class goes on", async () => {
   const r = rig();
   r.answer = { kind: "unreachable" };

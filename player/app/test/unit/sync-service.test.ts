@@ -4,7 +4,7 @@
 // again with the fault backoff, a cache shown to be no account's is wiped, and a wipe that leaves
 // files behind stays pending. No network at all, and nothing is logged.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -134,7 +134,7 @@ test("the pairing expires and another account pairs: the music files index is wi
   assert.deepEqual(logged, []);
 });
 
-test("every wipe of the cache calls onWipe first, whatever its cause, and a throwing hook does not stop the wipe", async () => {
+test("every wipe of the cache calls onWipe first, whatever its cause, and a hook that fails is tried again with the cache's wipe", async () => {
   let wipes = 0;
   const count = (): void => void (wipes += 1);
   // A cache of no account found at start.
@@ -154,15 +154,24 @@ test("every wipe of the cache calls onWipe first, whatever its cause, and a thro
   assert.equal(wipes, 2);
   assert.equal(existsSync(dir), false);
   sync?.stop();
-  // Another account's cache at start, with a hook that throws: the cache is wiped all the same.
+  // Another account's cache at start, with a hook that throws: every class goes all the same, and the
+  // mark that the wipe is not done stays, for the next try or the next start.
   annsCache();
   credential = credentialOf(BOB);
-  service(classCache(dir), () => {
+  let fails = true;
+  const hook = (): void => {
     wipes += 1;
-    throw new Error("index");
-  }).start();
-  assert.equal(wipes, 3);
-  assert.equal(existsSync(dir), false);
+    if (fails) throw new Error("index");
+  };
+  const b = service(classCache(dir), hook);
+  b.start();
+  assert.deepEqual([wipes, readdirSync(dir), b.view().wiping], [3, [WIPE_FILE], true]);
+  b.stop();
+  service(classCache(dir), hook).start();
+  assert.deepEqual([wipes, readdirSync(dir)], [4, [WIPE_FILE]]);
+  fails = false;
+  fireTimer();
+  assert.deepEqual([wipes, existsSync(dir), sync?.view().wiping], [5, false, false]);
   assert.deepEqual(logged, []);
 });
 

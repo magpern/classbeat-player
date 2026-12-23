@@ -114,9 +114,11 @@ export function createMixPlayer(d: MixPlayerDeps): MixPlayer {
     run.state = { kind: "manual", reason, since: d.now() };
   };
 
+  /** Signed in, as the account the mix was fetched for. */
+  const connected = (f: OpenDownload): boolean => d.view().state === "signed_in" && !f.lapsed();
   const decide = (f: OpenDownload): ReturnType<typeof modePolicy> => {
     const v = d.view();
-    return modePolicy({ musicSource: "swedebeat", hasMix: true, sourceAvailable: v.state !== "disabled", keychainUsable: v.keychainUsable, hasToken: v.state === "signed_in", readiness: f.readiness() });
+    return modePolicy({ musicSource: "swedebeat", hasMix: true, sourceAvailable: v.state !== "disabled", keychainUsable: v.keychainUsable, hasToken: connected(f), readiness: f.readiness() });
   };
   const begin = (classMs: number, running: boolean): void => {
     const room = d.roomId();
@@ -168,13 +170,13 @@ export function createMixPlayer(d: MixPlayerDeps): MixPlayer {
         return;
       }
       // Signed out (sign-out ends the account's play), or the play ended elsewhere: the audio has stopped.
-      if (run.play !== null && d.plays.live(run.play.id) === null) return fallBack(d.view().state === "signed_in" ? "not_checked" : "not_connected");
+      if (run.play !== null && d.plays.live(run.play.id) === null) return fallBack(connected(run.fetch) ? "not_checked" : "not_connected");
       const expected = run.base === null ? classMs : run.base.classMs + (run.base.running ? t - run.base.at : 0);
       run.base = { classMs, at: t, running };
       const jumped = Math.abs(classMs - expected) > JUMP_MS;
       if (run.play === null || run.play.webContentsId !== d.roomId()) {
-        // A new play (the room window opened again) only while the account holds its token.
-        if (d.view().state !== "signed_in") return fallBack("not_connected");
+        // A new play (the room window opened again) only while the account holds its token and is the one paired.
+        if (!connected(run.fetch)) return fallBack("not_connected");
         begin(classMs, running);
       } else if (status !== was || jumped || (!run.answered && t - run.cuedAt > UNANSWERED_MS)) send(playUrl(run.play.id), running, classMs);
     },

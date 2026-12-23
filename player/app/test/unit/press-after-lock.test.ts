@@ -18,7 +18,7 @@ function rig() {
   const gone = { value: false };
   const reader: MusicReader & MusicTransport = { kind: "fake", latest: () => self.obs, send: (a) => void sent.push(a), unavailable: () => gone.value };
   const c = createController(() => self.t, reader, reader);
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.command({ type: "follow" });
   const reading = (positionMs: number, playing = true, title = first.title): void => {
     self.obs = { title, artist: first.artist, lengthMs: first.length_ms, positionMs, playing, at: self.t, seenAt: self.t };

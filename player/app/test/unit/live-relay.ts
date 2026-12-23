@@ -44,6 +44,9 @@ export interface Rig {
   now(): number;
   secondDisplay: boolean;
   classOpen: boolean;
+  /** The account the open class is of (null: from a file), and the one the token is of (null: not known). */
+  owner: string | null;
+  account: string | null;
   answer: HttpAnswer;
   paired: boolean;
   /** The pairing's backend; set it to pair the computer again with another one. */
@@ -75,10 +78,12 @@ export function rig(): Rig {
   };
   const clearTimer = (h: unknown): void => void (timers = timers.filter((t) => t.id !== h));
   const controller = createController(() => now);
-  controller.open("class.json", readFileSync(converterExamples()[0], "utf8"));
+  controller.open("class.json", readFileSync(converterExamples()[0], "utf8"), null);
   const r: Rig = {
     secondDisplay: true,
     classOpen: true,
+    owner: null,
+    account: "ann",
     paired: true,
     origin: ORIGIN,
     logs: [],
@@ -115,7 +120,7 @@ export function rig(): Rig {
   (r as { live: LiveService }).live = createLiveService({
     now: () => now,
     runId: () => randomBytes(16).toString("base64url"),
-    credential: () => (r.paired ? { origin: r.origin, token: DEVICE_TOKEN, expired: false } : null),
+    credential: () => (r.paired ? { origin: r.origin, token: DEVICE_TOKEN, expired: false, account: r.account } : null),
     call: async (req) => {
       requests.push(req);
       const answer = r.answer;
@@ -144,7 +149,7 @@ export function rig(): Rig {
       };
     },
     host: { read: () => controller.read(), apply: (cmd) => void controller.command(cmd) },
-    classOpen: () => r.classOpen,
+    openClass: () => (r.classOpen ? { owner: r.owner } : null),
     secondDisplay: () => r.secondDisplay,
     setTimer,
     clearTimer,

@@ -120,7 +120,12 @@ function newRun(s: SyncState, account: string, full: boolean): Step {
 }
 
 function due(s: SyncState, c: Credential | null, now: number): Step {
-  if (s.run !== null || s.wipeAfterPin) return stay(s);
+  if (s.wipeAfterPin) return stay(s);
+  if (s.run !== null) {
+    // Another account's run ends here: what is stored for that account does not wait for its answer.
+    if (c === null || c.account === null || c.account === s.run.account) return stay(s);
+    s = { ...s, run: null, status: "unpaired" };
+  }
   // An unfinished wipe comes first, whoever is paired, or nobody.
   if (s.wipePending) return { state: s, effects: [{ do: "wipe" }] };
   // Then the cache is read: nothing is synced into a folder whose contents are not known.

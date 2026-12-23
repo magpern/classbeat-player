@@ -56,7 +56,7 @@ test("the real selection on this machine: nothing is constructed unless it has a
 
 test("with the manual reader the shell starts on the manual clock and music commands do nothing", () => {
   const c = createController(() => 0);
-  const snap = c.open("a.json", text);
+  const snap = c.open("a.json", text, null);
   assert.equal(snap.link?.available, false);
   assert.equal(snap.link?.state, "Manual");
   assert.equal(c.command({ type: "start" }).view?.status, "running");
@@ -70,7 +70,7 @@ test("the reader runs only when the instructor picks Follow, and stops on the ma
   const on = (): boolean => mac.active.at(-1) ?? false;
 
   assert.equal(on(), false, "nothing before a class is open");
-  const opened = c.open("a.json", text);
+  const opened = c.open("a.json", text, null);
   assert.equal(opened.link?.available, true);
   assert.equal(opened.link?.mode, "manual", "a class opens on the manual clock");
   assert.equal(on(), false);
@@ -88,7 +88,7 @@ test("the reader runs only when the instructor picks Follow, and stops on the ma
   assert.equal(on(), false);
   c.command({ type: "follow" });
   assert.equal(on(), true);
-  c.open("b.json", text);
+  c.open("b.json", text, null);
   assert.equal(on(), false, "a newly opened class is on the manual clock again");
   c.command({ type: "follow" });
   c.stop();
@@ -99,7 +99,7 @@ test("music commands reach the music app only while following", () => {
   const mac = fakeMac();
   const c = createController(() => 0, mac, mac);
   c.music("play");
-  c.open("a.json", text);
+  c.open("a.json", text, null);
   c.music("play");
   assert.deepEqual(mac.sent, []);
   c.command({ type: "follow" });
