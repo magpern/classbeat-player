@@ -1,5 +1,6 @@
-// Fixture for lost-results.test.ts: a test file that leaves a timer running after its tests.
+// Fixture for lost-results.test.ts: a test file that leaves a timer running after its tests. The
+// timer ends by itself after 5 s, so the stuck process this leaves behind does not outlive the test.
 import { test } from 'node:test';
-import { setInterval } from 'node:timers';
+import { setTimeout } from 'node:timers';
 test('passes', () => {});
-setInterval(() => {}, 1000);
+setTimeout(() => {}, 5000);

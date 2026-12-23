@@ -48,10 +48,7 @@ test('a failed test counts as reported: the failure itself fails the run elsewhe
 });
 
 test('a file that registered no test is named, even though the runner started it', () => {
-  const t = new LostResults();
-  t.seen(FILE);
-  t.add(fileEntry);
-  t.add(ev('test:pass', 'test/unit/a.test.ts'));
+  const t = tally([fileEntry, ev('test:dequeue', 'test/unit/a.test.ts'), ev('test:pass', 'test/unit/a.test.ts')]);
   assert.deepEqual(t.problems(), [`${FILE}: no test was registered or reported`]);
 });
 
@@ -60,18 +57,40 @@ test('the label function lets the reporter show a short path', () => {
   assert.deepEqual(t.problems(() => 'a.test.ts'), ['a.test.ts: 1 tests registered, 0 reported']);
 });
 
-function run(args: string[], fixture: string) {
+const dequeued = ev('test:dequeue', 'test/unit/a.test.ts');
+const ended = ev('test:complete', 'test/unit/a.test.ts');
+
+test('a file that reported every test but has not ended after the quiet time is stuck, named', () => {
+  const t = new LostResults();
+  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a'), ev('test:pass', 'a')]) t.add(e, 1000);
+  assert.deepEqual(t.stuck(1000 + 59_999, 60_000), []);
+  assert.deepEqual(t.stuck(1000 + 60_000, 60_000, () => 'a.test.ts'), [
+    'a.test.ts: every test reported, but the file did not end within 60 s; a timer, socket or process its tests left open keeps it alive',
+  ]);
+});
+
+test('a file still running a test, one that has ended, and one not yet started are never stuck', () => {
+  const running = new LostResults();
+  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a')]) running.add(e, 0);
+  const done = new LostResults();
+  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a'), ev('test:pass', 'a'), ended]) done.add(e, 0);
+  const queued = new LostResults();
+  queued.add(fileEntry, 0);
+  for (const t of [running, done, queued]) assert.deepEqual(t.stuck(10 ** 9, 60_000), []);
+});
+
+function run(args: string[], fixture: string, extraEnv: Record<string, string> = {}) {
   const reporters = [
     '--test-reporter=spec', '--test-reporter-destination=stdout',
     '--test-reporter=./test/lost-results-reporter.ts', '--test-reporter-destination=stderr',
   ];
   // This file itself runs under the test runner; a nested runner must not take it for its parent.
-  const env = { ...process.env };
+  const env = { ...process.env, ...extraEnv };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(
     process.execPath,
     ['--import', 'tsx', '--test', ...reporters, ...args, `test/fixtures/lost-results/${fixture}`],
-    { cwd: appDir, encoding: 'utf8', env },
+    { cwd: appDir, encoding: 'utf8', env, timeout: 30_000 },
   );
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -102,11 +121,11 @@ test('a run cut short by --test-force-exit is never silent: fewer reported tests
   }
 });
 
-test('a file that leaves a timer running fails at the test timeout, named, with no flag to hide it', () => {
-  const r = run(['--test-timeout=1500'], 'leaks.mjs');
+test('a file that leaves a timer running ends the run, named, instead of hanging it', () => {
+  const r = run([], 'leaks.mjs', { LOST_RESULTS_QUIET_MS: '800' });
   assert.equal(r.code, 1);
-  assert.match(r.out, /leaks\.mjs/);
-  assert.match(r.out, /timed out after 1500ms/);
+  assert.match(r.err, /STUCK TEST FILE/);
+  assert.match(r.err, /test\/fixtures\/lost-results\/leaks\.mjs: every test reported, but the file did not end/);
 });
 
 test('the test scripts do not force the process to exit, and both carry the check', () => {
