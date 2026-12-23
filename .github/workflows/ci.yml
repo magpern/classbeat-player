@@ -113,6 +113,7 @@ jobs:
           node --test scripts/test-tool-versions.mjs
           node --test scripts/test-verification-metadata.mjs
           node --test scripts/test-node-parts.mjs
+          node --test scripts/test-scene-parts.mjs
           bash scripts/test-check-gradle-checksums.sh
           bash scripts/test-worktree.sh
           bash scripts/test-node-packages.sh
@@ -194,17 +195,24 @@ jobs:
           retention-days: 14
 
   # The scene renderer's browser shots (`npm run test:shots`, #644): headless Chrome through SwiftShader
-  # on the built demo, about 40 minutes, so it runs beside node-packages instead of inside it. Runs when
+  # on the built demo, slow, so it runs beside node-packages instead of inside it. Runs when
   # player/scene/, the tokens and fonts the demo copies in, or the workflow change (scene_shots in
   # scripts/detect-changes.sh). `ci` fails when it did not succeed while scene_shots is true, so a shot
   # that fails, is cancelled or is skipped cannot merge. The runner's own Chrome is used (CHROME_PATH
   # overrides), so there is no browser to download or cache; npm packages are cached by setup-node.
-  # The shots are one sequential script that shares one page, so they are not sharded here.
+  # Runs in parts side by side (#1246; scripts/scene-parts.mjs names them and their stages of tools/shots.ts,
+  # and each part fails if a stage is in no part or in two, or if this matrix has another number of jobs). Every
+  # part builds the demo once. A matrix succeeds only when every part did. A new part must be named there and here.
   scene-shots:
     needs: changes
     if: needs.changes.outputs.scene_shots == 'true'
+    name: scene-shots (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pictures, flash, steady, shared-1-cut, shared-1-sway-sweep]
     defaults:
       run:
         working-directory: player/scene/render
@@ -216,23 +224,30 @@ jobs:
           cache: npm
           cache-dependency-path: player/scene/render/package-lock.json
       - run: npm ci
-      # The run takes 43 to 71 minutes on recent green jobs (#1104), so the step gets 100 and the job 120: a slow green run is never
+      # The limits are those of the run in one job (#1104), far above what a part takes: a slow green run is never
       # killed. A real stall is caught long before either by the progress watchdog in tools/shots.ts (10 minutes with nothing finished).
       - name: Scene shots and frame log
         timeout-minutes: 100
-        run: npm run test:shots
+        env:
+          PART: ${{ matrix.part }}
+          JOB_TOTAL: ${{ strategy.job-total }}
+        run: |
+          stages="$(node ../../../scripts/scene-parts.mjs stages "$PART" "$JOB_TOTAL")"
+          # One argument for each stage name.
+          npm run test:shots -- $stages
       # The PNGs go to screenshots/ and the frame log to artifacts/ (#544). Only those files are named,
       # so no env file, token or other output can be swept in. always() keeps the failing shots on red runs.
+      # Only the part `pictures` writes them, so only it fails when there are none.
       - name: Keep the scene screenshots and frame log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: scene-screenshots
+          name: scene-screenshots-${{ matrix.part }}
           path: |
             player/scene/render/screenshots/*.png
             player/scene/render/artifacts/frame-log-browser.csv
             player/scene/render/artifacts/frame-log-browser.json
-          if-no-files-found: error
+          if-no-files-found: ${{ matrix.part == 'pictures' && 'error' || 'ignore' }}
           retention-days: 14
 
   # The desktop app on the three systems it ships for (plan section 12, PL4): lint, types, unit
@@ -802,7 +817,8 @@ jobs:
             echo "web changed but web-specs is '$WEB_SPECS'" >&2
             exit 1
           fi
-      # The same for the scene shots (#644): a scene change with no passing shot run cannot be merged.
+      # The same for the scene shots (#644): a scene change with no passing shot run cannot be merged. As above, the
+      # result of their matrix is success only when every part succeeded (#1246).
       - name: Fail if the scene shots did not run when the scene changed
         env:
           SHOTS_CHANGED: ${{ needs.changes.outputs.scene_shots }}

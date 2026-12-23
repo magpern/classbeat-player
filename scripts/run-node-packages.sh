@@ -8,10 +8,10 @@
 # that step and no test starts. `test` is `npm test` without the install. `all` (default) does both.
 #
 # One package is split (#644): player/scene/render's `npm test` ends with `test:shots`, which takes
-# about 40 minutes in headless Chrome. Here it runs the rest of `npm test` (lint, typecheck, test:unit);
-# the CI job `scene-shots` runs `npm run test:shots` and the `ci` gate requires it whenever the scene
-# changes. The split holds only while the package's `test` script is exactly SCENE_TEST below; any
-# other value fails the run, so a step added to it cannot go unrun.
+# a long time in headless Chrome. Here it runs the rest of `npm test` (lint, typecheck, test:unit);
+# the CI job `scene-shots` runs `npm run test:shots`, in parts (scripts/scene-parts.mjs), and the `ci` gate
+# requires every part whenever the scene changes. The split holds only while the package's `test` script is
+# exactly SCENE_TEST below; any other value fails the run, so a step added to it cannot go unrun.
 #
 # CI also runs `test` in parts side by side (#1210; scripts/node-parts.mjs names them): `rest` is every package,
 # but of player/app not its browser shots; `shots-1of2` and `shots-2of2` are those shots, half the files each.
