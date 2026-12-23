@@ -1,5 +1,5 @@
-// Which addresses the phone app's own Kotlin holds, and that it follows no redirect (ADR 0011 §3 and §8): every line
-// that writes an address or names a redirect, by file and in order, and what turns the build's origin into the one
+// Which addresses the phone app's own Kotlin holds, that it follows no redirect, and how it puts a page in a web view
+// (ADR 0011 §3 and §8): every line that writes an address, names a redirect or loads a page, by file and in order, and what turns the build's origin into the one
 // that is called. How MainActivity hands that origin on is in kotlin-process.ts.
 import { join } from "node:path";
 import { kotlinSource } from "./kotlin-lex.ts";
@@ -9,7 +9,10 @@ import { BACKEND_TRANSPORT, type Check, type KtMutation, KT_BACKEND, MAIN_ACTIVI
 const APP = KT_BACKEND.slice(0, -1);
 const ORIGIN_POLICY = join(...APP, "policy", "OriginPolicy.kt");
 const NAVIGATION = join(...APP, "policy", "NavigationPolicy.kt");
+const RECORD = join(...APP, "pairing", "PairingRecord.kt");
 const CONTRACT = join(...KT_BACKEND, "TransportContract.kt");
+const MODES = join(...APP, "mode", "ModeController.kt");
+const ROOM = join(...APP, "mode", "RoomPresentation.kt");
 const CALLS = join(...KT_BACKEND, "Calls.kt");
 
 /** The lines of a file, with only its real comments out, so that the "//" of an address cuts none. */
@@ -46,6 +49,20 @@ export const REDIRECTS: ReadonlyMap<string, readonly string[]> = new Map([
   [BACKEND_TRANSPORT, ["conn.instanceFollowRedirects = TransportContract.FOLLOWS_REDIRECTS"]],
   [CONTRACT, ["const val FOLLOWS_REDIRECTS = false"]],
 ]);
+/** What puts a page, a script or a message in a web view: only one of the app's own pages, by its path. */
+const LOADS = /loadUrl|loadData|postUrl|WebMessage|(?<!remove)JavascriptInterface|DocumentStart/i;
+export const LOADED: ReadonlyMap<string, readonly string[]> = new Map([
+  [MODES, ["override fun load(path: String) = webView.loadUrl(NavigationPolicy.APP_ORIGIN + path)"]],
+  [ROOM, ["view.loadUrl(NavigationPolicy.APP_ORIGIN + page)", "web?.loadUrl(NavigationPolicy.APP_ORIGIN + page)"]],
+]);
+/** The one function that reads the build's origin, and each place that calls it. */
+const READER = "fun parseBackendOrigin(raw: String?, allowLoopbackHttp: Boolean): String? {";
+export const READERS: ReadonlyMap<string, readonly string[]> = new Map([
+  [MAIN_ACTIVITY, ["val origin = OriginPolicy.parseBackendOrigin(BuildConfig.BACKEND_ORIGIN, BuildConfig.DEBUG)"]],
+  [ORIGIN_POLICY, [READER]],
+  [RECORD, ['if (raw["v"] != 1.0 || OriginPolicy.parseBackendOrigin(origin, allowLoopbackHttp) != origin) return null']],
+  [RIDER_HANDSHAKE, ["if (!origin.startsWith(SCHEME) || OriginPolicy.parseBackendOrigin(origin, false) != origin) return null"]],
+]);
 const otherLines =
   (re: RegExp, listed: ReadonlyMap<string, readonly string[]>): Check =>
   (path, text) =>
@@ -56,7 +73,7 @@ const FROM_THE_BUILD: ReadonlyMap<string, readonly string[]> = new Map([
   [
     ORIGIN_POLICY,
     [
-      "fun parseBackendOrigin(raw: String?, allowLoopbackHttp: Boolean): String? {",
+      READER,
       'val text = raw?.trim()?.removeSuffix("/") ?: return null',
       "val m = ORIGIN.matchEntire(text) ?: return null",
       "val (scheme, host, port) = m.destructured",
@@ -89,10 +106,14 @@ const madeOtherwise: Check = (path, text) => {
 const WRITTEN = "an address that is not listed";
 const FOLLOWED = "a redirect followed";
 const MADE = "an origin that is not the build's";
+const SHOWN = "a page put in a web view";
+const READ = "another reader of the origin";
 export const ADDRESS_CHECKS: ReadonlyMap<string, Check> = new Map([
   [WRITTEN, otherLines(ADDRESS, ADDRESSES)],
   [FOLLOWED, otherLines(/redirect/i, REDIRECTS)],
   [MADE, madeOtherwise],
+  [SHOWN, otherLines(LOADS, LOADED)],
+  [READ, otherLines(/parseBackendOrigin/, READERS)],
 ]);
 
 const row = (check: string, path: string, from: string, to: string, hiddenFromCode = false): KtMutation => [check, path, from, to, hiddenFromCode];
@@ -121,4 +142,12 @@ export const ADDRESS_MUTATIONS: readonly KtMutation[] = [
   row(MADE, ORIGIN_POLICY, "removeSuffix(\"/\")", "removeSuffix(\"/\")?.replace(A, B)"),
   row(MADE, CONTRACT, "return request.origin + request.path", "return OTHER + request.path"),
   row(MADE, CONTRACT, "request.origin != buildOrigin || ", ""),
+  ...["webView.loadUrl(address)", "webView.loadUrl(address, headers)", "webView\n  .loadUrl(address)", "webView::loadUrl", 'webView.loadData(text, "text/html", null)', 'webView.loadDataWithBaseURL(address, text, "text/html", null, null)', "webView.postUrl(address, b)",
+    "webView.postWebMessage(message, target)", "WebViewCompat.postWebMessage(webView, message, target)", 'WebViewCompat.addWebMessageListener(webView, "x", rules, listener)', "webView.createWebMessageChannel()", 'webView.addJavascriptInterface(o, "x")', "WebViewCompat.addDocumentStartJavaScript(webView, script, rules)",
+  ].flatMap((f) => [row(SHOWN, MAIN_ACTIVITY, W, `${W}; ${f}`), row(SHOWN, ROOM, "view.loadUrl(NavigationPolicy.APP_ORIGIN + page)", `view.loadUrl(NavigationPolicy.APP_ORIGIN + page); ${f}`)]),
+  row(SHOWN, MODES, "webView.loadUrl(NavigationPolicy.APP_ORIGIN + path)", "webView.loadUrl(path)"),
+  row(SHOWN, ROOM, "web?.loadUrl(NavigationPolicy.APP_ORIGIN + page)", "web?.loadUrl(page)"),
+  ...["fun parseBackendOrigin(raw: String, allowLoopbackHttp: Boolean): String? = OTHER", "fun\n  parseBackendOrigin(raw: String): String? = OTHER", "val parseBackendOrigin = other"].map((f) => row(READ, ORIGIN_POLICY, "private const val MAX_PAGE = 200", `private const val MAX_PAGE = 200\n    ${f}`)),
+  row(READ, CALLS, C, `${C}\n    fun OriginPolicy.parseBackendOrigin(raw: String, b: Boolean): String? = OTHER`),
+  row(READ, MAIN_ACTIVITY, "import android.os.Bundle", "import android.os.Bundle\nimport org.classbeat.player.other as parseBackendOrigin"),
 ];

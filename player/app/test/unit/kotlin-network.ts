@@ -90,7 +90,7 @@ export const namesSocket: Check = (path, text, views = ktViews) =>
 // Ways round a check by name: another program, native code, a class looked up by its name, and a
 // channel or a file system got from another object, which needs no import. The tests start the JDK's
 // keytool and look plugins up by name; the app does neither.
-const ROUND = /(?<!Notification)Channel\b|FileSystem|\bprovider\s*\(|ProcessBuilder\b|\bgetRuntime\b|\bloadLibrary\b|\bSystem\s*\.\s*load\b|\bforName\b|\bloadClass\b|\bdefineClass\b|ClassLoader\b/i;
+const ROUND = /(?<!Notification)Channel\b|FileSystem|\bprovider\s*\(|::\s*provider\b|ProcessBuilder\b|\bgetRuntime\b|\bloadLibrary\b|\bSystem\s*\.\s*load\b|\bforName\b|\bloadClass\b|\bdefineClass\b|ClassLoader\b/i;
 export const goesRound: Check = (path, text, views = ktViews) => path.startsWith(join("android", "app", "src", "main")) && views(text).some((v) => ROUND.test(v));
 
 const NAVIGATION = join(...MAIN, "policy", "NavigationPolicy.kt");
@@ -147,6 +147,7 @@ export const NETWORK_MUTATIONS: readonly KtMutation[] = [
   [ROUNDS, MAIN_ACTIVITY, W, after("val f = path.getFileSystem()"), false],
   [ROUNDS, MAIN_ACTIVITY, W, after("val c = system.provider().newByteChannel(path, options)"), false],
   [ROUNDS, MAIN_ACTIVITY, W, after("val p = system . provider ()"), false],
+  [ROUNDS, MAIN_ACTIVITY, W, after("val p = system::provider"), false],
   [ROUNDS, MAIN_ACTIVITY, W, after("val c = java.io.FileOutputStream(f).channel"), false],
   [ROUNDS, MAIN_ACTIVITY, W, after("val c = java.io.RandomAccessFile(f, m).getChannel()"), false],
 ];

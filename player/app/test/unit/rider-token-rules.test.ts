@@ -37,7 +37,7 @@ const HELD = [
 const holdsOtherwise: Check = (path, text) => path === SESSION && JSON.stringify(lines(text, /token|\bt\b/i)) !== JSON.stringify(HELD);
 
 /** What puts a text in an exception or in a thread's name; a `catch` is none of it. */
-const SAYS = /(?<!")\berror\b|\bTODO\b|\bthrow\b|\brequire|\bcheck|\bassert|(?:Exception|Error|Throwable)\s*\(|::\s*\w*(?:Exception|Error|Throwable)\b|\bThread\b|\bthread\b|\bname\b|\bsetName\b|ncaught/;
+const SAYS = /(?<!")\berror\b|\bTODO\b|\bthrow\b|\brequire|\bcheck|\bassert|(?:Exception|Error|Throwable)\s*\(|::\s*\w*(?:Exception|Error|Throwable)\b|\bThread(?:Group)?\b|\bTimer\b|\bthread\b|\bname\b|\bsetName\b|ncaught/;
 const SAID: ReadonlyMap<string, readonly string[]> = new Map([
   [FRAMES, ['require(mask.size == 4 && payload.size <= 0xffff) { "not a frame this client sends" }']],
   // The first is a header's name.
@@ -62,7 +62,7 @@ const PLACES = [
 const FORMS = [
   "error(t)", "kotlin.error(t)", "`error`(t)", "t.let(::error)", "TODO(t)", "throw IllegalStateException(t)", 'throw Exception("x $t")', "throw cause", "throw\n  AssertionError(t)", "val e = RuntimeException(t)",
   "val e = Throwable (t)", "t.let(::IllegalStateException)", "class Gone(t: String) : Exception(t)", "require(a) { t }", "requireNotNull(a) { t }", "check(a) { t }", "checkNotNull(a) { t }", "assert(a) { t }",
-  "Thread.currentThread().name = t", "Thread.currentThread().setName(t)", "with(it) { name = t }", "Thread(r, t).start()", "thread(name = t) { }", "Thread.setDefaultUncaughtExceptionHandler(h)",
+  "Thread.currentThread().name = t", "Thread.currentThread().setName(t)", "with(it) { name = t }", "Thread(r, t).start()", "ThreadGroup(t)", "java.util.Timer(t)", "thread(name = t) { }", "Thread.setDefaultUncaughtExceptionHandler(h)",
 ];
 const row = (check: string, path: string, from: string, to: string): KtMutation => [check, path, from, to, false];
 const MUTATIONS: readonly KtMutation[] = [
