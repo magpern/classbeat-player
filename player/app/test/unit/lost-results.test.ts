@@ -66,23 +66,35 @@ test('the label function lets the reporter show a short path', () => {
 const dequeued = ev('test:dequeue', 'test/unit/a.test.ts');
 const ended = ev('test:complete', 'test/unit/a.test.ts');
 
-test('a file that reported every test but has not ended after the quiet time is stuck, named', () => {
-  const t = new LostResults();
-  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a'), ev('test:pass', 'a')]) t.add(e, 1000);
-  assert.deepEqual(t.stuck(1000 + 59_999, 60_000), []);
-  assert.deepEqual(t.stuck(1000 + 60_000, 60_000, () => 'a.test.ts'), [
-    'a.test.ts: every test reported, but the file did not end within 60 s; a timer, socket or process its tests left open keeps it alive',
+test('a suite alone is not a test; a suite skipped on purpose counts', () => {
+  const suite = (skip?: boolean): RunEvent => ({
+    type: 'test:pass',
+    data: { file: FILE, name: 'd', nesting: 0, details: { type: 'suite' }, skip },
+  });
+  assert.deepEqual(tally([fileEntry, ev('test:enqueue', 'd'), suite()]).problems(), [
+    `${FILE}: no test was registered or reported`,
   ]);
+  assert.deepEqual(tally([fileEntry, ev('test:enqueue', 'd'), suite(true)]).problems(), []);
 });
 
-test('a file still running a test, one that has ended, and one not yet started are never stuck', () => {
-  const running = new LostResults();
-  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a')]) running.add(e, 0);
+test('more results than registrations is not a loss; a filtered run may leave a file empty', () => {
+  const extra = [fileEntry, ev('test:enqueue', 'd'), ev('test:fail', 'one', 1), ev('test:fail', 'd')];
+  assert.deepEqual(tally(extra).problems(), []);
+  const none = tally([fileEntry]);
+  assert.deepEqual(none.problems(undefined, true), []);
+  assert.equal(none.problems().length, 1);
+});
+
+test('a file is named as quiet only while it is open and silent, whatever its counts', () => {
+  const open = new LostResults();
+  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a')]) open.add(e, 1000);
+  assert.deepEqual(open.quiet(1000 + 59_999, 60_000), []);
+  assert.deepEqual(open.quiet(1000 + 60_000, 60_000, () => 'a.test.ts'), ['a.test.ts']);
   const done = new LostResults();
-  for (const e of [fileEntry, dequeued, ev('test:enqueue', 'a'), ev('test:pass', 'a'), ended]) done.add(e, 0);
+  for (const e of [fileEntry, dequeued, ev('test:pass', 'a'), ended]) done.add(e, 0);
   const queued = new LostResults();
   queued.add(fileEntry, 0);
-  for (const t of [running, done, queued]) assert.deepEqual(t.stuck(10 ** 9, 60_000), []);
+  for (const t of [done, queued]) assert.deepEqual(t.quiet(10 ** 9, 60_000), []);
 });
 
 function run(args: string[], fixture: string, extraEnv: Record<string, string> = {}) {
@@ -127,11 +139,44 @@ test('a run cut short by --test-force-exit is never silent: fewer reported tests
   }
 });
 
-test('a file that leaves a timer running ends the run, named, instead of hanging it', () => {
+test('a file that leaves a timer running is named while the run waits for it, and nothing is stopped', () => {
+  const started = Date.now();
   const r = run([], 'leaks.mjs', { LOST_RESULTS_QUIET_MS: '800' });
+  assert.equal(r.code, 0, 'the line does not change the exit code');
+  assert.match(r.err, /^Still running, nothing reported for 0\.8 s: test\/fixtures\/lost-results\/leaks\.mjs$/m);
+  assert.ok((r.err.match(/Still running/g)?.length ?? 0) >= 2, 'it is said again');
+  // The runner waited for the file to end by itself: no process was left behind.
+  assert.ok(Date.now() - started >= 4000);
+});
+
+test('a healthy file busy for longer than the quiet time passes', () => {
+  const r = run([], 'busy.mjs', { LOST_RESULTS_QUIET_MS: '500' });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /pass 4/);
+  assert.doesNotMatch(r.err, /LOST/);
+});
+
+test('a run filtered by name or to `only` does not fail a file with nothing to run', () => {
+  for (const flag of ['--test-name-pattern=no-such-test', '--test-only', '--test-skip-pattern=.']) {
+    const r = run([flag], 'named.mjs');
+    assert.equal(r.code, 0, `${flag}: ${r.err}`);
+    assert.equal(r.err, '', flag);
+  }
+});
+
+test('a file with only an empty describe fails as a file with no tests; a skipped suite does not', () => {
+  const empty = run([], 'empty-suite.mjs');
+  assert.equal(empty.code, 1);
+  assert.match(empty.err, /empty-suite\.mjs: no test was registered or reported/);
+  const skipped = run([], 'skipped-suite.mjs');
+  assert.equal(skipped.code, 0, skipped.err);
+});
+
+test("a failing suite before() fails the run with the runner's own message and no false count", () => {
+  const r = run([], 'before-fails.mjs');
   assert.equal(r.code, 1);
-  assert.match(r.err, /STUCK TEST FILE/);
-  assert.match(r.err, /test\/fixtures\/lost-results\/leaks\.mjs: every test reported, but the file did not end/);
+  assert.match(r.out, /the hook failed/);
+  assert.equal(r.err, '');
 });
 
 test('the test scripts do not force the process to exit, and both carry the check', () => {

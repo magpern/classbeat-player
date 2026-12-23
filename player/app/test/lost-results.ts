@@ -1,19 +1,28 @@
 // The lost-result check, pure: it counts, per test file, the tests the runner saw registered
 // against the results it saw reported, and says which file is short. A test file that reports
-// nothing, or fewer results than it registered, is a failure of the run (issue #1163): a result
-// lost on the way to the report must never pass silently. It also names a file that has reported
-// every test it registered and still has not ended: a timer or socket its tests left open, which
-// the runner no longer hides now that nothing forces the process to exit. No I/O here; the
+// no test, or fewer results than it registered, is a failure of the run (issue #1163): a result
+// lost on the way to the report must never pass silently. It also says which files are still open
+// and have reported nothing for a while, for a line in the log: silence alone proves nothing (a
+// synchronous test reports nothing until it yields), so it is never a failure. No I/O here; the
 // reporter feeds it events and the clock.
 
 export interface RunEvent {
   type: string;
-  data?: { file?: string; name?: string; nesting?: number };
+  data?: {
+    file?: string;
+    name?: string;
+    nesting?: number;
+    type?: string;
+    skip?: boolean | string;
+    details?: { type?: string };
+  };
 }
 
 interface FileCount {
   registered: number;
   reported: number;
+  /** A result for a test (not a suite), or a suite skipped on purpose. */
+  hasTest: boolean;
   started: boolean;
   ended: boolean;
   lastEventAt: number;
@@ -37,7 +46,7 @@ export class LostResults {
   private entry(file: string, now: number): FileCount {
     let count = this.files.get(file);
     if (count === undefined) {
-      count = { registered: 0, reported: 0, started: false, ended: false, lastEventAt: now };
+      count = { registered: 0, reported: 0, hasTest: false, started: false, ended: false, lastEventAt: now };
       this.files.set(file, count);
     }
     return count;
@@ -55,31 +64,36 @@ export class LostResults {
       return;
     }
     if (event.type === 'test:enqueue') count.registered += 1;
-    else if (event.type === 'test:pass' || event.type === 'test:fail') count.reported += 1;
+    else if (event.type === 'test:pass' || event.type === 'test:fail') {
+      count.reported += 1;
+      const suite = (data.details?.type ?? data.type) === 'suite';
+      if (!suite || (data.skip !== undefined && data.skip !== false)) count.hasTest = true;
+    }
   }
 
-  /** One line per file that is short: no tests at all, or fewer results than registered tests. */
-  problems(label: (file: string) => string = (file) => file): string[] {
+  /**
+   * One line per file that is short: fewer results than registered tests, or no test at all. More
+   * results than registrations is not a loss (a failing suite hook reports tests that never
+   * registered, and fails the run itself). A filtered run may leave a file with no test to run.
+   */
+  problems(label: (file: string) => string = (file) => file, filtered = false): string[] {
     const lines: string[] = [];
-    for (const [file, { registered, reported }] of this.files) {
-      if (registered === 0) lines.push(`${label(file)}: no test was registered or reported`);
-      else if (reported !== registered) {
+    for (const [file, { registered, reported, hasTest }] of this.files) {
+      if (reported < registered) {
         lines.push(`${label(file)}: ${registered} tests registered, ${reported} reported`);
+      } else if (!hasTest && !filtered) {
+        lines.push(`${label(file)}: no test was registered or reported`);
       }
     }
     return lines;
   }
 
-  /**
-   * Files that started, have reported every test they registered, and have said nothing for
-   * `quietMs` without ending: something their tests left open keeps the process alive.
-   */
-  stuck(now: number, quietMs: number, label: (file: string) => string = (file) => file): string[] {
-    const lines: string[] = [];
+  /** Files that started, have not ended, and have had nothing reported for `quietMs`. */
+  quiet(now: number, quietMs: number, label: (file: string) => string = (file) => file): string[] {
+    const open: string[] = [];
     for (const [file, c] of this.files) {
-      if (!c.started || c.ended || c.reported !== c.registered || now - c.lastEventAt < quietMs) continue;
-      lines.push(`${label(file)}: every test reported, but the file did not end within ${quietMs / 1000} s; a timer, socket or process its tests left open keeps it alive`);
+      if (c.started && !c.ended && now - c.lastEventAt >= quietMs) open.push(label(file));
     }
-    return lines;
+    return open;
   }
 }
