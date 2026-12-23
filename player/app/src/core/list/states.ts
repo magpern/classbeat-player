@@ -6,6 +6,7 @@ import { clockText } from "../format.ts";
 import { NOTICE_TEXT } from "../pairing/view.ts";
 import type { PairingView } from "../pairing/view.ts";
 import { SYNC_EVERY_MS } from "../sync/backoff-policy.ts";
+import type { LastSync } from "./last-result.ts";
 import type { ListView } from "./view.ts";
 
 export type Marker = "ok" | "work" | "away";
@@ -28,6 +29,10 @@ export interface StatusLine {
   readonly marker: Marker;
   readonly text: string;
   readonly detail: string | null;
+  /** Another detail whose height this line's detail keeps as well, so that a sync moves nothing. */
+  readonly holds?: string;
+  /** The line keeps its place and shows nothing; a screen reader skips it. */
+  readonly blank?: true;
 }
 /** A white plate with black text: the states that need the instructor. */
 export interface Plate {
@@ -72,10 +77,10 @@ export interface Say {
 export const INCOMPLETE = "List incomplete";
 /** A write to the disk failed: the sync tries again by itself (core/sync/sync-model.ts). The same with and without a class listed. */
 export const UNSAVED_DETAIL = "The classes could not be saved on this computer. Trying again later.";
-const INCOMPLETE_ROWS = "Not every class could be loaded. The classes shown still play.";
-/** The status line and the second line, as they read with at least one row listed. */
-const INCOMPLETE_LINE: StatusLine = { marker: "away", text: INCOMPLETE, detail: INCOMPLETE_ROWS };
-const INCOMPLETE_SAY = `${INCOMPLETE}. Not every class could be loaded.`;
+const INCOMPLETE_ROWS = "Not every class could be loaded.";
+/** "The classes shown still play." and the like, only when every listed row can be started ("Classes that still play"). */
+const stillPlay = (all: boolean, words: string): string => (all ? ` ${words}` : "");
+const INCOMPLETE_SAY = `${INCOMPLETE}. ${INCOMPLETE_ROWS}`;
 
 export const LASTING_HEADLINE = "The saved classes cannot be reached";
 export const LASTING_TEXT = "They are still on this computer, but the player cannot reach them. Restart the app; if it keeps happening, reinstall it.";
@@ -115,9 +120,16 @@ function notPaired(message: string | null): Head {
   return { status: null, plate: plate(message, removed ? "The classes saved here were removed." : null), counted: false, second: null, say: null, panel: panel("revoked", "Pair this computer to get your classes", { text: "You can still open a class file from disk.", buttons: [PAIR] }) };
 }
 
+/** The listed rows: none, or some, and whether every one of them can be started (a class that needs a newer player cannot). */
+interface Listed {
+  readonly shown: boolean;
+  readonly all: boolean;
+}
+const listedOf = (rows: ListView["rows"]): Listed => ({ shown: rows.length > 0, all: rows.every((r) => r.source !== "unknown") });
+
 /** The plate that ran out: the sentence about saved classes only where a class is listed ("A pairing that ran out"). */
-function expiredDetail(shown: boolean, incomplete: boolean): string {
-  if (shown) return "Pair again to get new and changed classes. Saved classes still play.";
+function expiredDetail({ shown, all }: Listed, incomplete: boolean): string {
+  if (shown) return `Pair again to get new and changed classes.${stillPlay(all, "Saved classes still play.")}`;
   return incomplete ? "Pair again to get your classes." : "Pair again to get your classes. No classes are saved on this computer.";
 }
 /** Offline: with no class listed the first sentence changes ("Saved classes in a status line"). */
@@ -126,35 +138,54 @@ function offlineDetail(shown: boolean, incomplete: boolean): string {
   return incomplete ? "Trying again later." : "No classes are saved on this computer. Trying again later.";
 }
 
+/** The status line a sync's result is shown with. */
+function resultLine(p: Extract<PairingView, { state: "paired" }>, v: ListView, { status, unsaved }: LastSync): StatusLine {
+  const listed = listedOf(v.rows);
+  const { incomplete } = v.sync;
+  switch (status) {
+    case "synced":
+      if (!incomplete) return line("ok", "Up to date", paired(p));
+      return line("away", INCOMPLETE, listed.shown ? `${INCOMPLETE_ROWS}${stillPlay(listed.all, "The classes shown still play.")}` : paired(p));
+    case "offline":
+      return line("away", "Offline", offlineDetail(listed.shown, incomplete));
+    case "waiting":
+      return line("away", "Sync is waiting", unsaved ? UNSAVED_DETAIL : `The server is busy or not answering well. Trying again later.${listed.shown ? stillPlay(listed.all, "Saved classes still play.") : ""}`);
+  }
+}
+
+const holding = (l: StatusLine, detail: string | null): StatusLine => (detail === null || detail === l.detail ? l : { ...l, holds: detail });
+
 /**
- * The status of a paired computer; `held`: classes are cached, so a list can be shown. With the list
- * incomplete (core/sync/view.ts) the words follow "A list that is incomplete" in the design: one
- * answer for each status; while syncing with no row there is no cue at all.
+ * The status of a paired computer. With the list incomplete (core/sync/view.ts) the words follow "A
+ * list that is incomplete" in the design: one answer for each status. A sync that starts or ends moves
+ * nothing ("A sync moves nothing"): with rows the second line keeps its place in every status while
+ * the list is incomplete, and a status line keeps the height of the line it takes the place of.
  */
 function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView): Head {
-  const shown = v.rows.length > 0;
-  // The second line is for a list with rows and a status that keeps its own words.
-  const second = v.sync.incomplete && shown ? INCOMPLETE_LINE : null;
-  const say = (status: string): Say | null => (second === null ? null : { first: `${status}. ${INCOMPLETE_SAY}`, again: status });
-  const body = (status: StatusLine | null, pl: Plate | null = null, said: Say | null = null): Head => ({ status, plate: pl, panel: null, counted: true, second, say: said });
-  if (p.pairAgain || v.sync.status === "expired") {
+  const listed = listedOf(v.rows);
+  const { shown } = listed;
+  const { incomplete, status, unsaved } = v.sync;
+  const rowsLine: StatusLine = { marker: "away", text: INCOMPLETE, detail: `${INCOMPLETE_ROWS}${stillPlay(listed.all, "The classes shown still play.")}` };
+  const second = incomplete && shown ? rowsLine : null;
+  const say = (words: string): Say | null => (incomplete ? { first: `${words}. ${INCOMPLETE_SAY}`, again: words } : null);
+  const body = (statusLine: StatusLine | null, pl: Plate | null = null, said: Say | null = null): Head => ({ status: statusLine, plate: pl, panel: null, counted: true, second, say: said });
+  if (p.pairAgain || status === "expired") {
     const headline = `The pairing with ${p.email} has run out`;
-    return body(null, plate(headline, expiredDetail(shown, v.sync.incomplete), { id: "pair-again", label: "Pair again", key: null, primary: false }), say(headline));
+    return body(null, plate(headline, expiredDetail(listed, incomplete), { id: "pair-again", label: "Pair again", key: null, primary: false }), say(headline));
   }
-  switch (v.sync.status) {
-    case "synced":
-      if (v.sync.incomplete) return { ...body(shown ? INCOMPLETE_LINE : line("away", INCOMPLETE, paired(p))), second: null, say: { first: INCOMPLETE_SAY, again: "" } };
-      return body(line("ok", "Up to date", paired(p)));
-    case "offline":
-      return body(line("away", "Offline", offlineDetail(shown, v.sync.incomplete)), null, say("Offline"));
-    case "waiting":
-      return body(line("away", "Sync is waiting", v.sync.unsaved ? UNSAVED_DETAIL : `The server is busy or not answering well. Trying again later.${shown ? " Saved classes still play." : ""}`), null, say("Sync is waiting"));
-    default: {
-      // Syncing; also the moment between the pairing and sync's first run.
-      const first = !shown;
-      return { ...body(line("work", "Syncing", first ? paired(p) : "Checking for new and changed classes"), null, say("Syncing")), counted: !first };
-    }
+  if (status === "synced" || status === "offline" || status === "waiting") {
+    // With no row every line is at least as tall as "Paired as …", which "Syncing" says.
+    const result = holding(resultLine(p, v, { status, unsaved }), shown ? null : paired(p));
+    if (status !== "synced") return body(result, null, say(result.text));
+    if (!incomplete) return body(result);
+    return { ...body(result), second: second === null ? null : { ...second, blank: true }, say: { first: INCOMPLETE_SAY, again: "" } };
   }
+  // Syncing; also the moment between the pairing and sync's first run.
+  const before = status === "syncing" ? v.lastSync : null;
+  const syncing = holding(line("work", "Syncing", shown ? "Checking for new and changed classes" : paired(p)), before === null ? null : resultLine(p, v, before).detail);
+  // With no row, a sync over an incomplete list says both, the list first.
+  const said = incomplete && !shown ? { first: `${INCOMPLETE_SAY} Syncing.`, again: "Syncing" } : say("Syncing");
+  return { ...body(syncing, null, said), counted: shown || incomplete || before !== null };
 }
 
 /** The panel "No classes yet"; it says the list checks again only while the status is "synced", the one status that asks every 5 minutes. */

@@ -4,6 +4,8 @@
 // copy is removed, damaged or unreadable under it stays on the list until it ends. Nothing here logs, and nothing but
 // the fields of `ListView` goes to the window.
 import type { Snapshot } from "../../core/snapshot.ts";
+import { lastSync } from "../../core/list/last-result.ts";
+import type { LastSync } from "../../core/list/last-result.ts";
 import { listRows, snapshotOf } from "../../core/list/rows.ts";
 import type { RowSnapshot } from "../../core/list/rows.ts";
 import type { ClassRow } from "../../core/sync/class-list.ts";
@@ -45,6 +47,7 @@ export function createListController(d: ListDeps): ListController {
   let who = "";
   let lastKey: string | null = null;
   let listNo = 0;
+  let last: LastSync | null = null;
   const stale = (): void => {
     fresh = false;
   };
@@ -66,6 +69,7 @@ export function createListController(d: ListDeps): ListController {
     if (key !== null && key !== lastKey) {
       lastKey = key;
       listNo += 1;
+      last = null;
     }
     // The rows before the view: reading them is what finds a class that cannot be listed.
     if (!fresh) {
@@ -75,7 +79,8 @@ export function createListController(d: ListDeps): ListController {
     const sync = d.sync.view();
     // It lives only while the class is being played, and not while the cache is being wiped.
     if (sync.pinned === null || sync.wiping) snapshot = null;
-    return { sync, pairing, listNo, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
+    last = lastSync(last, { sync, pairing });
+    return { sync, pairing, listNo, lastSync: last, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
   };
 
   return {

@@ -6,6 +6,7 @@ import type { MixUi } from "../mix/list-model.ts";
 import type { MixView } from "../mix/view.ts";
 import type { PairingView } from "../pairing/view.ts";
 import type { SyncView } from "../sync/view.ts";
+import type { LastSync } from "./last-result.ts";
 import type { ListRow } from "./rows.ts";
 
 /** A class file that did not open: the message, the file's name, up to five detail lines. */
@@ -20,6 +21,8 @@ export interface ListView {
   readonly pairing: PairingView;
   /** A count that moves when the list becomes another account's, so the window can tell one list from the next: no key, no id. */
   readonly listNo: number;
+  /** The last result a sync has had under this pairing, or null before the first (core/list/last-result.ts). */
+  readonly lastSync: LastSync | null;
   readonly rows: readonly ListRow[];
   readonly fileError: FileErrorView | null;
   /** Swedebeat: a state and field names only (core/mix/view.ts). */

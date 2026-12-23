@@ -118,6 +118,18 @@ function footerOf(r: ListRow | undefined, pinned: boolean, reason: string | null
 /** A local row's files view (matching its version), or undefined. */
 const filesOf = (v: ListView, r: ListRow): FilesView | undefined => (r.source === "local" ? v.files.find((f) => f.id === r.id && f.hash === r.hash) : undefined);
 
+/**
+ * The panel of a list with no row. An incomplete list says so in every status; while a sync runs over
+ * a complete one the last result's panel stays, and only a first sync says it gets the classes.
+ */
+function emptyPanel(v: ListView): Panel {
+  const { status, incomplete } = v.sync;
+  if (incomplete) return INCOMPLETE_EMPTY;
+  if (status === "unpaired") return FIRST_SYNC;
+  if (status !== "syncing") return noClasses(status);
+  return v.lastSync === null ? FIRST_SYNC : noClasses(v.lastSync.status);
+}
+
 const NO_MIX: MixHead = { line: null, plate: null, panel: null, form: null };
 
 const countText = (n: number): string => (n === 1 ? "1 class" : `${n} classes`);
@@ -148,7 +160,7 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
   } else if (mix.panel !== null) {
     body = { kind: "panel", panel: mix.panel };
   } else if (v.rows.length === 0) {
-    body = { kind: "panel", panel: v.sync.status === "syncing" || v.sync.status === "unpaired" ? FIRST_SYNC : v.sync.incomplete ? INCOMPLETE_EMPTY : noClasses(v.sync.status) };
+    body = { kind: "panel", panel: emptyPanel(v) };
   } else {
     withFilter = allowed;
     const sel = pinned ? playingRow : shown.find((r) => r.id === selectedId);
