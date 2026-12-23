@@ -59,6 +59,7 @@
 5 rider-leave.test.ts
 5 rider-held-enter.test.ts
 5 rider-sensor-sheet.test.ts
+5 rider-sensor-focus.test.ts
 5 companion-retry.test.ts
 5 site-link-return.test.ts
 5 site-signed-in.test.ts

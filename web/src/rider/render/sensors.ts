@@ -5,7 +5,9 @@
 import { zoneClass } from "../../design/zones.ts";
 import { el } from "../../room/dom.ts";
 import type { MeasureRow, Reading, RunRow, SensorBlock } from "../core/sensor-view.ts";
-import { h1, pageKey, para } from "./parts.ts";
+import { focusText } from "../focus.ts";
+import { h1, pageKey, para, rename, rewrite } from "./parts.ts";
+import type { PageAction } from "./parts.ts";
 import { page } from "./form.ts";
 
 export const SHEET_NOTE = "Readings stay on this phone. Nothing is sent, saved or compared.";
@@ -92,11 +94,50 @@ export interface SheetHandlers {
   done(): void;
 }
 
-/** The device's own key, which is one control through the device's states. */
-function deviceKey(d: SheetRow, h: SheetHandlers): HTMLButtonElement {
-  const k = pageKey(d.lost ? "reconnect_sensor" : "disconnect_sensor", d.lost ? "Reconnect" : "Disconnect", { full: false }, () => h.device(d.id));
-  k.id = `rider-sensor-${d.id}`;
-  return k;
+const rowId = (d: SheetRow): string => `rider-device-${d.id}`;
+const keyWords = (d: SheetRow): [PageAction, string] => (d.lost ? ["reconnect_sensor", "Reconnect"] : ["disconnect_sensor", "Disconnect"]);
+
+function deviceRow(d: SheetRow, h: SheetHandlers): HTMLElement {
+  const key = pageKey(...keyWords(d), { full: false }, () => h.device(d.id));
+  key.id = `rider-sensor-${d.id}`;
+  const row = el("div", { class: d.lost ? "dev lost" : "dev" }, [
+    el("div", { class: "who" }, [el("span", { tier: "minor", lines: 2, clamp: 2, text: d.name }), label(d.words, "st", 3)]),
+    key,
+  ]);
+  row.id = rowId(d);
+  return row;
+}
+
+function changeRow(row: Element, d: SheetRow): void {
+  row.classList.toggle("lost", d.lost);
+  rewrite(row.querySelector(".who span"), d.name);
+  rewrite(row.querySelector(".st"), d.words);
+  const key = row.querySelector("button");
+  if (key) rename(key, ...keyWords(d));
+}
+
+/**
+ * Changes the devices of the sheet that `host` shows, in place: each keeps its row and key. False if
+ * it shows none. A row that is moved loses the focus, so the one that has it stays and the others go
+ * around it. If it is gone, the heading has the focus.
+ */
+export function redrawSensors(host: HTMLElement, rows: readonly SheetRow[], h: SheetHandlers): boolean {
+  const list = host.querySelector(".devs");
+  if (!list) return false;
+  const old = [...list.children];
+  const held = old.find((r) => r.contains(document.activeElement));
+  const next = rows.map((d) => {
+    const row = old.find((r) => r.id === rowId(d));
+    if (row) changeRow(row, d);
+    return row ?? deviceRow(d, h);
+  });
+  for (const r of old) if (!next.includes(r)) r.remove();
+  next.forEach((r, i) => {
+    if (r === held) while (list.children[i] !== r) list.append(list.children[i]!);
+    else if (list.children[i] !== r) list.insertBefore(r, list.children[i] ?? null);
+  });
+  if (held && !next.includes(held)) focusText(host.querySelector("h1"));
+  return true;
 }
 
 /**
@@ -104,17 +145,9 @@ function deviceKey(d: SheetRow, h: SheetHandlers): HTMLButtonElement {
  * and key have ids that stay the same, so a page patched in place keeps them, and the focus.
  */
 export function sensorsSheet(rows: readonly SheetRow[], h: SheetHandlers): HTMLElement {
-  const devs = rows.map((d) => {
-    const row = el("div", { class: d.lost ? "dev lost" : "dev" }, [
-      el("div", { class: "who" }, [el("span", { tier: "minor", lines: 2, clamp: 2, text: d.name }), label(d.words, "st", 3)]),
-      deviceKey(d, h),
-    ]);
-    row.id = `rider-device-${d.id}`;
-    return row;
-  });
   return page(
     [h1("Sensors"), para(SHEET_NOTE, true)],
-    [el("div", { class: "devs" }, devs), pageKey("sensors_add", "Connect another sensor", {}, () => h.add()), pageKey("done", "Done", { main: true }, () => h.done())],
+    [el("div", { class: "devs" }, rows.map((d) => deviceRow(d, h))), pageKey("sensors_add", "Connect another sensor", {}, () => h.add()), pageKey("done", "Done", { main: true }, () => h.done())],
   );
 }
 

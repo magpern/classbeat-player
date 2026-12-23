@@ -96,7 +96,7 @@ function rememberSwitch(f: Form, h: FormHandlers): HTMLElement[] {
   b.setAttribute("role", "switch");
   b.setAttribute("aria-checked", String(f.remember && f.storage));
   if (!usable) b.setAttribute("aria-disabled", "true");
-  else b.addEventListener("click", () => h.remember());
+  else b.addEventListener("click", (e) => void (e.defaultPrevented || h.remember()));
   return f.storage ? [b] : [b, para(NO_STORAGE, true)];
 }
 

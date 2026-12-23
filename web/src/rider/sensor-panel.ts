@@ -11,8 +11,9 @@ import type { SensorSource } from "../sensors/source.ts";
 import type { Effort } from "./core/effort-calc.ts";
 import { sensorView, stepShown } from "./core/sensor-view.ts";
 import type { RunShown, SensorView, Shown } from "./core/sensor-view.ts";
-import { browserWords, sensorsSheet, unsupportedSheet } from "./render/sensors.ts";
-import type { UnsupportedWords } from "./render/sensors.ts";
+import { PressGuard } from "./press-guard.ts";
+import { browserWords, redrawSensors, sensorsSheet, unsupportedSheet } from "./render/sensors.ts";
+import type { SheetHandlers, UnsupportedWords } from "./render/sensors.ts";
 
 type SensorSheet = "none" | "sensors" | "unsupported";
 
@@ -22,6 +23,8 @@ export class SensorPanel {
   private runShown = new Map<RunMeasure, { readonly value: number | null; readonly at: number }>();
   private open: SensorSheet = "none";
   private readonly unlisten: () => void;
+  /** Here, as the sensors change the words of keys on every page that has a panel. */
+  private readonly guard = new PressGuard(document);
   private readonly source: SensorSource;
   private readonly changed: () => void;
   private readonly unsupported: UnsupportedWords;
@@ -68,25 +71,32 @@ export class SensorPanel {
     return sensorView(effort, this.s, shown as Shown, now, this.source.supported, this.source.failDetail, runs as RunShown);
   }
 
-  /** The open sheet: a key that changes when what it shows changes, and its page. Null: none open. */
-  sheet(): { readonly key: string; readonly build: () => HTMLElement } | null {
+  /** The devices' sheet is open and its last sensor was removed: the next drawing closes it. */
+  emptied(): boolean {
+    return this.open === "sensors" && this.s.devices.length === 0;
+  }
+
+  /**
+   * The open sheet: a key that changes when what it shows changes, its page, and, for the devices', the
+   * way to change the one `host` shows in place (false if it shows none). Null: none open.
+   */
+  sheet(): { readonly key: string; readonly build: () => HTMLElement; readonly redraw?: (host: HTMLElement) => boolean } | null {
     if (this.open === "unsupported") return { key: "sensors:unsupported", build: () => unsupportedSheet(this.unsupported, () => this.show("none")) };
     if (this.open !== "sensors") return null;
-    if (!this.s.devices.length) {
+    if (this.emptied()) {
       this.open = "none";
       return null;
     }
     const rows = this.s.devices.map((d) => ({ id: d.id, name: d.name, words: deviceWords(this.s, d), lost: d.lost }));
-    const build = (): HTMLElement =>
-      sensorsSheet(rows, {
-        device: (id) => this.devicePressed(id),
-        add: () => {
-          this.show("none");
-          this.source.connect();
-        },
-        done: () => this.show("none"),
-      });
-    return { key: `sensors:${JSON.stringify(rows)}`, build };
+    const presses: SheetHandlers = {
+      device: (id) => this.devicePressed(id),
+      add: () => {
+        this.show("none");
+        this.source.connect();
+      },
+      done: () => this.show("none"),
+    };
+    return { key: `sensors:${JSON.stringify(rows)}`, build: () => sensorsSheet(rows, presses), redraw: (host) => redrawSensors(host, rows, presses) };
   }
 
   /** By the device's state when it is pressed: a page that keeps the key keeps its first listener. */
@@ -113,6 +123,7 @@ export class SensorPanel {
   dispose(): void {
     this.stop();
     this.unlisten();
+    this.guard.dispose();
   }
 
   private show(sheet: SensorSheet): void {

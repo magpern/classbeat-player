@@ -6,6 +6,9 @@
 :root { --c-read: min(7.2dvh, 15vw); }
 @media (orientation: landscape) { :root { --c-read: min(11dvh, 6.2vw); } }
 
+/* A heading or the class view has the focus so that a screen reader goes on from there: it is no control, so no ring. */
+main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
+
 /* Two keys in the foot row: My numbers and the sensors key, 12 px apart. */
 .rider .keys.two { grid-template-columns: 1fr 1fr; }
 .rider .keys.two .key { grid-column: auto; }

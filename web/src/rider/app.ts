@@ -14,6 +14,7 @@ import type { FieldName, Form } from "./core/join.ts";
 import { NOT_LIVE_FOR_MS, startLive, step } from "./core/session.ts";
 import type { Event, Live } from "./core/session.ts";
 import { liveView } from "./core/view.ts";
+import { focusText, replacePage } from "./focus.ts";
 import { join } from "./net.ts";
 import { joinPage, numbersSheet } from "./render/form.ts";
 import type { FormHandlers } from "./render/form.ts";
@@ -22,7 +23,7 @@ import { RiderRun } from "./render/run.ts";
 import { SensorPanel } from "./sensor-panel.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import { RiderSocket } from "./socket.ts";
-import { forgetNumbers, forgetToken, loadNumbers, loadToken, rememberNumbers, saveToken, storageWorks } from "./store.ts";
+import { forgetNumbers, forgetToken, keepNumbers, loadNumbers, loadToken, saveToken, storageWorks } from "./store.ts";
 
 const TICK_MS = 250;
 const now = (): number => performance.now();
@@ -118,17 +119,6 @@ export class RiderApp {
     if (v !== "bad") this.mine = next(v);
   }
 
-  /** Join or Done: the numbers are written only while Remember is on; with it off, what was kept goes. */
-  private keep(n: MyNumbers): void {
-    const f = this.form;
-    if (!f.storage) return;
-    if (f.remember) this.form = { ...f, remembered: rememberNumbers(n) };
-    else if (f.remembered) {
-      forgetNumbers();
-      this.form = { ...f, remembered: false };
-    }
-  }
-
   private async join(): Promise<void> {
     const hadCode = this.form.code !== null;
     const r = submit(this.form);
@@ -139,7 +129,7 @@ export class RiderApp {
     this.address = r.send.session;
     this.mine = r.numbers;
     this.nickname = r.send.nickname;
-    this.keep(r.numbers);
+    this.form = keepNumbers(this.form, r.numbers);
     this.draw();
     const outcome = outcomeOf(await join(r.send));
     const a = answered(this.form, outcome);
@@ -173,7 +163,7 @@ export class RiderApp {
       return this.draw();
     }
     this.mine = c.numbers;
-    this.keep(c.numbers);
+    this.form = keepNumbers(this.form, c.numbers);
     this.sheet = false;
     this.draw();
   }
@@ -235,18 +225,14 @@ export class RiderApp {
     if (id) document.getElementById(id)?.focus();
   }
 
-  private mount(key: string, build: () => HTMLElement, force: boolean): void {
+  /** `redraw`: changes the page in place where it is already shown; false where it is not. */
+  private mount(key: string, build: () => HTMLElement, force: boolean, redraw?: (host: HTMLElement) => boolean): void {
     if (!force && key === this.shown) return;
-    const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.id : "";
     this.shown = key;
+    if (redraw?.(this.host)) return;
     this.run?.release();
     this.run = null;
-    this.host.replaceChildren(build());
-    const again = focused ? document.getElementById(focused) : null;
-    if (again instanceof HTMLInputElement) {
-      again.focus();
-      again.setSelectionRange(again.value.length, again.value.length);
-    }
+    replacePage(this.host, build());
   }
 
   private formKey(kind: string, f: Form): string {
@@ -278,12 +264,16 @@ export class RiderApp {
         return this.mount("ended", endedPage, force);
       case "run": {
         if (v.done) this.sensors.stop();
+        const emptied = this.sensors.emptied();
         const s = this.sensors.sheet();
-        if (s) return this.mount(s.key, s.build, force);
+        if (s) return this.mount(s.key, s.build, force, s.redraw);
         if (this.sheet) return this.mount(this.formKey("sheet", f), () => numbersSheet(f, this.handlers), force);
         if (!this.run || this.shown !== "run") {
           const screen = new RiderRun(() => this.openSheet(), () => this.sensors.press());
+          // The last sensor was removed, so its sheet closes: the view has the focus, wherever it was in the sheet.
+          const gone = emptied && document.activeElement !== this.host && this.host.contains(document.activeElement);
           this.mount("run", () => screen.root, true);
+          if (gone) focusText(screen.root);
           this.run = screen;
         }
         this.run.update(v, this.wake.works, this.sensors.view(v.effort));
