@@ -177,14 +177,17 @@ const PICTURES: readonly (readonly [string, PlayerState, boolean])[] = [
   ["paused music", loaded({ mode: "following", state: "Paused", everLocked: true }, "paused"), true],
 ];
 const appliedFromPictures = new Set<string>();
+const picturesRun = new Set<string>();
 for (const [from, a, canSend] of PICTURES) {
   test(`published on one real state (${from}), tapped on another: manual or following, with or without an undo`, () => {
     const allowed = allowedActions(a, NOW, canSend);
     for (const c of CASES) tapAll(c, allowed, NOW + 2000, appliedFromPictures, from);
+    picturesRun.add(from);
   });
 }
 
-test("across those pictures, commands of most kinds were applied", () => {
+test("every picture was tapped on the whole table, and across them commands of most kinds were applied", () => {
+  assert.deepEqual([...picturesRun].sort(), PICTURES.map(([from]) => from).sort());
   assert.ok(appliedFromPictures.size >= 5);
 });
 
