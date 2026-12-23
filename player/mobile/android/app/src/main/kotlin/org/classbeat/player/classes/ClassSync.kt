@@ -178,19 +178,18 @@ class ClassSync(
         transport.send(Calls.changes(record.origin, record.token, after)) { answer ->
             guarded(record) {
                 when (val r = ClassAnswers.parseChanges(answer, after)) {
-                    // A resync that asks for a resync again is not an answer to trust.
-                    ListResult.Resync -> if (seen == null) resync(record) else finish(Outcome.UNEXPECTED)
+                    ListResult.Resync -> {
+                        // A resync that asks for a resync again is not an answer to trust.
+                        if (seen != null) return@guarded finish(Outcome.UNEXPECTED)
+                        // A cursor kept for a class not answered so far is of the history that is gone.
+                        stuck = null
+                        page(record, 0, HashSet())
+                    }
                     is ListResult.Refused -> refuse(r.why)
                     is ListResult.Page -> apply(record, r, r.changes.iterator(), cache.held().toMutableMap(), seen)
                 }
             }
         }
-    }
-
-    /** Walks the whole list anew. A cursor kept for a class not answered so far is of the history that is gone. */
-    private fun resync(record: PairingRecord) {
-        stuck = null
-        page(record, 0, HashSet())
     }
 
     /**

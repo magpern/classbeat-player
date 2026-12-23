@@ -6,10 +6,10 @@ import type { Music } from "../../../schema/generated/ts/class.d.ts";
 
 export type Source = Music["source"];
 
-/** Every source of the format's type: one that is added there does not compile until it is here. */
-const KNOWN: Readonly<Record<Source, true>> = { spotify: true, swedebeat: true, local: true, none: true };
+/** Every source of the format's schema (classes.test.ts compares them). */
+const KNOWN: readonly Source[] = ["spotify", "swedebeat", "local", "none"];
 
-export const knownSource = (name: string): name is Source => Object.hasOwn(KNOWN, name);
+export const knownSource = (name: string): name is Source => KNOWN.some((k) => k === name);
 
 /** Whether a document's own word for its source is one that this app does not know. What is no word at all is not. */
 export const unknownSource = (name: unknown): boolean => typeof name === "string" && name !== "" && !knownSource(name);
