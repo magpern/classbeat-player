@@ -229,6 +229,76 @@ final class ClassSyncTests: XCTestCase {
         XCTAssertEqual(cache.position, 6)
     }
 
+    /// The cursor kept for a class that was not answered before a full sync is of the history that is gone.
+    func testAFullSyncThatStartsAfterAClassWasNotAnsweredKeepsNoCursorFromBeforeIt() {
+        let before = F.page(60, true, F.change(F.id(1), 55, a))
+        let answered = [F.id(1): F.answer(F.id(1), a), F.id(2): F.answer(F.id(2), b)]
+        // The new history may have fewer places than the old one, or more.
+        for last in [6, 90] {
+            let pages = [50: before, 60: F.resync, 0: F.page(3, true, F.change(F.id(2), 2, b)), 3: F.page(last, false, F.change(F.id(1), last, a))]
+            for (answer, end) in never {
+                // Not answered before the full sync, answered in it.
+                try? cache.clear()
+                cache.account = Accounts.a
+                cache.position = 50
+                var asked = 0
+                backend.route = { r in
+                    if let after = F.after(r) { return pages[after] ?? .unreachable }
+                    let id = String(r.path.suffix(36))
+                    if id == F.id(1) { asked += 1 }
+                    if id == F.id(1), asked == 1 { return answer }
+                    return answered[id] ?? .unreachable
+                }
+                XCTAssertEqual(outcome(), .upToDate)
+                XCTAssertEqual(cache.position, last)
+                XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(2)])
+                XCTAssertEqual(cache.skippedIds, [])
+                // Nor answered in the full sync: before the page of the full sync that lists it, and still marked.
+                try? cache.clear()
+                cache.account = Accounts.a
+                cache.position = 50
+                var classes = answered
+                classes[F.id(1)] = answer
+                serve(pages, classes)
+                XCTAssertEqual(outcome(), end)
+                XCTAssertEqual(cache.position, 3)
+                XCTAssertEqual(cache.skippedIds, [F.id(1)])
+                XCTAssertEqual(Set(cache.docs.keys), [F.id(2)])
+            }
+        }
+    }
+
+    func testAFullSyncCutShortAfterAClassWasNotAnsweredLeavesTheCursorBeforeThatClass() {
+        cache.position = 50
+        serve([50: F.page(60, true, F.change(F.id(1), 55, a)), 60: F.resync], [F.id(1): FakeBackend.error(500, "x")])
+        XCTAssertEqual(outcome(), .offline)
+        XCTAssertEqual(cache.position, 50)
+        XCTAssertEqual(cache.skippedIds, [F.id(1)])
+    }
+
+    func testAClassTheFullSyncDidNotListGoesAlsoWhenItsFileCannotBeReadOrTheCursorStays() {
+        for n in 1...3 { cache.hold(F.id(n), a) }
+        cache.unread = [F.id(1), F.id(2)]
+        cache.position = 50
+        var pages = [50: F.resync, 0: F.page(3, true, F.change(F.id(3), 2, a))]
+        // Cut short, it removes nothing.
+        serve(pages)
+        XCTAssertEqual(outcome(), .offline)
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(2), F.id(3)])
+        // One is listed and is fetched; the other's file cannot go now.
+        cache.keeps = F.id(1)
+        pages[3] = F.page(6, false, F.change(F.id(2), 5, b))
+        serve(pages, [F.id(2): F.answer(F.id(2), b)])
+        XCTAssertEqual(outcome(), .storage)
+        XCTAssertEqual(cache.position, 50, "never past it")
+        // Readable again and still not listed: it goes with the next full sync, which the kept cursor asks for.
+        cache.keeps = nil
+        cache.unread = []
+        XCTAssertEqual(outcome(), .upToDate)
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(2), F.id(3)])
+        XCTAssertEqual(cache.position, 6)
+    }
+
     /// An answer about the token, the rate or the connection is not one class's: nothing more is asked for.
     func testAnAnswerThatIsNotAboutTheClassStopsTheSync() {
         for answer in [.unreachable, FakeBackend.error(429, "x"), FakeBackend.error(403, "x"), FakeBackend.tokenExpired] as [HttpAnswer] {

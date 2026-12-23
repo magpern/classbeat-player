@@ -45,7 +45,6 @@ export const OWN: Readonly<Record<string, string>> = {
   "App/Policy/RiderSession.swift": "Events RiderReply",
   "App/Policy/RiderTransport.swift": "OfflineLink OfflineRiderTransport RiderClose RiderLink RiderLinkEvents",
   "App/Policy/StrictJson.swift": "JsonReader NotJson",
-  "App/Policy/SwedebeatSetting.swift": "MarkedSource",
   "App/Policy/TransportContract.swift": "BackendRequest BackendTransport HttpAnswer HttpMethod OfflineTransport TooLong",
   "App/ShellViewController.swift": "AppIdleTimer WebPageLoader",
   "App/UnpairQuestion.swift": "UnpairSteps",

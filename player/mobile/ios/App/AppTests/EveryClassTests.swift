@@ -209,4 +209,47 @@ final class EveryClassTests: XCTestCase {
         XCTAssertNil(F.incomplete(rig.list()))
         XCTAssertEqual(F.rows(rig.list()).count, 2)
     }
+
+    /// By a full sync that does not list it, or by its removal; with a marker or without; beside another class or
+    /// alone.
+    func testAClassTheServerNoLongerListsGoesAlsoWhenItsFileCannotBeReadThenAndNeverComesBack() throws {
+        let bravo = self.bravo
+        for bySync in [true, false] {
+            for marked in [false, true] {
+                for alone in [false, true] {
+                    try rig.cache.clear()
+                    _ = try rig.cache.claim(Accounts.a)
+                    try hold(1, full)
+                    if !alone { try hold(2, bravo) }
+                    try rig.makeUnreadable(rig.base.file(F.id(1)))
+                    try rig.cache.commit(Accounts.a, 9, marked ? [F.id(1)] : [])
+                    rig.route = { r in
+                        let after = F.after(r) ?? 0
+                        if after == 9 { return bySync ? F.resync : F.page(10, false, F.change(F.id(1), 10)) }
+                        if after > 0 { return F.page(after, false) }
+                        return alone ? F.page(5, false) : F.page(5, false, F.change(F.id(2), 3, bravo))
+                    }
+                    let label = "bySync=\(bySync) marked=\(marked) alone=\(alone)"
+                    let left: [String] = alone ? [] : [F.id(2)]
+                    let list = rig.sync()
+                    XCTAssertEqual(F.status(list), "synced", label)
+                    XCTAssertNil(F.incomplete(list), label)
+                    XCTAssertEqual(ids(list), left, label)
+                    XCTAssertFalse(rig.base.holds(F.id(1)), label)
+                    XCTAssertEqual(ids(rig.sync()), left, label)
+                }
+            }
+        }
+    }
+
+    func testARowNamesTheClasssSourceAlsoOneThisAppDoesNotKnowAndANewerFormatsNone() throws {
+        for source in ["none", "local", "tomorrow's source"] {
+            try hold(1, F.doc("Alpha", source: source))
+            XCTAssertEqual(F.rows(rig.list()).first?["source"] as? String, source)
+            XCTAssertNil(F.rows(rig.list()).first?["needsNewer"], source)
+        }
+        try hold(1, F.doc("Alpha", source: "local").merging(["format_version": "2.0"]) { $1 })
+        XCTAssertEqual(F.rows(rig.list()).count, 1)
+        XCTAssertNil(F.rows(rig.list()).first?["source"])
+    }
 }

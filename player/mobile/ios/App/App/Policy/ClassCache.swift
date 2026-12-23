@@ -22,6 +22,10 @@ protocol ClassCache: AnyObject {
     /// trace that a class is missing here (issue #1184). One whose file cannot be read is left out.
     func held() throws -> [String: String?]
 
+    /// The id of every class there is a file of, whether it can be read or not. No file is read. Throws when
+    /// they are there and cannot be listed.
+    func ids() throws -> Set<String>
+
     /// The stored document and its text, read and parsed once; nil when there is none or it is damaged.
     func whole(_ id: String) throws -> (text: [UInt8], document: Any)?
 
@@ -88,6 +92,7 @@ final class ClosedClassCache: ClassCache {
     func cursor() throws -> Int { throw ClassCacheError.closed }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws { throw ClassCacheError.closed }
     func held() throws -> [String: String?] { throw ClassCacheError.closed }
+    func ids() throws -> Set<String> { throw ClassCacheError.closed }
     func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { throw ClassCacheError.closed }
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { throw ClassCacheError.closed }
     func drop(_ account: String, _ id: String) throws { throw ClassCacheError.closed }

@@ -78,10 +78,11 @@ final class InstructorIntents {
     }
 
     /// `{classes: [{id, title, minutes, songs, source?, notUpdated?, needsNewer?}], status, incomplete?}`.
-    /// The optional keys are present only when they say something, and carry no id, title or count:
-    /// `notUpdated` on a row whose newer version could not be loaded (an older copy is shown), `needsNewer` on
-    /// one of a format this app does not know, `incomplete` when a class has no row
-    /// (docs/design/class-list.md, "A list that is incomplete").
+    /// `source` is the document's own word for where its songs come from, also one this app does not know; a
+    /// class of a format this app does not know has none. The other optional keys are present only when they say
+    /// something, and carry no id, title or count: `notUpdated` on a row whose newer version could not be loaded
+    /// (an older copy is shown), `needsNewer` on one of a format this app does not know, `incomplete` when a
+    /// class has no row (docs/design/class-list.md, "A list that is incomplete").
     ///
     /// Every class file and every marker is either a row or the reason for `incomplete`, whatever it is that
     /// kept it from being a row (issue #1197): no reason is named here, so none can be forgotten. Only when

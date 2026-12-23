@@ -36,13 +36,6 @@ struct ClassPage {
         return (removed: removed, fetch: nil)
     }
 
-    /// The classes held that a completed resync did not list. One it fetched was listed, so what was held
-    /// when its last page came is all there is to ask.
-    var unlisted: [String] {
-        guard let seen = seen, !more else { return [] }
-        return held.keys.filter { !seen.contains($0) }
-    }
-
     /// The classes whose file is damaged and that the page said nothing new of.
     var damaged: [String] {
         held.filter { $0.value == nil && seen?.contains($0.key) != false }.map { $0.key }
