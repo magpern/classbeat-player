@@ -88,7 +88,7 @@ The same on Android and iOS. **The browser page has no "Leave"**: the rider clos
   touch or Space counts from when it went down.
 - **A held key presses once.** In the phone apps' rider mode the repeats of a held Enter or Space
   press no key, "Leave" or any other. A held Enter in a field presses nothing again either, so it
-  sends one join.
+  sends at most one join.
 - **The two "No connection"** never show together. Until the server answers the join there is one
   try of 10 s, and if it fails the page is rider.md's "No connection" with "Try again". The plate
   belongs to the time after the answer and before the welcome: it appears 10 s after the answer,

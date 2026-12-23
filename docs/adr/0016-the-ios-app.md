@@ -81,20 +81,21 @@ ADR 0011, section 4, carried to WKWebView:
   deletes). With no marker, it deletes every Keychain item of the app, then writes the marker, and
   starts unpaired and in rider mode. A test covers it: a stored token with no marker is gone after
   launch.
-  *(As built, #1248 and #1254, 2026-12-23. This replaces the marker described above.)*
+  *(As built, #1248 and #1254, 2026-12-23. This replaces the marker described above. It has not been
+  run on a real iPhone or iPad.)*
   - The app's screen is made only while the phone is unlocked. Until then the window is empty, and
-    nothing is read, deleted, served or paired. The app looks again at the unlock and each time it
-    comes to the front.
+    nothing is read, deleted, served or paired. While it waits, the app looks again at the unlock and
+    each time it comes to the front.
   - The mark of an earlier launch is an empty file, `opened`, in Application Support, with no file
     protection. An uninstall deletes it. It is in backups and says only that the app was opened
     once. A restored or transferred phone gets the mark, but neither the token nor the classes.
   - Only "no such file" counts as missing. Any other error deletes nothing, and nothing pairs until a
     later start.
   - With the file missing, `UserDefaults` is read again from the disk, and the mark that earlier
-    versions kept there still counts. A missing one is believed only if the class folder is missing
-    too. Then every Keychain item of the app is deleted, and the file is made and flushed before any
-    pairing can be kept. If the class folder is there, nothing is deleted, and the app cannot pair
-    until a start in which the old mark can be read.
+    versions kept there still counts. A missing one is believed only if the class folder is certainly
+    missing too. Then every Keychain item of the app is deleted, and the file is made and flushed
+    before any pairing can be kept. If the class folder is there, or cannot be checked, nothing is
+    deleted, and the app cannot pair until a start in which the old mark can be read.
   - The class folder is made only after the check has passed, so a first launch that was cut short,
     or whose wipe or mark failed, is done again.
   - The `UserDefaults` mark is now made only on a first launch. A mark file with no `UserDefaults`
@@ -102,10 +103,12 @@ ADR 0011, section 4, carried to WKWebView:
   - Accepted limit: a phone where an earlier version never made its mark, but made the class folder,
     cannot pair until the app is reinstalled. No version had been released.
   - Assumed, not seen on a device: when `UserDefaults` wrongly reads empty, the earlier version's
-    class folder is there; the disk reports a missing file correctly; and the real order of events
-    at a first unlock.
+    class folder is there; the disk reports a missing file correctly; the real order of events at a
+    first unlock; and that an uninstall, a backup and a restore treat these files and the token as
+    Apple documents.
 - The mode is held in native code, in storage the web view cannot reach, exactly as on Android.
-  *(As built, #1254 and #1256, 2026-12-23; ADR 0011, section 1, has the order of a switch.)*
+  *(As built, #1254 and #1256, 2026-12-23; ADR 0011, section 1, has the order of a switch. It has
+  not been run on a real iPhone or iPad.)*
   - The mode is stored in `UserDefaults`. A switch under way is marked by a flag there and by an
     empty file, `switching`, with no file protection, flushed with its folder before anything of the
     switch changes.
@@ -113,9 +116,9 @@ ADR 0011, section 4, carried to WKWebView:
     flag is set, or when `UserDefaults` hold neither a mode nor the first-launch mark. Any doubt
     drops every part again and opens rider mode. That may cost the numbers "Remember on this phone"
     keeps, never the pairing or a class.
-  - The mark is read before the mode, so that `UserDefaults` have been read from the disk again in
-    between.
-  - Entering instructor mode always asks for the device owner's authentication again.
+  - The switch mark is checked before the mode is read: when its file is missing, `UserDefaults` is
+    first read from the disk again.
+  - Every entry into instructor mode asks for the device owner's authentication.
   - The mode holder keeps its screen only weakly. When the system takes the scene back, the mode
     holder closes, and so do the class work and the rider's session.
   - Accepted limit: on a full disk the file may not be made. The flag alone then marks the switch,
@@ -125,17 +128,19 @@ ADR 0011, section 4, carried to WKWebView:
   every time, as ADR 0011 section 1 says. With no passcode set, the app does not enter instructor
   mode and says a passcode is needed. A failed or cancelled check stays in rider mode.
 - The class cache is kept in the app's Application Support folder, excluded from backup.
-- *(As built, #1243, 2026-12-23.)* **An unpairing that was stopped is finished at the next start.**
+- *(As built, #1243, 2026-12-23.)* **An unpairing that was stopped is finished at a later start.**
   - Ending a pairing (unpaired here, revoked or unknown on the site, or a stored record that is not
     one) writes a fixed word in the Keychain item's place, in the one change that takes the token
     out. The word is the same after every pairing and holds no account or token. Keeping the next
     pairing replaces it. When the item cannot be changed, it is deleted and the word is added after
     it.
   - A start with no pairing that finds the word removes the classes, before a new pairing can begin.
-    Only the word counts: an item that is not found, a locked phone, a removed passcode or any other
-    Keychain error removes nothing.
+    With no stored record, only the word counts: an item that is not found, a locked phone, a removed
+    passcode or any other Keychain error removes nothing. So an app stopped between such a deletion
+    and the word removes nothing at its next start; another account's pairing wipes first.
   - One limit is accepted, as on Android (ADR 0011, section 5): that a wipe has not finished is
-    remembered only while the app runs.
+    remembered only by the cache object, which each new scene makes afresh.
+  - The word has not been tried on a real Keychain or device. Its tests use a fake Keychain.
 
 ### 4. Backend calls (approved by the owner, 2026-12-22)
 
@@ -220,10 +225,11 @@ kept as the mark, the list says that it is incomplete, and the next sync asks fo
 - A list hashes each class file and uses the kept row only when the row file is whole, of this
   version, and made of those very bytes (size and SHA-256). Otherwise the class is read in full, and
   the row file is written again. Failing to write one fails nothing.
-- A class is written and named before its row file, and both before the state. A removal takes the
-  row file first. Opening a class checks the whole class file and never reads the row file.
-- The row file's version is raised whenever another row is made of the same class, and whenever what
-  counts as an acceptable or canonical class changes.
+- The sync writes and names a class before its row file, and both before the state. A removal takes
+  the row file first. Opening a class checks the whole class file and never reads the row file.
+- The row file's version is to be raised whenever another row is made of the same class, and whenever
+  what counts as an acceptable or canonical class changes.
+- Not run or timed on a real iPhone or iPad.
 
 ### 5. The music: the manual clock
 
