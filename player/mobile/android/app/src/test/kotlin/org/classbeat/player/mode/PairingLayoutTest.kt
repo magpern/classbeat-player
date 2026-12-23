@@ -244,7 +244,7 @@ class PairingLayoutTest {
     fun `landscape starts both columns at the top`() {
         for ((w, h) in listOf(844 to 390, 640 to 360, 1024 to 768)) for ((name, screen) in listOf("code" to codePage, "waiting" to waiting, "asking" to PairingHarness.asking, "plate" to PairingHarness.plate)) {
             val shown = PairingHarness.show(w, h, screen)
-            val columns = (shown.root.getChildAt(0) as LinearLayout).let { page -> (0 until page.childCount).map { page.getChildAt(it) } }
+            val columns = shown.page.let { page -> (0 until page.childCount).map { page.getChildAt(it) } }
             val where = "$name $w x $h"
             assertEquals(where, 2, columns.size)
             val first = columns.map { (it as LinearLayout).getChildAt(0) }

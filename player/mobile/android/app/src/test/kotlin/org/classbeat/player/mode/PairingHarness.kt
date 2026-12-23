@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import org.classbeat.player.pairing.PairingScreenModel
 import org.classbeat.player.pairing.PairingMachine.Notice
@@ -32,6 +34,10 @@ internal class Shown(val activity: Activity, val screens: ModeScreens, val root:
 
     fun keys(): List<Button> = all().filterIsInstance<Button>()
 
+    /** What scrolls the page, and the page itself: its two columns. */
+    val scroll: ScrollView get() = root.getChildAt(0) as ScrollView
+    val page: LinearLayout get() = scroll.getChildAt(0) as LinearLayout
+
     fun left(v: View): Int = if (v === root) 0 else v.left + left(v.parent as View)
 
     fun top(v: View): Int = if (v === root) 0 else v.top + top(v.parent as View)
@@ -40,9 +46,16 @@ internal class Shown(val activity: Activity, val screens: ModeScreens, val root:
 
     fun bottom(v: View) = top(v) + v.height
 
-    fun png(file: File) {
-        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
+    fun png(file: File) = save(file, root)
+
+    /** The whole page, also what a scroll is needed for, on the stage. */
+    fun wholePng(file: File) = save(file, page)
+
+    private fun save(file: File, view: View) {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(ScreenViews.STAGE)
+        view.draw(canvas)
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -67,21 +80,28 @@ internal object PairingHarness {
     val asking get() = screen(PairingView.Starting)
     val paired get() = screen(PairingView.Paired("coach@example.test", "Phone", false, null))
 
-    /** [w] x [h] dp, [density] px per dp. */
+    /** A pairing screen at [w] x [h] dp; see [open]. [focus] is the key that holds the focus on opening (the screen's own by default). */
+    fun show(w: Int, h: Int, screen: PairingScreenModel.Screen, density: Float = 1f, focus: Int = screen.focus, touch: Boolean = false, fontScale: Float = 1f): Shown =
+        open(w, h, density, touch, fontScale) { screens ->
+            screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, focus)
+        }
+
     /**
-     * [focus] is the key that holds the focus on opening (the screen's own by default). [touch] keeps the window in
-     * touch mode, where no key shows focus: the screenshots use it, so they are drawn as a touch user sees them.
+     * Whatever [put] shows, in a window of [w] x [h] dp with [density] px per dp, at the system's [fontScale]. [touch]
+     * keeps the window in touch mode, where no key shows focus: the screenshots use it, so they are drawn as a touch
+     * user sees them.
      */
-    fun show(w: Int, h: Int, screen: PairingScreenModel.Screen, density: Float = 1f, focus: Int = screen.focus, touch: Boolean = false): Shown {
+    fun open(w: Int, h: Int, density: Float = 1f, touch: Boolean = false, fontScale: Float = 1f, put: (ModeScreens) -> Unit): Shown {
         val dpi = (density * 160).toInt()
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-${dpi}dpi")
+        RuntimeEnvironment.setFontScale(fontScale)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         // A key press has left touch mode, as it does for anyone using a D-pad or keyboard: only then does focus show.
         val decor = activity.window.decorView
         val viewRoot = View::class.java.getMethod("getViewRootImpl").invoke(decor)!!
         if (!touch) viewRoot.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(viewRoot, false)
         val screens = ModeScreens(activity)
-        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, focus)
+        put(screens)
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         val root = content.getChildAt(content.childCount - 1) as ViewGroup
         val px = { dp: Int -> (dp * density).toInt() }

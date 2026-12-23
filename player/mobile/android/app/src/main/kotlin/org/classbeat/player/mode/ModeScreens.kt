@@ -14,8 +14,9 @@ import android.widget.LinearLayout
  * mode?" and the switching screen) and the pairing screens of app-pairing.md ([screen]). Native, so
  * nothing on them is the page's and the page cannot press their keys. Sizes follow the spec's text floors (A1) as a share of the window height, keys
  * are at least 64dp high and 12dp apart, and the screens fade in over 200ms, or not at all when
- * Android's "Remove animations" is on. One screen shows at a time, over the web view. The parts
- * are drawn by [ScreenViews], in the bundled faces.
+ * Android's "Remove animations" is on. The switching screen does not fade. The text grows with the
+ * system's text size ([FittedPage]). One screen shows at a time, over the web view. The parts are
+ * drawn by [ScreenViews], in the bundled faces.
  */
 class ModeScreens(private val activity: Activity) : PairingScreens {
     /** A key: its words, whether it is the main one, and what it does. */
@@ -83,6 +84,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
             keys = emptyList(),
             // It has no key to take the focus: a screen reader says the title as the screen appears, once.
             paneTitle = title,
+            fades = false,
         )
     }
 
@@ -120,6 +122,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         pairing: Boolean = false,
         focus: Int = 0,
         paneTitle: String? = null,
+        fades: Boolean = true,
     ) {
         hide()
         val landscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -168,9 +171,12 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
             page.addView(leadColumn, LinearLayout.LayoutParams(0, height, 1f))
             page.addView(actColumn, LinearLayout.LayoutParams(0, height, 1f).apply { if (pairing) leftMargin = size.dp(16f) })
         } else {
-            val params = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (pairing) height else 0, if (pairing) 0f else 1f) }
-            page.addView(leadColumn, params())
-            page.addView(actColumn, params())
+            // The lead takes what it needs; on a screen that is not a pairing page the act column takes the rest.
+            page.addView(leadColumn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            page.addView(
+                actColumn,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (pairing) height else 0, if (pairing) 0f else 1f),
+            )
         }
         val root = FrameLayout(activity).apply {
             setBackgroundColor(ScreenViews.STAGE)
@@ -179,13 +185,14 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
             isFocusable = true
             // Set before the screen is attached, so that it is told as a pane that appears.
             accessibilityPaneTitle = paneTitle
-            addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            val fitted = FittedPage(activity, page, size.growth, views::grow, scrolls = keys.isNotEmpty())
+            addView(fitted, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         activity.addContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         shown = root
         // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
         keyViews.getOrNull(focus)?.requestFocus()
-        if (ValueAnimator.areAnimatorsEnabled()) {
+        if (fades && ValueAnimator.areAnimatorsEnabled()) {
             root.alpha = 0f
             root.animate().alpha(1f).setDuration(FADE_MS).start()
         }
