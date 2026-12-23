@@ -58,11 +58,13 @@ are long are stacked, the main one first.
 
 **"Unpair this phone".** On the instructor start page, always present while the page shows: an
 outlined key (transparent, a `--stage-line` border) at least 64 px high (A6), its words at
-`--c-minor` in `--light-2` on the stage, about 11 : 1 (A1, A4). Upright, it has its own full-width
-line under the status line; sideways, it sits at the end of the status row. It is a key of the page, not a
+`--c-minor` in `--light-2` on the stage, about 11 : 1 (A1, A4). It has its own full-width line under
+the status words in both orientations, so that it does not move when they change (class-list.md, "A
+sync moves nothing"; issue #1209 builds it, today it ends the row sideways). It is a key of the page, not a
 class row and not the strip, and it only asks: the native question above decides. Measured at
 466c2ba (the "Pair again" and "Unpair this phone" pull request, #651): with up to date and three classes, every strip key fits inside the
-window with no scroll at 390x844, 844x390, 360x780, 360x640 and 640x360.
+window with no scroll at 390x844, 844x390, 360x780, 360x640 and 640x360. That was with the key at the
+row's end sideways; #1209 measures it again on its own line.
 
 **A8 note.** The instructor start page may scroll once the list outgrows the window. Up to date
 with three classes must fit at all six sizes. With the "Pair again" plate and three classes at
