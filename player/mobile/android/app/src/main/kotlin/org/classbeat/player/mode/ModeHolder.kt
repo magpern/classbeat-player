@@ -125,7 +125,9 @@ class ModeHolder(
     /**
      * The activity is gone, and the next one starts a holder of its own. A drop still running goes on,
      * but its end opens no page, asks for nothing and stores nothing: the mark stays, and the next start
-     * drops everything again.
+     * drops everything again. A switch to instructor mode is lost with its screen: instructor mode was
+     * not stored yet, so the next start opens rider mode, does not ask for the lock, and instructor mode
+     * must be chosen again.
      */
     fun close() {
         closed = true

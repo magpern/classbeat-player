@@ -9,11 +9,6 @@
 // (AppTests/ModeControllerTests.swift).
 
 final class ModeController: ModeEffects, PageSteps, UnpairSteps {
-    private final class Held {
-        let call: PageCall
-        init(_ call: PageCall) { self.call = call }
-    }
-
     private let lock: ScreenLock
     private let screens: ModeScreens
     private let loader: PageLoader
@@ -26,7 +21,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
     private let stop: ([String]) -> Void
     private var holder: ModeHolder?
     private lazy var opener = PageOpener(self)
-    private var question: PageQuestion<Held>!
+    private var question: PageQuestion<HeldCall>!
     private lazy var unpairing = UnpairQuestion(self)
 
     /// The mode whose plugin is on the bridge; nil while none is.
@@ -55,10 +50,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         self.stop = stop
         let answers = PageAnswers { pairing.service.secrets() + session.secrets + secrets() }
         self.answers = answers
-        question = PageQuestion<Held>(
-            resolve: { held, word in answers.answer(held.call, ["result": word]) },
-            refuse: { held in held.call.refuse() }
-        )
+        question = answers.question()
         rider = RiderBridge(
             session: session,
             live: { [weak self] in self?.current == .rider && self?.exposedMode == .rider },
@@ -115,7 +107,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         case "instructorWay":
             answers.answer(call, ["way": holder.paired ? "lock" : "pair"])
         case "askInstructorMode":
-            question.ask(Held(call)) {
+            question.ask(HeldCall(call)) {
                 if pairing.showing { return false }
                 switch holder.askInstructor() {
                 case nil:
@@ -130,14 +122,14 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
             }
         // "Pair again" (the pairing expired): the same native screen, from instructor mode.
         case "pairAgain":
-            question.ask(Held(call)) {
+            question.ask(HeldCall(call)) {
                 if pairing.showing { return false }
                 pairing.open(instructor: true) { [weak self] made in self?.pairingLeft(made) }
                 return true
             }
         // "Unpair this phone": asks first; only "Unpair" deletes anything.
         case "unpair":
-            question.ask(Held(call)) {
+            question.ask(HeldCall(call)) {
                 if pairing.showing || holder.pending != nil || holder.current != .instructor { return false }
                 unpairing.ask()
                 return true
@@ -147,7 +139,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         case "listClasses", "syncNow", "getClass":
             instructor.handle(name, args, call)
         case "askRiderMode":
-            question.ask(Held(call)) { holder.askRider() }
+            question.ask(HeldCall(call)) { holder.askRider() }
         default:
             guard let fixed = IntentAnswers.fixed(name) else {
                 call.refuse()

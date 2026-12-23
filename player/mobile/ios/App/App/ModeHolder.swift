@@ -112,8 +112,8 @@ final class ModeHolder {
             _ = switchTo(.rider, starting: true)
             return
         }
-        // Written back so a value that did not open instructor mode is gone; the lock writes it again.
-        // A failure here only means the next start asks for the lock again.
+        // Written back so a value that is no mode is gone. A failure here is let go: what is stored instead is not
+        // instructor mode, so the next start opens rider mode as well and does not ask for the lock.
         try? store.write(Mode.rider.stored)
         current = .rider
         effects?.open(.rider)
@@ -131,6 +131,8 @@ final class ModeHolder {
 
     /// The scene is gone, and the next one starts a holder of its own. A drop still running goes on, but its end
     /// opens no page, asks for nothing and stores nothing: the mark stays, and the next start drops everything again.
+    /// A switch to instructor mode is lost with its screen: instructor mode was not stored yet, so the next start
+    /// opens rider mode, does not ask for the lock, and instructor mode must be chosen again.
     func close() {
         closed = true
     }

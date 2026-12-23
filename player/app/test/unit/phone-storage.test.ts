@@ -4,6 +4,7 @@
 // bundles is read, wherever it lies, and every source under player/mobile/src/. esbuild reads each one first: the comments go,
 // an escaped name is written out and joined strings are one. Capacitor's own module has a cookie store that native code
 // refuses (PluginPolicy.kt); it is left out here, and no page may name it.
+// What the other pages use of the browser's `navigator` and `window` is listed by exact name in page-globals-check.ts.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -12,6 +13,7 @@ import { build, transform } from "esbuild";
 import { buildOptions } from "../../../mobile/build-config.mjs";
 import { PAGES, pageHtml } from "../../../mobile/src/page.ts";
 import { REPO } from "./fixtures.ts";
+import { HANDED_ON, NAVIGATOR, pageGlobals, WINDOW } from "./page-globals-check.ts";
 import { MOBILE, mobileFiles } from "./rule-sources.ts";
 
 const STORES =
@@ -61,4 +63,50 @@ test("every way to the web view's storage is caught outside rider mode, and its 
   }
   assert.ok(!(await stores(`${RIDER}app.ts`, planted[0]!)));
   assert.ok(!(await stores("web/src/main.ts", "// localStorage\nconst storage = 1; /* document.cookie */\n")));
+});
+
+/** What a module outside rider mode's folder uses of `navigator` and `window` that is on no list. */
+const globals = async (path: string, text: string): Promise<string[]> => (path.startsWith(RIDER) ? [] : pageGlobals(path, await plain(path, text)));
+
+test("the other pages use navigator and window only by the names on the lists", async () => {
+  const paths = await modules();
+  const hits: string[] = [];
+  let all = "";
+  for (const p of paths) {
+    const text = readFileSync(join(REPO, p), "utf8");
+    for (const hit of await globals(p, text)) hits.push(`${p}: ${hit}`);
+    if (!p.startsWith(RIDER)) all += await plain(p, text);
+  }
+  assert.deepEqual(hits, []);
+  // Nothing is listed that no page uses.
+  for (const p of Object.keys(HANDED_ON)) assert.ok(paths.includes(p), p);
+  for (const name of WINDOW) assert.match(all, new RegExp(`\\bwindow\\.${name}\\b`), name);
+  for (const name of NAVIGATOR) assert.match(all, new RegExp(`\\b(navigator|n|a)\\.${name}\\b`), name);
+  // The one function that is handed `navigator` reads these two names of it and keeps nothing.
+  const platform = await plain("platform.ts", readFileSync(join(REPO, "web/src/sensors/core/platform.ts"), "utf8"));
+  assert.equal(platform, "export function isIphone(a) {\n  return /iPhone|iPad|iPod/.test(a.userAgent) || /Macintosh/.test(a.userAgent) && a.maxTouchPoints > 1;\n}\n");
+});
+
+test("a use of navigator or window that is on no list is caught outside rider mode", async () => {
+  const planted = [
+    "const n = navigator;", "f(navigator);", "f({ navigator });", "const { userAgent } = navigator;", "f(navigator[b]);", "f(navigator.locks);", "f(navigator?.locks);", "f(window.navigator.userAgent);",
+    "const { navigator: n } = b;", "f(document.navigator);", "f((navigator as any).locks);", "let n; n = navigator;", "f(() => navigator);", "f([...navigator]);",
+    'window.name = "a";', "f(window.name);", 'window["name"] = b;', 'window["na" + "me"] = b;', "window[b] = 1;", "const { name: n } = window;", "const w = window;", "f(window);", "f({ window });", "f(window?.name);", "f(window.window);",
+    "f(self.name);", "const s = self;", "globalThis.name = b;", "f(top.name);", "f(parent.name);", "f(frames.name);", "f(opener.name);", 'name = "a";', "f(name);", "f({ name });", "f(document.defaultView);", "f(b.contentWindow);", "const { defaultView: w } = document;", "f(win.name);",
+    '{ const name = b; f(name); } name = "a";', "f((top) => top); f(top);", "for (const self of b) f(self); f(self);",
+  ];
+  const line = (l: string): string => `\nexport async function planted(b, f, win) { ${l} }\n`;
+  for (const path of ["player/mobile/src/instructor.ts", "player/mobile/src/main.ts", "web/src/companion/wake.ts", "web/src/rider/sensor-panel.ts"]) {
+    const text = readFileSync(join(REPO, path), "utf8");
+    for (const l of planted) assert.equal((await globals(path, text + line(l))).length > 0, true, `${path}: ${l}`);
+  }
+  // The exact lines are allowed in their own file, once, and no further.
+  const wake = readFileSync(join(REPO, "web/src/companion/wake.ts"), "utf8");
+  for (const more of ["n.locks; return n.wakeLock &&", "f(n); return n.wakeLock &&"]) assert.notDeepEqual(await globals("web/src/companion/wake.ts", wake.replace("return n.wakeLock &&", more)), [], more);
+  assert.notDeepEqual(await globals("web/src/main.ts", wake), []);
+  // What is allowed: a listed name, the same names of something else, and words in a string or a comment.
+  for (const l of ["f(navigator.wakeLock);", "f(window.location);", "f(b.name, { name: 1, top: 2 }, b.parent);", "const top = 1; f(top);", "f((name) => { f(name); });", "for (const self of b) f(self);", "const [{ parent }] = b; f(() => parent);", "try { f(); } catch (name) { f(name); }", "f(function top() { top(); });", 'f("window.name"); /* navigator */', "const { name: n } = b; f(n);"]) {
+    assert.deepEqual(await globals("web/src/main.ts", line(l)), [], l);
+  }
+  assert.deepEqual(await globals(`${RIDER}app.ts`, line(planted[0]!)), []);
 });
