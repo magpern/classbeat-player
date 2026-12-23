@@ -2,10 +2,11 @@
 // (ADR 0011 §8): an allowlist by file, so a class nobody thought of is refused like a known one. It
 // stands beside the network check of rules.test.ts, which stays in full.
 import { join } from "node:path";
-import { BACKEND_TRANSPORT, type Check, type KtMutation, ktViews, MAIN_ACTIVITY } from "./rule-sources.ts";
+import { BACKEND_TRANSPORT, type Check, type KtMutation, ktViews, MAIN_ACTIVITY, RIDER_HANDSHAKE, RIDER_SOCKET } from "./rule-sources.ts";
 
 const MAIN = ["android", "app", "src", "main", "kotlin", "org", "classbeat", "player"];
-const FAKES = ["android", "app", "src", "test", "kotlin", "org", "classbeat", "player", "fake"];
+const TESTS = ["android", "app", "src", "test", "kotlin", "org", "classbeat", "player"];
+const FAKES = [...TESTS, "fake"];
 
 /** The packages that hold a way onto the network or to a system call, with everything below them. */
 const WATCHED = [
@@ -23,6 +24,7 @@ export const NAMES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   [join("android", "build.gradle.kts"), BUILD_PLUGINS],
   [join("android", "app", "build.gradle.kts"), ["com.android.application", "com.android.build.api.artifact.SingleArtifact"]],
   [BACKEND_TRANSPORT, ["java.net.URI", "javax.net.ssl.HttpsURLConnection", "javax.net.ssl.SSLSocketFactory"]],
+  [RIDER_SOCKET, ["java.net.InetSocketAddress", "java.net.Socket", "javax.net.ssl.SSLSocket", "javax.net.ssl.SSLSocketFactory"]],
   [join(...MAIN, "policy", "NavigationPolicy.kt"), ["java.net.URI", "java.net.URISyntaxException"]],
   [join(...MAIN, "pairing", "AndroidPairingPorts.kt"), ["android.net.Uri"]],
   [join(...MAIN, "LockedChromeClient.kt"), ["android.net.Uri"]],
@@ -55,6 +57,11 @@ const SOCKET = /[\p{L}\p{N}_]*socket[\p{L}\p{N}_]*|\btoURL\b/giu;
 export const SOCKETS_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   // The factory the loopback tests hand in; the app's is null.
   [BACKEND_TRANSPORT, ["SSLSocketFactory", "sslSocketFactory", "toURL"]],
+  [RIDER_SOCKET, ["RiderSocket", "InetSocketAddress", "Socket", "SSLSocket", "SSLSocketFactory", "createSocket", "socket"]],
+  // The words of the handshake's text, and the socket's class where the app builds it.
+  [RIDER_HANDSHAKE, ["WebSocket", "websocket"]],
+  [MAIN_ACTIVITY, ["RiderSocket"]],
+  [join(...TESTS, "rider", "RiderSocketTest.kt"), ["RiderSocketTest", "RiderSocket", "socket"]],
   [join(...FAKES, "LoopbackHttps.kt"), ["SSLSocketFactory", "serverSocketFactory", "createServerSocket", "socketFactory"]],
 ]);
 export const namesSocket: Check = (path, text, views = ktViews) =>
@@ -92,6 +99,10 @@ export const NETWORK_MUTATIONS: readonly KtMutation[] = [
   [NAMED, MAIN_ACTIVITY, W, after('val a = "java.net.InetAddress"'), false],
   [NAMED, MAIN_ACTIVITY, W, hidden("val u = android.net.Uri.EMPTY"), true],
   [NAMED, BACKEND_TRANSPORT, "import java.net.URI", "import java.net.URI\nimport java.net.InetSocketAddress", false],
+  [NAMED, RIDER_SOCKET, "import java.net.Socket", "import java.net.Socket\nimport java.net.ServerSocket", false],
+  [NAMED, RIDER_HANDSHAKE, "import java.util.Base64", "import java.net.Socket\nimport java.util.Base64", false],
+  [SOCKETS, RIDER_SOCKET, "secured = socket", "secured = socket; DatagramSocket()", false],
+  [SOCKETS, RIDER_HANDSHAKE, "import java.util.Base64", "import java.util.Base64; val c = Socket(h, 1)", false],
   [SOCKETS, MAIN_ACTIVITY, W, after("val c = SocketChannel.open()"), false],
   [SOCKETS, MAIN_ACTIVITY, W, after("val c = ServerSocket(1)"), false],
   [SOCKETS, MAIN_ACTIVITY, W, after("val c = factory.createSocket(h, 1)"), false],

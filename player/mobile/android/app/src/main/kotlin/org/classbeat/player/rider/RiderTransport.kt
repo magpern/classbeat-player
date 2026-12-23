@@ -13,8 +13,8 @@ import org.classbeat.player.backend.HttpAnswer
  * [HttpAnswer.Unreachable] for the join, and [RiderLink.Listener.closed] with [CLOSE_LOST] for the
  * link.
  *
- * The real transport is not built yet (#649). The app wires [OfflineRiderTransport]; tests use a
- * fake.
+ * The real one is [LiveRiderTransport] (#1171); a build with no HTTPS origin wires
+ * [OfflineRiderTransport]; tests use a fake.
  */
 interface RiderTransport {
     /** `POST /api/live/join` with exactly `{session, nickname}`. */
@@ -46,7 +46,7 @@ interface RiderLink {
     }
 }
 
-/** The stand-in the app runs until the real transport exists: every join and every link is offline. */
+/** The stand-in for a build with no HTTPS backend origin: every join and every link is offline. */
 class OfflineRiderTransport(private val post: (Runnable) -> Unit) : RiderTransport {
     override fun join(session: String, nickname: String, answer: (HttpAnswer) -> Unit) {
         post(Runnable { answer(HttpAnswer.Unreachable) })

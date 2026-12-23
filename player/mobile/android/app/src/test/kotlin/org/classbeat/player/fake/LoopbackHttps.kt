@@ -20,8 +20,13 @@ import javax.net.ssl.TrustManagerFactory
  * A fake backend on the loopback address only, over TLS with a certificate made for this run by the
  * JDK's keytool (never a committed key). It answers each request from [answer] and records what it
  * got, so a test sees exactly what the transport sent. Nothing leaves the machine.
+ *
+ * With [talk] a connection is handed to the test as its two streams instead: the bytes are the test's.
  */
-class LoopbackHttps(private val answer: (Received) -> Reply) : AutoCloseable {
+class LoopbackHttps(
+    private val talk: ((InputStream, OutputStream) -> Unit)? = null,
+    private val answer: (Received) -> Reply = { Reply(404) },
+) : AutoCloseable {
     class Received(val method: String, val target: String, val headers: Map<String, String>, val body: String)
 
     /**
@@ -73,6 +78,7 @@ class LoopbackHttps(private val answer: (Received) -> Reply) : AutoCloseable {
         try {
             val input = BufferedInputStream(rawIn())
             val out = rawOut()
+            if (talk != null) return talk.invoke(input, out)
             val head = line(input).split(" ")
             val headers = linkedMapOf<String, String>()
             while (true) {

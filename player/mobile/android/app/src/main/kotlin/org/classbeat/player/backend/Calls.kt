@@ -24,6 +24,13 @@ object Calls {
     fun pairingToken(origin: String, deviceCode: String) =
         BackendRequest(origin, Method.POST, "/api/pairing/token", mapOf("device_code" to deviceCode))
 
+    /** The live process's one WebSocket, on the backend's own origin (rider/RiderSocket.kt). No call may name it. */
+    const val LIVE_PATH = "/api/live/ws"
+
+    /** A rider's join (schema/live/v1, join-request): the class code and the nickname, and no credential. */
+    fun liveJoin(origin: String, session: String, nickname: String) =
+        BackendRequest(origin, Method.POST, "/api/live/join", mapOf("session" to session, "nickname" to nickname))
+
     fun device(origin: String, token: String) = BackendRequest(origin, Method.GET, "/api/player/device", token = token)
 
     fun revoke(origin: String, token: String) = BackendRequest(origin, Method.DELETE, "/api/player/device", token = token)
@@ -44,12 +51,12 @@ object Calls {
 
     /**
      * True only for a method and path one of the builders above makes, with the token on the player
-     * calls and never on the pairing calls.
+     * calls and never on the pairing calls or a rider's join.
      */
     fun allowed(method: Method, path: String, withToken: Boolean): Boolean {
         if (withToken != path.startsWith("/api/player/")) return false
         return when (method) {
-            Method.POST -> path == "/api/pairing/start" || path == "/api/pairing/token"
+            Method.POST -> path == "/api/pairing/start" || path == "/api/pairing/token" || path == "/api/live/join"
             Method.DELETE -> path == "/api/player/device"
             Method.GET -> path == "/api/player/device" || CHANGES.matches(path) || CLASS.matches(path)
         }

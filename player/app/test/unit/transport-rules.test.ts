@@ -1,9 +1,10 @@
 // Rule guards for the backend transport (ADR 0011 §8), moved from rules.test.ts: only it handles
-// TLS, it never loosens the system's checks, and only MainActivity builds it.
+// TLS, beside the rider's socket (rider-socket-rules.test.ts), neither loosens the system's checks,
+// and only MainActivity builds it.
 import assert from "node:assert/strict";
 import { join, sep } from "node:path";
 import { test } from "node:test";
-import { BACKEND_TRANSPORT, code, KT_BACKEND, type KtMutation, ktViews, MAIN_ACTIVITY, mobileKt, mutationGaps, type Views } from "./rule-sources.ts";
+import { BACKEND_TRANSPORT, code, KT_BACKEND, type KtMutation, ktViews, MAIN_ACTIVITY, mobileKt, mutationGaps, RIDER_SOCKET, type Views } from "./rule-sources.ts";
 
 // Anything that could make TLS accept a certificate or a host the system would refuse: a trust
 // manager, a hostname verifier (set on a connection, as the default, or as a Kotlin property), an
@@ -22,7 +23,7 @@ const ktMain = () => mobileKt.filter((s) => s.path.startsWith(join("android", "a
 const any = (views: Views, text: string, hit: (v: string) => boolean): boolean => views(text).some(hit);
 const loosensTls = (_path: string, text: string, views: Views = ktViews): boolean => any(views, text, (v) => TLS_LOOSEN.test(v));
 const factoryElsewhere = (path: string, text: string, views: Views = ktViews): boolean =>
-  path !== BACKEND_TRANSPORT && any(views, text, (v) => TLS_FACTORY.test(v));
+  path !== BACKEND_TRANSPORT && path !== RIDER_SOCKET && any(views, text, (v) => TLS_FACTORY.test(v));
 // MainActivity builds the transport once, with the origin and the main thread and no factory.
 const ARGS = /HttpsBackendTransport\(([^()]*)\)/g;
 const activityBuildsOtherwise = (path: string, text: string, views: Views = ktViews): boolean =>
@@ -41,14 +42,14 @@ const activityNamesMore = (path: string, text: string, views: Views = ktViews): 
     [...v.matchAll(/HttpsBackendTransport\(origin, main\)/g)].length !== 1,
   );
 
-test("only the backend transport handles TLS, and it never loosens the system's checks", () => {
+test("only the backend transport and the rider's socket handle TLS, and they never loosens the system's checks", () => {
   const main = ktMain();
   assert.ok(main.some((s) => s.path === BACKEND_TRANSPORT));
   // Every app Kotlin file, the transport too.
   assert.deepEqual(main.filter((s) => loosensTls(s.path, s.text)).map((s) => s.path), []);
-  // A socket factory is named only in the transport, where the tests hand in theirs.
+  // A socket factory is named only in those two, where the tests hand in theirs.
   assert.deepEqual(main.filter((s) => factoryElsewhere(s.path, s.text)).map((s) => s.path), []);
-  for (const v of ktViews(main.find((s) => s.path === BACKEND_TRANSPORT)!.text)) assert.match(v, TLS_FACTORY);
+  for (const path of [BACKEND_TRANSPORT, RIDER_SOCKET]) for (const v of ktViews(main.find((s) => s.path === path)!.text)) assert.match(v, TLS_FACTORY);
   // The app builds the transport without one: the system's trust store.
   const activity = main.find((s) => s.path === MAIN_ACTIVITY)!;
   assert.ok(!activityBuildsOtherwise(activity.path, activity.text));
@@ -110,6 +111,7 @@ const CALLS = join(...KT_BACKEND, "Calls.kt");
 const hidden = (anchor: string, after: string): string => `${anchor}; val s = "//"; ${after}`;
 const TRANSPORT_MUTATIONS: readonly KtMutation[] = [
   ["TLS loosened", BACKEND_TRANSPORT, T, hidden(T, "conn.hostnameVerifier = HostnameVerifier { _, _ -> true }"), true],
+  ["TLS loosened", RIDER_SOCKET, "secured = socket", hidden("secured = socket", "val c = SSLContext.getInstance(t)"), true],
   ["TLS loosened", MAIN_ACTIVITY, M, hidden(M, "val c = SSLContext.getInstance(t)"), true],
   ["a socket factory outside the transport", MAIN_ACTIVITY, M, hidden(M, "val f: SSLSocketFactory? = null"), true],
   ["MainActivity builds it otherwise", MAIN_ACTIVITY, M, hidden(M, "val e = HttpsBackendTransport(evil, main)"), true],
