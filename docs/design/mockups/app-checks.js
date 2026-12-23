@@ -26,7 +26,7 @@ function pageChecks(arg) {
   // Every action the app's screens have. None sends an equipment command (rule 2); the rider's
   // send nothing but the join (ADR 0007 section 1). Nothing scans or opens the camera (rule 12).
   const ACTIONS = ['switch_mode', 'stay', 'set_lock', 'stay_rider', 'open_class', 'cancel', 'open_site', 'continue', 'pair_again', 'unpair',
-    'open_setting', 'not_now', 'follow', 'join', 'remember', 'leave', 'keep_riding', 'start', 'pause', 'resume', 'previous', 'next', 'end'];
+    'open_setting', 'not_now', 'follow', 'join', 'remember', 'forget', 'done', 'leave', 'keep_riding', 'start', 'pause', 'resume', 'previous', 'next', 'end'];
   const BANNED = /scan|camera|qr/i;
   const rows = [];
   const shown = (el) => { const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
