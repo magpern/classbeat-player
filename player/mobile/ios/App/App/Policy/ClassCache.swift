@@ -11,9 +11,13 @@ protocol ClassCache: AnyObject {
     /// The last place synced to; 0 for none.
     func cursor() throws -> Int
 
+    /// Reads every class file once and gives `visit` its id and what it is. Every one is given, so that
+    /// the list can account for each. Throws when the files are there and cannot be listed.
+    func eachSaved(_ visit: (String, SavedClass) -> Void) throws
+
     /// Every class held, by id, with the content hash of its stored document; nil for one whose file is
     /// damaged. That file stays, never served, until the class is fetched again or removed: it is the
-    /// trace that a class is missing here (issue #1184).
+    /// trace that a class is missing here (issue #1184). One whose file cannot be read is left out.
     func held() throws -> [String: String?]
 
     /// The stored document, as canonical JSON, only when it is still one; else nil.
@@ -35,6 +39,16 @@ protocol ClassCache: AnyObject {
     func clear() throws
 }
 
+/// What one class file was when it was read just now.
+enum SavedClass {
+    /// The class as it was stored: canonical JSON.
+    case whole([UInt8])
+    /// It was read, and it is not that any more.
+    case damaged
+    /// It could not be read, so nothing is known about it, stored for it or deleted (issue #1179).
+    case unread
+}
+
 /// Why the cache did not do as asked. Nothing was written, and no text of it holds an id.
 enum ClassCacheError: Error {
     /// A write named an account the cache is not claimed for.
@@ -54,6 +68,7 @@ enum ClassCacheError: Error {
 final class ClosedClassCache: ClassCache {
     func claim(_ account: String) throws -> Bool { throw ClassCacheError.closed }
     func cursor() throws -> Int { throw ClassCacheError.closed }
+    func eachSaved(_ visit: (String, SavedClass) -> Void) throws { throw ClassCacheError.closed }
     func held() throws -> [String: String?] { throw ClassCacheError.closed }
     func document(_ id: String) throws -> [UInt8]? { throw ClassCacheError.closed }
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { throw ClassCacheError.closed }

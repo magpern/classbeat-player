@@ -93,17 +93,37 @@ final class FileClassCache: ClassCache {
         return documents.appendingPathComponent(id + Self.suffix, isDirectory: false)
     }
 
-    func held() throws -> [String: String?] {
-        guard exists(documents) else { return [:] }
-        var out: [String: String?] = [:]
+    func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
+        guard exists(documents) else { return }
         for name in try files.contentsOfDirectory(atPath: documents.path) {
             let id = String(name.dropLast(Self.suffix.count))
             guard name.hasSuffix(Self.suffix), Calls.isClassId(id) else {
                 try? files.removeItem(at: documents.appendingPathComponent(name))
                 continue
             }
-            // Nil when it is damaged, and it is still listed.
-            let hash: String? = try document(id).map { CanonicalJson.hash($0) }
+            visit(id, saved(id))
+        }
+    }
+
+    private func saved(_ id: String) -> SavedClass {
+        do {
+            guard let text = try document(id) else { return .damaged }
+            return .whole(text)
+        } catch {
+            return .unread
+        }
+    }
+
+    func held() throws -> [String: String?] {
+        var out: [String: String?] = [:]
+        try eachSaved { id, saved in
+            let hash: String?
+            switch saved {
+            case let .whole(text): hash = CanonicalJson.hash(text)
+            // Still listed, with no hash.
+            case .damaged: hash = nil
+            case .unread: return
+            }
             out[id] = hash
         }
         return out

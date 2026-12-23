@@ -628,8 +628,9 @@ final class ModeControllerTests: XCTestCase {
 
     func testInstructorModeSyncsListsAndOpensAClass() {
         enterWithOneClass()
-        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "syncing")
+        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "waiting")
         let sync = call(.instructor, "syncNow")
+        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "syncing")
         XCTAssertEqual(sync.answers.count, 0)
         rig.backend.flush()
         XCTAssertEqual(FakeClasses.status(sync.answers.first), "synced")

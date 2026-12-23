@@ -8,7 +8,9 @@
 // The cursor moves only after a page's classes are stored, so a sync cut short repeats work and never
 // skips a class. A resync (the backend no longer has the cursor's history) walks the whole list from 0
 // and only then removes what it did not see. The cursor is past a class whose file is damaged, so each
-// sync ends by asking for those again, by id (issue #1184).
+// sync ends by asking for those again, by id (issue #1184). A class whose answer cannot be read holds up
+// no other: the rest are brought up to date, and the cursor stays before its page, so the next sync asks
+// for it again (issue #1197).
 final class ClassSync {
     enum Outcome: Equatable {
         case upToDate, notPaired, offline, retry, expired, gone, unexpected, storage
@@ -21,11 +23,13 @@ final class ClassSync {
     }
 
     /// One sync, told from any other by being itself: its pairing, who waits for it, and the skipped ids
-    /// it works on, loaded from the cache at its start and stored with each cursor.
+    /// it works on, loaded from the cache at its start and stored with each cursor. `stuck` is the first
+    /// class whose answer could not be read: the cursor to keep for it, and what to end with.
     private final class Run {
         var record: PairingRecord
         var waiting: [(Outcome) -> Void]
         var skipped: Set<String> = []
+        var stuck: (cursor: Int, why: ClassAnswers.Why)?
 
         init(_ record: PairingRecord, _ done: @escaping (Outcome) -> Void) {
             self.record = record
@@ -42,6 +46,9 @@ final class ClassSync {
     /// The sync running now; nil when none is.
     private var running: Run?
     private var stopped = false
+
+    /// Whether a sync is running: from when it is asked for until it has answered.
+    var busy: Bool { running != nil }
 
     /// `credential` is the record to call with now (nil when unpaired or expired), `refused` hears a 401
     /// that ends or pauses the pairing, and `checked` hears what the backend said of the device with
@@ -160,15 +167,16 @@ final class ClassSync {
             case .resync: if seen == nil { sync.page(run, after: 0, seen: []) } else { sync.finish(.unexpected) }
             case let .refused(why): sync.refuse(why)
             case let .page(changes, cursor, more):
-                let page = Page(cursor: cursor, more: more, held: try sync.cache.held(), seen: seen)
+                let page = Page(from: after, cursor: cursor, more: more, held: try sync.cache.held(), seen: seen)
                 try sync.apply(run, changes, page)
             }
         }
     }
 
-    /// The page being applied: where it leads, and what was held when it came, less what it removed or
-    /// fetched.
+    /// The page being applied: where it was asked from (with that cursor stored it comes again), where it
+    /// leads, and what was held when it came, less what it removed or fetched.
     private struct Page {
+        let from: Int
         let cursor: Int
         let more: Bool
         var held: [String: String?]
@@ -201,21 +209,31 @@ final class ClassSync {
             // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
             run.skipped = run.skipped.filter { seen.contains($0) }
         }
-        try cache.commit(try account(run), page.cursor, run.skipped)
+        // Never past a class that is to be asked for again.
+        let reached = run.stuck?.cursor ?? page.cursor
+        try cache.commit(try account(run), reached, run.skipped)
         if page.more { return self.page(run, after: page.cursor, seen: nil) }
         let seen = page.seen
         let damaged = page.held.filter { $0.value == nil && seen?.contains($0.key) != false }
-        try mend(run, page.cursor, Array(damaged.keys))
+        try mend(run, reached, Array(damaged.keys))
     }
 
     /// Fetches the damaged classes again, one by one. The damaged file is replaced or removed last, after the
     /// marker is stored: stopped anywhere, the class still counts as missing and is asked for again.
     private func mend(_ run: Run, _ cursor: Int, _ damaged: [String]) throws {
-        guard let id = damaged.first else { return finish(.upToDate) }
+        guard let id = damaged.first else {
+            if let stuck = run.stuck { return refuse(stuck.why) }
+            return finish(.upToDate)
+        }
         guard let call = Calls.classDocument(run.record.origin, run.record.token, id) else { return finish(.unexpected) }
         ask(run, call) { sync, answer in
             let fetched = ClassAnswers.parseClass(answer, id)
             if case let .refused(why) = fetched { return sync.refuse(why) }
+            // Nothing is stored: its damaged file is the mark, and the next sync asks for it again.
+            if case let .unreadable(why) = fetched {
+                run.stuck = run.stuck ?? (cursor: cursor, why: why)
+                return try sync.mend(run, cursor, Array(damaged.dropFirst()))
+            }
             if fetched == .unusable { run.skipped.insert(id) } else { run.skipped.remove(id) }
             let account = try sync.account(run)
             try sync.cache.commit(account, cursor, run.skipped)
@@ -238,6 +256,10 @@ final class ClassSync {
             // A class the phone cannot check is skipped; a copy it already holds is kept. Only its id is
             // noted, and stored with the page's cursor.
             case .unusable: run.skipped.insert(id)
+            // Noted as missing too, but the cursor stays before this page: it is asked for again.
+            case let .unreadable(why):
+                run.skipped.insert(id)
+                run.stuck = run.stuck ?? (cursor: page.from, why: why)
             case let .refused(why): return sync.refuse(why)
             }
             try sync.apply(run, rest, page)

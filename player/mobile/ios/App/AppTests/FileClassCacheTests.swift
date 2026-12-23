@@ -171,9 +171,22 @@ final class FileClassCacheTests: XCTestCase {
 
         try FileManager.default.removeItem(at: base.file(F.id(1)))
         try FileManager.default.createDirectory(at: base.file(F.id(1)), withIntermediateDirectories: true)
-        assertThrows(.unreadable) { _ = try self.fresh().held() }
+        // One class file: left out of what is held, given as unread, and not deleted.
+        XCTAssertEqual(try fresh().held(), [:])
+        var given: [String] = []
+        try fresh().eachSaved { id, saved in
+            if case .unread = saved { given.append(id) }
+        }
+        XCTAssertEqual(given, [F.id(1)])
         assertThrows(.unreadable) { _ = try self.fresh().document(F.id(1)) }
         XCTAssertTrue(base.holds(F.id(1)), "not deleted")
+        // The folder itself, with a file in its place: there, and not listed.
+        let folder = base.file(F.id(1)).deletingLastPathComponent()
+        try FileManager.default.removeItem(at: folder)
+        try base.plant(folder, [1])
+        XCTAssertThrowsError(try fresh().held())
+        XCTAssertThrowsError(try fresh().eachSaved { _, _ in XCTFail("nothing was listed") })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path), "not deleted")
     }
 
     /// A wipe that fails at any step leaves nobody's cache: of the same account too, until one has finished.
@@ -229,6 +242,7 @@ final class FileClassCacheTests: XCTestCase {
         assertThrows(.closed) { _ = try c.claim(self.mine) }
         assertThrows(.closed) { _ = try c.cursor() }
         assertThrows(.closed) { _ = try c.held() }
+        assertThrows(.closed) { try c.eachSaved { _, _ in } }
         assertThrows(.closed) { _ = try c.document(F.id(1)) }
         assertThrows(.closed) { _ = try c.skipped() }
         assertThrows(.closed) { try c.put(self.mine, F.id(1), self.digest, self.text) }

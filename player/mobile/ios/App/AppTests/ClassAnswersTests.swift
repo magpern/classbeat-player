@@ -74,10 +74,15 @@ final class ClassAnswersTests: XCTestCase {
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(TooLong()), id), .unusable)
         // Empty or not JSON, and JSON that is no object: the class is not decided about.
         for body in [nil, NSNull(), [1], "text"] as [Any?] {
-            XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(body), id), .refused(.unexpected), "\(String(describing: body))")
+            XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(body), id), .unreadable(.unexpected), "\(String(describing: body))")
         }
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(404, "not_found"), id), .notFound)
-        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(404, "other"), id), .refused(.unexpected))
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(404, "other"), id), .unreadable(.unexpected))
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(503, "x"), id), .unreadable(.retry))
+        // The token, the rate and the connection are not this class's: nothing more is asked for.
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(429, "x"), id), .refused(.retry))
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(403, "x"), id), .refused(.unexpected))
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.tokenExpired, id), .refused(.expired))
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(401, "token_revoked"), id), .refused(.gone))
         XCTAssertEqual(ClassAnswers.parseClass(.unreachable, id), .refused(.offline))
     }
