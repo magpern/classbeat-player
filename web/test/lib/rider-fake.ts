@@ -10,7 +10,8 @@ import { extname, join, normalize } from "node:path";
 import type { Browser, BrowserContext, Page, WebSocketRoute } from "playwright-core";
 import { DIST } from "./browser.ts";
 import { ASSET_RULE, isAssetPathBy } from "./control-rule.ts";
-import type { Reply, Seen } from "./companion-fake.ts";
+import { answerFont } from "./companion-fake.ts";
+import type { FontAnswer, Reply, Seen } from "./companion-fake.ts";
 import { installSensorApi } from "./sensor-fake.ts";
 import type { SensorApi } from "./sensor-fake.ts";
 
@@ -88,6 +89,10 @@ export interface RiderOptions {
   /** The browser's sensor API: scripted (default) or absent (sensor-fake.ts). */
   readonly sensors?: SensorApi;
   readonly userAgent?: string;
+  /** How each font request is answered (companion-fake.ts, OpenOptions.font). */
+  readonly font?: () => Promise<FontAnswer>;
+  /** Rules added to the end of the page's stylesheets (companion-fake.ts, OpenOptions.css). */
+  readonly css?: string;
 }
 
 // Runs in the page before its own script; the init script is not subject to the page's CSP.
@@ -177,6 +182,8 @@ export async function openRider(browser: Browser, o: RiderOptions): Promise<Ride
       return route.fulfill({ status: r.status, headers: { "content-type": "application/json", ...r.headers }, body: r.body === undefined ? "" : JSON.stringify(r.body) });
     }
     const f = serveFile(url.pathname);
+    if (o.css && url.pathname.endsWith(".css")) f.body = `${String(f.body)}\n${o.css}`;
+    if (o.font && url.pathname.endsWith(".woff2")) return route.fulfill(answerFont(await o.font(), f, riderHeaders(url.pathname)));
     return route.fulfill({ status: f.status, contentType: f.contentType, body: f.body, headers: riderHeaders(url.pathname) });
   });
   let ws: WebSocketRoute | null = null;
@@ -223,6 +230,6 @@ export async function openRider(browser: Browser, o: RiderOptions): Promise<Ride
     await page.clock.install({ time: new Date("2026-11-13T10:00:00Z") });
     await page.clock.pauseAt(new Date("2026-11-13T10:00:01Z"));
   }
-  await page.goto(PAGE_URL + (o.hash ?? "#KXPD-RMTB"));
+  await page.goto(PAGE_URL + (o.hash ?? "#KXPD-RMTB"), { waitUntil: o.font ? "domcontentloaded" : "load" });
   return { page, context, live, api, external, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
 }
