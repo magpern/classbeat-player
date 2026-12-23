@@ -31,12 +31,12 @@ test("'Up to date' never breaks across lines (1024x768 gave three, 640x360 two)"
   assert.match(decls(app, ".status .ok"), /white-space:\s*nowrap/);
 });
 
-test("the Unpair key keeps its height, and sits at the row's end or on its own full-width line when upright", () => {
+test("the Unpair key keeps its height, and has its own full-width line both ways up", () => {
   const key = decls(app, ".status .key.quiet");
   assert.match(key, /min-height:\s*64px/);
-  assert.match(key, /margin-left:\s*auto/);
   assert.match(key, /white-space:\s*nowrap/);
-  assert.match(app, /@media \(orientation: portrait\)\s*\{\s*\.status \.key\.quiet\s*\{\s*flex:\s*1 0 100%;\s*margin-left:\s*0;/);
+  assert.match(key, /flex:\s*1 0 100%/);
+  assert.doesNotMatch(key, /margin-left:\s*auto/);
   // The wrap is not confined to portrait any more.
   assert.doesNotMatch(app, /@media \(orientation: portrait\)\s*\{\s*\.status\s*\{/);
 });
