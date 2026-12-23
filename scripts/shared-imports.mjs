@@ -12,8 +12,13 @@
 //     folder and each folder above it up to the package root, because Gradle and Node tests run from there;
 //   - a path from the repository root, as one string ("web/src/x.ts") or as segments (join(REPO, "web", "src"),
 //     Path(...) / "schema" / "live").
-// ".." alone is an anchor (join(import.meta.url, "..", "..")), not a path, and a folder written before "${" only
-// builds a file name, so neither counts. Comments and prose do not count.
+//   - one top-level folder joined to the repository root (join(REPO, "schema"), parents[2] / "schema").
+// ".." alone is an anchor (join(import.meta.url, "..", "..")), not a path. Comments and prose do not count.
+//
+// Limit: nothing is run, so a path put together at run time is seen only as far as it is written out. The folder
+// before "${name}" counts as a whole (more jobs, not fewer). A path built only from variables, or a folder name
+// held in a variable and joined to the root elsewhere, is NOT seen: write the folder out where the file is read,
+// or add a path rule to detect-changes.sh.
 // A package also needs what the files it uses use in turn: of those files only the relative imports of source
 // files count, not their tests (what a package builds and runs, not what the other package checks about itself).
 // docs/ is left out on purpose: documentation alone runs no tests (owner, 2026-11-14, #435).
@@ -51,6 +56,7 @@ const TOP = "backend|schema|web|player|docs|docker|scripts";
 const REL = /(?<![\w.\/-])((?:\.\.\/)+[\w@.\-\/]*)/g;
 const DOTS = /["']\.\.["'](?:\s*[,\/]\s*["'][\w@.\-]+["'])*/g;
 const ROOT = new RegExp(`(?<![\\w.\\/-])((?:${TOP})\\/[\\w@.\\-][\\w@.\\-\\/]*)`, "g");
+const ANCHORED = new RegExp(`(?:\\b(?:REPO|ROOT|REPO_ROOT|repo|repoRoot)\\s*,|\\.parents\\[\\d+\\]\\s*/)\\s*["'](${TOP})["'](?=\\s*(?:[);]|$|,(?!\\s*["'])))`, "gm");
 const SEGS = new RegExp(`["'](?:${TOP})["'](?:\\s*[,\\/]\\s*["'][\\w@.\\-]+["'])+`, "g");
 
 // Source without comments: a "//" starts one only at the start of a line or after a space, so "https://" stays.
@@ -64,10 +70,10 @@ export function tokens(text) {
   const out = [];
   const trim = (s) => s.replace(/[.,:\/]+$/, "");
   const joined = (s) => [...s.matchAll(/["']([^"']+)["']/g)].map((x) => x[1]).join("/");
-  const stem = (m) => m[1].endsWith("/") && text.startsWith("${", m.index + m[0].length);
-  for (const m of text.matchAll(REL)) if (!stem(m)) out.push({ rel: true, p: trim(m[1]) });
+  for (const m of text.matchAll(REL)) out.push({ rel: true, p: trim(m[1]) });
   for (const m of text.matchAll(DOTS)) out.push({ rel: true, p: joined(m[0]) });
-  for (const m of text.matchAll(ROOT)) if (!stem(m)) out.push({ rel: false, p: trim(m[1]) });
+  for (const m of text.matchAll(ROOT)) out.push({ rel: false, p: trim(m[1]) });
+  for (const m of text.matchAll(ANCHORED)) out.push({ rel: false, p: m[1] });
   for (const m of text.matchAll(SEGS)) out.push({ rel: false, p: joined(m[0]) });
   return out.filter((t) => !/^(\.\.\/?)+$/.test(t.p));
 }

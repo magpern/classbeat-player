@@ -20,11 +20,16 @@ describe("what counts as a use", () => {
     assert.deepEqual(paths(`SCHEMA = HERE / "schema" / "live" / "v1"`, "x.py"), ["schema/live/v1"]);
     assert.deepEqual(paths(`join(dir, "..", "..", "web", "x.ts")`), ["../../web/x.ts", "web/x.ts"]);
   });
-  it("ignores comments, prose with no path, a bare .. and a folder that only builds a file name", () => {
+  it("ignores comments, prose with no path and a bare ..", () => {
     assert.deepEqual(paths(`// see ../../web/src/a.ts and web/src/b.ts\n/* player/app/src/c.ts */`), []);
     assert.deepEqual(paths(`it("nothing imports from player/ here")`), []);
     assert.deepEqual(paths(`const R = join(url, "..", "..")`), []);
-    assert.deepEqual(paths("readFileSync(`../../backend/src/${name}`)"), []);
+  });
+  it("takes a folder written before a name made at run time, or joined alone to the root, as a whole", () => {
+    assert.deepEqual(paths("readFileSync(`../../backend/src/${name}`)"), ["../../backend/src"]);
+    assert.deepEqual(paths(`join(REPO, "schema")`), ["schema"]);
+    assert.deepEqual(paths(`SCHEMA = Path(__file__).resolve().parents[2] / "schema"`, "x.py"), ["schema"]);
+    assert.deepEqual(paths(`open(page, answers, "web")`), []);
   });
   it("keeps https:// and JSONC comments straight", () => {
     assert.deepEqual(paths(`const u = "https://x.test/web/src/a.ts"; // web/src/b.ts`), []);
@@ -54,6 +59,12 @@ describe("the repository's packages", () => {
     assert.ok(uses("scene-render", "web/src/design/tokens.css"));
     assert.ok(uses("android-follower", "player/scene/render/"));
   });
+  it("runs the web unit tests for a backend file they read by a name made at run time", () => {
+    // site-pairing-model.test.ts: new URL(`../../../backend/src/player_backend/${rel}`).
+    for (const f of ["code_policy.py", "pairing_policy.py"]) {
+      assert.ok(affected(repo, [`backend/src/player_backend/${f}`]).includes("web_static"), f);
+    }
+  });
   it("finds a package's use of a file it only reaches through another package's import", () => {
     // mobile imports player/app/src/renderer/room.ts, which imports web/src/main.ts, which imports web/src/room/...
     assert.ok(uses("mobile", "web/src/main.ts"));
@@ -75,7 +86,7 @@ describe("the repository's packages", () => {
     }
   });
   it("runs nothing for a file nobody outside its package uses", () => {
-    assert.deepEqual(affected(repo, ["backend/src/player_backend/__init__.py"]), []);
+    assert.deepEqual(affected(repo, ["backend/ci.sh"]), []);
     assert.deepEqual(affected(repo, ["docs/plan.md"]), []);
   });
 });
