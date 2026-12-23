@@ -12,7 +12,7 @@ export class PressGuard {
   /** What could be pressed when the finger now down came down. */
   private finger: ReadonlySet<string> | null = null;
   /** What the key said when Space went down on it. */
-  private space: string | null = null;
+  private space: ReadonlySet<string> | null = null;
   private readonly off = new AbortController();
 
   constructor(root: Document) {
@@ -29,17 +29,16 @@ export class PressGuard {
     on("keydown", (e) => {
       const k = keyOf(e.target);
       if (k && e.key === "Enter" && e.repeat) e.preventDefault();
-      if (k && e.key === " " && !e.repeat) this.space = said(k);
+      if (k && e.key === " " && !e.repeat) this.space = new Set([said(k)]);
     });
     on("focusout", () => (this.space = null));
     on("click", (e) => {
       const k = keyOf(e.target);
       // A screen reader's press, or Enter's, begins and ends at once: nothing was noted for it.
-      const pointer = e.detail > 0;
-      const same = !k || (pointer ? (this.finger?.has(said(k)) ?? true) : this.space === null || this.space === said(k));
-      this.finger = null;
-      this.space = null;
-      if (!same) e.preventDefault();
+      const began = e.detail > 0 ? this.finger : this.space;
+      if (e.detail > 0) this.finger = null;
+      else this.space = null;
+      if (k && began && !began.has(said(k))) e.preventDefault();
     });
   }
 
