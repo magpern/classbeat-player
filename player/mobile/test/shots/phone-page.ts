@@ -90,6 +90,17 @@ export async function openPhonePage(browser: Browser, dir: string, path: string,
   };
 }
 
+/**
+ * Lets every answer already due be shown. By a message and never a timer: the page's clock is paused, so
+ * `setTimeout(…, 0)` fires only if it is asked for soon enough after the load, and on a slow machine never.
+ */
+export const settle = (page: Page): Promise<unknown> =>
+  page.evaluate(() => new Promise((r) => {
+    const c = new MessageChannel();
+    c.port1.onmessage = () => r(null);
+    c.port2.postMessage(0);
+  }));
+
 /** Saves a picture of the page as screenshots/<name>.png. */
 export async function shoot(page: Page, name: string): Promise<void> {
   mkdirSync(SHOT_DIR, { recursive: true });

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
 import { INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, NEEDS_NEWER, NOT_UPDATED } from "../../src/modes/classes.ts";
-import { buildSite, launchChrome, openPhonePage, type PhonePage, shoot } from "./phone-page.ts";
+import { buildSite, launchChrome, openPhonePage, type PhonePage, settle, shoot } from "./phone-page.ts";
 
 const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const TEMPO = { id: ID(1), title: "Tempo builder", minutes: 45, songs: 11 };
@@ -37,9 +37,6 @@ after(async () => {
 const open = (answer: unknown, size: readonly [number, number] = [390, 844]): Promise<PhonePage> =>
   openPhonePage(browser, site.dir, "instructor.html", size, { listClasses: answer, syncNow: answer });
 
-/** Lets every answer due be shown. */
-const settle = (p: PhonePage): Promise<unknown> => p.page.evaluate(() => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(null); c.port2.postMessage(0); }));
-
 const seen = (p: PhonePage) =>
   p.page.evaluate(() => {
     const line = document.querySelector<HTMLElement>(".status [role=status]")!;
@@ -58,7 +55,7 @@ async function state(answer: unknown, shot: string) {
   for (const size of SIZES) {
     const p = await open(answer, size);
     try {
-      await settle(p);
+      await settle(p.page);
       all.push(await seen(p));
       assert.ok((await p.page.evaluate(() => document.documentElement.scrollWidth)) <= size[0], `no sideways scroll at ${size}`);
       assert.deepEqual([p.errors, p.external], [[], []]);
@@ -107,7 +104,7 @@ test("a class of a format this app does not know says that it needs a newer play
 /** The page after its load, synced, with what it says from then on kept in `__said`. */
 async function loaded(answer: unknown = SYNCED): Promise<PhonePage> {
   const p = await open(answer);
-  await settle(p);
+  await settle(p.page);
   assert.deepEqual((await p.native()).map((c) => c[1]), ["syncNow", "listClasses"], "the sync is asked for before the list is read");
   await p.page.evaluate(() => {
     const w = window as unknown as StandIn;
@@ -134,7 +131,7 @@ async function comeBack(p: PhonePage, ms: number, now?: string): Promise<unknown
   else await p.page.clock.setSystemTime(new Date(now));
   assert.equal((await p.native()).length, before, "nothing is on a timer");
   await show("visible");
-  await settle(p);
+  await settle(p.page);
   return (await p.native()).slice(before).map((c) => c[1]);
 }
 
@@ -162,7 +159,7 @@ test("back at the front: the list is read each time, and a sync comes first when
     assert.deepEqual(await comeBack(p, 30_000), ["syncNow", "listClasses"]);
     assert.deepEqual(await comeBack(p, 600_000), ["listClasses"]);
     await release(p);
-    await settle(p);
+    await settle(p.page);
     await set(p, {});
     assert.deepEqual(await comeBack(p, 0), ["syncNow", "listClasses"]);
     assert.deepEqual(await comeBack(p, 0, "2020-01-01T00:00:00Z"), ["syncNow", "listClasses"], "a clock set back");

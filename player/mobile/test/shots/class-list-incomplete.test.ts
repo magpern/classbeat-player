@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
 import { INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, NOT_UPDATED } from "../../src/modes/classes.ts";
-import { buildSite, launchChrome, openPhonePage, shoot } from "./phone-page.ts";
+import { buildSite, launchChrome, openPhonePage, shoot, settle } from "./phone-page.ts";
 
 const ROW = (n: number, title: string, minutes: number, songs: number) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, title, minutes, songs });
 const TEMPO = ROW(1, "Tempo builder", 45, 11);
@@ -40,9 +40,9 @@ async function states(list: unknown, shot?: string): Promise<Seen[]> {
   for (const size of SIZES) {
     const p = await openPhonePage(browser, site.dir, "instructor.html", size, { listClasses: list, syncNow: list });
     try {
-      // The saved list is asked for, then a sync; both answers have been shown once the second call is made.
-      await p.page.waitForFunction(() => (window as unknown as { __native: unknown[][] }).__native.some((c) => c[1] === "syncNow"));
-      await p.page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+      // A sync is asked for, then the saved list; both answers are due once the second call is made.
+      await p.page.waitForFunction(() => (window as unknown as { __native: unknown[][] }).__native.some((c) => c[1] === "listClasses"));
+      await settle(p.page);
       const read = await p.page.evaluate(() => {
         const line = document.querySelector<HTMLElement>(".status [role=status]")!;
         const detail = document.querySelector<HTMLElement>("p.small[role=status]")!;

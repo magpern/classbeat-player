@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
-import { buildSite, launchChrome, openPhonePage } from "./phone-page.ts";
+import { buildSite, launchChrome, openPhonePage, settle } from "./phone-page.ts";
 
 const ALPHA = { id: "00000000-0000-4000-8000-000000000001", title: "Alpha of A", minutes: 45, songs: 11 };
 const BRAVO = { id: "00000000-0000-4000-8000-000000000002", title: "Bravo of B", minutes: 50, songs: 12 };
@@ -27,7 +27,7 @@ async function pairAgain(result: string): Promise<{ calls: unknown[]; text: stri
   try {
     const key = p.page.getByRole("button", { name: "Pair again" });
     await key.waitFor();
-    await p.page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+    await settle(p.page);
     const before = (await p.native()).length;
     if (result === "paired") {
       await p.page.evaluate((synced) => {
