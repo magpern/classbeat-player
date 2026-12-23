@@ -116,9 +116,6 @@ function changeRow(row: Element, d: SheetRow): void {
   if (key) rename(key, ...keyWords(d));
 }
 
-/** The focus is on a device's key. */
-export const onDevice = (at: Element | null): boolean => at?.closest(".dev") != null;
-
 /**
  * Changes the devices of the sheet that `host` shows, in place: each keeps its row and key. False if
  * it shows none. A row that is moved loses the focus, so the one that has it stays and the others go

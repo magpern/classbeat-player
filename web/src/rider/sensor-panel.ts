@@ -71,6 +71,11 @@ export class SensorPanel {
     return sensorView(effort, this.s, shown as Shown, now, this.source.supported, this.source.failDetail, runs as RunShown);
   }
 
+  /** The devices' sheet is open and its last sensor was removed: the next drawing closes it. */
+  emptied(): boolean {
+    return this.open === "sensors" && this.s.devices.length === 0;
+  }
+
   /**
    * The open sheet: a key that changes when what it shows changes, its page, and, for the devices', the
    * way to change the one `host` shows in place (false if it shows none). Null: none open.
@@ -78,7 +83,7 @@ export class SensorPanel {
   sheet(): { readonly key: string; readonly build: () => HTMLElement; readonly redraw?: (host: HTMLElement) => boolean } | null {
     if (this.open === "unsupported") return { key: "sensors:unsupported", build: () => unsupportedSheet(this.unsupported, () => this.show("none")) };
     if (this.open !== "sensors") return null;
-    if (!this.s.devices.length) {
+    if (this.emptied()) {
       this.open = "none";
       return null;
     }

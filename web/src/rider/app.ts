@@ -5,7 +5,7 @@
 // "Remember on this phone" is on; they are never sent. A tick four times a second runs the
 // countdown between state messages. Nothing here logs.
 import { ScreenWake } from "../companion/wake.ts";
-import { riderAddress } from "./core/address.ts";
+import { codeInAddress } from "./address-bar.ts";
 import { NO_NUMBERS } from "./core/effort-calc.ts";
 import type { MyNumbers } from "./core/effort-calc.ts";
 import { checkFtp, checkHrmax } from "./core/fields.ts";
@@ -20,7 +20,6 @@ import { joinPage, numbersSheet } from "./render/form.ts";
 import type { FormHandlers } from "./render/form.ts";
 import { endedPage, refusedPage, removedPage, waitingPage } from "./render/pages.ts";
 import { RiderRun } from "./render/run.ts";
-import { onDevice } from "./render/sensors.ts";
 import { SensorPanel } from "./sensor-panel.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import { RiderSocket } from "./socket.ts";
@@ -28,19 +27,6 @@ import { forgetNumbers, forgetToken, loadNumbers, loadToken, rememberNumbers, sa
 
 const TICK_MS = 250;
 const now = (): number => performance.now();
-
-/**
- * The class code in the address, with the address made to hold at most `/j#<code>` (core/address.ts):
- * a query string, a control code or any other fragment is replaced in place, so it stays in neither
- * the address nor the history. `held`, in a class or while joining, is the code the address keeps,
- * which may be none (a class restored with no fragment): then the address holds no code either.
- */
-function codeInAddress(held?: { readonly code: string | null }): string | null {
-  const a = riderAddress(location.pathname, location.hash);
-  const target = held === undefined ? a.target : held.code !== null ? `${location.pathname}#${held.code}` : location.pathname;
-  if (location.href !== location.origin + target) history.replaceState(null, "", target);
-  return a.join;
-}
 
 export class RiderApp {
   private form: Form;
@@ -276,13 +262,14 @@ export class RiderApp {
         return this.mount("ended", endedPage, force);
       case "run": {
         if (v.done) this.sensors.stop();
+        const emptied = this.sensors.emptied();
         const s = this.sensors.sheet();
         if (s) return this.mount(s.key, s.build, force, s.redraw);
         if (this.sheet) return this.mount(this.formKey("sheet", f), () => numbersSheet(f, this.handlers), force);
         if (!this.run || this.shown !== "run") {
           const screen = new RiderRun(() => this.openSheet(), () => this.sensors.press());
-          // The last sensor was removed, so its sheet closed: the view has the focus its key had.
-          const gone = !v.done && onDevice(document.activeElement);
+          // The last sensor was removed, so its sheet closes: the view has the focus, wherever it was in the sheet.
+          const gone = emptied && document.activeElement !== this.host && this.host.contains(document.activeElement);
           this.mount("run", () => screen.root, true);
           if (gone) focusText(screen.root);
           this.run = screen;
