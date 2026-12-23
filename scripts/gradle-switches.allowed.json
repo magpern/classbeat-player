@@ -3,13 +3,13 @@
     "GRADLE_OPTS: >- -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000",
     "node --test scripts/test-verification-metadata.mjs",
     "run: ./gradlew --no-daemon :core:test :app:assembleDebug",
-    "run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease"
+    "run: ./gradlew --no-daemon --offline testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease"
   ],
   ".github/workflows/release-player.yml": [
     "- scripts/ci-resolve-deps.init.gradle",
     "- player/mobile/android/gradle/verification-metadata.xml",
     "GRADLE_OPTS: >- -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000",
-    "run: ./gradlew --no-daemon assembleRelease",
+    "run: ./gradlew --no-daemon --offline assembleRelease",
     "cp \"$apk\" \"$RUNNER_TEMP/android/classbeat-player-android-unsigned.apk\"",
     "run: rm -rf -- \"$RUNNER_TEMP/android-signing\""
   ],
@@ -42,7 +42,9 @@
   ],
   "scripts/ci-resolve-deps.init.gradle": [
     "for (def e = t; e != null; e = e.cause) if (e.message?.contains(\"Dependency verification failed\")) return true",
-    "def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }"
+    "def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }",
+    "p.gradle.projectsEvaluated {",
+    "lintTools.each { it.classpath.files.size() }"
   ],
   "scripts/export-xcresult-screenshots.sh": [
     "find \"$out\" -maxdepth 1 -type f -name '*.png' -delete"
@@ -83,7 +85,8 @@
     "GITHUB_OUTPUT=\"$tmp/output\" run_case \"a library with a wrong checksum fails at once\" 'echo \"Received status code 429 from server\"; echo \"Dependency verification failed for configuration :app:x\"; exit 1' 1 1",
     "says \"with a message\" \"::error::a library does not match gradle/verification-metadata.xml\"",
     "says \"and nothing else\" \"args: --no-daemon --info -I $here/ci-resolve-deps.init.gradle ciResolveDependencies\"",
-    "init=\"$here/ci-resolve-deps.init.gradle\""
+    "init=\"$here/ci-resolve-deps.init.gradle\"",
+    "if grep -Fxq \" run: ./gradlew --no-daemon --offline ${build#* }\" \"$workflows/${build%% *}\"; then echo \"ok ${build%% *} builds the app offline\"; else echo \"FAIL ${build%% *} does not build the app offline\"; fail=1; fi"
   ],
   "scripts/test-shared-imports.mjs": [
     "\"player/spikes/android-follower/app/build.gradle.kts\": `val dist = rootProject.file(\"../../scene/render/dist\")`,"

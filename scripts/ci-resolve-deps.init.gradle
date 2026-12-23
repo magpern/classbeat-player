@@ -3,6 +3,9 @@
 // construction what Gradle resolves lazily later: the compile and runtime classpaths, the unit-test
 // classpaths, Robolectric's Android jar, the Kotlin compiler, build-tools and compiler-plugin
 // classpaths, lint, and anything a plugin adds. There is no list of names to keep up to date.
+// One set of files is in no configuration that can be listed (#1285): the Android plugin makes the one for its lint
+// tool itself, and a library's extract<Variant>Annotations asks for it while it runs. It is read from the tasks that
+// use it, so it is always the version the plugin takes. CI builds the app offline after this, which finds any other gap.
 // It runs no test and builds nothing. Gradle retries an HTTP 429 or 5xx for about a minute (GRADLE_OPTS in the
 // workflows); scripts/gradle-resolve-deps.sh runs this again after an outage of Maven Central that lasts longer.
 //
@@ -31,6 +34,10 @@ def refused = { Throwable t ->
 }
 
 allprojects { p ->
+    def lintTools = []
+    p.gradle.projectsEvaluated {
+        if (p.plugins.hasPlugin("com.android.library")) lintTools = p.tasks.toList().findAll { it.hasProperty("lintTool") }.collect { it.lintTool }
+    }
     p.tasks.register("ciResolveDependencies") {
         doLast {
             def android = p.plugins.hasPlugin("com.android.application") || p.plugins.hasPlugin("com.android.library")
@@ -60,6 +67,8 @@ allprojects { p ->
                 if (done) resolved++ else skipped << "${p.path}:${c.name} (${failure?.message?.readLines()?.first()})"
             }
             println "${p.path}: resolved ${resolved} of ${all.size()} configurations"
+            // Any error here fails the task: there is no part of this that may be skipped.
+            lintTools.each { it.classpath.files.size() }
             skipped.each { println "${p.path}: not resolvable on its own, skipped: ${it}" }
         }
     }
