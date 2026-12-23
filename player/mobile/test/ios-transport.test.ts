@@ -1,6 +1,6 @@
 // The rule guards for the iOS backend transport (issue #1143, ADR 0016 sections 4 and 8): the network
-// exception is one Swift file and five type names, and that file keeps the owner's limits. Each
-// check is shown to fail: for a second file, a loosened certificate check, a followed redirect and more.
+// exception for the calls is one Swift file and five type names (the rider's socket, the other file, is in
+// ios-socket.test.ts), and that file keeps the owner's limits. Each check is shown to fail: for a second file, a loosened certificate check, a followed redirect and more.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -133,7 +133,7 @@ const MUTATIONS: Mutation[] = [
   after("made elsewhere", TRANSPORT, RESUME, "        _ = HttpsBackendTransport(buildOrigin: other, allowLoopbackHttp: true) { _ in }"),
   ["made elsewhere", at(SHELL), "allowLoopbackHttp: debug, post: post)", "allowLoopbackHttp: true, post: post)", false],
   ["made elsewhere", at(SHELL), "buildOrigin: origin,", 'buildOrigin: "https://other.test",', false],
-  ["made elsewhere", at(SHELL), "transport: backendTransport(origin: origin, debug: BuildFlavor.isDebug)", "transport: backendTransport(origin: origin, debug: true)", false],
+  ["made elsewhere", at(SHELL), "let calls = backendTransport(origin: origin, debug: BuildFlavor.isDebug)", "let calls = backendTransport(origin: origin, debug: true)", false],
   ["made elsewhere", at(SHELL), "parseBackendOrigin(BackendSetting.backendOrigin,", "parseBackendOrigin(typed,", false],
   after("made elsewhere", NAV, NAV_LINE, "    let make = HttpsBackendTransport.init"),
   after("made elsewhere", NAV, NAV_LINE, '    let s = "//"; let e = BackendExchange(cap: 1) { _ in }', true),

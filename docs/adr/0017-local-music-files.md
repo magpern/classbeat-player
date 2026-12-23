@@ -66,6 +66,14 @@ The instructor shows the player where the files are, once per device:
   size, modification time)` in its app data folder, beside the class cache and wiped with it.
   The chosen folders are kept in the same index store, so a new class's files are found without
   asking again.
+  - *As built (#1136, #1139).* The index is one file per account in `music-index-2/`, under the key
+    made from the server and the account id (ADR 0002, section 6). The `music-index/` folder of an
+    earlier version, kept under the email, is deleted at start and never read, so the instructor
+    chooses the music folder once again; no music file and no chosen folder is touched. Every wipe of
+    the class cache deletes the index first, and when that wipe waits for a playing class the index
+    goes at once. An index that cannot be deleted leaves the wipe not done, to be tried again. Every
+    recursive deletion goes through `main/safe-delete.ts`, which deletes only inside the folder it is given and
+    removes a link or junction itself without entering it.
 - **Checking before playing.** Before a class starts, each song's indexed file is checked: same
   size and modification time as indexed, or else hashed again. A file that changed or went
   missing is dropped from the index and its song counts as missing.

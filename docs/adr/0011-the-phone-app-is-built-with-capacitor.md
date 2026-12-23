@@ -142,6 +142,9 @@ intents** with checked arguments and answers, never a general channel. In partic
   *As built (#666):* rider mode has "join", "open", "receive" and "leave". "Send the rider's
   message" is not built: in PL8 a rider sends only its `hello` (ADR 0007). The intent comes with
   the first rider message the web view builds, with its own argument test.
+  *As built (2026-12-23):* on Android these intents have no real transport behind them: the app
+  wires `OfflineRiderTransport`, so no join reaches a server. The connection is approved (section 8)
+  and not built (#1171).
 - Every intent has a test that rejects unexpected arguments.
 
 ### 4. The web view is locked down
@@ -183,6 +186,8 @@ intents** with checked arguments and answers, never a general channel. In partic
 
 ### 5. The device token and sign-in
 
+- *As built (#1137):* the class cache, cursor and markers are bound to the account's stable id
+  (ADR 0002, section 6).
 - Pairing is the desktop's (ADR 0002, pairing): the app shows a code, the instructor approves it
   on the site while signed in with classbeat (ADR 0010). That sign-in happens in the system
   browser or a Custom Tab, never in the app's own web view.
@@ -251,6 +256,7 @@ only additions; no existing check is loosened.
   else. The web view
   still blocks network loads. No app Kotlin file may loosen certificate or hostname checks, and
   only `MainActivity.kt` constructs the transport.
+  The second file, for rider mode's connection, is approved and not built (#1171).
 - **Spotify's media session (#653).** `SpotifySessionReader.kt` may name only the media-session
   types it reads (the session manager, `MediaController`, `MediaMetadata`, `PlaybackState` and its
   `TransportControls`) and the package `com.spotify.music`. Everything else stays banned in that
