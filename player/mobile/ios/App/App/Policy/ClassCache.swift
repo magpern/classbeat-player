@@ -11,8 +11,10 @@ protocol ClassCache: AnyObject {
     /// The last place synced to; 0 for none.
     func cursor() throws -> Int
 
-    /// Every class held, by id, with the content hash of its stored document.
-    func held() throws -> [String: String]
+    /// Every class held, by id, with the content hash of its stored document; nil for one whose file is
+    /// damaged. That file stays, never served, until the class is fetched again or removed: it is the
+    /// trace that a class is missing here (issue #1184).
+    func held() throws -> [String: String?]
 
     /// The stored document, as canonical JSON, only when it is still one; else nil.
     func document(_ id: String) throws -> [UInt8]?
@@ -52,7 +54,7 @@ enum ClassCacheError: Error {
 final class ClosedClassCache: ClassCache {
     func claim(_ account: String) throws -> Bool { throw ClassCacheError.closed }
     func cursor() throws -> Int { throw ClassCacheError.closed }
-    func held() throws -> [String: String] { throw ClassCacheError.closed }
+    func held() throws -> [String: String?] { throw ClassCacheError.closed }
     func document(_ id: String) throws -> [UInt8]? { throw ClassCacheError.closed }
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { throw ClassCacheError.closed }
     func drop(_ account: String, _ id: String) throws { throw ClassCacheError.closed }

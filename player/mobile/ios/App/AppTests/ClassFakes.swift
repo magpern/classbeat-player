@@ -73,6 +73,8 @@ final class MemoryCache: ClassCache {
     /// Whose classes these are; nil for none on record.
     var account: String?
     var docs: [String: (hash: String, text: [UInt8])] = [:]
+    /// The ids whose file is damaged.
+    var damaged: Set<String> = []
     var position = 0
     var skippedIds: Set<String> = []
     var fails = false
@@ -93,7 +95,11 @@ final class MemoryCache: ClassCache {
     }
 
     func cursor() throws -> Int { position }
-    func held() throws -> [String: String] { docs.mapValues { $0.hash } }
+    func held() throws -> [String: String?] {
+        var out: [String: String?] = docs.mapValues { $0.hash }
+        for id in damaged { out.updateValue(nil, forKey: id) }
+        return out
+    }
     func document(_ id: String) throws -> [UInt8]? { docs[id]?.text }
     func skipped() throws -> Set<String> { skippedIds }
 
@@ -101,12 +107,14 @@ final class MemoryCache: ClassCache {
         try mine(account)
         if fails { throw Full() }
         docs[id] = (hash, text)
+        damaged.remove(id)
     }
 
     func drop(_ account: String, _ id: String) throws {
         try mine(account)
         if fails { throw Full() }
         docs[id] = nil
+        damaged.remove(id)
     }
 
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws {
@@ -119,6 +127,7 @@ final class MemoryCache: ClassCache {
     func clear() throws {
         account = nil
         docs = [:]
+        damaged = []
         position = 0
         skippedIds = []
     }

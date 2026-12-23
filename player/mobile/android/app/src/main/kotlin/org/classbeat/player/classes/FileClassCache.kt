@@ -14,16 +14,22 @@ import java.security.MessageDigest
  * state file with the account they belong to, the cursor and the ids of classes that could not be
  * loaded. The app passes its no-backup files directory, which the web view cannot reach and backups
  * leave out. Each file is written whole to a temporary name and renamed, so a write cut short leaves
- * the old file or none. A document is read back only when it is still canonical JSON whose hash is
- * the one it was stored under (its file holds the hash's bytes); anything else is deleted.
+ * the old file or none. A document is read back only when it is still canonical JSON, byte for byte. A
+ * class file that is not is damaged: it is never served, and stays as the mark that the class is to be
+ * fetched again, until that class is stored anew or removed (issue #1184).
  *
- * Classes are kept only under a state file that names their account, and a wipe deletes the classes
- * before that file: stopped anywhere, what is left still names its old account or none, so the next
- * [bind] wipes it. [delete] deletes one file (a test stands in one that fails or stops the app).
+ * Classes are kept only under a state file that names their account, and a wipe deletes that file first:
+ * stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next [bind],
+ * of the same account too, wipes the rest and the next sync starts from the beginning. When that file
+ * cannot go, nothing else does. [delete] deletes one file (a test stands in one that fails or stops the
+ * app).
  */
 class FileClassCache(private val dir: File, private val delete: (File) -> Boolean = File::delete) : ClassCache {
     private val classes = File(dir, "classes")
     private val stateFile = File(dir, "cursor")
+
+    /** A wipe was asked for in this run and has not finished: until it has, nothing here is anyone's. */
+    private var wiping = false
 
     private class Stored(val account: String, val cursor: Long, val skipped: Set<String>)
 
@@ -31,11 +37,11 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
      * The state file: the account id, the cursor, then one skipped class id per line. One file, so one
      * rename commits all three. Null when there is none, or when it is not exactly this: the earlier
      * formats, with no account or with a key made from its email, too, so what they hold is never
-     * adopted and the next [bind] wipes it. Throws when it is there and cannot be read: nothing is
+     * adopted and the next [bind] wipes it. Null too while a wipe has not finished. Throws when it is there and cannot be read: nothing is
      * decided about it then.
      */
     private fun stored(): Stored? {
-        if (!stateFile.exists()) return null
+        if (wiping || !stateFile.exists()) return null
         val lines = stateFile.readText().split("\n")
         val cursor = lines.getOrNull(1)?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
         val ids = lines.drop(2)
@@ -60,24 +66,24 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
 
     override fun skipped(): Set<String> = stored()?.skipped ?: emptySet()
 
-    override fun held(): Map<String, String> {
+    override fun held(): Map<String, String?> {
         val files = classes.listFiles() ?: return emptyMap()
-        val out = HashMap<String, String>()
+        val out = HashMap<String, String?>()
         for (f in files) {
             val id = f.name.removeSuffix(SUFFIX)
             if (!f.name.endsWith(SUFFIX) || !Calls.isClassId(id)) {
                 f.delete()
                 continue
             }
-            val text = read(f) ?: continue
-            out[id] = hashOf(text)
+            val bytes = read(f) ?: continue
+            out[id] = canonical(bytes)?.let(::hashOf)
         }
         return out
     }
 
     override fun document(id: String): String? {
         if (!Calls.isClassId(id)) return null
-        return read(File(classes, id + SUFFIX))
+        return read(File(classes, id + SUFFIX))?.let(::canonical)
     }
 
     override fun put(account: String, id: String, hash: String, text: String) {
@@ -100,31 +106,40 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
     }
 
     override fun clear() {
-        classes.walkBottomUp().forEach { delete(it) }
-        // The account's name goes only after the last of its classes.
-        if (classes.exists()) throw IOException("the classes were not cleared")
-        delete(stateFile)
+        wiping = true
+        // First what makes the classes someone's, or nothing at all: a class gone while its account and
+        // cursor stay would be missing for good.
+        if (stateFile.exists()) delete(stateFile)
         if (stateFile.exists()) throw IOException("the classes were not cleared")
+        // A state write cut short names an account too. The folder holds other files of the app: only ours go.
+        val rest = listOf(temporary(stateFile)) + classes.walkBottomUp()
+        rest.filter(File::exists).forEach { delete(it) }
+        if (rest.any(File::exists)) throw IOException("the classes were not cleared")
+        wiping = false
     }
 
-    /** The file's text if it is still a canonical document; a file that is not is deleted. */
-    private fun read(f: File): String? {
-        val text = try {
-            f.readText()
-        } catch (e: IOException) {
-            return null
-        }
-        val canonical = Json.tryParse(text).getOrNull()?.let { runCatching { CanonicalJson.write(it) }.getOrNull() }
-        if (canonical != text) {
-            f.delete()
-            return null
-        }
-        return text
+    /** The file's bytes, or null when there is none or it cannot be read: nothing is decided about it then. */
+    private fun read(f: File): ByteArray? = try {
+        f.readBytes()
+    } catch (e: IOException) {
+        null
     }
+
+    /** The stored text when [bytes] are still exactly a canonical document; null when they are damaged. */
+    private fun canonical(bytes: ByteArray): String? {
+        val text = String(bytes, Charsets.UTF_8)
+        // Bytes that are not UTF-8 read as other characters, so the bytes are compared too.
+        if (!text.toByteArray(Charsets.UTF_8).contentEquals(bytes)) return null
+        val written = Json.tryParse(text).getOrNull()?.let { runCatching { CanonicalJson.write(it) }.getOrNull() }
+        return text.takeIf { written == it }
+    }
+
+    /** Where a file is written before it takes its name. */
+    private fun temporary(f: File) = File(f.parentFile, f.name + ".tmp")
 
     private fun write(f: File, text: String) {
         f.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("no directory") }
-        val tmp = File(f.parentFile, f.name + ".tmp")
+        val tmp = temporary(f)
         FileOutputStream(tmp).use {
             it.write(text.toByteArray(Charsets.UTF_8))
             it.fd.sync()

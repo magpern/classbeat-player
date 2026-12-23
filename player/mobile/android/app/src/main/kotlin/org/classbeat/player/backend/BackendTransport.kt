@@ -97,10 +97,12 @@ class HttpsBackendTransport internal constructor(
         // The owner's limit (2026-11-26) holds for every call, even one whose request allows more.
         val cap = minOf(request.maxBodyBytes, TransportContract.MAX_BODY_BYTES)
         val retryAfter = TransportContract.retryAfter(conn.getHeaderField("Retry-After"))
-        if (conn.contentLengthLong > cap) return HttpAnswer.Http(status, null, retryAfter)
+        val tooLong = HttpAnswer.Http(status, TooLong, retryAfter)
+        // Announced as too long: not read at all.
+        if (conn.contentLengthLong > cap) return tooLong
         val stream = if (status >= 400) conn.errorStream else conn.inputStream
         // Not closed here: closing may wait to drain the rest; disconnect() in [call] drops it.
-        val bytes = stream?.let { readAtMost(it, cap, deadline) }
+        val bytes = stream?.let { readAtMost(it, cap, deadline) ?: return tooLong }
         return HttpAnswer.Http(status, bytes?.let { TransportContract.readBody(it, cap) }, retryAfter)
     }
 

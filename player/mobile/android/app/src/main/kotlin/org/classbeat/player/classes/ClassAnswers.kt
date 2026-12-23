@@ -2,6 +2,7 @@ package org.classbeat.player.classes
 
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.backend.TooLong
 
 /**
  * What the player API answers to the list and the class calls (schema/player-api/v1; ADR 0002 §6
@@ -29,7 +30,7 @@ object ClassAnswers {
 
         object NotFound : FetchResult()
 
-        /** A JSON answer that is not a class to keep: that class is skipped, its cached copy kept. */
+        /** Not a class to keep, or one over the answer limit: that class is skipped, its cached copy kept. */
         object Unusable : FetchResult()
 
         data class Refused(val why: Refusal) : FetchResult()
@@ -110,11 +111,14 @@ object ClassAnswers {
     /**
      * `GET /api/player/classes/{id}`: kept only when the document's own content hash (ADR 0003:
      * sha256 over RFC 8785 JSON) is the one the answer states. Checked here, in native code, so the
-     * web view never gets a class whose hash was not checked.
+     * web view never gets a class whose hash was not checked. An answer over the transport's limit is a
+     * class that could not be loaded, and the ones after it still are (issue #1177). One with no body, or
+     * a body that is not a JSON object, says nothing of the class: the sync stops there and asks again.
      */
     fun parseClass(a: HttpAnswer, id: String): FetchResult {
         if (a is HttpAnswer.Http && a.status == 404 && only(a.body, setOf("error"))?.get("error") == "not_found") return FetchResult.NotFound
         if (a !is HttpAnswer.Http || a.status != 200) return FetchResult.Refused(refusal(a))
+        if (a.body === TooLong) return FetchResult.Unusable
         if (a.body !is Map<*, *>) return FetchResult.Refused(Refusal.UNEXPECTED)
         val body = only(a.body, CLASS_KEYS) ?: return FetchResult.Unusable
         val hash = body["content_hash"] as? String
