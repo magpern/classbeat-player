@@ -38,10 +38,16 @@ final class ClassCacheFolder {
     /// of backup means no pairing at all, a store that refuses everything, so instructor mode never
     /// opens and no class is ever cached; rider mode, which caches nothing, still launches. The
     /// store is opened only when the folder is ready.
-    static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {
+    ///
+    /// `first` is the first-launch check (FirstLaunch): it hears whether the folder was there before this launch,
+    /// and says whether the Keychain may be read. Only then is the folder made, so a folder that is there says
+    /// that an earlier launch passed the check (issue #1244).
+    static func launch(
+        base: () throws -> URL, first: (URL, Presence) -> Bool, store: () -> SecretStore, files: FileManager = .default
+    ) -> (store: SecretStore, cache: ClassCache) {
         guard let root = try? base() else { return (ClosedSecretStore(), ClosedClassCache()) }
         let folder = ClassCacheFolder(base: root, files: files)
-        guard (try? folder.prepare()) != nil else { return (ClosedSecretStore(), ClosedClassCache()) }
+        guard first(root, Presence.of(folder.url)), (try? folder.prepare()) != nil else { return (ClosedSecretStore(), ClosedClassCache()) }
         return (store(), FileClassCache(folder: folder, files: files, stop: { ClassQueue.shared.stopping }))
     }
 

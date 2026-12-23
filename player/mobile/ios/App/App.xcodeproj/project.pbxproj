@@ -53,6 +53,7 @@
 		F04EDEE8180B7D7B93248D49 /* PairingAnswersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */; };
 		7FBA37CD17FD3423B09AE0CA /* ClassCacheFolderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B915D8078EE327B21C5EB62 /* ClassCacheFolderTests.swift */; };
 		C4ACD246EB2F4BE588AA0EBF /* FirstLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E57361A8B13322D06D46E270 /* FirstLaunchTests.swift */; };
+		162CACF5AE6DCADCA7F5EA55 /* UnlockWaitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2537C5E36552EF6AA0B3AE9 /* UnlockWaitTests.swift */; };
 		FE857AC2371981A2363524FA /* KeychainSecretStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1807255A6736750822C7F67A /* KeychainSecretStoreTests.swift */; };
 		C944C41F4822B48F31733125 /* PairingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF78D2931850D8E149A00EC4 /* PairingServiceTests.swift */; };
 		A5D1143A0000000000000005 /* BackendPairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1143B0000000000000005 /* BackendPairingTests.swift */; };
@@ -69,6 +70,7 @@
 		A5D1143A0000000000000001 /* BackendTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1143B0000000000000001 /* BackendTransport.swift */; };
 		A5D1144A0000000000000002 /* RiderSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000002 /* RiderSocket.swift */; };
 		4FB2BFD6098F35DBD0F9E2EC /* FirstLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A3280315D62019931262705 /* FirstLaunch.swift */; };
+		E4FA7EB3BBC3B6ABE45C3A4E /* UnlockWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2119B846AB3614227FE7A588 /* UnlockWait.swift */; };
 		AAF7EF72DD493CA66903D8A0 /* KeychainSecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3B46B260F365F53A65DCF6B /* KeychainSecretStore.swift */; };
 		B6388191E11B5DAF318AA30A /* PairingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E7139ED9D7F9F962E8B8875 /* PairingService.swift */; };
 		078A6FB008DCB5262691E0F0 /* PairingStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197A8BE9EB00002751D22CF7 /* PairingStates.swift */; };
@@ -211,6 +213,7 @@
 		26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingAnswersTests.swift; sourceTree = "<group>"; };
 		2B915D8078EE327B21C5EB62 /* ClassCacheFolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCacheFolderTests.swift; sourceTree = "<group>"; };
 		E57361A8B13322D06D46E270 /* FirstLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchTests.swift; sourceTree = "<group>"; };
+		A2537C5E36552EF6AA0B3AE9 /* UnlockWaitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnlockWaitTests.swift; sourceTree = "<group>"; };
 		1807255A6736750822C7F67A /* KeychainSecretStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainSecretStoreTests.swift; sourceTree = "<group>"; };
 		CF78D2931850D8E149A00EC4 /* PairingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingServiceTests.swift; sourceTree = "<group>"; };
 		A5D1143B0000000000000005 /* BackendPairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendPairingTests.swift; sourceTree = "<group>"; };
@@ -227,6 +230,7 @@
 		A5D1143B0000000000000001 /* BackendTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTransport.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000002 /* RiderSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderSocket.swift; sourceTree = "<group>"; };
 		1A3280315D62019931262705 /* FirstLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunch.swift; sourceTree = "<group>"; };
+		2119B846AB3614227FE7A588 /* UnlockWait.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnlockWait.swift; sourceTree = "<group>"; };
 		B3B46B260F365F53A65DCF6B /* KeychainSecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainSecretStore.swift; sourceTree = "<group>"; };
 		3E7139ED9D7F9F962E8B8875 /* PairingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingService.swift; sourceTree = "<group>"; };
 		197A8BE9EB00002751D22CF7 /* PairingStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingStates.swift; sourceTree = "<group>"; };
@@ -381,6 +385,7 @@
 				A5D1143B0000000000000001 /* BackendTransport.swift */,
 				A5D1144B0000000000000002 /* RiderSocket.swift */,
 				1A3280315D62019931262705 /* FirstLaunch.swift */,
+				2119B846AB3614227FE7A588 /* UnlockWait.swift */,
 				B3B46B260F365F53A65DCF6B /* KeychainSecretStore.swift */,
 				3E7139ED9D7F9F962E8B8875 /* PairingService.swift */,
 				2B0C52294558C3D7F04B7E5D /* ScreenFollower.swift */,
@@ -452,6 +457,7 @@
 				26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */,
 				2B915D8078EE327B21C5EB62 /* ClassCacheFolderTests.swift */,
 				E57361A8B13322D06D46E270 /* FirstLaunchTests.swift */,
+				A2537C5E36552EF6AA0B3AE9 /* UnlockWaitTests.swift */,
 				1807255A6736750822C7F67A /* KeychainSecretStoreTests.swift */,
 				CF78D2931850D8E149A00EC4 /* PairingServiceTests.swift */,
 				A5D1143B0000000000000005 /* BackendPairingTests.swift */,
@@ -774,6 +780,7 @@
 				D124254EAC03FF9674DF8202 /* PairingScreenModelTests.swift in Sources */,
 				FE857AC2371981A2363524FA /* KeychainSecretStoreTests.swift in Sources */,
 				C4ACD246EB2F4BE588AA0EBF /* FirstLaunchTests.swift in Sources */,
+				162CACF5AE6DCADCA7F5EA55 /* UnlockWaitTests.swift in Sources */,
 				7FBA37CD17FD3423B09AE0CA /* ClassCacheFolderTests.swift in Sources */,
 				F04EDEE8180B7D7B93248D49 /* PairingAnswersTests.swift in Sources */,
 			);
@@ -857,6 +864,7 @@
 				B284DC308596F8DCA1982993 /* ScreenLine.swift in Sources */,
 				AAF7EF72DD493CA66903D8A0 /* KeychainSecretStore.swift in Sources */,
 				4FB2BFD6098F35DBD0F9E2EC /* FirstLaunch.swift in Sources */,
+				E4FA7EB3BBC3B6ABE45C3A4E /* UnlockWait.swift in Sources */,
 				7BA1EC1B87DBC19A9D6BA30E /* ClassCacheFolder.swift in Sources */,
 				A5D1143A0000000000000001 /* BackendTransport.swift in Sources */,
 				A5D1144A0000000000000002 /* RiderSocket.swift in Sources */,

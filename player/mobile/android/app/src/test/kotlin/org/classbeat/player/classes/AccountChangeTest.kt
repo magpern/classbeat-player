@@ -282,7 +282,7 @@ class AccountChangeTest {
             if (!stopped) break
             stops++
         }
-        // The class, its folder and the state file.
+        // The state file, the class, its row and its folder.
         assertEquals("the state file, the class, its row and its folder", 4, stops)
     }
 

@@ -8,7 +8,7 @@ const SOCKET = "Web" + "Socket";
 export const APP_NAMES = new Set(
   (
     "Any AnyClass AnyObject Array Bool Bundle CAPBridgeViewController CAPBridgedPlugin CAPPlugin CAPPluginCall CAPPluginMethod " +
-    "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
+    "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFPreferencesAppSynchronize CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
     "CapacitorRouter CaseIterable CloseCode CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
     "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
     "Int64 JSONSerialization LAContext LaunchOptionsKey Locale Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSLock NSNotFound NSNull " +
@@ -38,7 +38,7 @@ export const TEST_NAMES = new Set(
 /** The app's words in small letters that nothing of ours declares (issue #1152): functions and constants. */
 export const APP_WORDS = new Set(
   (
-    "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError fsync kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
+    "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError fsync kCFPreferencesCurrentApplication kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
     "kSecAttrAccount kSecAttrService kSecAttrSynchronizable kSecAttrSynchronizableAny kSecClass kSecClassCertificate kSecClassGenericPassword " +
     "kSecClassIdentity kSecClassInternetPassword kSecClassKey kSecMatchLimit kSecMatchLimitOne kSecReturnData kSecValueData max min newValue " +
     "precondition preconditionFailure rename zip"
@@ -53,23 +53,23 @@ export const APP_MEMBERS = new Set(
     "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
     "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
     "appStartPath append appendingPathComponent appendingPathExtension applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
-    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive centerYAnchor cgColor children closeCode " +
+    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive centerYAnchor cgColor checkResourceIsReachable children closeCode " +
     "compactMap compare completeFileProtection constraint contains contentEdgeInsets contents contentsOfDirectory cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
     "default defaultLow delegateClass deny destructive diacriticInsensitive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
     "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst dropLast edges elementsEqual enumerated ephemeral " +
-    "errorPath evaluatePolicy expectedContentLength failure fileExists fileWriteUnknown fill fillEqually filter finishTasksAndInvalidate first " +
+    "errorPath evaluatePolicy expectedContentLength failure fileExists fileReadNoSuchFile fileReadUnknown fileWriteUnknown fill fillEqually filter finishTasksAndInvalidate first " +
     "firstBaseline firstIndex firstMatch flatMap flexibleHeight flexibleWidth font forEach foregroundColor formResubmitted formSubmitted " +
     "getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header height heightAnchor horizontal " +
     "httpBody httpCookieAcceptPolicy httpCookieStorage httpMethod httpShouldHandleCookies httpShouldSetCookies indices init insert invalidate invalidateAndCancel " +
     "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey isFinite " +
-    "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque " +
+    "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque isProtectedDataAvailable " +
     "isReduceMotionEnabled isSubset isUserInteractionEnabled isValidJSONObject isWebDebuggable javaScriptCanOpenWindowsAutomatically jsonObject " +
     "kern layer layoutMarginsGuide leadingAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
     "makeKeyAndVisible max maxConcurrentOperationCount maximumMessageSize mediaTypesRequiringUserActionForPlayback milliseconds navigationDelegate navigationType " +
-    "never nonPersistent normal normalClosure numberOfLines options orderedAscending orderedDescending percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
-    "preferences preferredAction preferredFont presentingViewController primaryActionTriggered protocolClasses range rawValue recognized " +
+    "never noFileProtection nonPersistent normal normalClosure numberOfLines options orderedAscending orderedDescending percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
+    "preferences preferredAction preferredFont presentingViewController primaryActionTriggered protectedDataDidBecomeAvailableNotification protocolClasses range rawValue recognized " +
     "registerPluginInstance regularExpression reject reloadIgnoringLocalCacheData remove removeAll removeAllCachedResourceValues removeData " +
-    "removeFirst removeFromSuperview removeItem removeLast removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +
+    "removeFirst removeFromSuperview removeItem removeLast removeObserver removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +
     "reversed rootViewController rounded safeAreaLayoutGuide scheduledTimer screenChanged scrollView send serverURL set setAssetPath " +
     "setContentCompressionResistancePriority setContentHuggingPriority setCustomSpacing setResourceValues setTitle setTitleColor " +
     "setURLSchemeHandler setValue sorted sortedKeys spacing split standard statusCode stopLoading substring success suppressesIncrementalRendering " +

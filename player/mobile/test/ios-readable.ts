@@ -65,10 +65,6 @@ export const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
     'private let accented = "\\u{e9}"',
     'XCTAssertEqual(canonical(#"{"\\uff61":2,"\\ud83d\\ude00":1}"#), "{\\"\\u{1F600}\\":1,\\"\\u{FF61}\\":2}")',
   ],
-  "ios/App/AppTests/ClassCacheFolderTests.swift": [
-    "let open: () -> SecretStore = { opened += 1; return FakeStore() }",
-    "let (store, cache) = ClassCacheFolder.launch(base: root, store: open)",
-  ],
   "ios/App/AppTests/InstructorIntentsTests.swift": ['let accented = "\\u{c9}cho"'],
   "ios/App/AppTests/ModeControllerTests.swift": ["toRider = `switch`", "session.open { _ in }"],
   "ios/App/AppTests/NavigationPolicyTests.swift": [

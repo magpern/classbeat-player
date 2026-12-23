@@ -8,7 +8,9 @@ import Foundation
 // only when every byte of it is as written; any other is as good as none, and the class is read in full.
 // Pure: Foundation's NSNull only.
 struct ClassRowFile {
-    /// To be raised whenever ClassRows makes another row of the same class, or a row holds something else.
+    /// To be raised whenever ClassRows makes another row of the same class, or a row holds something else, and
+    /// whenever what counts as an acceptable or canonical class changes (StrictJson, CanonicalJson): a row also
+    /// says that its class passed the full check, which is not made again while the row counts.
     private static let version = "1"
 
     /// The class's row, or nil for a class that has none.

@@ -12,7 +12,11 @@ import org.classbeat.player.backend.Json
  * only when every byte of it is as written; any other is as good as none, and the class is read in full.
  */
 object ClassRowFile {
-    /** To be raised whenever [ClassRows] makes another row of the same class, or a row holds something else. */
+    /**
+     * To be raised whenever [ClassRows] makes another row of the same class, or a row holds something else, and
+     * whenever what counts as an acceptable or canonical class changes ([Json], [CanonicalJson]): a row also says
+     * that its class passed the full check, which is not made again while the row counts.
+     */
     private const val VERSION = "1"
 
     /** What a file that counts says: the class's row, or null for a class that has none. */
