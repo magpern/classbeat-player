@@ -11,9 +11,10 @@ const posix = (path: string): string => path.split(sep).join("/");
 const APP = "ios/App/App/";
 
 /** An address made, taken apart or opened, text with attributes, the bundle, and any call of a load or an
- * open with an argument, whatever it is called on (issue #1152). ios-readable.ts refuses a kept or split one. */
+ * open with an argument, whatever it is called on (issue #1152), our own openPage and the room screen's show
+ * among them. ios-readable.ts refuses a kept or split one. */
 const REACHES =
-  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL)?)\s*\((?!\s*\))/;
+  /\b(URL|URLRequest|URLComponents|URLError|URLResourceValues|NSAttributedString|Bundle)\b|\bUIApplication\s*\.\s*shared|\.\s*load\s*\((?!\s*\))|\.\s*init\s*\(\s*(string|url|request)\b|\bopen\s*\([^)]*\boptions\b|(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)/;
 /** Each such line of the app, by file and in order. The transport's own are pinned in ios-transport-shape.ts. */
 export const LINES: Readonly<Record<string, readonly string[]>> = {
   "ClassCacheFolder.swift": [
@@ -30,6 +31,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "ExternalDisplay.swift": [
     "surface.load(page)",
+    "surface.show(display, page,",
   ],
   "LockedNavigation.swift": [
     "UIApplication.shared.open(link, options: [:], completionHandler: nil)",
@@ -50,6 +52,9 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   "PageOpener.swift": [
     "steps.load(Self.blank)",
     "steps.load(ModePolicy.startPage(mode))",
+  ],
+  "PairingUi.swift": [
+    "if case let .waiting(_, page, _) = service.view() { _ = ports.openPage(page) }",
   ],
   "PairingScreenView.swift": [
     "label?.attributedText = NSAttributedString(string: code, attributes: [.font: label?.font ?? PairingFonts.number(21),.foregroundColor: light1,.kern: (label?.font.pointSize ?? 21) * 0.15,",
@@ -83,8 +88,9 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     'precondition(config.serverURL.absoluteString == NavigationPolicy.appOrigin, "classbeat: server URL")',
   ],
 };
-/** The tests' own: a load or an open with an argument, a request, the app itself, and the real transport. */
-const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL)?)\s*\((?!\s*\))|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns)\b/;
+/** The tests' own: the same calls, a request, the app itself, the real transport, and the app's types and
+ * delegate methods that open or load for real. */
+const TEST_REACHES = /(?<!\bfunc\s+)\b(load(Request)?|open(URL|Page)?)\s*\((?!\s*\))|\bopenPage\b(?!\s*\()|(?<!\bfunc\s+)\bshow\s*\([^,()]*(?:,(?!\s*\w+\s*:)|$)|\bURLRequest\s*\(|\bUIApplication\s*\.\s*shared|\b(HttpsBackendTransport|backendTransport|standIns|BackendExchange|PhonePairingPorts|SceneRoomSurface|WebPageLoader|decidePolicyFor|createWebViewWith)\b/;
 /** Each such line of the tests (issue #1152): a test loads the bundled page or uses FakeHttp, never the network. */
 export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   "BackendPairingTests.swift": [
@@ -93,12 +99,19 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   "BackendTransportTests.swift": [
     "private func call(_ transport: HttpsBackendTransport, _ request: BackendRequest) -> HttpAnswer? {",
     "XCTAssertEqual(HttpsBackendTransport(buildOrigin: origin, allowLoopbackHttp: false) { _ in }.timeoutMs, 10_000)",
+    "let exchange = BackendExchange(cap: 1) { _ in }",
     "let transport = HttpsBackendTransport.onFakeHttp()",
     "XCTAssertTrue(ShellViewController.backendTransport(origin: nil, debug: true) is OfflineTransport)",
     "XCTAssertTrue(ShellViewController.backendTransport(origin: origin, debug: false) is HttpsBackendTransport)",
   ],
+  "ClassCacheFolderTests.swift": [
+    "PhonePairingPorts(cache: nil).forgetCache()",
+    "PhonePairingPorts(cache: folder).forgetCache()",
+  ],
   "DisplayTests.swift": [
     "webView.load(URLRequest(url: try XCTUnwrap(URL(string: NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage))))",
+    "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
+    "XCTAssertNil(navigation.webView(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures()))",
     "fakeRequest = URLRequest(url: URL(string: url)!)",
   ],
   "FakeHttp.swift": [
@@ -127,6 +140,8 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "ShellTests.swift": [
     "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+    "navigation.webView(webView, decidePolicyFor: action) { decided = $0 }",
+    "let made = delegate.webView?(webView, createWebViewWith: WKWebViewConfiguration(), for: action, windowFeatures: WKWindowFeatures())",
     "init(_ url: String) { request = URLRequest(url: URL(string: url)!) }",
     "fakeRequest = URLRequest(url: URL(string: url)!)",
   ],
@@ -135,6 +150,8 @@ export const reachingLines = (text: string, re = REACHES): string[] =>
   // A line that only carries a chain on belongs to the one before it.
   swiftSource(text)
     .replace(/\s*\n\s*(?=\??\.\s*\w)/g, "")
+    // The room screen's show has its page on a line of its own.
+    .replace(/(\bshow\()\s*\n\s*([^\n]*,)\s*\n\s*/g, "$1$2 ")
     .split("\n")
     .filter((l) => re.test(l))
     .map((l) => l.trim());

@@ -20,7 +20,7 @@ const TESTING = new Set(["if", "guard", "while", "switch", "case"]);
 const CARRIES = new Set([...BEFORE, ...TESTING, ..."let var func for weak unowned lazy inout _".split(" ")]);
 const AFTER = new Set("in where as is throws else async".split(" "));
 
-/** Every name with a capital, but for the imports and the condition of an #if. */
+/** The names with a capital, but for the imports and the condition of an #if. */
 export function capitals(code: string): Use[] {
   const src = code.replace(/\bimport\s+[^\n;]+|#if\s+\w+/g, (m) => " ".repeat(m.length));
   return [...src.matchAll(/(?<![\w$])[A-Z]\w*/g)].map((m) => {
@@ -52,8 +52,8 @@ export function closing(code: string, open: number): number {
   return code.length;
 }
 
-/** The ranges that only hold patterns: closure heads, loop variables, and what follows a `let` or a `var` in brackets. */
-function patterns(code: string): Array<{ from: number; to: number; typed: boolean }> {
+/** The ranges that hold patterns and nothing else: closure heads, loop variables, and what follows a `let` or a `var` in brackets. */
+export function patterns(code: string): Array<{ from: number; to: number; typed: boolean }> {
   const out: Array<{ from: number; to: number; typed: boolean }> = [];
   for (const m of code.matchAll(/(?<![\w$.])in\b(?!\s*:)/g)) {
     let depth = 0;
@@ -67,7 +67,7 @@ function patterns(code: string): Array<{ from: number; to: number; typed: boolea
     }
     out.push({ from: loop >= 0 ? loop : i + 1, to: m.index, typed: true });
   }
-  for (const m of code.matchAll(/(?<![\w$.])(?:let|var)\b(?:(?!\b(?:where|as|is|in|else)\b)[\w\s.?])*\(/g)) {
+  for (const m of code.matchAll(/(?<![\w$.])(?:let|var)\b(?:(?!\b(?:where|as|is|in|else)\b)[\w\s.?!]|<[^()=]*?>)*\(/g)) {
     const open = m.index + m[0].length - 1;
     out.push({ from: open, to: closing(code, open), typed: false });
   }
@@ -84,12 +84,13 @@ function patterns(code: string): Array<{ from: number; to: number; typed: boolea
   return out;
 }
 
-/** Where a `case` gives more names after its first one: `case a, Name`, over lines too, but not in brackets. */
+/** Where a `case` gives more names after its first one: `case a, Name`, over lines and past a value given
+ * with `=` too, but not in brackets. */
 function laterCases(code: string): Set<number> {
   const out = new Set<number>();
   for (const m of code.matchAll(/(?<![\w$.])case\b/g)) {
-    for (let i = m.index + 4; i < code.length && !/[:={};]/.test(code[i]!); i++) {
-      if (code[i] === "\n" && !/,\s*$/.test(code.slice(m.index, i))) break;
+    for (let i = m.index + 4; i < code.length && !/[:{};]/.test(code[i]!); i++) {
+      if (code[i] === "\n" && !/(?:^case|[,=])\s*$/.test(code.slice(m.index, i)) && !/^\s*[,=]/.test(code.slice(i))) break;
       if ("([".includes(code[i]!)) i = closing(code, i);
       else out.add(i);
     }
@@ -97,7 +98,7 @@ function laterCases(code: string): Set<number> {
   return out;
 }
 
-/** Every capitalised name that stands anywhere but in a known form of a use. */
+/** The capitalised names that do not stand in a known form of a use. */
 export function bindings(code: string, uses = capitals(code)): Use[] {
   const heads = patterns(code);
   const cases = laterCases(code);

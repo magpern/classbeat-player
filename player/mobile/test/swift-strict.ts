@@ -1,6 +1,6 @@
 // Swift the iOS rule guards refuse to read (issue #1152): swift-lex.ts knows comments, plain strings,
-// simple raw strings and multi-line strings, and nothing more is taught to it. Whatever else could make
-// it, or a pattern, read a file differently from the compiler is refused here. This is a reader of its
+// simple raw strings and multi-line strings, and nothing more is taught to it. The other syntax we
+// know of that could make it read a file differently from the compiler is refused here. This is a reader of its
 // own that stops at the first thing it cannot be sure of, so nothing after such a place is trusted.
 // Pure: a text in, the refusals and the code alone out.
 

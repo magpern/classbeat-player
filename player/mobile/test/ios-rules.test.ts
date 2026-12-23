@@ -273,7 +273,18 @@ function namedAdds(v: string): number {
 const scriptHandlers = (v: string): number => count(v, SCRIPT_NAMED) + namedAdds(v);
 const isApp = (path: string): boolean => posix(path).startsWith("ios/App/App/");
 
-const WEB_VIEW_CLASS = /\bWKWebView\s*\.\s*(?:self|Type)\b|\bclass\s+\w+[^{]*:[^{]*\bWKWebView\b|=\s*WKWebView\s*(?:\n|;|$)|[<,]\s*WKWebView\s*[>,]/;
+/** The shell is the one controller of Capacitor's, and the web view it gives is the factory's (issue #1152). */
+const SHELL = "ios/App/App/ShellViewController.swift";
+const SHELL_CLASS = "final class ShellViewController: CAPBridgeViewController {";
+const SHELL_WEB_VIEW =
+  "override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView { WebViewFactory.make(frame: frame, configuration: configuration) }";
+const ownShell = (path: string, v: string): boolean => {
+  if (/\bsuper\s*\.\s*(?:webView|webViewConfiguration|instanceDescriptor|router)\b/.test(v)) return false;
+  const text = flavor(v);
+  if (posix(path) !== SHELL) return !/\bCAPBridgeViewController\b/.test(v);
+  return count(v, /\bCAPBridgeViewController\b/g) === 1 && text.includes(SHELL_CLASS) && text.includes(SHELL_WEB_VIEW) && count(v, /\bwebView\s*\(\s*with\b/g) === 1;
+};
+const WEB_VIEW_CLASS = /\bWKWebView\s*\.\s*(?:self|Type)\b|\bclass\s+\w+[^{]*:[^{]*\bWKWebView\b|=\s*WKWebView\b(?!\s*[.(?!])|\btypealias\s+\w+[^=]*=\s*WKWebView\b|[<,]\s*WKWebView\s*[>,]/;
 
 const CHECKS = new Map<string, Check>([
   [
@@ -296,6 +307,7 @@ const CHECKS = new Map<string, Check>([
       return made !== (posix(path) === FACTORY ? 1 : 0);
     }),
   ],
+  ["one shell, with the factory's web view", hitsWhen((path, v) => isSwift(path) && !ownShell(path, v))],
   [
     "script handlers only in the factory's lock",
     hitsWhen((path, v) => {
@@ -436,7 +448,16 @@ const MUTATIONS: Mutation[] = [
   plant("WKWebView( only in the factory", "let w = WKWebView(frame: .zero)"),
   plant("WKWebView( only in the factory", "let w = WKWebView.init(frame: .zero, configuration: c)"),
   plant("WKWebView( only in the factory", 'let s = "//"; let w = WKWebView()', true),
-  ...["class Planted: WKWebView {}", "class Planted: UIView, WKWebView {}", "typealias Planted = WKWebView", "let c = make(WKWebView.self)", "let w = make<WKWebView>()"].map((line) =>
+  ...["let c = CAPBridgeViewController()", "class Planted: CAPBridgeViewController {}", "typealias Planted = CAPBridgeViewController", "let w = super.webView(with: a, configuration: b)", "let w = super\n        .webView(\n            with: a, configuration: b)"].flatMap(
+    (line): Mutation[] => [
+      plant("one shell, with the factory's web view", line),
+      ["one shell, with the factory's web view", join("ios", "App", "AppTests", "FakeHttp.swift"), "import XCTest\n", `import XCTest\n${line}\n`, false],
+      ["one shell, with the factory's web view", join(...SHELL.split("/")), "    private var controller: ModeController?\n", `    private var controller: ModeController?\n    ${line}\n`, false],
+    ],
+  ),
+  ["one shell, with the factory's web view", join(...SHELL.split("/")), "WebViewFactory.make(frame: frame, configuration: configuration)", "super.webView(with: frame, configuration: configuration)", false],
+  ["one shell, with the factory's web view", join(...SHELL.split("/")), "override func webView(with frame: CGRect", "func other(with frame: CGRect", false],
+  ...["struct Planted { typealias A = WKWebView }", "typealias Planted = WKWebView?", "class Planted: WKWebView {}", "class Planted: UIView, WKWebView {}", "typealias Planted = WKWebView", "let c = make(WKWebView.self)", "let w = make<WKWebView>()"].map((line) =>
     plant("WKWebView( only in the factory", line)),
   [
     "WKWebView( only in the factory",

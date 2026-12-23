@@ -84,21 +84,28 @@ function bodyAt(src: string, from: number): number {
     if ("([".includes(src[i]!)) i = closing(src, i);
     else if (src[i] === "{") return i;
     else if (src[i] === "}" || src[i] === ";") return -1;
-    else if (src[i] === "\n" && /^\s*(?:$|[@}]|(?:func|var|let|case|init|static|mutating|private|associatedtype|typealias|struct|class|enum)\b)/.test(src.slice(i, i + 200))) return -1;
+    else if (src[i] === "\n" && /^\s*(?:$|[@}]|(?:func|var|let|case|init|deinit|subscript|static|mutating|nonmutating|private|fileprivate|internal|public|open|override|required|convenience|lazy|weak|unowned|final|indirect|associatedtype|typealias|struct|class|enum|protocol|actor|extension)\b)/.test(src.slice(i, i + 200))) return -1;
   }
   return -1;
 }
 const lineEnd = (src: string, from: number): number => (src.indexOf("\n", from) + src.length + 1) % (src.length + 1);
 
-/** The names in `<A: P, B>`; a part that starts with no name gives an empty one, which no list holds. */
+/** The names in `<A: P<Q, R>, B>`, read to the `>` that closes the list. A part that starts with no name, or a list
+ * that does not close, gives a name that is on no list, so the declaration is refused. */
 function parameters(src: string, from: number): Array<{ name: string; at: number }> {
   const open = src.indexOf("<", from);
-  const inside = /^<([^>]*)>?/.exec(src.slice(open))![1]!;
-  let at = open + 1;
-  return inside.split(",").map((part) => {
-    const lead = /^\s*(?:(?:each|let)\s+)?/.exec(part)![0].length;
-    const found = { name: /^\w*/.exec(part.slice(lead))![0], at: at + lead };
-    at += part.length + 1;
-    return found;
+  const starts = [open + 1];
+  let depth = 0;
+  let i = open;
+  for (; i < src.length; i++) {
+    if ("([{".includes(src[i]!)) i = closing(src, i);
+    else if (src[i] === "<") depth++;
+    else if (src[i] === ">" && src[i - 1] !== "-" && --depth === 0) break;
+    else if (src[i] === "," && depth === 1) starts.push(i + 1);
+  }
+  const found = starts.map((at) => {
+    const lead = /^\s*(?:(?:each|let)\s+)?/.exec(src.slice(at))![0].length;
+    return { name: /^\w*/.exec(src.slice(at + lead))![0] || "<", at: at + lead };
   });
+  return i < src.length ? found : [...found, { name: "<", at: open }];
 }

@@ -11,7 +11,7 @@ const posix = (path: string): string => path.split(sep).join("/");
 const lineOf = (text: string, at: number): string => text.slice(text.lastIndexOf("\n", at - 1) + 1).split("\n", 1)[0]!.trim();
 
 /** The names whose first argument may be an address, and `init`, which makes one. */
-const WAYS = /\b(load|loadRequest|open|openURL|init)\b/g;
+const WAYS = /\b(load|loadRequest|open|openURL|openPage|init)\b/g;
 /** A leading dot with no value before it: a case of an enum (`case .load`, `= .open`, `a ? .load : .refuse`). */
 const NO_VALUE_BEFORE = /(?:[[(,:={]|\s\?|(?<![\w$.])(?:case|return))\s*$/;
 
@@ -80,7 +80,7 @@ export const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
-/** Every refusal in a file, as a line to read: where, what, and what to do. */
+/** The refusals in a file, each as a line to read: where, what, and what to do. */
 export function unreadable(path: string, text: string): string[] {
   const { refusals, code } = strictRead(text);
   const listed = EXCEPTIONS[posix(path)] ?? [];

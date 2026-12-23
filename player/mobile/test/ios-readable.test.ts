@@ -1,6 +1,6 @@
 // The guard before the iOS guards (issue #1152, ADR 0016 section 8): no Swift file of the app or its
-// tests holds syntax they could misread, or a loading or opening method out of their sight. Every
-// refusal is shown to fail in an app file and in a test file.
+// tests holds syntax they could misread, or a loading or opening method out of their sight. Each
+// case here is shown to fail in an app file and in a test file.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,7 +17,7 @@ const PLACES = [
   [at("ios/App/AppTests/FakeHttp.swift"), "import XCTest\n"],
 ] as const;
 
-test("every Swift file of the app and its tests can be read", () => {
+test("the Swift files of the app and its tests meet no refusal", () => {
   assert.ok(swiftFiles.some((f) => f.path.includes("AppTests")) && swiftFiles.length > 60);
   assert.deepEqual(swiftFiles.flatMap((f) => unreadable(f.path, f.text)), []);
 });

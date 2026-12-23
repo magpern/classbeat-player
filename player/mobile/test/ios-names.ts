@@ -1,12 +1,13 @@
 // The names in the iOS app's Swift and its tests (issue #1152, ADR 0016 section 8). The other guards find
-// things by their names, so a name must mean what it says: a system name is on a list, a name of ours is
-// on another and is trusted only where it means ours, and nothing of ours takes another name's place.
+// things by their names, so a system name is on a list, and a name of ours is on another and is trusted
+// where it means ours. This is for ordinary code and for mistakes: it reads the usual forms of Swift, and it
+// does not claim to stop someone who works around it on purpose.
 import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
 import { OWN } from "./ios-own-names.ts";
 import { isSwift, swiftFiles } from "./ios-sources.ts";
 import { APP_MEMBERS, APP_NAMES, APP_WORDS, TEST_NAMES } from "./ios-system-names.ts";
-import { bindings, capitals, type Use } from "./swift-names.ts";
+import { bindings, capitals, patterns, type Use } from "./swift-names.ts";
 import { scopes, type Declared, type Scopes } from "./swift-scopes.ts";
 import { strictRead } from "./swift-strict.ts";
 import { freeWords, membersOff, ownWords } from "./swift-words.ts";
@@ -72,7 +73,8 @@ class Meaning {
 
 /** The first letters of many system names. The lists are the real check; this only stops an own name from looking like one. */
 const SYSTEM = /^(NS|UI|WK|CF|CG|CA|CI|CT|AV|URL|SF|MP|MC|NW|CB|XC|CAP|Capacitor|HTTP|JSON|Sec|LA|Dispatch|OS)([A-Z]|$)/;
-/** Functions of the language that the guards read as such: ours may not have their names. */
+/** Functions of the language that the guards read as such: ours may not have their names. These are the usual
+ * forms of giving one a name, with the patterns of swift-names.ts, and not a closed list. */
 const LANGUAGE = [
   /(?<![\w$.])(?:func\s+|(?:var|let)\s+(?:[\w.?\s]*\([^)]*)?|for\s(?=[^{}]*?\bin\b)(?:(?!\bin\b)[^{}])*?)\b(min|max|abs|zip|stride|swap)\b/g,
   /[,([{]\s*(?:_\s+|\w+\s+)?\b(min|max|abs|zip|stride|swap)\b\s*(?=[,)\]]\s*[^\n]*\bin\b|\bin\b|=(?!=)|:(?!\s*(?:Int\s*[,)=?]|[a-z\d]\w*(?:\.\w+)*\s*[,)])))/g,
@@ -80,8 +82,14 @@ const LANGUAGE = [
   /(?<![\w$.])(precondition(?:Failure)?|assert(?:ionFailure)?|fatalError)\b(?!\()/g,
 ];
 
+const ANOTHER_MEANING = "a function of the language given another meaning, or kept";
+const RENAME = "call it as it is, name( on one line, or rename the value, such as lowest or longest; this cannot be listed";
+/** Names that are the network's: they get a message of their own. */
+const NETWORK = /^(?:NS)?URL(?:Session|Connection|Protocol|Download|Credential|Authentication)|^NW[A-Z]|^CF(?:Socket|Host|HTTP|Network|URL|Read|Write|Stream)|^(?:NS)?(?:NetService|InputStream|OutputStream|Stream)|^MC[A-Z]|^SCNetwork|^WKDownload/;
+const EXCEPTION = "send the call through BackendTransport.swift, the approved exception (ADR 0016, section 8); a type of the network is not added to a list for any other file";
+
 const READ_ALREADY = new Map<string, readonly Fault[]>();
-/** Every fault in a file's names. */
+/** The faults found in a file's names. */
 export function nameFaults(path: string, text: string): readonly Fault[] {
   const key = `${path}\n${text}`;
   const known = READ_ALREADY.get(key) ?? findFaults(path, text);
@@ -118,10 +126,17 @@ function findFaults(path: string, text: string): Fault[] {
   const rename = "start the name of a value, a function or a case with a small letter, and write a type only where one is used; this cannot be listed";
   const uses = capitals(code);
   for (const u of bindings(code, uses)) add("stands in", u.at, u.name, "a name with a capital where it may name something of ours that is no type", rename);
-  for (const re of LANGUAGE) for (const m of code.matchAll(re)) add("stands in", m.index, m[1]!, "a function of the language given another meaning, or kept", "call it as it is, name( on one line, or choose another name; this cannot be listed");
+  for (const re of LANGUAGE) for (const m of code.matchAll(re)) add("stands in", m.index, m[1]!, ANOTHER_MEANING, RENAME);
+
+  for (const p of patterns(code)) {
+    for (const m of code.slice(p.from, p.to).matchAll(/(?<![\w$.])(?:min|max|abs|zip|stride|swap)\b(?!\()/g)) add("stands in", p.from + m.index, m[0], ANOTHER_MEANING, RENAME);
+  }
 
   // Names of the system's, in capitals and in small letters.
-  for (const u of uses) if (!allowed(u, path, code, meaning)) add("unlisted", u.at, u.name, ...unlistedWhy(u, path, meaning));
+  for (const u of uses) {
+    if (/^URLSession/.test(u.name) && local(path) !== "App/BackendTransport.swift") add("unlisted", u.at, u.name, "a name of the network's", EXCEPTION);
+    else if (!allowed(u, path, code, meaning)) add("unlisted", u.at, u.name, ...unlistedWhy(u, path, meaning));
+  }
   if (isApp(path)) {
     const how = "use one the app uses already; if it reaches no network, page, file, process or name built at run time, add it to";
     for (const w of freeWords(code, APP_OWN_WORDS)) if (!APP_WORDS.has(w.name)) add("word", w.at, w.name, "a function or value of the system's that is not on the list", `${how} APP_WORDS (test/ios-system-names.ts)`);
@@ -139,6 +154,7 @@ function allowed(u: Use, path: string, code: string, meaning: Meaning): boolean 
 function unlistedWhy(u: Use, path: string, meaning: Meaning): [what: string, fix: string] {
   const d = meaning.elsewhere(u.name);
   if (d && !d.within) return ["a name of ours in a place where it is not ours", d.outer ? `write it with its outer type, ${pathOf(d)}` : "use it as declared"];
+  if (NETWORK.test(u.name)) return ["a name of the network's", EXCEPTION];
   const list = isApp(path) ? "APP_NAMES" : "TEST_NAMES";
   return ["a system name that is not on the list", `use a type on the list; if this one reaches no network, page, file or process, add it to ${list} (test/ios-system-names.ts)`];
 }
