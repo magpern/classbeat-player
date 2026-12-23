@@ -215,6 +215,9 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "init(_ url: String) { request = URLRequest(url: URL(string: url)!) }",
     "fakeRequest = URLRequest(url: URL(string: url)!)",
   ],
+  "WebGroundTests.swift": [
+    "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+  ],
 };
 /** A call of the room screen's show with a page: a second argument with no label, whatever brackets the first
  * one has (issue #1144), or an argument that goes on to another line; or show named with no call right after
