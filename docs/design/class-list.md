@@ -262,10 +262,10 @@ cannot be read).
 
 | Rule | Desktop | Phones |
 |---|---|---|
-| With rows, while the list is incomplete, the second line keeps its place in every status, with or without text | Under the status line. With "Up to date" replaced by "List incomplete" the place is empty; while syncing it holds the second line. It is exactly as tall as that line, shows nothing, and a screen reader skips it ([mock-up](mockups/class-list-incomplete.html)).  | The detail line holds the same words before, during and after |
-| With no rows, the cue stays while a sync runs | The panel "The class list is incomplete" stays, with its key, until the result, and the header keeps the count it had before the sync. Also at the app's start, when what is saved is incomplete.  | The no-classes detail line stays, so the rider-mode key does not move |
+| With rows, while the list is incomplete, the second line keeps its place in every status, with or without text | Under the status line. With "Up to date" replaced by "List incomplete" the place is empty; while syncing it holds the second line. It is exactly as tall as that line, shows nothing, and a screen reader skips it ([mock-up](mockups/class-list-incomplete.html)). | The detail line holds the same words before, during and after |
+| With no rows, the cue stays while a sync runs | The panel "The class list is incomplete" stays, with its key, until the result, and the header keeps the count it had before the sync. Also at the app's start, when what is saved is incomplete. | The no-classes detail line stays, so the rider-mode key does not move |
 | With no rows and a complete list, the last result's panel stays while a sync runs | "No classes yet" stays as it was, with its sentences ("checks again every 5 minutes" too, where the sync began from "Up to date"), its key and the header count. "Getting your classes" is only for a sync with no result before it since the app started or was paired, or since the saved classes were wiped or changed account | No panel: nothing to do |
-| The key on the status row does not depend on the status words | No key there | "Unpair this phone" has its own full-width line under the words in **both** orientations ([mock-up](mockups/app-instructor-start.html)).  |
+| The key on the status row does not depend on the status words | No key there | "Unpair this phone" has its own full-width line under the words in **both** orientations ([mock-up](mockups/app-instructor-start.html)). |
 | A plate that is shown stays while a sync runs | No sync runs while the pairing has run out | The plate stays |
 
 Where a long email or device name makes "Paired as …" take two lines, the status line keeps that
@@ -292,8 +292,10 @@ phones"; "A class file that cannot be read on the desktop").
 
 **As built on the desktop** (#1208), a saved class also counts as damaged when its file is gone, is
 another version or names another account. It is found when the list is read or the class is opened; a
-class found at Start does not start, its row goes and the cue shows. Nothing watches the folder, and a
-file deleted or swapped while the app is closed is not noticed yet (#1214).
+class found at Start does not start, its row goes and the cue shows. Nothing watches the folder. At the
+start, a class in the saved list of held classes counts as damaged when its file is gone or has another
+hash (#1214); a class file that is not in that list is held. If any file cannot be read, the whole load
+fails and nothing is decided.
 
 **It counts as a class that could not be loaded**, on the desktop, Android and iOS alike:
 
@@ -375,7 +377,7 @@ The detail has three forms. `{place}` is "computer" on the desktop and "phone" o
 
 | Detail | When |
 |---|---|
-| "Pair again to get new and changed classes. Saved classes still play." | At least one class is listed (as today) |
+| "Pair again to get new and changed classes. Saved classes still play." | At least one class is listed |
 | "Pair again to get your classes. No classes are saved on this {place}." | No class is listed and the list is complete |
 | "Pair again to get your classes." | No class is listed and the list is incomplete: the incomplete cue already says that none is shown, so the plate does not say it again |
 
@@ -786,24 +788,35 @@ and a missing key means false. Both apps also send a row's `source` as the class
 the page does not know makes the row one that needs a newer player. A class of a newer format has
 `needsNewer` and no `source`.
 
-**A damaged saved class** needs no stored marker: the damaged file stays, is never served and is the
+**A damaged saved class** needs no skip marker: the damaged file stays, is never served and is the
 mark, until a new copy replaces it, the server removes the class, its new answer cannot be loaded (it
 is then a skip marker, stored before the file goes) or the cache is wiped. "List incomplete" counts a
 damaged file as a marker with no row. Where the file itself is gone, see the next paragraphs.
 
-**As built on the desktop** (#1208):
+**As built on the desktop** (#1208, #1214):
 
 - A class the server does not answer for, while it answers for others, is a skip marker too, also
   recorded as to be asked for again. An older copy keeps its row with the older-copy tag; with no copy
   the cue shows. The cursor moves past it (the phones keep the cursor before its page and ask at every
   sync; a full resync that starts forgets that cursor). The status is "Sync is waiting" until it is answered.
 - A class published again while it was not answered, and then answered by its id before the next page
-  of changes, keeps the earlier "Updated" date until it is published again (#1214 AC2).
-- Where no damaged file is left (gone, or another version), the desktop writes a small one in its place
-  as the mark. The cursor does not move until that write works.
+  of changes, keeps the earlier "Updated" date until that page lists it. The page's time is then written
+  to the class file, with no request.
+- Where no damaged file is left (gone, or another version) and the loss is found while the app runs, the
+  desktop writes a small one in its place as the mark. The cursor does not move until that write works.
+- `sync.json` has an optional list `held`: class ids with their hashes, `null` for a damaged one, in the
+  cursor's own write. For a loss found at the start the list is the mark, and nothing is written then.
+  Before a listed class file changes or goes, the list lets go of it; for a damaged class it names the
+  new version first.
+- The list never takes the file over 1 MiB, about 9,000 classes. Beyond that, a file deleted or swapped
+  while the app is closed is not noticed, and a damaged class with no file left may lose its cue.
 - An earlier app version reads the newer `sync.json` and drops the record of what to ask for again at
   its next write. Such a class keeps its cue or tag, and is not asked for by its id until it is
   published again or a full resync runs.
+- An earlier app version also drops `held` at its next write. Until the list is filled again, a loss is
+  not noticed, and a class found gone but not yet fetched loses its cue until it is published again or
+  a full resync runs. If that version stops between a class file and its cursor, this one fetches the
+  class once more.
 
 Neither cue changes the cursor's progress, the integrity checks or the payload limits.
 

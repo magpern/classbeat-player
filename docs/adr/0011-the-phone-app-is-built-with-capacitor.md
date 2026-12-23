@@ -189,10 +189,17 @@ intents** with checked arguments and answers, never a general channel. In partic
 
 - *As built (#1137):* the class cache, cursor and markers are bound to the account's stable id
   (ADR 0002, section 6).
-- *As built (#1179, #1197, #1201; the same on iOS):* every class file and every marker is either a
+- *As built (#1179, #1197, #1201, #1209; the same on iOS):* every class file and every marker is either a
   row or the reason for "List incomplete".
-  - A file that cannot be read is not marked, deleted or asked for because of that. If none can be
-    read, or the class folder or the state file cannot, the list is "could not be read".
+  - A file that cannot be read is not marked, deleted or asked for because of that. It goes when the
+    server says that the class is gone: by a removal, or by a completed full sync that does not list
+    it. That is decided by the file's name, whether it can be read or not. If no file can be read, or
+    the class folder or the state file cannot, the list is "could not be read".
+  - A full sync removes only after its last page. Cut short, it removes nothing. When a file cannot
+    go, the sync ends as "Sync is waiting" before the cursor and markers are stored, so the full sync
+    comes again.
+  - When a full sync starts, the cursor kept for an unanswered class is forgotten. One kept during the
+    full sync is of the new history. The stored cursor stays the old one until the full sync ends.
   - An answer that may be about one class (a 5xx, another 4xx, no body, not a JSON object) marks that
     class as missing and keeps the cursor before its page. The others are fetched, and the sync ends
     as "Sync is waiting". While a class stays unanswered, each sync repeats the pages from there. A
@@ -202,7 +209,12 @@ intents** with checked arguments and answers, never a general channel. In partic
   - The page syncs on load, after a new pairing and on coming to the front. The last is at most once a
     minute and never while a sync is unanswered or a class plays. It reads the list each time.
   - The status is "Syncing" only while a sync runs, and "Sync is waiting" until one has settled.
-  - A class of an unknown major version of the format is listed as needing a newer version.
+  - A class of an unknown major version of the format, or with an unknown music source, is listed as
+    needing a newer version, and opening it says the same. Native code passes the class's own source
+    word to the page and knows no names. The page decides which it knows
+    (`player/mobile/src/music-source.ts`) and never shows an unknown word.
+  - The desktop also keeps a list of the held classes and their hashes with its cursor, so it notices
+    a class file deleted or swapped while it was closed (#1214). The phones do not use that code.
 - Pairing is the desktop's (ADR 0002, pairing): the app shows a code, the instructor approves it
   on the site while signed in with classbeat (ADR 0010). That sign-in happens in the system
   browser or a Custom Tab, never in the app's own web view.

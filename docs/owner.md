@@ -71,6 +71,11 @@ with other work; nothing in the development loop waits for an answer.
     the device, how a player outside your network reaches it, and that it is `https:`.
   - **How long a cached mix may be played offline.** Default agents picked: 90 days since it was
     last played, at most 4 GiB per account, least recently played evicted first. Change either.
+- **Mock-up files that tests read (2026-12-23).** A pull request that changes only documentation runs no
+  tests (your rule, 2026-11-14, #437). One such change to `docs/design/mockups/app.css` turned `main`
+  red, because a phone test compares the app with that file (#1216, fixed in #1221). May a change to a
+  mock-up file that a test reads run that test? Default until you answer: your rule stays, and the
+  Reviewer runs those tests by hand.
 - **The looks' sway and the steady-light budget (2026-11-23).** Default agents picked, which you
   may change: the looks' slow sway is not held to the 3 % a second steady-light budget, because
   meeting it in zones 6 and 7 would need the beams at about 1/8 of their light. The sway stays

@@ -138,11 +138,31 @@ answer about one class marks it as missing and keeps the cursor before its page.
 are still fetched, the list says "Sync is waiting", and each later sync asks again: on load, after a
 new pairing, or on coming to the front, at most once a minute. A 401, 403, 429 or no connection stops
 the sync (#1197; ADR 0011, section 5). One class file that cannot be read does not fail the sync, nor
-the list while another can be read. On a locked phone the state file cannot be read, so the list says "could not be read" and
-comes back at the next read after unlocking (#1179). Only `FileClassCache.swift` may read or write class files, and an
+the list while another can be read. After a full sync such a file goes too when the server did not list
+its class (#1209; ADR 0011, section 5). On a locked phone the state file cannot be read, so the list
+says "could not be read" and comes back at the next read after unlocking (#1179). Each row carries the
+class's own source word, and the page decides what it knows (#1209). Only `FileClassCache.swift` may read or write class files, and an
 allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). A damaged class file is
 kept as the mark, the list says that it is incomplete, and the next sync asks for the class again
-(#1184, #1191). Open: reading off the main thread and an explicit flush to disk (#1185).
+(#1184, #1191).
+
+*(As built, #1185, 2026-12-23.)* Everything that reads or changes the saved classes runs on one queue
+(`ClassQueue`), off the main thread and in the order asked for.
+
+- Each class file is read and parsed once per list. A long read ends at the next file when something
+  else waits.
+- The cache is claimed for the account in the same step as the read, and the pairing is checked again
+  when the answer is delivered. What was read for an earlier pairing is dropped, and a closed screen is
+  never answered. An unpairing waits for the work asked for before it, so no write can come after it.
+- Every file, a class or the state, is written as `<name>.tmp`, flushed and then renamed. The names of
+  the class files, and removals, are flushed before the state is written, and the state's own name
+  after it. On a wipe, the state's deletion is flushed before the first class goes. When a flush
+  fails, the cursor stays and the next sync does the work again.
+- The flush is the system's plain `fsync`. It empties the phone's memory, not a memory inside the disk
+  itself.
+- Measured in CI's simulator with 200 classes of 45 KB: the main thread stands still for 20 ms instead
+  of 4632, and the list is answered after 4563 ms instead of 4620. Listing faster on both phones, and
+  the same queue on Android, are open (#1215).
 
 ### 5. The music: the manual clock
 
