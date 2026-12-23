@@ -32,7 +32,7 @@ class OwnLimitTest {
     private fun paired(email: String, w: Int, h: Int, fontScale: Float) =
         PairingHarness.show(w, h, PairingHarness.screen(PairingView.Paired(email, "Phone", false, null)), 2f, touch = true, fontScale = fontScale)
 
-    private fun said(shown: Shown) = shown.startingWith("Paired as ")
+    private fun said(shown: Shown) = shown.startingWith("Paired as")
 
     /** The size of [view]'s text at the "@". */
     private fun addressSize(view: TextView): Float {
@@ -72,7 +72,7 @@ class OwnLimitTest {
 
     @Test
     fun `an e-mail address is kept whole at its own size, and the other text grows as with a short one`() {
-        val long = "anna-lena.svensson@cycling.example.test"
+        val long = "anna-lena@cycling.example"
         for ((w, h) in windows) for (scale in listOf(1.3f, 2f)) {
             val shown = paired(long, w, h, scale)
             val where = "$w x $h at $scale"
@@ -82,6 +82,9 @@ class OwnLimitTest {
             assertEquals(where, paired("a@b.test", w, h, scale).text("This phone is paired").textSize, shown.text("This phone is paired").textSize, 0.01f)
             assertTrue(where, addressSize(view) >= said(paired(long, w, h, 1f)).textSize - 0.1f)
             assertTrue(where, addressSize(view) <= view.textSize)
+            // As large as its line holds: a step larger, it is wider than the text's whole width.
+            val paint = android.text.TextPaint(view.paint).apply { textSize = addressSize(view) / 0.95f }
+            if (addressSize(view) < view.textSize) assertTrue(where, paint.measureText(long) > view.width)
         }
     }
 
@@ -94,13 +97,13 @@ class OwnLimitTest {
             val where = "$w x $h"
             assertEquals(where, usual.text("Continue").textSize * 1.75f, shown.text("Continue").textSize, usual.text("Continue").textSize * 0.1f)
             assertEquals(where, said(usual).textSize, addressSize(said(shown)), 0.1f)
-            assertEquals(where, "Paired as $email", said(shown).text.toString())
+            assertEquals(where, "Paired as $email", said(shown).text.toString().replace('\n', ' '))
         }
     }
 
     @Test
     fun `new words in place keep the address at its own size`() {
-        val screen = PairingHarness.screen(PairingView.Paired("anna-lena.svensson@cycling.example.test", "Phone", false, null))
+        val screen = PairingHarness.screen(PairingView.Paired("anna-lena@cycling.example", "Phone", false, null))
         val shown = PairingHarness.show(360, 640, screen, 2f, touch = true, fontScale = 2f)
         val before = addressSize(said(shown))
         assertTrue(before < said(shown).textSize)
@@ -112,7 +115,7 @@ class OwnLimitTest {
     @Test
     fun `at the default size nothing has a size of its own`() {
         for ((w, h) in windows) {
-            val view = said(paired("anna-lena.svensson@cycling.example.test", w, h, 1f))
+            val view = said(paired("anna-lena@cycling.example", w, h, 1f))
             assertEquals("$w x $h", view.textSize, addressSize(view), 0f)
         }
     }

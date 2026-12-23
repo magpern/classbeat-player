@@ -63,7 +63,7 @@ final class PairingTextSizeTests: XCTestCase {
         return [root] + root.subviews.flatMap { all($0) }
     }
 
-    private var labels: [UILabel] { all(view.shown).compactMap { $0 as? UILabel } }
+    private var labels: [UILabel] { all(view.shown).compactMap { $0 as? UILabel }.filter { !$0.isHidden } }
     private var buttons: [UIButton] { all(view.shown).compactMap { $0 as? UIButton } }
     private var scroll: UIScrollView? { all(view.shown).compactMap { $0 as? UIScrollView }.first }
 
@@ -146,13 +146,16 @@ final class PairingTextSizeTests: XCTestCase {
                 let usual = labels.map { (words: $0.text ?? "", size: $0.font.pointSize) }
                 category = largest
                 show(pairing, returned: true)
-                // Grown, the tag is two labels, its dot and its words; both come from the one tag line.
-                let factors: [CGFloat] = labels.compactMap { label in
+                // The code and an address have their own limit (OwnLimitTests).
+                let shared = labels.filter { $0.numberOfLines != 1 && !($0.text ?? "").hasPrefix("rider@") }
+                // Grown, the tag is two labels, its dot and its words; both come from the one tag line. So may the
+                // line with the address be: its words are the first of the line's.
+                let factors: [CGFloat] = shared.compactMap { label in
                     let words = label.text ?? ""
-                    let base = usual.first { $0.words == words } ?? usual.first { $0.words.hasPrefix("\u{25CF}") }
+                    let base = usual.first { $0.words == words } ?? usual.first { $0.words.hasPrefix(words == "Paired as" ? words : "\u{25CF}") }
                     return base.map { label.font.pointSize / $0.size }
                 }
-                XCTAssertEqual(factors.count, labels.count, spot)
+                XCTAssertEqual(factors.count, shared.count, spot)
                 for factor in factors { XCTAssertEqual(factor, factors[0], accuracy: 0.02, spot) }
                 XCTAssertGreaterThanOrEqual(factors[0], 0.99, spot)
                 XCTAssertLessThanOrEqual(factors[0], PairingScreenView.growth(largest) + 0.01, spot)

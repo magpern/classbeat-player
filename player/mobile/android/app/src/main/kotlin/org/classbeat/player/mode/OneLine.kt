@@ -21,11 +21,17 @@ internal class OneLine private constructor(private val view: TextView, private v
         return if (whole) layout.lineCount == 1 else layout.getLineForOffset(place.first) == layout.getLineForOffset(place.last)
     }
 
-    /** Gives it [share] of the size of the words around it; the code, of the size it had when this was made. */
-    fun size(share: Float) {
+    /**
+     * Gives it [share] of the size of the words around it; the code, of the size it had when this was made. With
+     * [apart] an address begins a line of its own: the system may break one after a "-" to fill the line before.
+     */
+    fun size(share: Float, apart: Boolean) {
         if (whole) return view.setTextSize(TypedValue.COMPLEX_UNIT_PX, full * share)
-        if (share == share()) return
-        view.text = SpannableString(view.text.toString()).apply {
+        val before = place.first - 1
+        val words = StringBuilder(view.text.toString())
+        if (before >= 0) words.setCharAt(before, if (apart) '\n' else ' ')
+        if (share == share() && words.contentEquals(view.text)) return
+        view.text = SpannableString(words).apply {
             if (share < 1f) setSpan(RelativeSizeSpan(share), place.first, place.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }

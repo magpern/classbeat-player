@@ -57,7 +57,7 @@ internal class FittedPage(
         if (growth <= 1f) return
         val window = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)} " +
             "$paddingLeft $paddingTop $paddingRight $paddingBottom "
-        val asked = window + texts(page).joinToString("|") { it.text.replace(DIGIT, "0") }
+        val asked = window + texts(page).joinToString("|") { it.text.replace(DIGIT, "0").replace('\n', ' ') }
         if (asked != fittedFor || (factor > 1f && !texts(page).all { whole(it) && OneLine.of(it)?.fits(factor) != false })) {
             fittedFor = asked
             fit(widthMeasureSpec, heightMeasureSpec)
@@ -70,14 +70,17 @@ internal class FittedPage(
         while (true) {
             grow(factor)
             val texts = texts(page)
-            texts.forEach { OneLine.of(it)?.size(1f) }
+            texts.forEach { OneLine.of(it)?.size(1f, apart = false) }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             if (factor <= 1f) return
             for (line in texts.mapNotNull(OneLine::of)) {
                 var own = factor
+                var apart = false
                 while (!line.fits(factor)) {
-                    own = maxOf(1f, own * STEP)
-                    line.size(own / factor)
+                    // First a line of its own, then smaller.
+                    if (apart) own = maxOf(1f, own * STEP)
+                    apart = true
+                    line.size(own / factor, apart)
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
             }

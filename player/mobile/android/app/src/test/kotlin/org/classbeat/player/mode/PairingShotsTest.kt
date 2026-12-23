@@ -1,5 +1,6 @@
 package org.classbeat.player.mode
 
+import org.classbeat.player.pairing.PairingView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +32,10 @@ class PairingShotsTest {
         "no-lock" to { it.noLock({}, {}) },
         "rider-question" to { it.riderQuestion({}, {}) },
         "unpair-question" to { it.unpairQuestion({}, {}) },
+        "pair-paired-long-address" to { screens ->
+            val screen = PairingHarness.screen(PairingView.Paired("anna-lena.svensson@cycling.example", "Phone", false, null))
+            screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus)
+        },
     )
     private val phones = listOf(390 to 844, 844 to 390, 360 to 640, 640 to 360)
     private val largest = 2f

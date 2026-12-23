@@ -19,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * The system's settings change while the app runs (issue #1271): the activity is not made anew, so a pairing goes on
@@ -35,7 +36,7 @@ class TextSizeChangeTest {
         // Every change Android names (ActivityInfo.CONFIG_*), by its own list. mcc and mnc: from Android 8 on it does
         // not make an activity anew for them. CONFIG_RESOURCES_UNUSED is no change but a promise not to use resources.
         val left = ActivityInfo::class.java.fields
-            .filter { it.name.startsWith("CONFIG_") && it.name !in setOf("CONFIG_MCC", "CONFIG_MNC", "CONFIG_RESOURCES_UNUSED", "CONFIG_WINDOW_CONFIGURATION") }
+            .filter { it.type == Int::class.javaPrimitiveType && it.name.startsWith("CONFIG_") && it.name !in setOf("CONFIG_MCC", "CONFIG_MNC", "CONFIG_RESOURCES_UNUSED", "CONFIG_WINDOW_CONFIGURATION") }
             .filter { handled and it.getInt(null) == 0 }.map { it.name }
         assertEquals(emptyList<String>(), left)
     }
@@ -110,6 +111,17 @@ class TextSizeChangeTest {
         assertSame(code, shown.text(CODE))
         change(shown, 1.3f)
         assertNotSame(code, shown.text(CODE))
+    }
+
+    /** MainActivity cannot run in a JVM test (its lockdown needs a real service worker controller): read as text. */
+    @Test
+    fun `the activity hands the change on, to the screens and to both web views`() {
+        fun source(name: String) = File("src/main/kotlin/org/classbeat/player/$name").readText()
+        assertTrue(source("MainActivity.kt").contains("super.onConfigurationChanged(newConfig)\n        modes?.configured(newConfig)\n"))
+        val controller = source("mode/ModeController.kt")
+        assertTrue(controller.contains("TextSize(activity.resources.configuration.fontScale, screens::resized, room::textSized)"))
+        assertTrue(controller.contains("fun configured(config: Configuration) = textSize.follow(config.fontScale, webView)"))
+        assertTrue(controller.contains("ExternalDisplay(AndroidDisplays(activity), room)"))
     }
 
     @Test
