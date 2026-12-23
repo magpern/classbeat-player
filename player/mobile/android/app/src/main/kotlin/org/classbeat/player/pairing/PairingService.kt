@@ -39,8 +39,8 @@ sealed class PairingView {
 /**
  * Runs [PairingMachine] against the device (ADR 0011 §5): the transport, the Keystore-backed store
  * and the timer. It never opens the pairing page: only the screen's "Open the site" does. Pure:
- * every side effect goes through a port. Not thread-safe: called on the main thread only, and the
- * transport and the timer answer there.
+ * every side effect goes through a port. Not thread-safe: called on the main thread only (but see
+ * [state]), and the transport and the timer answer there.
  *
  * [origin] is the backend fixed in the build (null when the build holds none it may call); a stored
  * record from any other backend is deleted, never used.
@@ -53,6 +53,12 @@ class PairingService(
     private val store: SecretStore,
     private val ports: PairingPorts,
 ) {
+    /**
+     * Changed on the main thread only. Volatile, as is [closed]: the class cache's work asks which pairing is
+     * held when it starts, off the main thread (issue #1215), by [credential], [holder] and [holding] and by
+     * nothing else here. A [State] never changes, and each of them reads it once.
+     */
+    @Volatile
     var state: State = PairingMachine.INITIAL
         private set
 
@@ -66,14 +72,21 @@ class PairingService(
     private var running = false
 
     /** The activity is gone ([close]). */
+    @Volatile
     private var closed = false
 
-    /** Reads the stored pairing once, at start. A record that cannot be read or is for another backend is deleted. */
+    /**
+     * Reads the stored pairing once, at start. A record that is not one or is for another backend is deleted.
+     * With no pairing for certain the classes go again: the app may have been stopped after the last one was
+     * deleted and before its classes were (issue #1215). A store that cannot be read says nothing, and nothing goes.
+     */
     fun load() {
         val text = store.load()
         val record = text?.let { PairingRecord.parse(it, allowLoopbackHttp) }?.takeIf { it.origin == origin }
         if (text != null && record == null) {
             store.delete()
+            ports.forgetCache()
+        } else if (text == null && store.unpaired()) {
             ports.forgetCache()
         }
         dispatch(Event.Loaded(record))

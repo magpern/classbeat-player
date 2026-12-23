@@ -65,6 +65,12 @@ interface SecretStore {
     /** The text, or null when there is none or it cannot be decrypted. */
     fun load(): String?
 
+    /**
+     * True only when it is certain that no pairing is held: [delete] ended the last one, and that can be read.
+     * An entry that cannot be read, and a store that cannot say, are not that.
+     */
+    fun unpaired(): Boolean
+
     /** Deletes the entry and its key. */
     fun delete()
 }

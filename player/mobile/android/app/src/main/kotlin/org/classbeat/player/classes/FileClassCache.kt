@@ -21,10 +21,15 @@ import java.security.MessageDigest
  * Classes are kept only under a state file that names their account, and a wipe deletes that file first:
  * stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next [bind],
  * of the same account too, wipes the rest and the next sync starts from the beginning. When that file
- * cannot go, nothing else does. [delete] deletes one file (a test stands in one that fails or stops the
- * app).
+ * cannot go, nothing else does.
+ *
+ * What is written is flushed to the disk in the order that this rests on (issue #1215), so a system crash or
+ * a power loss does not turn it round: a file before it takes its name, the names of the classes before the
+ * state that counts them, that state's own name before a marked file is touched, and a wiped state's end
+ * before the first class goes. [disk] flushes and [delete] deletes one file (a test stands in ones that fail,
+ * stop the app or keep the order).
  */
-class FileClassCache(private val dir: File, private val delete: (File) -> Boolean = File::delete) : ClassCache {
+class FileClassCache(private val dir: File, private val disk: Disk, private val delete: (File) -> Boolean = File::delete) : ClassCache {
     private val classes = File(dir, "classes")
     private val stateFile = File(dir, "cursor")
 
@@ -49,7 +54,16 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         return Stored(lines[0], cursor, ids.toSet())
     }
 
-    private fun save(s: Stored) = write(stateFile, (listOf(s.account, s.cursor.toString()) + s.skipped.sorted()).joinToString("\n"))
+    /**
+     * Each class file was flushed before it took its name; the names, and what was removed or wiped, are
+     * flushed here, before the state goes on the disk and says that they are there.
+     */
+    private fun save(s: Stored) {
+        if (classes.exists()) disk.names(classes)
+        if (dir.exists()) disk.names(dir)
+        write(stateFile, (listOf(s.account, s.cursor.toString()) + s.skipped.sorted()).joinToString("\n"))
+        disk.names(dir)
+    }
 
     /** The state, only when it is [account]'s: every write asks this first. */
     private fun mine(account: String): Stored = stored()?.takeIf { it.account == account } ?: throw ClassCache.NotThisAccount()
@@ -83,12 +97,13 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
 
     private fun saved(f: File): ClassCache.Saved {
         val bytes = read(f) ?: return ClassCache.Saved.Unread
-        return canonical(bytes)?.let { ClassCache.Saved.Whole(it) } ?: ClassCache.Saved.Damaged
+        return canonical(bytes) ?: ClassCache.Saved.Damaged
     }
 
-    override fun held(): Map<String, String?> {
+    override fun held(going: () -> Unit): Map<String, String?> {
         val out = HashMap<String, String?>()
         eachSaved { id, saved ->
+            going()
             when (saved) {
                 is ClassCache.Saved.Whole -> out[id] = hashOf(saved.text)
                 ClassCache.Saved.Damaged -> out[id] = null
@@ -98,7 +113,7 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         return out
     }
 
-    override fun document(id: String): String? {
+    override fun whole(id: String): ClassCache.Saved.Whole? {
         if (!Calls.isClassId(id)) return null
         return read(File(classes, id + SUFFIX))?.let(::canonical)
     }
@@ -128,6 +143,7 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         // cursor stay would be missing for good.
         if (stateFile.exists()) delete(stateFile)
         if (stateFile.exists()) throw IOException("the classes were not cleared")
+        if (dir.exists()) disk.names(dir)
         // A state write cut short names an account too. The folder holds other files of the app: only ours go.
         val rest = listOf(temporary(stateFile)) + classes.walkBottomUp()
         rest.filter(File::exists).forEach { delete(it) }
@@ -142,28 +158,38 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
         null
     }
 
-    /** The stored text when [bytes] are still exactly a canonical document; null when they are damaged. */
-    private fun canonical(bytes: ByteArray): String? {
+    /** The stored class when [bytes] are still exactly a canonical document; null when they are damaged. */
+    private fun canonical(bytes: ByteArray): ClassCache.Saved.Whole? {
         val text = String(bytes, Charsets.UTF_8)
         // Bytes that are not UTF-8 read as other characters, so the bytes are compared too.
         if (!text.toByteArray(Charsets.UTF_8).contentEquals(bytes)) return null
-        val written = Json.tryParse(text).getOrNull()?.let { runCatching { CanonicalJson.write(it) }.getOrNull() }
-        return text.takeIf { written == it }
+        val document = Json.tryParse(text).getOrNull() ?: return null
+        val written = runCatching { CanonicalJson.write(document) }.getOrNull()
+        return if (written == text) ClassCache.Saved.Whole(text, document) else null
     }
 
     /** Where a file is written before it takes its name. */
     private fun temporary(f: File) = File(f.parentFile, f.name + ".tmp")
 
+    /**
+     * Writes beside [f] and flushes that before it takes the name: what stands under a file's own name is on
+     * the disk, and a failure leaves what was there before. A temporary file left when the app stops here is
+     * never read: one of a class is deleted by the next [eachSaved], the state's is written over by the next
+     * [save], and a wipe takes both.
+     */
     private fun write(f: File, text: String) {
         f.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("no directory") }
         val tmp = temporary(f)
-        FileOutputStream(tmp).use {
-            it.write(text.toByteArray(Charsets.UTF_8))
-            it.fd.sync()
-        }
-        if (!tmp.renameTo(f)) {
-            tmp.delete()
-            throw IOException("not written")
+        var done = false
+        try {
+            FileOutputStream(tmp).use {
+                it.write(text.toByteArray(Charsets.UTF_8))
+                disk.bytes(tmp, it)
+            }
+            if (!tmp.renameTo(f)) throw IOException("not written")
+            done = true
+        } finally {
+            if (!done) tmp.delete()
         }
     }
 

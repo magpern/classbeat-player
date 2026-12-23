@@ -111,6 +111,12 @@ final class FakeStore: SecretStore {
     }
 }
 
+/// The browser outside the app: it records each address and opens nothing (issue #1165).
+final class FakeBrowser: OutsideBrowser {
+    private(set) var opened: [String] = []
+    func open(_ page: URL) { opened.append(page.absoluteString) }
+}
+
 final class FakePorts: PairingPorts {
     var time = 1_000
     var timers: [(at: Int, run: () -> Void)] = []

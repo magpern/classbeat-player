@@ -12,7 +12,9 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.Secrets
+import org.classbeat.player.fake.TestDisk
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingRecord
 import org.classbeat.player.pairing.PairingService
@@ -31,6 +33,8 @@ import java.io.File
  * sets of objects over one folder and one store, as on the phone.
  */
 class ActivityGoneTest {
+    private val work = HeldWork()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -44,12 +48,12 @@ class ActivityGoneTest {
     private inner class Activity {
         val backend = FakeBackend()
         val fake = FakePorts()
-        val cache = FileClassCache(tmp.root)
+        val cache = FileClassCache(tmp.root, TestDisk())
         val ports = object : PairingPorts by fake {
-            override fun forgetCache() = cache.clear()
+            override fun forgetCache() = work.forget(cache)
         }
         val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-        val intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+        val intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         val answers = mutableListOf<Map<String, Any?>?>()
 
         init {
@@ -144,11 +148,11 @@ class ActivityGoneTest {
     fun `a write for an account the cache is not bound to is refused, and the sync ends`() {
         // The second line of defence, without close(): the first sync still runs when the cache is B's.
         val outs = mutableListOf<ClassSync.Outcome>()
-        val cache = FileClassCache(tmp.root)
+        val cache = FileClassCache(tmp.root, TestDisk())
         val record = PairingRecord(ORIGIN, tokenA, null, Accounts.A)
         val backend = FakeBackend().also { it.route = ::route }
-        ClassSync(backend, cache, { record }, {}, { _, _ -> }).run { outs += it }
-        FileClassCache(tmp.root).bind(Accounts.B)
+        ClassSync(backend, work.watch(cache), work, { record }, {}, { _, _ -> }).run { outs += it }
+        FileClassCache(tmp.root, TestDisk()).bind(Accounts.B)
         val before = files()
         backend.flush()
         assertEquals(listOf(ClassSync.Outcome.SUPERSEDED), outs)

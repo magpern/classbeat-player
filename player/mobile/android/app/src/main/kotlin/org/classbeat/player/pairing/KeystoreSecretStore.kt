@@ -35,7 +35,7 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         }
         val kept = write(text)
         // Not kept: what was there before stays, so a pairing held is not lost with it.
-        if (!kept) if (before == null) removeEntry() else restore(before)
+        if (!kept) if (before == null) removeEntry(ended = false) else restore(before)
         return kept
     }
 
@@ -45,7 +45,7 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         val sealed = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
         val value = encode(cipher.iv) + SEPARATOR + encode(sealed)
         // commit, not apply: the pairing is kept only once it is on disk, and read back to be sure.
-        prefs.edit().putString(ENTRY, value).commit() && load() == text
+        prefs.edit().putString(ENTRY, value).remove(ENDED).commit() && load() == text
     } catch (e: Exception) {
         false
     }
@@ -73,8 +73,18 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         null
     }
 
+    /**
+     * Said by [delete] itself, in the one write that takes the entry out. No entry is not enough: preferences
+     * whose file cannot be read are given as empty ones.
+     */
+    override fun unpaired(): Boolean = try {
+        prefs.getBoolean(ENDED, false) && !prefs.contains(ENTRY)
+    } catch (e: Exception) {
+        false
+    }
+
     override fun delete() {
-        removeEntry()
+        removeEntry(ended = true)
         try {
             keyStore().deleteEntry(ALIAS)
         } catch (e: Exception) {
@@ -82,9 +92,9 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         }
     }
 
-    private fun removeEntry() {
+    private fun removeEntry(ended: Boolean) {
         try {
-            prefs.edit().remove(ENTRY).commit()
+            prefs.edit().remove(ENTRY).apply { if (ended) putBoolean(ENDED, true) }.commit()
         } catch (e: Exception) {
             // Nothing more to do: the caller treats the store as empty.
         }
@@ -120,6 +130,7 @@ class KeystoreSecretStore(context: Context) : SecretStore {
         const val TAG_BITS = 128
         const val FILE = "pairing"
         const val ENTRY = "sealed"
+        const val ENDED = "ended"
         const val SEPARATOR = ":"
     }
 }

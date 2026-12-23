@@ -70,7 +70,7 @@ final class ShellViewController: CAPBridgeViewController {
         self.screens = screens
         self.loader = loader
         self.controller = controller
-        WebViewFactory.lock(webView, bridge: bridge, gate: controller) { [weak controller] in controller?.exposed }
+        WebViewFactory.lock(webView, bridge: bridge, gate: controller, browser: SafariBrowser()) { [weak controller] in controller?.exposed }
     }
 
     override func viewDidLoad() {
@@ -128,7 +128,7 @@ final class ShellViewController: CAPBridgeViewController {
             FirstLaunch.store(defaults: .standard, keychain: SystemKeychain())
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        let ports = PhonePairingPorts(cache: cache)
+        let ports = PhonePairingPorts(cache: cache, browser: SafariBrowser())
         let origin = OriginPolicy.parseBackendOrigin(BackendSetting.backendOrigin, allowLoopbackHttp: BuildFlavor.isDebug)
         let calls = backendTransport(origin: origin, debug: BuildFlavor.isDebug)
         let service = PairingService(

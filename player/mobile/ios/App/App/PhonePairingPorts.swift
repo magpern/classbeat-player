@@ -7,10 +7,12 @@ import UIKit
 final class PhonePairingPorts: PairingPorts {
     private let cache: ClassCache
     private let work: ClassWork
+    private let browser: OutsideBrowser
 
-    init(cache: ClassCache, work: ClassWork = ClassQueue.shared) {
+    init(cache: ClassCache, work: ClassWork = ClassQueue.shared, browser: OutsideBrowser) {
         self.cache = cache
         self.work = work
+        self.browser = browser
     }
 
     func now() -> Int {
@@ -24,7 +26,7 @@ final class PhonePairingPorts: PairingPorts {
 
     func openPage(_ page: String) -> Bool {
         guard let url = URL(string: page), url.scheme == "https" || url.scheme == "http" else { return false }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        browser.open(url)
         return true
     }
 

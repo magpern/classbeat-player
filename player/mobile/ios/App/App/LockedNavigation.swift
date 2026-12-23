@@ -11,11 +11,13 @@ import Capacitor
 // pages, none between modes, so neither a link nor history can bring up the other mode's page.
 final class LockedNavigation: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let inner: WebViewDelegationHandler
-    private weak var gate: PageGate?
+    private(set) weak var gate: PageGate?
+    private let browser: OutsideBrowser
 
-    init(wrapping inner: WebViewDelegationHandler, gate: PageGate) {
+    init(wrapping inner: WebViewDelegationHandler, gate: PageGate, browser: OutsideBrowser) {
         self.inner = inner
         self.gate = gate
+        self.browser = browser
         super.init()
     }
 
@@ -39,7 +41,7 @@ final class LockedNavigation: NSObject, WKNavigationDelegate, WKUIDelegate {
             decisionHandler(gate?.mayShow(path) == true ? .allow : .cancel)
         case .browser:
             if let link = navigationAction.request.url {
-                UIApplication.shared.open(link, options: [:], completionHandler: nil)
+                browser.open(link)
             }
             decisionHandler(.cancel)
         default:

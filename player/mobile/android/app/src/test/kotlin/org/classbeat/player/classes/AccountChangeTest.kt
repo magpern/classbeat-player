@@ -14,7 +14,9 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.Secrets
+import org.classbeat.player.fake.TestDisk
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingRecord
 import org.classbeat.player.pairing.PairingService
@@ -34,6 +36,8 @@ import java.io.File
  * file cache, over a fake backend; a "launch" is a new set of objects over the same folder and store.
  */
 class AccountChangeTest {
+    private val work = HeldWork()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -65,14 +69,14 @@ class AccountChangeTest {
         backend = FakeBackend()
         val fake = FakePorts()
         ports = fake
-        val cache = FileClassCache(tmp.root) { delete(it) }
+        val cache = FileClassCache(tmp.root, TestDisk()) { delete(it) }
         val edge = object : PairingPorts by fake {
             override fun forgetCache() {
-                if (forgets) cache.clear()
+                if (forgets) work.forget(cache)
             }
         }
         pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, edge)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+        intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         backend.route = ::route
         pairing.load()
         backend.flush()

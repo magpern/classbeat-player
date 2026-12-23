@@ -1,6 +1,6 @@
 // What the phone app's own Kotlin may not touch of the process it runs in (ADR 0011 §8, #1171): it
 // writes no output, and it leaves the process-wide defaults alone. Two checks on every app source,
-// with one exact exception, beside the checks by package in kotlin-network.ts.
+// with two exact exceptions, beside the checks by package in kotlin-network.ts.
 import { join } from "node:path";
 import { type Check, type KtMutation, KT_BACKEND, KT_RIDER, ktViews, MAIN_ACTIVITY, RIDER_SOCKET } from "./rule-sources.ts";
 
@@ -26,8 +26,16 @@ const DEFAULTS: readonly RegExp[] = [
 ];
 
 const LOCKDOWN = join(...KT_BACKEND.slice(0, -1), "BridgeLockdown.kt");
-/** Text a file may hold, whole: the lockdown takes Capacitor's cookie manager off the process again. */
-export const ALLOWED: ReadonlyMap<string, string> = new Map([[LOCKDOWN, "if (CookieHandler.getDefault() is CapacitorCookieManager) CookieHandler.setDefault(null)"]]);
+const DISK = join(...KT_BACKEND.slice(0, -1), "classes", "Disk.kt");
+const FLUSH = "android.os.ParcelFileDescriptor.open(folder, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { it.fileDescriptor.sync() }";
+/**
+ * Text a file may hold, whole: the lockdown takes Capacitor's cookie manager off the process again, and the
+ * class cache opens a folder to be read and flushes it (#1215).
+ */
+export const ALLOWED: ReadonlyMap<string, string> = new Map([
+  [LOCKDOWN, "if (CookieHandler.getDefault() is CapacitorCookieManager) CookieHandler.setDefault(null)"],
+  [DISK, FLUSH],
+]);
 
 const names =
   (words: readonly RegExp[]): Check =>
@@ -87,7 +95,11 @@ export const PROCESS_MUTATIONS: readonly KtMutation[] = [
   ...["java.lang.System", "java.lang.System as S", "java.lang.System.out", "android.util.Log", "android.util.Log as L", "kotlin.io.print as p"].map(
     (n): KtMutation => [WRITES, MAIN_ACTIVITY, "import android.os.Bundle", `import ${n}\nimport android.os.Bundle`, false],
   ),
-  // The exception is its one line, once, in its file.
+  // Each exception is its one line, once, in its file.
+  [WRITES, DISK, FLUSH, FLUSH.replace("MODE_READ_ONLY", "MODE_READ_WRITE"), false],
+  [WRITES, DISK, FLUSH, `${FLUSH}; ${FLUSH}`, false],
+  [WRITES, DISK, FLUSH, `${FLUSH}; FileOutputStream(FileDescriptor.out).write(b)`, false],
+  [WRITES, MAIN_ACTIVITY, "val webView = bridge.webView", `val webView = bridge.webView; ${FLUSH}`, false],
   [PROCESS, LOCKDOWN, "CookieHandler.setDefault(null)", "CookieHandler.setDefault(mine)", false],
   [PROCESS, LOCKDOWN, "CookieHandler.setDefault(null)", "CookieHandler.setDefault(null); CookieHandler.setDefault(null)", false],
 ];
