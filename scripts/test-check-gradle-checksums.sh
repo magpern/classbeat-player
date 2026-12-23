@@ -24,6 +24,13 @@ run_case "a build that refuses the changed library" 'echo "Dependency verificati
 run_case "a build that accepts it" 'exit 0' 1 lib
 run_case "a build that fails for another reason" 'echo "lib-1.0.jar: compilation failed"; exit 1' 1 lib
 run_case "a build that refuses another library" 'echo "Dependency verification failed: other-1.0.jar"; exit 1' 1 lib
-run_case "a library that is not in the cache" 'exit 1' 1 missing
+missing() { # $1 = case name, $2 = module
+  run_case "$1" 'exit 1' 1 "$2"
+  if grep -Fq "no library of a.group:$2 in " "$tmp/out" && grep -Fq "build the project first" "$tmp/out"; then echo "ok   it says what to do"; else echo "FAIL $1: no message"; cat "$tmp/out"; fail=1; fi
+}
+missing "a library that is not in the cache" missing
+mkdir -p "$GRADLE_USER_HOME/caches/modules-2/files-2.1/a.group/described/1.0/abc"
+touch "$GRADLE_USER_HOME/caches/modules-2/files-2.1/a.group/described/1.0/abc/described-1.0.pom"
+missing "a library of which only the description is in the cache" described
 run_case "the build is asked for the task, offline" '[ "$*" = "--no-daemon --offline :app:x" ] && echo "Dependency verification failed: lib-1.0.jar"; exit 1' 0 lib
 exit "$fail"

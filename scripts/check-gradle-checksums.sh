@@ -6,7 +6,10 @@
 set -euo pipefail
 [ $# -eq 4 ] || { echo "usage: check-gradle-checksums.sh <gradle project dir> <group> <module> <task>" >&2; exit 2; }
 cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/$2/$3"
-library="$(find "$cache" -type f \( -name '*.jar' -o -name '*.aar' \) 2>/dev/null | sort | head -n 1)"
+library=""
+if [ -d "$cache" ]; then
+  library="$(find "$cache" -type f \( -name '*.jar' -o -name '*.aar' \) | LC_ALL=C sort | sed -n 1p)"
+fi
 [ -n "$library" ] || { echo "check-gradle-checksums: no library of $2:$3 in $cache: build the project first" >&2; exit 1; }
 name="$(basename "$library")"
 tmp="$(mktemp -d)"
