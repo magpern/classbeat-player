@@ -12,8 +12,8 @@
 export const CLICK_WITHIN_MS = 500;
 
 interface Press {
-  /** What could be pressed when it began. */
-  readonly keys: ReadonlySet<string>;
+  /** What could be pressed when it began, and what each key said then. */
+  readonly keys: ReadonlyMap<HTMLButtonElement, string>;
   /** The time of the event it went up with; null while it is down. */
   up: number | null;
 }
@@ -23,8 +23,8 @@ const said = (k: HTMLButtonElement): string => JSON.stringify([k.id, k.dataset.a
 const mayClick = (p: Press, at: number): boolean => p.up === null || at - p.up < CLICK_WITHIN_MS;
 
 export class PressGuard {
-  /** The fingers, pens and mouse, by pointer id, oldest first. */
-  private readonly pointers = new Map<number, Press>();
+  /** The fingers, pens and mouse, by pointer id, oldest first; a symbol for a press whose id is in use again. */
+  private readonly pointers = new Map<number | symbol, Press>();
   /** Space, on the key that has the focus. */
   private space: Press | null = null;
   private readonly off = new AbortController();
@@ -33,9 +33,12 @@ export class PressGuard {
     const on = <K extends keyof DocumentEventMap>(type: K, hear: (e: DocumentEventMap[K]) => void): void => root.addEventListener(type, hear, { capture: true, signal: this.off.signal });
     on("pointerdown", (e) => {
       const k = keyOf(e.target);
+      const before = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
+      // A mouse has one id: the press before this one may still have its click to come.
+      if (before && before.up !== null) this.pointers.set(Symbol(), before);
       // Down beside every key: a browser may give the press to the nearest one, as it was then.
-      this.pointers.set(e.pointerId, { keys: new Set((k ? [k] : [...root.querySelectorAll("button")]).map(said)), up: null });
+      this.pointers.set(e.pointerId, { keys: new Map((k ? [k] : [...root.querySelectorAll("button")]).map((b) => [b, said(b)])), up: null });
     });
     on("pointerup", (e) => {
       const p = this.pointers.get(e.pointerId);
@@ -46,7 +49,7 @@ export class PressGuard {
       const k = keyOf(e.target);
       if (!k || (e.key !== "Enter" && e.key !== " ")) return;
       if (e.repeat) e.preventDefault();
-      else if (e.key === " ") this.space = { keys: new Set([said(k)]), up: null };
+      else if (e.key === " ") this.space = { keys: new Map([[k, said(k)]]), up: null };
     });
     on("keyup", (e) => {
       if (e.key === " " && this.space) this.space.up = e.timeStamp;
@@ -54,25 +57,34 @@ export class PressGuard {
     on("focusout", () => (this.space = null));
     on("click", (e) => {
       const k = keyOf(e.target);
-      const began = e.detail > 0 ? this.pointerOf(e) : this.spaceOf(e);
-      if (k && began.length > 0 && !began.some((p) => p.keys.has(said(k)))) e.preventDefault();
+      const began = e.detail > 0 ? this.pointerOf(e, k) : this.spaceOf(e);
+      if (k && began.length > 0 && !began.some((p) => [...p.keys.values()].includes(said(k)))) e.preventDefault();
     });
   }
 
   /**
-   * The press `e` comes of. A browser that does not say whose click it is leaves every press it may
-   * come of; none is left for assistive software's click, which begins and ends at once.
+   * The press `e`, on the key `k`, comes of. A browser may not say whose click it is: then it is the
+   * oldest press that went up, of those on this very key if there are any, as clicks come in the
+   * order of their presses. None is left for assistive software's click, which begins and ends at once.
    */
-  private pointerOf(e: MouseEvent): readonly Press[] {
+  private pointerOf(e: MouseEvent, k: HTMLButtonElement | null): readonly Press[] {
     const id = (e as Partial<PointerEvent>).pointerId;
     const own = id === undefined ? undefined : this.pointers.get(id);
-    if (id === undefined || !own) return [...this.pointers.values()].filter((p) => mayClick(p, e.timeStamp));
-    // Clicks come in the order of their presses: one that went up before this one and had none gets none.
-    for (const [other, p] of this.pointers) {
-      if (p.up !== null) this.pointers.delete(other);
-      if (other === id) break;
+    // A press too old for this click is too old for every later one.
+    for (const [other, p] of this.pointers) if (p !== own && !mayClick(p, e.timeStamp)) this.pointers.delete(other);
+    if (id !== undefined && own) {
+      // One that went up before this one and had no click gets none.
+      for (const [other, p] of this.pointers) {
+        if (p.up !== null) this.pointers.delete(other);
+        if (other === id) break;
+      }
+      return [own];
     }
-    return [own];
+    const gone = id === undefined ? [...this.pointers].filter(([, p]) => p.up !== null) : [];
+    const first = gone.find(([, p]) => k && p.keys.has(k)) ?? gone[0];
+    if (!first) return [...this.pointers.values()];
+    this.pointers.delete(first[0]);
+    return [first[1]];
   }
 
   /** Space's own click comes as it goes up; Enter's, or a screen reader's, may come while it is down. */
