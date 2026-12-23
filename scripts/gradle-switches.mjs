@@ -7,6 +7,32 @@ const VARIABLES = String.raw`(?:GRADLE|JAVA|JAVA_TOOL)_OPT|ORG_GRADLE_PROJECT|GR
 // "Gradle" with a capital is prose; the settings are read in any case.
 const RUN = new RegExp(RUNS);
 const NAME = new RegExp(`${SETTINGS}|${VARIABLES}`, "i");
+// In a workflow or script: a path in a `gradle` folder or in Gradle's own folder (but for the two that CI caches), a
+// build file, a command that removes or replaces files by a pattern or near the Android project, and running a file
+// that this check does not read.
+const COMMAND = new RegExp(
+  [
+    String.raw`(?<![\w.-])gradle[/*?\[]`,
+    String.raw`(?<![\w*)])\.gradle(?![\w-])(?!\/(?:caches\/modules-2|wrapper\/dists))`,
+    String.raw`\b(?:settings|build)\.gradle`,
+    String.raw`(?:\b(?:rm|mv|cp|ln|rsync|sed -i|git (?:clean|checkout|restore|rm|apply)|unlink|truncate|patch|tee)\s|\b(?:writeFile|rm|cp|copyFile|rename|unlink|symlink)(?:Sync)?\(|-delete\b).*(?:\bandroid\b|\.xml|\*)`,
+    String.raw`(?:\bandroid\b|\.xml|\*).*(?:-delete\b|\bxargs\b)`,
+    String.raw`\b(?:bash|sh|source|node|python3?)\s+(?:-\S+\s+)*\S*\.(?:md|swift|kt)\b`,
+  ].join("|"),
+);
+// In a build file: loading another file, build or class, a library that is no download, and reaching a member by a
+// name that is put together.
+const LOADS =
+  /\bapply\b(?!\s+false)|includeBuild|buildSrc|buildscript|classpath|evaluate|GroovyShell|ScriptEngine|ClassLoader|flatDir|[fF]ileTree|\bfiles\s*\(|reflect|forName|get(?:Declared)?Method|invokeMethod|metaClass|setProperty|\\u+[0-9a-f]{4}|\.\s*["'][\w$]/i;
+
+const buildFile = (path) => /\.(gradle|kts|dcl|groovy)$|(^|\/)buildSrc\//.test(path);
+const command = (path) =>
+  !buildFile(path) && (/\.(ya?ml|sh|bash|[cm]js|json|toml|py|rb|bat|cmd|ps1)$|(^|\/)[^/.]+$|Dockerfile/.test(path) || (/\.[jt]s$/.test(path) && !/\/(src|test)\//.test(path)));
+
+/** Whether Gradle reads the file by its name or place, whatever a build says; only known ones may exist. */
+export const readByGradle = (path) =>
+  /(^|\/)(buildSrc|init\.d|gradle)\/|(^|\/)gradle[\w.-]*\.(properties|jar)$|\.gradle(\.\w+)?$|\.versions\.toml$|(^|\/)gradlew(\.bat)?$/.test(path) ||
+  /^player\/(mobile\/android|spikes\/android-follower)\/(?!(app|core)\/src\/|tools\/)/.test(path);
 
 const yaml = (path) => /\.ya?ml$/.test(path);
 const slashes = (path) => /\.(gradle|kts|groovy|[cm]?[jt]s)$/.test(path);
@@ -36,6 +62,7 @@ export function refused(path, text, allowed = []) {
   return logicalLines(path, text).filter((line) => {
     // A cache key only reads the files it names.
     const rest = yaml(path) ? line.replace(/hashFiles\([^()]*\)/g, "") : line;
-    return line && (all || (RUN.test(rest) || NAME.test(rest))) && !allowed.includes(line);
+    const found = all || RUN.test(rest) || NAME.test(rest) || (command(path) && COMMAND.test(rest)) || (buildFile(path) && LOADS.test(rest));
+    return line && found && !allowed.includes(line);
   });
 }

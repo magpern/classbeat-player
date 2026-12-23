@@ -9,7 +9,9 @@
     "- scripts/ci-resolve-deps.init.gradle",
     "- player/mobile/android/gradle/verification-metadata.xml",
     "GRADLE_OPTS: >- -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000",
-    "run: ./gradlew --no-daemon assembleRelease"
+    "run: ./gradlew --no-daemon assembleRelease",
+    "cp \"$apk\" \"$RUNNER_TEMP/android/classbeat-player-android-unsigned.apk\"",
+    "run: rm -rf -- \"$RUNNER_TEMP/android-signing\""
   ],
   "player/mobile/android/gradle.properties": [
     "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8",
@@ -29,6 +31,9 @@
     "distributionBase=GRADLE_USER_HOME",
     "zipStoreBase=GRADLE_USER_HOME"
   ],
+  "player/spikes/android-follower/settings.gradle.kts": [
+    "val localProperties = java.util.Properties().apply {"
+  ],
   "scripts/check-gradle-checksums.sh": [
     "[ $# -eq 4 ] || { echo \"usage: check-gradle-checksums.sh <gradle project dir> <group> <module> <task>\" >&2; exit 2; }",
     "cache=\"${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/$2/$3\"",
@@ -36,17 +41,27 @@
     "if ! grep -q 'Dependency verification failed' \"$tmp/log\" || ! grep -Fq \"$name\" \"$tmp/log\"; then"
   ],
   "scripts/ci-resolve-deps.init.gradle": [
-    "for (def e = t; e != null; e = e.cause) if (e.message?.contains(\"Dependency verification failed\")) return true"
+    "for (def e = t; e != null; e = e.cause) if (e.message?.contains(\"Dependency verification failed\")) return true",
+    "def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }"
+  ],
+  "scripts/export-xcresult-screenshots.sh": [
+    "find \"$out\" -maxdepth 1 -type f -name '*.png' -delete"
   ],
   "scripts/gradle-resolve-deps.sh": [
     "dir=${1:?usage: gradle-resolve-deps.sh <gradle project dir>}",
     "init=\"$here/ci-resolve-deps.init.gradle\"",
     "watched_run \"$left\" \"$log\" \"$log\" ./gradlew --no-daemon --info -I \"$init\" ciResolveDependencies",
     "if grep -q 'Dependency verification failed' \"$log\"; then",
-    "echo \"::error::a library does not match gradle/verification-metadata.xml; see the Gradle output above\" >&2"
+    "echo \"::error::a library does not match gradle/verification-metadata.xml; see the Gradle output above\" >&2",
+    "url=$(grep -Ev 'https://(docs|help)\\.gradle\\.org' \"$log\" | last_address)"
   ],
   "scripts/shared-imports.mjs": [
-    "const TEXT = /\\.(ts|tsx|mts|cts|js|mjs|cjs|css|html|json|kt|kts|gradle|swift|pbxproj|py|toml|sh|yml|yaml|rb|properties)$|(^|\\/)(Podfile|Dockerfile[^/]*|uv\\.lock)$/;"
+    "{ name: \"android-follower\", root: \"player/spikes/android-follower\", flags: [\"android\"], shares: \"player/spikes/android-follower/settings.gradle.kts\" },",
+    "const TEXT = /\\.(ts|tsx|mts|cts|js|mjs|cjs|css|html|json|kt|kts|gradle|swift|pbxproj|py|toml|sh|yml|yaml|rb|properties)$|(^|\\/)(Podfile|Dockerfile[^/]*|uv\\.lock)$/;",
+    "const BUILD_OUTPUT = /(^|\\/)(dist|build|out|node_modules|\\.venv|\\.gradle)(\\/|$)/;"
+  ],
+  "scripts/test-backend-deploy.sh": [
+    "sed -i 's|^COPY player/scene/model/src/flash-marks.ts .*|COPY player/scene/model/src /player/scene/model/src/|' \"$tmp/Dockerfile.dir\""
   ],
   "scripts/test-check-gradle-checksums.sh": [
     "export GRADLE_USER_HOME=\"$tmp/home\"",
@@ -70,8 +85,12 @@
     "says \"and nothing else\" \"args: --no-daemon --info -I $here/ci-resolve-deps.init.gradle ciResolveDependencies\"",
     "init=\"$here/ci-resolve-deps.init.gradle\""
   ],
+  "scripts/test-shared-imports.mjs": [
+    "\"player/spikes/android-follower/app/build.gradle.kts\": `val dist = rootProject.file(\"../../scene/render/dist\")`,"
+  ],
   "scripts/test-sign-android-apk.sh": [
-    "! grep -Eq 'npm|gradlew' \"$tmp/job-android-sign\""
+    "! grep -Eq 'npm|gradlew' \"$tmp/job-android-sign\"",
+    "grep -q 'rm -rf -- \"$RUNNER_TEMP/android-signing\"' \"$tmp/job-android-sign\""
   ],
   "scripts/test-workflow-scripts.mjs": [
     "[\"android\", \"ci-resolve-deps.init.gradle\"],"

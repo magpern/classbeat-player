@@ -548,6 +548,8 @@ jobs:
       - name: Build the bundled page
         working-directory: player/mobile
         run: npm run build
+      - name: Capacitor's own build file changes no check of the downloads
+        run: node --test scripts/test-installed-gradle-files.mjs
       - name: Download the Gradle dependencies (retried on a download error; no test runs here)
         id: resolve
         run: bash scripts/gradle-resolve-deps.sh player/mobile/android
