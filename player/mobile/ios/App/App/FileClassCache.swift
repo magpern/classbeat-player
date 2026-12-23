@@ -14,8 +14,9 @@ import Foundation
 // cannot go, nothing else does. A file that is there and cannot be read is never taken for a missing one.
 //
 // What is written is flushed to the disk in the order that this rests on (issue #1185), so a system crash or a
-// power loss does not turn it round (DiskFlush says how far that goes): the classes and their names before the state that counts them, that state before a marked
-// file is touched, and a wiped state's end before the first class goes.
+// power loss does not turn it round (DiskFlush says how far that goes): a file before it takes its name, the
+// classes and their names before the state that counts them, that state before a marked file is touched, and a
+// wiped state's end before the first class goes.
 final class FileClassCache: ClassCache {
     private static let suffix = ".json"
 
@@ -60,11 +61,22 @@ final class FileClassCache: ClassCache {
         return nil
     }
 
+    /// Writes beside `file` and flushes that before it takes the name (issue #1185): what stands under a
+    /// file's own name is on the disk, and a flush that fails leaves what was there before. A temporary file
+    /// left when the app stops here is never read: one of a class is deleted by the next `eachSaved`, the
+    /// state's is written over by the next `save`, and a wipe takes both.
     private func write(_ file: URL, _ bytes: [UInt8]) throws {
         // Asked every time: nothing is ever stored in a folder that is backed up.
         try folder.prepare()
-        try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection])
-        try flush(file)
+        let temporary = file.appendingPathExtension("tmp")
+        do {
+            try Data(bytes).write(to: temporary, options: [.atomic, .completeFileProtection])
+            try flush(temporary)
+            guard rename(temporary.path, file.path) == 0 else { throw ClassCacheError.notWritten }
+        } catch let fault {
+            try? files.removeItem(at: temporary)
+            throw fault
+        }
     }
 
     /// The state file: the account id, the cursor, then one skipped class id per line. One file, so one
@@ -80,7 +92,7 @@ final class FileClassCache: ClassCache {
         return Stored(account: parts[0], cursor: cursor, skipped: Set(ids))
     }
 
-    /// Each class file was flushed when it was written; the names, and what was removed, are flushed here,
+    /// Each class file was flushed before it took its name; the names, and what was removed, are flushed here,
     /// before the state goes on the disk and says that they are there.
     private func save(_ s: Stored) throws {
         let parts = [s.account, String(s.cursor)] + s.skipped.sorted()
@@ -149,10 +161,7 @@ final class FileClassCache: ClassCache {
         return out
     }
 
-    func document(_ id: String) throws -> [UInt8]? { try whole(id)?.text }
-
-    /// The stored document and its text, read and parsed once; nil when there is none or it is damaged.
-    private func whole(_ id: String) throws -> (text: [UInt8], document: Any)? {
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? {
         guard let text = try bytes(try file(id)), let value = StrictJson.parse(text) else { return nil }
         guard let canonical = try? CanonicalJson.write(value), canonical == text else { return nil }
         return (text: text, document: value)

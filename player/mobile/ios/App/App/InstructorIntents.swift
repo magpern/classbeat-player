@@ -138,8 +138,8 @@ final class InstructorIntents {
         guard Calls.isClassId(id) else { return reply(nil) }
         let none: [String: Any] = ["error": "not_found"]
         serve(none: none, { cache in
-            guard let text = try cache.document(id), let document = StrictJson.parse(text) else { return none }
-            return ["document": document]
+            guard let found = try cache.whole(id) else { return none }
+            return ["document": found.document]
         }) { _, found in reply(found ?? none) }
     }
 

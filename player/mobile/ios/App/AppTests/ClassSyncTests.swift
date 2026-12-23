@@ -58,7 +58,7 @@ final class ClassSyncTests: XCTestCase {
         )
         XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.position, 9)
-        XCTAssertEqual(try cache.document(F.id(1)), F.text(a))
+        XCTAssertEqual(try cache.whole(F.id(1))?.text, F.text(a))
         XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(2)])
         XCTAssertTrue(backend.requests.allSatisfy { $0.token == Secrets.token() })
     }

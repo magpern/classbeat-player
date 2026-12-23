@@ -106,7 +106,7 @@ final class MemoryCache: ClassCache {
         for id in damaged { out.updateValue(nil, forKey: id) }
         return out
     }
-    func document(_ id: String) throws -> [UInt8]? { docs[id]?.text }
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { docs[id].map { (text: $0.text, document: StrictJson.parse($0.text) ?? NSNull()) } }
     func skipped() throws -> Set<String> { skippedIds }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {

@@ -22,8 +22,8 @@ protocol ClassCache: AnyObject {
     /// trace that a class is missing here (issue #1184). One whose file cannot be read is left out.
     func held() throws -> [String: String?]
 
-    /// The stored document, as canonical JSON, only when it is still one; else nil.
-    func document(_ id: String) throws -> [UInt8]?
+    /// The stored document and its text, read and parsed once; nil when there is none or it is damaged.
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)?
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws
 
@@ -57,6 +57,8 @@ enum ClassCacheError: Error {
     case notThisAccount
     /// Something is there and could not be read (a locked phone), so nothing is decided about it.
     case unreadable
+    /// What was written did not get its name.
+    case notWritten
     /// Files that had to go are still there.
     case notCleared
     /// An id, a cursor or a document that is not one.
@@ -86,7 +88,7 @@ final class ClosedClassCache: ClassCache {
     func cursor() throws -> Int { throw ClassCacheError.closed }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws { throw ClassCacheError.closed }
     func held() throws -> [String: String?] { throw ClassCacheError.closed }
-    func document(_ id: String) throws -> [UInt8]? { throw ClassCacheError.closed }
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { throw ClassCacheError.closed }
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { throw ClassCacheError.closed }
     func drop(_ account: String, _ id: String) throws { throw ClassCacheError.closed }
     func skipped() throws -> Set<String> { throw ClassCacheError.closed }

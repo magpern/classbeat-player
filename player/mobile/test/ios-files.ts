@@ -15,6 +15,8 @@ const FILES = new RegExp(
     /\bwrite\b/,
     // C's own, which are called with nothing before them.
     /(?<!\.\s*|\bfunc\s+)\b(?:open|openat|read|link|creat|rename|unlink|remove|mkdir|truncate|dup|mmap|fopen|freopen|fdopen)\s*\(/,
+    // This one is on the list of names, so it counts without a call too: kept under another name it would pass.
+    /\brename\b/,
     // The types that reach files, and what FileManager does.
     /\b(?:FileManager|FileHandle|FileWrapper|InputStream|OutputStream|Stream|FileDescriptor|DispatchIO|NSFileCoordinator|NSKeyedArchiver)\b/,
     /\b(?:contents|contentsEqual|createFile|createDirectory|createSymbolicLink|(?:copy|move|replace|link|remove|trash)Item(?:At)?|enumerator|(?:attributesOf|destinationOf)\w+|setAttributes)\b/,
@@ -52,7 +54,9 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     "private func exists(_ file: URL) -> Bool { files.fileExists(atPath: file.path) }",
     "if let data = files.contents(atPath: file.path) { return Array(data) }",
     "private func write(_ file: URL, _ bytes: [UInt8]) throws {",
-    "try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection])",
+    "try Data(bytes).write(to: temporary, options: [.atomic, .completeFileProtection])",
+    "guard rename(temporary.path, file.path) == 0 else { throw ClassCacheError.notWritten }",
+    "try? files.removeItem(at: temporary)",
     'try write(stateFile, Array(parts.joined(separator: "  ").utf8))',
     "for name in try files.contentsOfDirectory(atPath: documents.path) {",
     "try? files.removeItem(at: documents.appendingPathComponent(name))",

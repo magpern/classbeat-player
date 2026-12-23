@@ -41,7 +41,7 @@ export const APP_WORDS = new Set(
     "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError fsync kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
     "kSecAttrAccount kSecAttrService kSecAttrSynchronizable kSecAttrSynchronizableAny kSecClass kSecClassCertificate kSecClassGenericPassword " +
     "kSecClassIdentity kSecClassInternetPassword kSecClassKey kSecMatchLimit kSecMatchLimitOne kSecReturnData kSecValueData max min newValue " +
-    "precondition preconditionFailure zip"
+    "precondition preconditionFailure rename zip"
   ).split(" "),
 );
 
@@ -52,7 +52,7 @@ export const APP_MEMBERS = new Set(
     "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview adjustsFontForContentSizeCategory " +
     "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
     "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
-    "appStartPath append appendingPathComponent applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
+    "appStartPath append appendingPathComponent appendingPathExtension applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
     "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive centerYAnchor cgColor children closeCode " +
     "compactMap compare completeFileProtection constraint contains contentEdgeInsets contents contentsOfDirectory cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
     "default defaultLow delegateClass deny destructive diacriticInsensitive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +

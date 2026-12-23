@@ -71,7 +71,7 @@ final class WatchedCache: ClassCache {
     func cursor() throws -> Int { try inner().cursor() }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws { try inner().eachSaved(visit) }
     func held() throws -> [String: String?] { try inner().held() }
-    func document(_ id: String) throws -> [UInt8]? { try inner().document(id) }
+    func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { try inner().whole(id) }
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { try inner().put(account, id, hash, text) }
     func drop(_ account: String, _ id: String) throws { try inner().drop(account, id) }
     func skipped() throws -> Set<String> { try inner().skipped() }
