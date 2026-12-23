@@ -181,7 +181,8 @@ export class RiderRun {
     this.put("effort", [v.effort, block, block && zone], () => (block ? renderSensorBlock(block, zone) : v.effort ? renderEffort(v.effort) : null));
     this.put("done", v.done, () => (v.done ? el("p", {}, [el("span", { tier: "minor", lines: 2, text: "Thank you for riding." })]) : null));
     this.put("coming", v.coming, () => (v.coming ? renderComing(v.coming) : null));
-    const k = this.sensors && sv ? sv.key : null;
+    // Class complete has no sensors key, so a late change of it draws nothing again.
+    const k = this.sensors && sv && !v.done ? sv.key : null;
     this.put("keys", [v.done, k], () => {
       if (v.done) return this.leave ? el("nav", {}, [leaveKey(this.leave)]) : null;
       const mine = pageKey("my_numbers", "My numbers", { full: !k }, () => this.myNumbers());
