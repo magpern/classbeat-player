@@ -89,8 +89,9 @@ with other work; nothing in the development loop waits for an answer.
 - **One app, two modes (owner, 2026-11-15).** Decided: the Android app has an instructor mode
   and a rider mode. Defaults agents picked (ADR 0011, section 1), which you may change: rider
   mode needs no account and runs the rider page bundled in the app, and the web rider page
-  stays; the app always opens in rider mode and, when it was last in instructor mode, asks for the
-  screen lock at once to go back there; entering
+  stays; the app always opens in rider mode and, when it was last in instructor mode and is still
+  paired, asks for the screen lock at once to go back there (with no screen lock set it stays in rider
+  mode); entering
   instructor mode always asks for the phone's screen lock (or starts pairing), and with no screen
   lock set the app stays out of instructor mode; switching to rider mode first ends everything of
   instructor mode; the Spotify music link and notification access are instructor mode only;
@@ -236,13 +237,17 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   words on that page differ between phone makers; on your phone, note the exact words and steps
   so the app's help text (docs/design/app-follow.md) can match them.
 - **The phone apps on real phones (2026-12-23).** These cannot be shown by the simulator or in CI.
-  They need a build with a backend address:
+  They need a build with a backend address: iOS as in
+  [ios-on-the-mac.md](runbooks/ios-on-the-mac.md); Android with
+  `-Pclassbeat.backendOrigin=https://…` given to the Gradle build.
   - iPhone: restart the phone, unlock it, open the app. It is still paired and shows its classes.
-    Restart it again with the app paired and wait a few minutes before the first unlock.
-  - Both: from a class in instructor mode, close the app and open it again. "Switching to rider mode"
+    Restart it again, wait a few minutes before the first unlock, then open the app: the same.
+  - Both: from a class in instructor mode, swipe the app away from the recent
+    apps and open it again. "Switching to rider mode"
     shows briefly, then the join page, then the screen lock is asked.
   - Both: unpair, and pair again with another account: only that account's classes show.
-  - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size.
+  - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size. The app
+    asks "Leave the class?" and then shows the first page of the join; every word can be read.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen
   appears on the external display and the screen stays awake for the whole class.

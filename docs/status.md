@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1255; `main` at 346f167).
+Updated 2026-12-23 (after #1261; `main` at 4c5ea93).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -325,20 +325,20 @@ main thread and flushed to disk (#1185, #1212) and a slow-server test that no lo
 (#1183, #1211); and the spec for leaving a class (#1207) with the shared rider pages' part (#1225).
 
 **The phone apps, later on 2026-12-23.** Merged: a rider can leave a class on both phones (#1199,
-#1225, #1226, #1230, spec #1236), with presses beside the key, held keys and cancelled fingers
-handled (#1232, #1252); the sensor sheet speaks of the app, not of a browser (#1249, #1252); Android
-reads the classes off the main thread (#1231), an unpairing that was cut short is finished at a later start on iOS too
-(#1240, #1243), and later class lists are faster on both phones (#1215, #1245); an iPhone started
-before its first unlock keeps its pairing (#1244, #1248) and its mark of a mode switch (#1254); a
-start after instructor mode drops the web storage before a page opens, on both phones (#1256); iOS
-tests that open pages through a fake (#1165, #1238); wider Android source guards (#1241, #1257,
-#1258); and the ADRs and specs as built (#1228, #1262). On the browser's rider page, the focus stays
-when a sensor changes state, and a press does what its key said when it began (#1251, #1255).
+#1225, #1226, #1230, spec #1236), with presses beside the key, held keys and cancelled fingers handled
+(#1232, #1252); the sensor sheet speaks of the app, not of a browser (#1249, #1252); Android reads the
+classes off the main thread (#1231), an unpairing that was cut short is finished at a later start on
+iOS too (#1240, #1243), and later class lists are faster on both phones (#1215, #1245); an iPhone
+started before its first unlock keeps its pairing (#1244, #1248) and its mark of a mode switch
+(#1254); a start after instructor mode drops the web storage before a page opens, on both phones
+(#1256); iOS tests that open pages through a fake (#1165, #1238); wider Android source guards (#1241,
+#1257, #1258); the iPhone's switching screen as its specification has it, with pictures from CI
+(#1259, #1261); and the ADRs and specs as built (#1228, #1262). On the browser's rider page, the focus
+stays when a sensor changes state, and a press does what its key said when it began (#1251, #1255).
 
 None of this has run on a real phone or against a real backend; what to try is in owner.md.
 
 Open:
-- iOS: the switching screen as its specification has it (#1259, #1261).
 - Both phones: small points from the review of the start after instructor mode (#1260); native
   screens that follow the system's text size, and a dark launch screen (#1263).
 - The rider page: finished touches in a browser whose `click` names no pointer (#1264).
