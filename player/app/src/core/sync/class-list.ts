@@ -57,12 +57,17 @@ function newerMajor(doc: Readonly<Record<string, unknown>>): Pick<ClassRow, "tit
   };
 }
 
+type Fields = NonNullable<ReturnType<typeof fields>>;
+const shown = (doc: Readonly<Record<string, unknown>>): Fields | null => newerMajor(doc) ?? fields(doc);
+/** Whether the list has a row for this document; one without is part of a list that is incomplete (core/sync/view.ts). */
+export const hasRow = (doc: Readonly<Record<string, unknown>>): boolean => shown(doc) !== null;
+
 /** `documents`: the cached documents by class id; a class with none that reads as a class has no row. */
 export function classListView(s: SyncState, documents: ReadonlyMap<string, Readonly<Record<string, unknown>>>): readonly ClassRow[] {
   const rows: ClassRow[] = [];
   for (const [id, hash] of s.held) {
     const doc = documents.get(id);
-    const f = doc === undefined ? null : (newerMajor(doc) ?? fields(doc));
+    const f = doc === undefined ? null : shown(doc);
     if (f === null) continue;
     const playing = s.pinned?.id === id;
     rows.push({ id, hash, ...f, updated: s.published.get(id) ?? null, playing, newer: playing && s.pinned?.hash !== hash, notUpdated: s.notUpdated.has(id) });

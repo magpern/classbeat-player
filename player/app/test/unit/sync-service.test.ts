@@ -375,6 +375,7 @@ test("mixes: the Swedebeat mixes the listed classes name, once each, and none un
 });
 
 test("named: the mixes with their account only while the synced list is complete", async () => {
+  let s: SyncService;
   const cache = classCache(dir);
   const withMix = (title: string, id: string): Record<string, unknown> => ({ ...document(title), music: { source: "swedebeat", swedebeat_mix: { id, length_ms: 60_000, offset_ms: 0 } } });
   const a = withMix("Alpha", "mix_b");
@@ -383,7 +384,7 @@ test("named: the mixes with their account only while the synced list is complete
   cache.keep(ANN, ID_B, contentHash(b), b, STAMP);
   cache.commit(ANN, 3);
   credential = credentialOf(ANN);
-  const s = service();
+  s = service();
   assert.equal(s.named(), null, "the cache is not read yet");
   s.start();
   assert.equal(s.named(), null, "the first sync is running");
@@ -397,7 +398,13 @@ test("named: the mixes with their account only while the synced list is complete
   const other = withMix("Another version", "mix_c");
   classCache(dir).keep(ANN, ID_B, contentHash(other), other, STAMP);
   assert.equal(s.named(), null);
+  // It is damaged from then on, whatever is in its place, until a sync has saved it again.
   classCache(dir).keep(ANN, ID_B, contentHash(b), b, STAMP);
+  assert.equal(s.named(), null);
+  s.stop();
+  s = service();
+  s.start();
+  await settle();
   assert.notEqual(s.named(), null);
   credential = credentialOf(BOB);
   assert.equal(s.named(), null, "another account's pairing");

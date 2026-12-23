@@ -3,7 +3,7 @@
 // read from the pairing for each request and goes only in that request, to the server that issued
 // it. Nothing here logs: not a token, not a document, not an error.
 import classSchema from "../../../../../schema/class-format/v1/class.schema.json" with { type: "json" };
-import { isClassId, parseChanges, parseClass } from "../../core/sync/answers.ts";
+import { aboutTheClass, isClassId, parseChanges, parseClass } from "../../core/sync/answers.ts";
 import { INITIAL, step } from "../../core/sync/sync-model.ts";
 import type { Effect, SyncEvent, SyncState } from "../../core/sync/sync-model.ts";
 import { mixesNamed } from "../../core/mix/keep-policy.ts";
@@ -13,7 +13,6 @@ import { lastingFault } from "../../core/sync/fault-policy.ts";
 import { viewFor } from "../../core/sync/view.ts";
 import type { HttpAnswer } from "../../core/pairing/protocol.ts";
 import type { BackendRequest } from "../pairing/http.ts";
-import type { CachedClass } from "./cache.ts";
 import { createListReader } from "./list-reader.ts";
 import type { SyncCredential, SyncDeps, SyncService } from "./service-types.ts";
 
@@ -37,7 +36,7 @@ const attempt = (fn: () => void): boolean => {
 };
 
 /** What the class list shows depends on these; a new Map or object means a change (the model never edits one in place). */
-const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting, s.damaged, s.faults, s.unsaved];
+const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting, s.damaged, s.faults, s.unsaved, s.hidden];
 const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean => a.every((x, i) => x === b[i]);
 
 export function createSyncService(d: SyncDeps): SyncService {
@@ -47,6 +46,8 @@ export function createSyncService(d: SyncDeps): SyncService {
   const queue: SyncEvent[] = [];
   let running = false;
   const listeners: (() => void)[] = [];
+  /** Damaged classes whose mark is not on disk yet: written before the cursor moves again. */
+  const unmarked = new Set<string>();
 
   /** The credential for a request of the running sync: only while it is still that account's. */
   const credentialFor = (run: number): SyncCredential | null => {
@@ -71,15 +72,17 @@ export function createSyncService(d: SyncDeps): SyncService {
         due();
       });
   };
+  /** Writes the marks that are still to be written, of the classes that are still damaged. Throws when one could not be. */
+  const stand = (account: string): void => {
+    for (const id of [...unmarked]) {
+      if (state.damaged.has(id)) d.cache.stand(account, id);
+      unmarked.delete(id);
+    }
+  };
   /** A write to the cache; its result goes back in as `written`. */
   const write = (run: number, fn: () => void): void => {
-    let ok = true;
-    try {
-      fn();
-    } catch {
-      ok = false;
-    }
-    dispatch({ type: "written", run, ok });
+    reader.changing();
+    dispatch({ type: "written", run, ok: attempt(fn) });
   };
 
   /** Reads the cache into the model; true when it could be read. A fault keeps every file. */
@@ -109,16 +112,25 @@ export function createSyncService(d: SyncDeps): SyncService {
       case "fetch": {
         const c = credentialFor(e.run);
         if (c === null || !isClassId(e.id)) return dispatch({ type: "fetched", run: e.run, id: e.id, answer: { kind: "unexpected" } });
-        return ask(e.run, c, { path: `/api/player/classes/${e.id}`, maxBodyBytes: MAX_CLASS_ANSWER_BYTES }, (a) => ({ type: "fetched", run: e.run, id: e.id, answer: parseClass(a, e.id, classSchema) }));
+        return ask(e.run, c, { path: `/api/player/classes/${e.id}`, maxBodyBytes: MAX_CLASS_ANSWER_BYTES }, (a) => ({ type: "fetched", run: e.run, id: e.id, answer: parseClass(a, e.id, classSchema), own: aboutTheClass(a) }));
       }
       case "keep":
         return write(e.run, () => d.cache.keep(e.account, e.id, e.hash, e.document, e.publishedAt));
       case "remove":
         return write(e.run, () => d.cache.remove(e.ids));
       case "commit":
-        return write(e.run, () => d.cache.commit(e.account, e.cursor, e.skipped));
+        // Past a damaged class only once it is known to be damaged at the next start too.
+        return write(e.run, () => {
+          stand(e.account);
+          d.cache.commit(e.account, e.cursor, e.skipped, e.again);
+        });
+      case "stand":
+        for (const id of e.ids) unmarked.add(id);
+        // Tried again with the next cursor when it fails: until then only this run of the app knows.
+        return void attempt(() => stand(e.account));
       case "wipe": {
         // Done only when the cache says so; otherwise tried again later and at every start.
+        reader.changing();
         const ok = attempt(() => d.onWipe?.());
         return dispatch({ type: "wiped", ok: attempt(() => d.cache.wipe(ok)) });
       }
@@ -136,7 +148,7 @@ export function createSyncService(d: SyncDeps): SyncService {
         timer = d.setTimer(
           () => {
             timer = null;
-            due();
+            due(true);
           },
           Math.max(0, e.at - d.now()),
         );
@@ -162,9 +174,9 @@ export function createSyncService(d: SyncDeps): SyncService {
     if (!sameKey(before, listKey(state))) for (const l of listeners) l();
   }
 
-  const due = (): void => {
+  const due = (timed = false): void => {
     const c = d.credential();
-    dispatch({ type: "due", credential: c === null ? null : { account: c.account, expired: c.expired } });
+    dispatch({ type: "due", credential: c === null ? null : { account: c.account, expired: c.expired }, timed });
   };
 
   /**
@@ -177,28 +189,16 @@ export function createSyncService(d: SyncDeps): SyncService {
     cache: d.cache,
     state: () => state,
     serves,
-    found: (damaged, faults) => dispatch({ type: "read", damaged, faults }),
+    found: (damaged, faults, bare, hidden) => dispatch({ type: "read", damaged, faults, bare, hidden }),
     setTimer: d.setTimer,
     clearTimer: d.clearTimer,
   });
-  /** The held version of a class for the pairing now; one that does not read back has the list read, which finds out why. */
-  const heldClass = (id: string): CachedClass | null => {
-    const hash = state.held.get(id);
-    const account = state.account;
-    // Only the paired account's class, from a file that says it is that account's.
-    if (hash === undefined || !serves()) return null;
-    const found = d.cache.read(id);
-    if (found !== null && found.hash === hash && found.account === account) return found;
-    reader.read();
-    return null;
-  };
-
   return {
     start() {
       // A cache that cannot be read is neither used nor wiped: the model asks to read it again later.
       if (load()) due();
     },
-    syncNow: due,
+    syncNow: () => due(),
     forgotten() {
       dispatch({ type: "forgotten" });
     },
@@ -218,7 +218,7 @@ export function createSyncService(d: SyncDeps): SyncService {
       const hash = state.held.get(id);
       // The version the instructor saw: a class that changed since is refused.
       if (hash === undefined || (seen !== undefined && seen !== hash)) return null;
-      const found = heldClass(id);
+      const found = reader.one(id);
       if (found === null) return null;
       dispatch({ type: "pin", id, hash });
       return state.pinned?.id === id && state.pinned.hash === hash ? found.document : null;
@@ -226,7 +226,8 @@ export function createSyncService(d: SyncDeps): SyncService {
     unpin() {
       dispatch({ type: "unpin" });
     },
-    document: (id) => heldClass(id)?.document ?? null,
+    document: (id) => reader.one(id)?.document ?? null,
+    oneLook: (fn) => reader.look(fn),
     watch(listener) {
       listeners.push(listener);
     },

@@ -40,6 +40,7 @@ function rig(outcomes: Record<string, CacheOutcome> = {}) {
     listed: () => listed,
     spared: () => (whole ? listed : null),
     named: () => named,
+    oneLook: (fn) => fn(),
     open: () => open,
   });
   const settleAll = async () => {
