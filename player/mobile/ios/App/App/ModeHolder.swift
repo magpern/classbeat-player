@@ -181,21 +181,20 @@ final class ModeHolder {
         return switchTo(.rider)
     }
 
-    /// Rider mode is written first, so a switch cut short opens in rider mode next time; instructor
-    /// mode only after everything was dropped. Every part is dropped in both directions, and the
-    /// page opens only once every drop has finished; if any fails the page is not opened and the
-    /// app stops. Returns false if the switch stopped; true if it opened or is still dropping.
+    /// The switch is marked first, before anything of it changes, so one cut short from here is finished at the
+    /// next start. Rider mode is written before the first drop, instructor mode only after the last. Every
+    /// part is dropped in both directions, and the page opens only once every drop has finished; if any
+    /// fails the page is not opened and the app stops. Returns false if the switch stopped; true if it opened or is still dropping.
     private func switchTo(_ target: Mode) -> Bool {
         current = nil
         effects.closeBridge()
         effects.showSwitching(target)
         var failed: [String] = []
+        do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) }
         if target == .rider {
-            do { try store.write(Mode.rider.stored) } catch { failed.append(Self.storeFailure) }
-        }
-        // Before the first drop: a switch cut short from here is finished at the next start.
-        do { try store.setWipePending(true) } catch {
-            if !failed.contains(Self.storeFailure) { failed.append(Self.storeFailure) }
+            do { try store.write(Mode.rider.stored) } catch {
+                if !failed.contains(Self.storeFailure) { failed.append(Self.storeFailure) }
+            }
         }
         var left = parts.count
         var stopped = false

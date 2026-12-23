@@ -61,6 +61,7 @@ export const OWN: Readonly<Record<string, string>> = {
   "AppTests/ClassQueueTests.swift": "F Fault Log NotedFiles",
   "AppTests/ClassRowFileTests.swift": "F",
   "AppTests/ClassSyncTests.swift": "F Outcome",
+  "AppTests/DefaultsModeStoreTests.swift": "OpenDevice QuietScreen",
   "AppTests/DisplayTests.swift": "DisplayAction DisplayFrame IgnoredMessages",
   "AppTests/EveryClassTests.swift": "F",
   "AppTests/ExternalDisplayPolicyTests.swift": "Shown",
