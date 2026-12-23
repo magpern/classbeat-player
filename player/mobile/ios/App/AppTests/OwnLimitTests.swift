@@ -198,18 +198,149 @@ final class OwnLimitTests: XCTestCase {
         }
     }
 
-    /// For the design review: the paired screen with an address longer than its line.
+    /// The row of the line with the address, and its two labels, the hidden one too.
+    private func addressRow() -> (row: UIStackView, said: UILabel, own: UILabel)? {
+        let rows = all(view.shown).compactMap { $0 as? UIStackView }
+        guard let row = rows.first(where: { ($0.accessibilityLabel ?? "").hasPrefix("Paired as") }),
+              let said = row.arrangedSubviews.first as? UILabel, let own = row.arrangedSubviews.last as? UILabel else { return nil }
+        return (row, said, own)
+    }
+
+    /// What a screen reader is told: the line as it was, in one stop.
+    private func assertOneStop(_ email: String, _ row: UIStackView, _ said: UILabel, _ own: UILabel) {
+        XCTAssertTrue(row.isAccessibilityElement)
+        XCTAssertEqual(row.accessibilityLabel, "Paired as " + email)
+        XCTAssertFalse(said.isAccessibilityElement)
+        XCTAssertFalse(own.isAccessibilityElement)
+    }
+
+    func testAShortAddressStaysBesideItsWordsAndALongOneHasALineOfItsOwnAtTheDefaultSize() {
+        show(paired("a@b.test"))
+        guard let short = addressRow() else { return XCTFail("no row") }
+        XCTAssertEqual(short.said.text, "Paired as a@b.test")
+        XCTAssertEqual(lines(short.said), 1)
+        XCTAssertTrue(short.own.isHidden)
+        assertOneStop("a@b.test", short.row, short.said, short.own)
+
+        // Wide enough for the address at its usual size, and too narrow for the words beside it.
+        stage(width: 420, height: 844)
+        let email = "anna-lena@cycling.example"
+        show(paired(email))
+        guard let long = addressRow() else { return XCTFail("no row") }
+        XCTAssertEqual(long.said.text, "Paired as")
+        XCTAssertFalse(long.own.isHidden)
+        XCTAssertEqual(long.own.text, email)
+        XCTAssertEqual(lines(long.own), 1)
+        XCTAssertEqual(long.own.font.pointSize, long.said.font.pointSize, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(long.own.frame.minY, long.said.frame.maxY - 0.5)
+        assertOneStop(email, long.row, long.said, long.own)
+    }
+
+    func testAVeryLongAddressBreaksBeforeTheAtSignAtEverySize() {
+        let email = "head.instructor@studio-cycling.example"
+        for size in [UIContentSizeCategory.large, .extraExtraExtraLarge, largest] {
+            category = size
+            show(paired(email))
+            guard let line = addressRow() else { return XCTFail("no row \(size.rawValue)") }
+            XCTAssertEqual(line.said.text, "Paired as", size.rawValue)
+            XCTAssertEqual(line.own.text, "head.instructor\n@studio-cycling.example", size.rawValue)
+            XCTAssertEqual(lines(line.own), 2, size.rawValue)
+            assertOneStop(email, line.row, line.said, line.own)
+        }
+    }
+
+    func testAPartThatDoesNotFitIsBrokenInsideAndNothingElseIsPutIn() {
+        let email = "a.very.long.name.of.an.instructor.somewhere.near.the.river@a-cycling-club-with-a-long-name.example.test"
+        for size in [UIContentSizeCategory.large, largest] {
+            category = size
+            show(paired(email))
+            guard let line = addressRow() else { return XCTFail("no row \(size.rawValue)") }
+            let parts = (line.own.text ?? "").split(separator: "\n").map { String($0) }
+            XCTAssertEqual(parts.joined(), email, size.rawValue)
+            let at = parts.firstIndex { $0.hasPrefix("@") } ?? 0
+            XCTAssertGreaterThan(at, 1, "\(parts)")
+            XCTAssertGreaterThan(parts.count, at + 1, "\(parts)")
+            // Every line is one the label holds: it breaks none of them again.
+            XCTAssertEqual(lines(line.own), CGFloat(parts.count), "\(parts)")
+        }
+    }
+
+    func testAnAddressGoesBackBesideItsWordsInAWiderWindow() {
+        let email = "anna-lena@cycling.example"
+        stage(width: 420, height: 844)
+        show(paired(email))
+        XCTAssertEqual(addressRow()?.own.isHidden, false)
+        host.view.frame = CGRect(x: 0, y: 0, width: 844, height: 844)
+        view.shown?.frame = host.view.bounds
+        view.shown?.setNeedsLayout()
+        layOut()
+        XCTAssertEqual(addressRow()?.said.text, "Paired as " + email)
+        XCTAssertEqual(addressRow()?.own.isHidden, true)
+    }
+
+    func testWordsSetInPlaceAtTheDefaultSizeAreBrokenForTheirAddress() {
+        let email = "head.instructor@studio-cycling.example"
+        show(paired("a@b.test"))
+        for next in [email, email, "a@b.test"] {
+            XCTAssertTrue(view.retext(PairingScreenModel.screen(paired(next), now: 0, returned: false, instructor: false)))
+            layOut()
+            XCTAssertEqual(addressRow()?.said.text, next == email ? "Paired as" : "Paired as " + next)
+            XCTAssertEqual(addressRow()?.own.text ?? "", next == email ? "head.instructor\n@studio-cycling.example" : "")
+            XCTAssertEqual(addressRow()?.row.accessibilityLabel, "Paired as " + next)
+        }
+    }
+
+    // The same cases as Android's AddressBreaksTest.
+    func testWhereAnAddressTooLongForALineIsBroken() {
+        func broken(_ address: String, _ most: Int) -> [String] {
+            PairingScreenView.addressLines(address) { $0.count <= most }
+        }
+        XCTAssertEqual(broken("anna@example.test", 13), ["anna", "@example.test"])
+        XCTAssertEqual(broken("a.very.long.name@x.test", 8), ["a.very", ".long", ".name", "@x.test"])
+        XCTAssertEqual(broken("anna-lena_berg@x.test", 7), ["anna-", "lena_", "berg", "@x.test"])
+        XCTAssertEqual(broken("abcdefghij@x.test", 4), ["abcd", "efgh", "ij", "@x", ".tes", "t"])
+        XCTAssertEqual(broken("one@two@x.test", 9), ["one@two", "@x.test"])
+        XCTAssertEqual(broken("a@@x", 3), ["a@", "@x"])
+        XCTAssertEqual(broken("ab\u{1F6B2}cd@x", 2), ["ab", "\u{1F6B2}c", "d", "@x"])
+        XCTAssertEqual(broken("a\u{1F6B2}b@c", 0), ["a", "\u{1F6B2}", "b", "@", "c"])
+    }
+
+    private func keep(_ name: String, _ shot: UIView) {
+        // The page has no ground of its own: the stage is drawn under it.
+        let image = UIGraphicsImageRenderer(bounds: shot.bounds).image {
+            PairingScreenView.stage.setFill()
+            $0.fill(shot.bounds)
+            shot.layer.render(in: $0.cgContext)
+        }
+        let kept = XCTAttachment(image: image)
+        kept.name = name
+        kept.lifetime = .keepAlways
+        add(kept)
+    }
+
+    /// For the design review: the paired screen with a long address and a very long one; the window, and the whole
+    /// page where it scrolls.
     func testThePairedScreenWithALongAddressIsKeptAsAScreenshot() {
-        category = largest
-        for (width, height) in [(CGFloat(390), CGFloat(844)), (844, 390)] {
-            stage(width: width, height: height)
-            show(paired("anna-lena.svensson@cycling.example"))
-            guard let root = view.shown else { return XCTFail("no screen") }
-            let image = UIGraphicsImageRenderer(bounds: root.bounds).image { root.layer.render(in: $0.cgContext) }
-            let kept = XCTAttachment(image: image)
-            kept.name = "ios-pair-paired-long-address-\(Int(width))x\(Int(height))-larger-text"
-            kept.lifetime = .keepAlways
-            add(kept)
+        let addresses = [
+            ("long", "anna-lena.svensson@cycling.example"),
+            ("very-long", "a.very.long.name.of.an.instructor.somewhere@a-cycling-club-with-a-long-name.example.test"),
+        ]
+        for (size, suffix) in [(UIContentSizeCategory.large, ""), (largest, "-larger-text")] {
+            category = size
+            for (width, height) in [(CGFloat(390), CGFloat(844)), (844, 390)] {
+                for (name, email) in addresses {
+                    stage(width: width, height: height)
+                    show(paired(email))
+                    let spot = "ios-pair-paired-\(name)-address-\(Int(width))x\(Int(height))\(suffix)"
+                    guard let root = view.shown, let scroll = all(root).compactMap({ $0 as? UIScrollView }).first else {
+                        return XCTFail("no screen for \(spot)")
+                    }
+                    keep(spot, root)
+                    if scroll.contentSize.height > scroll.bounds.height, let page = scroll.subviews.compactMap({ $0 as? UIStackView }).first {
+                        keep("\(spot)-whole", page)
+                    }
+                }
+            }
         }
     }
 }

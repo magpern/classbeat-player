@@ -26,16 +26,19 @@ class PairingShotsTest {
         "plate-refused" to PairingHarness.plate,
     )
 
+    private fun paired(email: String): (ModeScreens) -> Unit = { screens ->
+        val screen = PairingHarness.screen(PairingView.Paired(email, "Phone", false, null))
+        screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus)
+    }
+
     /** The other native screens, and the largest text size the system offers. */
     private val others: Map<String, (ModeScreens) -> Unit> = mapOf(
         "switching" to { it.switching(rider = true) },
         "no-lock" to { it.noLock({}, {}) },
         "rider-question" to { it.riderQuestion({}, {}) },
         "unpair-question" to { it.unpairQuestion({}, {}) },
-        "pair-paired-long-address" to { screens ->
-            val screen = PairingHarness.screen(PairingView.Paired("anna-lena.svensson@cycling.example", "Phone", false, null))
-            screens.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus)
-        },
+        "pair-paired-long-address" to paired("anna-lena.svensson@cycling.example"),
+        "pair-paired-very-long-address" to paired("a.very.long.name.of.an.instructor.somewhere@a-cycling-club-with-a-long-name.example.test"),
     )
     private val phones = listOf(390 to 844, 844 to 390, 360 to 640, 640 to 360)
     private val largest = 2f

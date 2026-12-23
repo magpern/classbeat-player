@@ -10,6 +10,7 @@ import org.classbeat.player.fake.FakeStore
 import org.classbeat.player.mode.PairingHarness.CODE
 import org.classbeat.player.pairing.PairingProtocol
 import org.classbeat.player.pairing.PairingService
+import org.classbeat.player.pairing.PairingView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -34,6 +35,7 @@ class TurnTest {
             "plate" to PairingHarness.plate,
             "asking" to PairingHarness.asking,
             "paired" to PairingHarness.paired,
+            "paired-long" to PairingHarness.screen(PairingView.Paired("anna-lena.svensson@cycling.example", "Phone", false, null)),
         )) put(name) { it.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus) }
         put("no-lock") { it.noLock({}, {}) }
         put("rider-question") { it.riderQuestion({}, {}) }
@@ -57,8 +59,14 @@ class TurnTest {
     }
 
     private fun boxes(shown: Shown) = shown.all().filter { it !== shown.root }.map {
-        listOf(it.javaClass.simpleName, shown.left(it), shown.top(it), it.width, it.height, (it as? android.widget.TextView)?.textSize)
+        val text = it as? android.widget.TextView
+        listOf(it.javaClass.simpleName, shown.left(it), shown.top(it), it.width, it.height, text?.textSize, text?.let(::drawn))
     }
+
+    /** The lines of [view] as they are drawn. */
+    private fun drawn(view: android.widget.TextView): List<String> = view.layout?.let { layout ->
+        (0 until layout.lineCount).map { view.text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trim() }
+    } ?: emptyList()
 
     @Test
     fun `a turned screen is as one opened that way, and turned back as before`() {
@@ -73,6 +81,25 @@ class TurnTest {
             turn(shown, 390, 844)
             assertEquals("$name at $scale, back", upright, boxes(shown))
             assertSame(root, shown.root)
+        }
+    }
+
+    @Test
+    fun `a long address is broken for the shape the phone is turned to`() {
+        val email = "a.very.long.name.of.an.instructor.somewhere@a-cycling-club-with-a-long-name.example.test"
+        val screen = PairingHarness.screen(PairingView.Paired(email, "Phone", false, null))
+        val put: (ModeScreens) -> Unit = { it.screen(screen.lead, screen.act, screen.keys.map { k -> ModeScreens.Key(k.label, k.main) {} }, screen.focus) }
+        fun said(shown: Shown) = shown.startingWith("Paired as")
+        for (scale in listOf(1f, 2f)) {
+            val upright = drawn(said(open(390, 844, scale, put)))
+            val sideways = drawn(said(open(844, 390, scale, put)))
+            assertNotEquals("at $scale: the two shapes break it differently, so this measures something", upright, sideways)
+            val shown = open(390, 844, scale, put)
+            turn(shown, 844, 390)
+            assertEquals("at $scale", sideways, drawn(said(shown)))
+            assertEquals("at $scale", "Paired as $email", said(shown).contentDescription.toString())
+            turn(shown, 390, 844)
+            assertEquals("at $scale, back", upright, drawn(said(shown)))
         }
     }
 

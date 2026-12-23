@@ -113,7 +113,7 @@ extension PairingScreenView {
                 row?.accessibilityLabel = words
             }
             return row
-        case let .text(words) where size.grown && Self.address(words) != nil:
+        case let .text(words) where Self.address(words) != nil:
             return addressLine(words, size)
         default:
             let label: UILabel
