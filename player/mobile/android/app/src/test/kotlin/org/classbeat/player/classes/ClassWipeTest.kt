@@ -12,7 +12,9 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.Secrets
+import org.classbeat.player.fake.TestDisk
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingProtocol
 import org.classbeat.player.pairing.PairingRecord
@@ -32,6 +34,8 @@ import java.io.IOException
  * the real pairing, sync, intents and file cache, over a fake backend.
  */
 class ClassWipeTest {
+    private val work = HeldWork()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -74,15 +78,15 @@ class ClassWipeTest {
         backend = FakeBackend()
         val fake = FakePorts()
         ports = fake
-        val cache = FileClassCache(tmp.root, ::delete)
+        val cache = FileClassCache(tmp.root, TestDisk(), ::delete)
         val edge = object : PairingPorts by fake {
             // As AndroidPairingPorts: a wipe that did not finish is left to the next bind.
             override fun forgetCache() {
-                if (forgets) runCatching { cache.clear() }
+                if (forgets) work.forget(cache)
             }
         }
         pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, edge)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+        intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         backend.route = ::route
         pairing.load()
         backend.flush()
@@ -191,17 +195,16 @@ class ClassWipeTest {
         if (relaunched) launch()
         pair(account)
 
-        // Offline first: all that was there, when the wipe did not reach the first file, or nothing.
+        // Offline first: nothing, also when the wipe did not reach the first file, since a start with no pairing wipes.
         online = false
-        val whole = stops == 0 && account == Accounts.A && relaunched
-        assertEquals(what, if (whole) titles[account] else emptyList<String>(), shown(list()))
+        assertEquals(what, emptyList<String>(), shown(list()))
         online = true
         backend.sent.clear()
         val list = sync()
         assertEquals(what, titles[account], shown(list))
         assertEquals(what, "synced", list["status"])
         assertNull(what, list["incomplete"])
-        assertTrue(what, backend.sent.first().path.contains(if (whole) "after=3" else "after=0"))
+        assertTrue(what, backend.sent.first().path.contains("after=0"))
         return cut
     }
 

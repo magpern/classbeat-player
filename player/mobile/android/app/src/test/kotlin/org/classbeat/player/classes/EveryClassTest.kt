@@ -16,7 +16,9 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.Secrets
+import org.classbeat.player.fake.TestDisk
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingRecord
 import org.classbeat.player.pairing.PairingService
@@ -36,6 +38,8 @@ import java.io.File
  * `listClasses`. A folder in a file's place stands for one that is there and cannot be read.
  */
 class EveryClassTest {
+    private val work = HeldWork()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -48,12 +52,12 @@ class EveryClassTest {
 
     @Before
     fun launch() {
-        cache = FileClassCache(tmp.root)
+        cache = FileClassCache(tmp.root, TestDisk())
         val ports = object : PairingPorts by FakePorts() {
-            override fun forgetCache() = cache.clear()
+            override fun forgetCache() = work.forget(cache)
         }
         val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-        intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+        intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
         pairing.load()
         backend.flush()
         cache.bind(Accounts.A)
@@ -150,7 +154,7 @@ class EveryClassTest {
     fun `every kind of class file, with a marker or without, has a row or the cue, and so has every marker alone`() {
         hold(2, bravo)
         // One case for each kind there is: a new kind does not compile until it is given one here.
-        val kinds = listOf(Saved.Whole(""), Saved.Damaged, Saved.Unread)
+        val kinds = listOf(Saved.Whole("", null), Saved.Damaged, Saved.Unread)
         for (kind in kinds) for (marked in listOf(false, true)) {
             when (kind) {
                 is Saved.Whole -> hold(1, full)

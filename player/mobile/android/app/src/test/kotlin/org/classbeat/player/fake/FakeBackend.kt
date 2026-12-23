@@ -92,9 +92,13 @@ class FakeBackend(val origin: String = ORIGIN) : BackendTransport {
     }
 }
 
-/** The Keystore store, faked: [available] false is a phone with no Keystore. */
+/** The Keystore store, faked: [available] false is a phone with no Keystore, [reads] false one that cannot be read now. */
 class FakeStore(var available: Boolean = true, var saves: Boolean = true, var text: String? = null) : SecretStore {
     var deletes = 0
+    var reads = true
+
+    /** The last pairing was deleted, and no other kept since. */
+    private var ended = false
 
     /** Every text a save was asked to keep, kept or not. */
     val saved = mutableListOf<String>()
@@ -105,14 +109,18 @@ class FakeStore(var available: Boolean = true, var saves: Boolean = true, var te
         saved += text
         if (!saves) return false
         this.text = text
+        ended = false
         return true
     }
 
-    override fun load() = text
+    override fun load() = text.takeIf { reads }
+
+    override fun unpaired() = reads && ended && text == null
 
     override fun delete() {
         deletes++
         text = null
+        ended = true
     }
 }
 

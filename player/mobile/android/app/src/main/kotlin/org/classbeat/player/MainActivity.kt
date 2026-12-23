@@ -9,9 +9,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.getcapacitor.BridgeActivity
 import org.classbeat.player.backend.HttpsBackendTransport
 import org.classbeat.player.backend.OfflineTransport
+import org.classbeat.player.classes.ClassQueue
 import org.classbeat.player.classes.ClassSync
 import org.classbeat.player.classes.FileClassCache
 import org.classbeat.player.classes.InstructorIntents
+import org.classbeat.player.classes.PhoneDisk
 import org.classbeat.player.follow.AndroidListenerAccess
 import org.classbeat.player.follow.AndroidSessions
 import org.classbeat.player.follow.Follower
@@ -79,10 +81,12 @@ class MainActivity : BridgeActivity(), ModeHost {
         val main: (Runnable) -> Unit = { handler.post(it) }
         val transport = if (origin?.startsWith("https://") == true) HttpsBackendTransport(origin, main) else OfflineTransport(main)
         // noBackupFilesDir: the classes stay out of backups, as the pairing does.
-        val cache = FileClassCache(noBackupFilesDir)
-        val ports = AndroidPairingPorts(this, cache)
+        val cache = FileClassCache(noBackupFilesDir, PhoneDisk)
+        // The one place the cache is used: never on this thread (issue #1215).
+        val work = ClassQueue(main)
+        val ports = AndroidPairingPorts(this, cache, work)
         val pairing = PairingService(origin, BuildConfig.DEBUG, BuildConfig.VERSION_NAME, transport, KeystoreSecretStore(this), ports)
-        val intents = InstructorIntents(pairing, cache, ClassSync(transport, cache, pairing::credential, pairing::refused, pairing::checked))
+        val intents = InstructorIntents(pairing, cache, work, ClassSync(transport, cache, work, pairing::credential, pairing::refused, pairing::checked))
         classes = intents
         // The music app's media session (#653), read only while the instructor follows. Built dropped
         // (Follower's init): nothing follows at start-up and the listener stays off.

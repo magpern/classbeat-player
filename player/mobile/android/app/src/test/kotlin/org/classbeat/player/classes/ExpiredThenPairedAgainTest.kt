@@ -12,6 +12,7 @@ import org.classbeat.player.fake.FakeClasses.id
 import org.classbeat.player.fake.FakeClasses.page
 import org.classbeat.player.fake.FakePorts
 import org.classbeat.player.fake.FakeStore
+import org.classbeat.player.fake.HeldWork
 import org.classbeat.player.fake.MemoryCache
 import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingPorts
@@ -26,6 +27,7 @@ import org.junit.Test
  * account, and the classes of that account stay. The real pairing, intents and sync over a fake backend.
  */
 class ExpiredThenPairedAgainTest {
+    private val work = HeldWork()
     private val tokenA = Secrets.token('A')
     private val tokenB = Secrets.token('C')
     private val alpha = doc("Alpha")
@@ -34,11 +36,11 @@ class ExpiredThenPairedAgainTest {
     private val fake = FakePorts()
     private val cache = MemoryCache()
     private val ports = object : PairingPorts by fake {
-        override fun forgetCache() = cache.clear()
+        override fun forgetCache() = work.forget(cache)
     }
     private val store = FakeStore(text = PairingRecord(ORIGIN, tokenA, "a@example.test", Accounts.A).text())
     private val pairing = PairingService(ORIGIN, false, "1.0.0", backend, store, ports)
-    private val intents = InstructorIntents(pairing, cache, ClassSync(backend, cache, pairing::credential, pairing::refused, pairing::checked))
+    private val intents = InstructorIntents(pairing, work.watch(cache), work, ClassSync(backend, work.watch(cache), work, pairing::credential, pairing::refused, pairing::checked))
     private var approves = Accounts.A
     private var online = true
 

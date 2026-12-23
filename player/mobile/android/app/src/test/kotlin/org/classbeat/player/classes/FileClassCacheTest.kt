@@ -5,6 +5,7 @@ import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeClasses.doc
 import org.classbeat.player.fake.FakeClasses.hash
 import org.classbeat.player.fake.FakeClasses.id
+import org.classbeat.player.fake.TestDisk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,7 +27,7 @@ class FileClassCacheTest {
     private val other = Accounts.B
     private val state get() = File(tmp.root, "cursor")
 
-    private fun cache() = FileClassCache(tmp.root).also { it.bind(mine) }
+    private fun cache() = FileClassCache(tmp.root, TestDisk()).also { it.bind(mine) }
 
     @Test
     fun `keeps a class and the cursor across instances`() {
@@ -34,11 +35,21 @@ class FileClassCacheTest {
             put(mine, id(1), hash(d), text)
             commit(mine, 42, emptySet())
         }
-        val again = FileClassCache(tmp.root)
+        val again = FileClassCache(tmp.root, TestDisk())
         assertEquals(mapOf(id(1) to hash(d)), again.held())
         assertEquals(text, again.document(id(1)))
         assertEquals(42L, again.cursor())
         assertFalse(File(tmp.root, "classes").listFiles()!!.any { it.name.endsWith(".tmp") })
+    }
+
+    @Test
+    fun `a read told to end does so at that file and deletes nothing`() {
+        val c = cache()
+        for (n in 1..3) c.put(mine, id(n), hash(d), text)
+        var asked = 0
+        assertThrows(IllegalStateException::class.java) { c.held { if (++asked == 2) error("another pairing") } }
+        assertEquals(2, asked)
+        assertEquals(3, c.held().size)
     }
 
     @Test
@@ -67,7 +78,7 @@ class FileClassCacheTest {
             val f = File(tmp.root, "classes/${id(1)}.json")
             f.writeBytes(bytes)
             File(tmp.root, "classes/stray.txt").writeText("x")
-            for (again in listOf(c, FileClassCache(tmp.root))) {
+            for (again in listOf(c, FileClassCache(tmp.root, TestDisk()))) {
                 assertNull(again.document(id(1)))
                 assertEquals(mapOf(id(1) to null, id(2) to hash(d)), again.held())
             }
@@ -86,7 +97,7 @@ class FileClassCacheTest {
         val names = { tmp.root.walkTopDown().filter(File::isFile).map { it.name }.toSet() }
         for (works in 0..3) {
             var left = Int.MAX_VALUE
-            val c = FileClassCache(tmp.root) { if (left == 0) false else it.delete().also { left-- } }
+            val c = FileClassCache(tmp.root, TestDisk()) { if (left == 0) false else it.delete().also { left-- } }
             assertTrue(c.bind(mine))
             c.put(mine, id(1), hash(d), text)
             c.put(mine, id(2), hash(d), text)
@@ -110,7 +121,7 @@ class FileClassCacheTest {
 
     @Test
     fun `when only the state file cannot go, no class goes either`() {
-        val c = FileClassCache(tmp.root) { it.name != "cursor" && it.delete() }
+        val c = FileClassCache(tmp.root, TestDisk()) { it.name != "cursor" && it.delete() }
         c.bind(mine)
         c.put(mine, id(1), hash(d), text)
         assertThrows(IOException::class.java) { c.clear() }
@@ -141,12 +152,12 @@ class FileClassCacheTest {
     @Test
     fun `the skipped ids and the cursor are one write that a new instance reads back`() {
         cache().commit(mine, 7, setOf(id(2), id(1)))
-        val again = FileClassCache(tmp.root)
+        val again = FileClassCache(tmp.root, TestDisk())
         assertEquals(7L, again.cursor())
         assertEquals(setOf(id(1), id(2)), again.skipped())
         again.commit(mine, 9, emptySet())
-        assertEquals(emptySet<String>(), FileClassCache(tmp.root).skipped())
-        assertEquals(9L, FileClassCache(tmp.root).cursor())
+        assertEquals(emptySet<String>(), FileClassCache(tmp.root, TestDisk()).skipped())
+        assertEquals(9L, FileClassCache(tmp.root, TestDisk()).cursor())
     }
 
     /** A file that is not exactly an account, a cursor and class ids is nobody's: nothing of it is used. */
@@ -156,7 +167,7 @@ class FileClassCacheTest {
             commit(mine, 12, setOf(id(2)))
         }
         state.writeText(text)
-        val c = FileClassCache(tmp.root)
+        val c = FileClassCache(tmp.root, TestDisk())
         assertEquals(text, 0L, c.cursor())
         assertTrue(text, c.skipped().isEmpty())
         assertTrue(text, c.bind(mine))
@@ -188,7 +199,7 @@ class FileClassCacheTest {
     fun `a lost state file leaves classes of nobody, which are wiped`() {
         cache().put(mine, id(1), hash(d), text)
         assertTrue(state.delete())
-        val c = FileClassCache(tmp.root)
+        val c = FileClassCache(tmp.root, TestDisk())
         assertTrue(c.bind(mine))
         assertTrue(c.held().isEmpty())
     }
@@ -199,7 +210,7 @@ class FileClassCacheTest {
             put(mine, id(1), hash(d), text)
             commit(mine, 12, setOf(id(2)))
         }
-        val c = FileClassCache(tmp.root)
+        val c = FileClassCache(tmp.root, TestDisk())
         assertFalse(c.bind(mine))
         assertEquals(text, c.document(id(1)))
         assertEquals(12L, c.cursor())
@@ -208,12 +219,12 @@ class FileClassCacheTest {
         assertTrue(c.held().isEmpty())
         assertEquals(0L, c.cursor())
         assertTrue(c.skipped().isEmpty())
-        assertFalse(FileClassCache(tmp.root).bind(other))
+        assertFalse(FileClassCache(tmp.root, TestDisk()).bind(other))
     }
 
     @Test
     fun `nothing is kept before the cache has an account, and only a key names one`() {
-        val c = FileClassCache(tmp.root)
+        val c = FileClassCache(tmp.root, TestDisk())
         assertThrows(IllegalStateException::class.java) { c.put(mine, id(1), hash(d), text) }
         assertThrows(IllegalStateException::class.java) { c.commit(mine, 1, emptySet()) }
         for (key in listOf("coach@example.test", "a".repeat(64), "", Accounts.A.uppercase(), Accounts.A + "\n")) assertThrows(IllegalArgumentException::class.java) { c.bind(key) }
@@ -226,7 +237,7 @@ class FileClassCacheTest {
         assertTrue(state.delete())
         // A folder in its place: there, and not readable as a file.
         assertTrue(state.mkdir())
-        assertThrows(IOException::class.java) { FileClassCache(tmp.root).bind(mine) }
+        assertThrows(IOException::class.java) { FileClassCache(tmp.root, TestDisk()).bind(mine) }
         assertTrue(File(tmp.root, "classes/${id(1)}.json").exists())
     }
 

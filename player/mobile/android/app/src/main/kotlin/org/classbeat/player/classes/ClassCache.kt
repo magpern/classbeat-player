@@ -4,7 +4,8 @@ package org.classbeat.player.classes
  * The phone's copy of one account's classes, in native storage the web view cannot reach. It belongs
  * to one account id ([org.classbeat.player.pairing.PairingRecord.accountId]) at a time: [bind] says
  * whose, and every write names the account it is for and is refused when the cache is another's. Each
- * write is durable before it returns and throws if it could not be made.
+ * write is whole or not made, and throws if it could not be; the ones before a [commit] are on the disk
+ * before it is. Whoever uses it does so in a [ClassWork], never on the main thread (issue #1215).
  */
 interface ClassCache {
     /** A write named an account the cache is not bound to. Nothing was written. Carries no id. */
@@ -12,8 +13,8 @@ interface ClassCache {
 
     /** What one class file was when it was read just now. */
     sealed class Saved {
-        /** The class as it was stored: canonical JSON text. */
-        class Whole(val text: String) : Saved()
+        /** The class as it was stored: canonical JSON text, and the document it was read as to see that it is. */
+        class Whole(val text: String, val document: Any?) : Saved()
 
         /** It was read, and it is not that any more. */
         object Damaged : Saved()
@@ -34,16 +35,18 @@ interface ClassCache {
 
     /**
      * Reads every class file once and gives [visit] its id and what it is. Every one is given, so that
-     * the list can account for each. Throws when the files are there and cannot be listed.
+     * the list can account for each. Throws when the files are there and cannot be listed, and what [visit]
+     * throws, which ends the read at that file.
      */
     fun eachSaved(visit: (String, Saved) -> Unit)
 
     /**
      * Every class held, by id, with the content hash of its stored document; null for one whose file is
      * damaged. That file stays, never served, until the class is fetched again ([put]) or removed: it is
-     * the trace that a class is missing here (issue #1184). One whose file cannot be read is left out.
+     * the trace that a class is missing here (issue #1184). One whose file cannot be read is left out. [going]
+     * is asked at each file, and what it throws ends the read there.
      */
-    fun held(): Map<String, String?>
+    fun held(going: () -> Unit = {}): Map<String, String?>
 
     /**
      * The id of every class there is a file of, whether it can be read or not. No file is read. Throws when
@@ -51,8 +54,8 @@ interface ClassCache {
      */
     fun ids(): Set<String>
 
-    /** The stored document, as canonical JSON text, only when it is still that; else null. */
-    fun document(id: String): String?
+    /** The stored class, read and parsed once, only when it is still what was stored; else null. */
+    fun whole(id: String): Saved.Whole?
 
     fun put(account: String, id: String, hash: String, text: String)
 

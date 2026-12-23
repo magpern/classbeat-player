@@ -61,6 +61,32 @@ class KeystoreSecretStoreTest {
     }
 
     @Test
+    fun `only a pairing that was deleted, with none kept since, is certain to be none`() {
+        assertFalse("nothing was ever said", store.unpaired())
+        assertTrue(store.save("first"))
+        assertFalse(store.unpaired())
+        FakeKeystore.broken = true
+        assertNull(store.load())
+        assertFalse("it is there and cannot be read", store.unpaired())
+        FakeKeystore.broken = false
+        FakeKeystore.keys.clear()
+        assertNull(store.load())
+        assertFalse("nor without its key", store.unpaired())
+        store.delete()
+        assertTrue(store.unpaired())
+        FakeKeystore.broken = true
+        assertFalse(store.save("second"))
+        assertTrue("a save that never got to write changes nothing", store.unpaired())
+        FakeKeystore.broken = false
+        assertTrue(store.save("second"))
+        assertFalse(store.unpaired())
+        // As a file that cannot be read is given: with nothing in it.
+        RuntimeEnvironment.getApplication().getSharedPreferences("pairing", 0).edit().clear().commit()
+        assertNull(store.load())
+        assertFalse(store.unpaired())
+    }
+
+    @Test
     fun `a save that fails keeps what was there before, and nothing when there was nothing`() {
         FakeKeystore.broken = true
         assertFalse(store.save("first"))
