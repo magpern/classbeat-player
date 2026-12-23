@@ -9,7 +9,7 @@ final class PairingMachineTests: XCTestCase {
     private let origin = "https://classbeat.test"
     private let page = "https://classbeat.test/pair"
 
-    private var record: PairingRecord { PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test") }
+    private var record: PairingRecord { PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a) }
 
     private func started(interval: Int = 5000) -> PairingProtocol.Start {
         .started(deviceCode: Secrets.deviceCode(), userCode: "BCDF-GHJK", page: page, expiresInMs: 600_000, intervalMs: interval)
@@ -44,7 +44,7 @@ final class PairingMachineTests: XCTestCase {
 
     private func pairedState() -> M.State {
         let s = polling(toWaiting())
-        return M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: Secrets.token(), email: "rider@classbeat.test")), 6000).state
+        return M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a)), 6000).state
     }
 
     func testAStoredRecordIsHeldAndCheckedOnceAtStart() {
@@ -62,8 +62,8 @@ final class PairingMachineTests: XCTestCase {
         XCTAssertEqual(w?.polling, true)
         // A second wake while a poll is out sends nothing.
         XCTAssertEqual(M.step(s, .pollDue(attempt: s.attempt), 5600).effects, [])
-        let done = M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: Secrets.token(), email: nil)), 6000)
-        let held = PairingRecord(origin: origin, token: Secrets.token(), email: nil)
+        let done = M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: Secrets.token(), email: nil, accountId: Accounts.a)), 6000)
+        let held = PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: Accounts.a)
         XCTAssertEqual(paired(done.state)?.record, held)
         XCTAssertEqual(done.effects, [.save(attempt: s.attempt, record: held)])
         // A save that held changes nothing.
@@ -135,9 +135,9 @@ final class PairingMachineTests: XCTestCase {
         let s = polling(toWaiting())
         let cancelled = M.step(s, .unpair, 6000)
         XCTAssertEqual(cancelled, M.Step(state: .unpaired(attempt: 2, notice: nil)))
-        let late = M.step(cancelled.state, .polled(attempt: 1, origin: origin, answer: .ok(token: Secrets.token(), email: nil)), 7000)
+        let late = M.step(cancelled.state, .polled(attempt: 1, origin: origin, answer: .ok(token: Secrets.token(), email: nil, accountId: Accounts.a)), 7000)
         XCTAssertEqual(late.state, cancelled.state)
-        XCTAssertEqual(late.effects, [.revoke(PairingRecord(origin: origin, token: Secrets.token(), email: nil))])
+        XCTAssertEqual(late.effects, [.revoke(PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: Accounts.a))])
         // A stale start answer and a stale wake change nothing.
         XCTAssertEqual(M.step(cancelled.state, .started(attempt: 1, answer: started()), 7000), M.Step(state: cancelled.state))
         XCTAssertEqual(M.step(cancelled.state, .pollDue(attempt: 1), 7000), M.Step(state: cancelled.state))
@@ -147,7 +147,7 @@ final class PairingMachineTests: XCTestCase {
         let p = pairedState()
         let step = M.step(p, .saved(attempt: p.attempt, ok: false), 6000)
         XCTAssertEqual(step.state, .unpaired(attempt: 1, notice: .saveFailed))
-        XCTAssertEqual(step.effects, [.forget, .revoke(PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test"))])
+        XCTAssertEqual(step.effects, [.forget, .revoke(PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a))])
     }
 
     func testUnpairDeletesFirstThenGivesTheTokenBack() {
@@ -162,7 +162,7 @@ final class PairingMachineTests: XCTestCase {
 
     func testTheCheckNamesTheDeviceMarksItExpiredOrForgetsIt() {
         let p = M.step(M.initial, .loaded(record), 0).state
-        let named = M.step(p, .checked(attempt: 1, answer: .ok(name: "Phone")), 0).state
+        let named = M.step(p, .checked(attempt: 1, answer: .ok(name: "Phone", accountId: Accounts.a)), 0).state
         XCTAssertEqual(paired(named)?.deviceName, "Phone")
         let expired = M.step(named, .checked(attempt: 1, answer: .expired), 0).state
         XCTAssertEqual(paired(expired)?.expired, true)
@@ -191,13 +191,13 @@ final class PairingMachineTests: XCTestCase {
         guard let back = paired(expired) else { return XCTFail("not paired") }
         let s = polling(toWaiting(from: expired, back: back))
         let fresh = Secrets.token("C")
-        let step = M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: fresh, email: nil)), 6000)
-        let made = PairingRecord(origin: origin, token: fresh, email: nil)
+        let step = M.step(s, .polled(attempt: s.attempt, origin: origin, answer: .ok(token: fresh, email: nil, accountId: Accounts.a)), 6000)
+        let made = PairingRecord(origin: origin, token: fresh, email: nil, accountId: Accounts.a)
         XCTAssertEqual(paired(step.state)?.record, made)
         XCTAssertEqual(step.effects, [.save(attempt: s.attempt, record: made), .revoke(record)])
         // A first pairing has nothing to give back.
         let first = polling(toWaiting())
-        let none = M.step(first, .polled(attempt: first.attempt, origin: origin, answer: .ok(token: fresh, email: nil)), 6000)
+        let none = M.step(first, .polled(attempt: first.attempt, origin: origin, answer: .ok(token: fresh, email: nil, accountId: Accounts.a)), 6000)
         XCTAssertEqual(none.effects, [.save(attempt: first.attempt, record: made)])
     }
 
@@ -208,7 +208,7 @@ final class PairingMachineTests: XCTestCase {
             s, p, waiting(s) as Any, record, started(),
             M.Effect.pollCall(attempt: 1, origin: origin, deviceCode: Secrets.deviceCode()),
             M.Effect.save(attempt: 1, record: record), M.Effect.revoke(record), M.Effect.check(attempt: 1, record: record),
-            PairingProtocol.Poll.ok(token: Secrets.token(), email: nil),
+            PairingProtocol.Poll.ok(token: Secrets.token(), email: nil, accountId: Accounts.a),
             Calls.device(origin, Secrets.token()), Calls.pairingToken(origin, Secrets.deviceCode()),
         ]
         for thing in things {
@@ -221,5 +221,38 @@ final class PairingMachineTests: XCTestCase {
             XCTAssertFalse(dumped.contains(Secrets.token()), "a token in the dump of \(type(of: thing))")
             XCTAssertFalse(dumped.contains(Secrets.deviceCode()), "a device code in the dump of \(type(of: thing))")
         }
+    }
+
+    // The account's id (issue #1133, contract #1134).
+
+    private func checked(_ s: M.State, _ accountId: String?) -> M.Step {
+        M.step(s, .checked(attempt: s.attempt, answer: .ok(name: "Phone", accountId: accountId)), 0)
+    }
+
+    func testAPairingWithNoIdKeepsTheFirstOneTheBackendNames() {
+        let old = PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test", accountId: nil)
+        let p = M.step(M.initial, .loaded(old), 0).state
+        // An answer with none changes nothing stored.
+        let none = checked(p, nil)
+        XCTAssertEqual(paired(none.state)?.record, old)
+        XCTAssertEqual(none.effects, [])
+        let known = checked(none.state, Accounts.a)
+        XCTAssertEqual(paired(known.state)?.record, record)
+        XCTAssertEqual(known.effects, [.keep(record)])
+        // Told again, or not told: it stays, and nothing is stored again.
+        for id in [Accounts.a, nil] {
+            let again = checked(known.state, id)
+            XCTAssertEqual(paired(again.state)?.record, record)
+            XCTAssertEqual(again.effects, [])
+        }
+    }
+
+    func testAnotherIdForTheSameTokenIsKeptFirstAndThenWipesWhatIsStored() {
+        let p = M.step(M.initial, .loaded(record), 0).state
+        let step = checked(p, Accounts.b)
+        let moved = record.withAccount(Accounts.b)
+        XCTAssertEqual(paired(step.state)?.record, moved)
+        XCTAssertEqual(step.effects, [.keep(moved), .forgetCache])
+        XCTAssertEqual(moved.token, record.token)
     }
 }

@@ -51,10 +51,11 @@ final class PairingProtocolTests: XCTestCase {
     }
 
     func testAPollAnswerIsReadStrictly() {
-        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody())), .ok(token: Secrets.token(), email: "rider@classbeat.test"))
-        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: NSNull()))), .ok(token: Secrets.token(), email: nil))
-        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: " a@b.test\u{200B} "))), .ok(token: Secrets.token(), email: "a@b.test"))
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody())), .ok(token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a))
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: NSNull()))), .ok(token: Secrets.token(), email: nil, accountId: Accounts.a))
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: " a@b.test\u{200B} "))), .ok(token: Secrets.token(), email: "a@b.test", accountId: Accounts.a))
         XCTAssertEqual(PairingProtocol.parsePoll(ok(["device_token": Secrets.token()])), .unexpected)
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(["device_token": Secrets.token(), "account_id": Accounts.a])), .unexpected)
         XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: ""))), .unexpected)
         XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: 5))), .unexpected)
         XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(Secrets.deviceCode()))), .unexpected)
@@ -70,13 +71,44 @@ final class PairingProtocolTests: XCTestCase {
     }
 
     /// A field this version does not know is passed over, never refused and never kept: the server
-    /// may say more later (the account's id, issues #1134 to #1137).
+    /// may say more later.
     func testAFieldThisVersionDoesNotKnowIsPassedOver() {
         var more = FakeBackend.tokenBody()
-        more["account_id"] = "0f8fad5b-d9cb-469f-a165-70867728950e"
-        XCTAssertEqual(PairingProtocol.parsePoll(ok(more)), PairingProtocol.parsePoll(ok(FakeBackend.tokenBody())))
-        XCTAssertEqual(PairingProtocol.parsePoll(ok(more)), .ok(token: Secrets.token(), email: "rider@classbeat.test"))
-        XCTAssertEqual(PairingProtocol.parseDevice(ok(["account_id": "x", "device": ["name": "Phone"]])), .ok(name: "Phone"))
+        more["later"] = "x"
+        XCTAssertEqual(PairingProtocol.parsePoll(ok(more)), .ok(token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a))
+        var device = FakeBackend.deviceBody()
+        device["later"] = [1]
+        XCTAssertEqual(PairingProtocol.parseDevice(ok(device)), .ok(name: "Phone", accountId: Accounts.a))
+    }
+
+    /// The account id is a v4 UUID in lower case, all 36 characters of it (issue #1133, contract #1134).
+    func testAnAccountIdIsReadStrictlyAndOneThatIsNotOneSpoilsNothing() {
+        XCTAssertTrue(PairingProtocol.isAccountId(Accounts.a))
+        let bad: [Any?] = [
+            nil, NSNull(), "", "coach@example.test", Accounts.a.uppercased(), Accounts.a + "\n", " " + Accounts.a, Accounts.a + "0", 7, true,
+            [Accounts.a], ["id": Accounts.a], "11111111-1111-1111-8111-111111111111", "11111111-1111-4111-c111-111111111111",
+        ]
+        for id in bad {
+            let label = "\(String(describing: id))"
+            XCTAssertEqual(
+                PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(accountId: id))),
+                .ok(token: Secrets.token(), email: "rider@classbeat.test", accountId: nil), label
+            )
+            XCTAssertEqual(PairingProtocol.parseDevice(ok(FakeBackend.deviceBody(id))), .ok(name: "Phone", accountId: nil), label)
+        }
+    }
+
+    /// The contract's own examples of a device answer (#1134): one names an account, the others none.
+    func testTheContractsDeviceExamplesNameTheAccountOrNone() {
+        var named = 0
+        for (name, text) in ClassExamples.devices {
+            let answer = PairingProtocol.parseDevice(ok(StrictJson.parse(Array(text.utf8))))
+            let id = name.hasPrefix("valid") ? "11111111-1111-4111-8111-111111111111" : nil
+            XCTAssertEqual(answer, .ok(name: "Studio PC", accountId: id), name)
+            if id != nil { named += 1 }
+        }
+        XCTAssertGreaterThan(named, 0)
+        XCTAssertGreaterThan(ClassExamples.devices.count, named)
     }
 
     func testATokenRefusalAndTheDeviceCheck() {
@@ -86,7 +118,7 @@ final class PairingProtocolTests: XCTestCase {
         XCTAssertEqual(PairingProtocol.tokenRefusal(refused("token_expired")), .expired)
         XCTAssertNil(PairingProtocol.tokenRefusal(refused("other")))
         XCTAssertNil(PairingProtocol.tokenRefusal(.http(status: 403, body: ["error": "token_revoked"], retryAfterS: nil)))
-        XCTAssertEqual(PairingProtocol.parseDevice(ok(["device": ["name": "Phone"]])), .ok(name: "Phone"))
+        XCTAssertEqual(PairingProtocol.parseDevice(ok(FakeBackend.deviceBody())), .ok(name: "Phone", accountId: Accounts.a))
         XCTAssertEqual(PairingProtocol.parseDevice(ok(["device": ["name": String(repeating: "x", count: 41)]])), .unknown)
         XCTAssertEqual(PairingProtocol.parseDevice(refused("token_revoked")), .gone)
         XCTAssertEqual(PairingProtocol.parseDevice(refused("token_expired")), .expired)
@@ -146,10 +178,10 @@ final class PairingProtocolTests: XCTestCase {
     }
 
     func testTheRecordRoundTripsAndRefusesAnythingElse() {
-        let record = PairingRecord(origin: origin, token: Secrets.token(), email: nil)
+        let record = PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: Accounts.a)
         guard let text = record.text() else { return XCTFail("no text") }
         XCTAssertEqual(PairingRecord.parse(text, allowLoopbackHttp: false), record)
-        let withEmail = PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test")
+        let withEmail = PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a)
         XCTAssertEqual(withEmail.text().flatMap { PairingRecord.parse($0, allowLoopbackHttp: false) }, withEmail)
         for bad in [
             "", "[]", "{\"v\":1}", "{\"v\":true,\"origin\":\"\(origin)\",\"token\":\"\(Secrets.token())\",\"email\":null}",

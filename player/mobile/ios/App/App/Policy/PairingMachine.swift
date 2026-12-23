@@ -31,7 +31,7 @@ enum PairingMachine {
         switch e {
         case let .loaded(record):
             guard case .unpaired(0, _) = s, let record = record else { return Step(state: s) }
-            let p = Paired(attempt: 1, record: record, deviceName: nil, expired: false, notice: nil)
+            let p = Paired(attempt: 1, record: record)
             return Step(state: .paired(p), effects: [.check(attempt: 1, record: record)])
         case let .begin(origin, keychain):
             return begin(s, origin, keychain)
@@ -45,7 +45,9 @@ enum PairingMachine {
             return Step(state: .waiting(w), effects: [.pollCall(attempt: w.attempt, origin: w.origin, deviceCode: w.deviceCode)])
         case let .polled(attempt, origin, answer):
             if case let .waiting(w) = s, w.attempt == attempt, w.polling { return polled(w, answer, now) }
-            if case let .ok(token, email) = answer { return late(s, origin, token, email) }
+            if case let .ok(token, email, accountId) = answer {
+                return late(s, PairingRecord(origin: origin, token: token, email: email, accountId: accountId))
+            }
             return Step(state: s)
         case let .saved(attempt, ok):
             guard case let .paired(p) = s, p.attempt == attempt, !ok else { return Step(state: s) }
@@ -91,10 +93,10 @@ enum PairingMachine {
     private static func checked(_ s: State, _ attempt: Int, _ answer: PairingProtocol.Device) -> Step {
         guard case var .paired(p) = s, p.attempt == attempt else { return Step(state: s) }
         switch answer {
-        case let .ok(name):
+        case let .ok(name, accountId):
             p.deviceName = name
             p.expired = false
-            return Step(state: .paired(p))
+            return known(p, accountId)
         case .expired:
             p.expired = true
             return Step(state: .paired(p))
@@ -103,5 +105,17 @@ enum PairingMachine {
         case .gone: return unpaired(p.attempt + 1, .revokedOnSite, [.forget])
         case .unknown: return Step(state: s)
         }
+    }
+
+    /// The backend answered for the token held, naming account `id` (nil: it named none it can be known
+    /// by, which changes nothing). The first id is kept with the pairing. A token never changes account,
+    /// so a different one is an error: everything stored is wiped and the new id is kept. The id goes
+    /// first: stopped in between, the next start wipes what is still under the old one.
+    private static func known(_ s: Paired, _ id: String?) -> Step {
+        let had = s.record.accountId
+        guard let id = id, id != had else { return Step(state: .paired(s)) }
+        var p = s
+        p.record = s.record.withAccount(id)
+        return Step(state: .paired(p), effects: [.keep(p.record)] + (had == nil ? [] : [.forgetCache]))
     }
 }

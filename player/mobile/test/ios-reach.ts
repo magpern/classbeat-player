@@ -23,7 +23,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "init(base: URL, files: FileManager = .default) {",
     "static func applicationSupport(_ files: FileManager = .default) throws -> URL {",
     "var values = URLResourceValues()",
-    "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCacheFolder?) {",
+    "static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
   ],
   "DisplayScene.swift": [
     "load(page)",
@@ -32,7 +32,17 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "ExternalDisplay.swift": [
     "surface.load(page)",
-    "surface.show(display, page,",
+    "surface.show(display, page, gone: gone, crashed: dead)",
+  ],
+  "FileClassCache.swift": [
+    "private let delete: (URL) throws -> Void",
+    "private let documents: URL",
+    "private let stateFile: URL",
+    "init(folder: ClassCacheFolder, files: FileManager = .default, delete: ((URL) throws -> Void)? = nil) {",
+    "private func exists(_ file: URL) -> Bool { files.fileExists(atPath: file.path) }",
+    "private func bytes(_ file: URL) throws -> [UInt8]? {",
+    "private func write(_ file: URL, _ bytes: [UInt8]) throws {",
+    "private func file(_ id: String) throws -> URL {",
   ],
   "LockedNavigation.swift": [
     "UIApplication.shared.open(link, options: [:], completionHandler: nil)",
@@ -112,8 +122,8 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "XCTAssertTrue(ShellViewController.backendTransport(origin: origin, debug: false) is HttpsBackendTransport)",
   ],
   "ClassCacheFolderTests.swift": [
-    "PhonePairingPorts(cache: nil).forgetCache()",
-    "PhonePairingPorts(cache: folder).forgetCache()",
+    "PhonePairingPorts(cache: ClosedClassCache()).forgetCache()",
+    "PhonePairingPorts(cache: FileClassCache(folder: folder)).forgetCache()",
   ],
   "DisplayTests.swift": [
     "webView.load(URLRequest(url: try XCTUnwrap(URL(string: NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage))))",
@@ -163,10 +173,11 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 /** A call of the room screen's show with a page: a second argument with no label, whatever brackets the first
- * one has (issue #1144), or an argument that goes on to another line. The strings' words are out, so a
- * bracket in one counts for nothing. */
+ * one has (issue #1144), or an argument that goes on to another line; or show named with no call right after
+ * it, as openPage above. The strings' words are out, so a bracket in one counts for nothing. */
 const showsPage = (line: string): boolean => {
   const code = swiftCode(line);
+  if (/\bshow\b(?!\s*\()/.test(code)) return true;
   return [...code.matchAll(/(?<!\bfunc\s+)\bshow\s*\(/g)].some((m) => {
     for (let i = m.index + m[0].length; i < code.length; i++) {
       if (code[i] === ")") return false;

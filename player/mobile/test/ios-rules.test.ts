@@ -40,6 +40,11 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/ModeSeams.swift": [],
   "ios/App/App/RiderBridge.swift": [],
   "ios/App/App/RiderSocket.swift": ["Foundation"],
+  "ios/App/App/ClassSync.swift": [],
+  "ios/App/App/FileClassCache.swift": ["Foundation"],
+  "ios/App/App/InstructorBridge.swift": [],
+  "ios/App/App/InstructorIntents.swift": [],
+  "ios/App/App/PageAnswers.swift": [],
   "ios/App/App/ScreenFollower.swift": [],
   "ios/App/App/ModeParts.swift": ["WebKit"],
   "ios/App/App/ModePlugins.swift": ["Foundation", "Capacitor"],
@@ -78,6 +83,12 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/Policy/ScreenLine.swift": [],
   "ios/App/App/Policy/TransportBodies.swift": ["Foundation"],
   "ios/App/App/Policy/TransportContract.swift": [],
+  "ios/App/App/Policy/CanonicalJson.swift": ["Foundation"],
+  "ios/App/App/Policy/ClassAnswers.swift": ["Foundation"],
+  "ios/App/App/Policy/ClassCache.swift": [],
+  "ios/App/App/Policy/ClassRows.swift": ["Foundation"],
+  "ios/App/App/Policy/Sha256.swift": [],
+  "ios/App/App/Policy/StrictJson.swift": ["Foundation"],
   "ios/App/App/Policy/WholeMatch.swift": ["Foundation"],
   "ios/App/App/SceneDelegate.swift": ["UIKit"],
   "ios/App/App/ShellViewController.swift": ["UIKit", "WebKit", "Capacitor"],
@@ -118,6 +129,19 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/RiderExamples.swift": [],
   "ios/App/AppTests/RiderFakes.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/RiderSessionTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/AccountChangeTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/AccountIdTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/CanonicalJsonTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassAnswersTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassExamples.swift": [],
+  "ios/App/AppTests/ClassFakes.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassSyncTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassWipeTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/FileClassCacheTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/IncompleteListTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/InstructorIntentsTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/PairedAgainTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ScreenGoneTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ShellTests.swift": ["XCTest", "UIKit", "WebKit", "Capacitor", "@testable App"],
 };
 const FACTORY = "ios/App/App/WebViewFactory.swift";
@@ -149,6 +173,9 @@ const PAGE_WORDS: Readonly<Record<string, RegExp>> = {
 
 const BSD =
   /\b(socket|socketpair|connect|connectx|bind|listen|accept|send|sendto|sendmsg|recv|recvfrom|recvmsg|setsockopt|getsockopt|getpeername|getsockname)\b/;
+
+const RUNTIME =
+  /\b(class_\w+|object_\w+|method_\w+|sel_\w+|imp_\w+|ivar_\w+|property_\w+|protocol_\w+|_*dyld_\w+|dladdr|unsafeBitCast|unsafeDowncast|instanceMethod|methodSignature|instancesRespond|forwardingTarget|forwardInvocation|resolve(?:Instance|Class)Method|makeObjectsPerform|setValuesForKeys|dictionaryWithValues|mutable\w+Value|validateValue)\b|\bmethod\s*\(\s*for\b|\bforUndefinedKey\b/;
 
 /** One check per banned name (issue #894), and a few more ways to the same places. */
 const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
@@ -225,11 +252,16 @@ const BANNED: ReadonlyArray<[name: string, re: RegExp, snippet: string]> = [
   ["Other ports and events in C", /\b(kqueue|kevent\w*|p?select|getifaddrs|if_\w+|bindresvport\w*|getservby\w+|xpc_\w+|mach_\w+|task_for_pid|bootstrap_\w+|notify_\w+|launch_\w+)\b|(?<!\.)\bpoll\s*\(/, "kqueue()"],
   [
     "The runtime",
-    /\b(class_\w+|object_\w+|method_\w+|sel_\w+|imp_\w+|ivar_\w+|property_\w+|protocol_\w+|_*dyld_\w+|dladdr|unsafeBitCast|unsafeDowncast|instanceMethod|methodSignature|instancesRespond|forwardingTarget|forwardInvocation|resolve(?:Instance|Class)Method|makeObjectsPerform|setValuesForKeys|dictionaryWithValues|mutable\w+Value|validateValue)\b|\bmethod\s*\(\s*for\b|\bforUndefinedKey\b/,
+    RUNTIME,
     "class_getInstanceMethod(c, s)",
   ],
   ["The Network framework", /\bnw_\w+|\bNW(Endpoint|Parameters|PathMonitor|Path|Protocol\w*|Interface|Error|EthernetChannel|Multicast\w*|ConnectionGroup)\b/, 'nw_connection_create(e, p)'],
 ];
+
+/** The player API's own key for a class (issue #1133), a string and nothing else, in the three files that
+ * read or fake its answers: that key alone is not the runtime's. */
+const CLASS_KEY = /"class_id"/g;
+const CLASS_KEY_FILES = ["ios/App/App/Policy/ClassAnswers.swift", "ios/App/AppTests/ClassAnswersTests.swift", "ios/App/AppTests/ClassFakes.swift"];
 
 const flavor = (v: string): string => v.replace(/\s+/g, " ").trim();
 const FLAVOR = flavor(
@@ -305,6 +337,7 @@ const CHECKS = new Map<string, Check>([
   // The one exception (owner, 2026-12-22): the backend transport and the rider's socket, by type name alone.
   ["URLSession", networkOutside],
   [`URLSession${SOCKET}Task`, socketOutside],
+  ["The runtime", hitsWhen((path, v) => RUNTIME.test(CLASS_KEY_FILES.includes(posix(path)) ? v.replace(CLASS_KEY, '""') : v))],
   // And the one line with which the rider's socket puts out a frame.
   ["BSD sockets", hitsWhen((path, v) => BSD.test(posix(path) === RIDER_SOCKET ? v.replace("task?.send(.string(text)) { _ in }", " ") : v))],
   [
@@ -446,6 +479,11 @@ const MUTATIONS: Mutation[] = [
   plant("Data(contentsOf:", 'let s = "\\"//"; let d = try? Data(contentsOf: url)', true),
   objc("AVPlayer", "- (void)p { [[AVPlayer alloc] init]; }"),
   objc("URLSession", '- (void)p { NSString *s = @"//"; [NSURLSession sharedSession]; }', true),
+  // Beside the player API's own key for a class: the runtime's names, and that key with no quotes round it.
+  ...["_ = class_getInstanceMethod(c, s)", "let k = class_id", 'let k = "class_copyMethodList"'].map((line): Mutation => [
+    "The runtime", join(...CLASS_KEY_FILES[0]!.split("/")), "enum ClassAnswers {\n", `enum ClassAnswers {\n    ${line}\n`, false,
+  ]),
+  plant("The runtime", 'let k = "class_id"'),
   // In the transport itself: every session type the exception does not name, and every other check.
   inTransport("URLSession", `let t: URLSession${SOCKET}Task? = nil`),
   inTransport("URLSession", "let t: URLSessionStreamTask? = nil"),

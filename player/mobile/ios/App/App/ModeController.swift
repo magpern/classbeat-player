@@ -1,8 +1,9 @@
 // The iOS side of the mode holder (issue #895): it puts the current mode's plugin on the bridge,
 // loads the mode's pages and no other, shows the native screens and asks the device owner's
 // authentication. It also tells ScreenFollower what the idle timer and the external display follow
-// (issue #897), and hands rider mode's live intents to RiderBridge (issue #898). The holder and the
-// policies decide; this only carries it out, as Android's ModeController.kt.
+// (issue #897), and hands rider mode's live intents to RiderBridge (issue #898) and instructor mode's
+// class intents to InstructorBridge (issue #1133). The holder and the policies decide; this only carries it
+// out, as Android's ModeController.kt.
 // Every method runs on the main thread. Pure: no import at all; the screen lock, the screens and
 // the web view come in through the protocols in ModeSeams.swift, so the tests fake every one of them
 // (AppTests/ModeControllerTests.swift).
@@ -19,7 +20,9 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
     private let pairing: PairingUi
     private let screen: ScreenFollower
     private var rider: RiderBridge!
-    private let secrets: () -> [String]
+    private var instructor: InstructorBridge!
+    /// Every answer goes through its check. Internal, not private, so the tests drive it.
+    let answers: PageAnswers
     private let stop: ([String]) -> Void
     private var holder: ModeHolder?
     private lazy var opener = PageOpener(self)
@@ -40,6 +43,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         awake: KeepAwake,
         display: ExternalDisplay,
         rider session: RiderSession,
+        classes: InstructorIntents,
         secrets: @escaping () -> [String] = { [] },
         stop: @escaping ([String]) -> Void
     ) {
@@ -48,16 +52,22 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         self.loader = loader
         self.pairing = pairing
         screen = ScreenFollower(awake: awake, display: display) { session.joined }
-        self.secrets = secrets
         self.stop = stop
+        let answers = PageAnswers { pairing.service.secrets() + session.secrets + secrets() }
+        self.answers = answers
         question = PageQuestion<Held>(
-            resolve: { [weak self] held, word in self?.answer(held.call, ["result": word]) },
+            resolve: { held, word in answers.answer(held.call, ["result": word]) },
             refuse: { held in held.call.refuse() }
         )
         rider = RiderBridge(
             session: session,
             live: { [weak self] in self?.current == .rider && self?.exposedMode == .rider },
-            answer: { [weak self] call, data in self?.answer(call, data) ?? call.refuse() }
+            answer: answers.answer
+        )
+        instructor = InstructorBridge(
+            intents: classes,
+            live: { [weak self] in self?.current == .instructor && self?.exposedMode == .instructor },
+            answer: answers.answer
         )
         // Joining and leaving keep the screen on and let it go.
         rider.changed = { [weak self] in self?.screen.follow(self?.current) }
@@ -103,7 +113,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
         }
         switch name {
         case "instructorWay":
-            answer(call, ["way": holder.paired ? "lock" : "pair"])
+            answers.answer(call, ["way": holder.paired ? "lock" : "pair"])
         case "askInstructorMode":
             question.ask(Held(call)) {
                 if pairing.showing { return false }
@@ -134,6 +144,8 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
             }
         case "join", "open", "receive", "leave":
             rider.handle(name, args, call)
+        case "listClasses", "syncNow", "getClass":
+            instructor.handle(name, args, call)
         case "askRiderMode":
             question.ask(Held(call)) { holder.askRider() }
         default:
@@ -141,7 +153,7 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
                 call.refuse()
                 return
             }
-            answer(call, fixed)
+            answers.answer(call, fixed)
         }
     }
 
@@ -279,20 +291,6 @@ final class ModeController: ModeEffects, PageSteps, UnpairSteps {
     }
 
     func unpairNow() {
-        pairing.service.unpair()
-    }
-
-    /// Whether an answer may go to the page: never one that carries a token the device holds.
-    func mayAnswer(_ data: [String: Any]) -> Bool {
-        AnswerPolicy.mayAnswer(data, pairing.service.secrets() + rider.secrets + secrets())
-    }
-
-    /// Every answer is checked once more. Internal, not private, so the tests drive it.
-    func answer(_ call: PageCall, _ data: [String: Any]) {
-        if mayAnswer(data) {
-            call.answer(data)
-        } else {
-            call.refuse()
-        }
+        instructor.unpair()
     }
 }

@@ -1,6 +1,6 @@
 // What no Swift file of the iOS app or its tests may hold, because the rule guards could not read it
-// (issue #1152, ADR 0016 section 8): the syntax swift-strict.ts refuses, and a method that loads or
-// opens a page when it is kept for later or its call is split over lines. The way past a refusal is to
+// (issue #1152, ADR 0016 section 8): the syntax swift-strict.ts refuses, and a method that loads,
+// opens or shows a page when it is kept for later or its call is split over lines. The way past a refusal is to
 // write the line another way; if that is impossible, list it here, exactly as it stands.
 import { sep } from "node:path";
 import type { Check } from "../../app/test/unit/rule-sources.ts";
@@ -10,8 +10,8 @@ import { strictRead, type Refusal } from "./swift-strict.ts";
 const posix = (path: string): string => path.split(sep).join("/");
 const lineOf = (text: string, at: number): string => text.slice(text.lastIndexOf("\n", at - 1) + 1).split("\n", 1)[0]!.trim();
 
-/** The names whose first argument may be an address, and `init`, which makes one. */
-const WAYS = /\b(load|loadRequest|open|openURL|openPage|init)\b/g;
+/** The names whose first argument may be an address, `show`, which gives the room screen its page, and `init`, which makes one. */
+const WAYS = /\b(load|loadRequest|open|openURL|openPage|show|init)\b/g;
 /** A leading dot with no value before it: a case of an enum (`case .load`, `= .open`, `a ? .load : .refuse`). */
 const NO_VALUE_BEFORE = /(?:[[(,:={]|\s\?|(?<![\w$.])(?:case|return))\s*$/;
 
@@ -61,10 +61,15 @@ export const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/BackendTransportTests.swift": [
     'for raw in [nil, "", "-1", "1.5", "123456", "Wed, 21 Oct 2026 07:28:00 GMT", "7\\n8", "\\u{0667}"] {',
   ],
+  "ios/App/AppTests/CanonicalJsonTests.swift": [
+    'private let accented = "\\u{e9}"',
+    'XCTAssertEqual(canonical(#"{"\\uff61":2,"\\ud83d\\ude00":1}"#), "{\\"\\u{1F600}\\":1,\\"\\u{FF61}\\":2}")',
+  ],
   "ios/App/AppTests/ClassCacheFolderTests.swift": [
     "let open: () -> SecretStore = { opened += 1; return FakeStore() }",
     "let (store, cache) = ClassCacheFolder.launch(base: root, store: open)",
   ],
+  "ios/App/AppTests/InstructorIntentsTests.swift": ['let accented = "\\u{c9}cho"'],
   "ios/App/AppTests/ModeControllerTests.swift": ["toRider = `switch`", "session.open { _ in }"],
   "ios/App/AppTests/NavigationPolicyTests.swift": [
     'XCTAssertEqual(NavigationPolicy.decodePath("/a%20b/%C3%A9"), "/a b/\\u{e9}")',
@@ -72,7 +77,7 @@ export const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/PageQuestionTests.swift": ["XCTAssertFalse(question.open)"],
   "ios/App/AppTests/PairingFakes.swift": ["var open: Int { waiting.count }"],
   "ios/App/AppTests/PairingProtocolTests.swift": [
-    'XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: " a@b.test\\u{200B} "))), .ok(token: Secrets.token(), email: "a@b.test"))',
+    'XCTAssertEqual(PairingProtocol.parsePoll(ok(FakeBackend.tokenBody(email: " a@b.test\\u{200B} "))), .ok(token: Secrets.token(), email: "a@b.test", accountId: Accounts.a))',
   ],
   "ios/App/AppTests/PairingServiceTests.swift": [
     "XCTAssertEqual(rig.backend.open, 0)",

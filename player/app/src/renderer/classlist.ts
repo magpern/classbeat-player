@@ -36,6 +36,7 @@ interface ListApi {
 
 const api = (window as unknown as { player: ListApi }).player;
 const REFRESH_MS = 500;
+const FONT_WAIT_MS = 1000;
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`missing #${id}`);
@@ -291,8 +292,8 @@ $("open-key").textContent = shortcut("Ctrl+O");
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 
-setInterval(refresh, REFRESH_MS);
-refresh();
+// The first paint measures (plate form, scroll), so it waits until the fonts have loaded or failed, at most FONT_WAIT_MS (#1160).
+void Promise.race([Promise.allSettled([...document.fonts].map((f) => f.load())), new Promise((done) => setTimeout(done, FONT_WAIT_MS))]).then(() => (setInterval(refresh, REFRESH_MS), refresh()));
 
 // A window that changes size changes how many rows show beside a plate.
 window.addEventListener("resize", () => fitPlate($("mix-slot"), listEl()));

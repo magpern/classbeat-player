@@ -95,6 +95,8 @@ const MUTATIONS: Mutation[] = [
   swap("another body", "Calls.liveAddress(buildOrigin)", "Calls.liveAddress(other)"),
   swap("another body", "guard OriginPolicy.parseBackendOrigin(buildOrigin, allowLoopbackHttp: allowLoopbackHttp) == buildOrigin,\n              let", "guard let"),
   swap("another body", 'forHTTPHeaderField: "Origin")', 'forHTTPHeaderField: "Authorization")'),
+  ...["//", "///"].map((c) => swap("another body", 'forHTTPHeaderField: "Origin")', `forHTTPHeaderField: "Referer") ${c} out.setValue(buildOrigin, forHTTPHeaderField: "Origin")`)),
+  swap("another body", '        out.setValue(buildOrigin, forHTTPHeaderField: "Origin")\n', '        // out.setValue(buildOrigin, forHTTPHeaderField: "Origin")\n        out.setValue(buildOrigin, forHTTPHeaderField: "Referer")\n'),
   swap("another body", "URLSessionConfiguration.ephemeral", "URLSessionConfiguration.default"),
   swap("another body", "configuration.urlCache = nil", "configuration.urlCache = .shared"),
   swap("another body", "        configuration.httpCookieStorage = nil\n", ""),

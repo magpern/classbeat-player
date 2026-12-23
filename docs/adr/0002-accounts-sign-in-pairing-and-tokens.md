@@ -332,7 +332,7 @@ direction is enough, and the plan describes this one.
   the signed-in request that added the passkey or approved the link. (Amended by ADR 0010,
   section 7: sent to the account's verified display email, and shown on the account page.)
 - **The account id (decided 2026-12-22, #1147; contract #1134; the backend serves it as built,
-  #1135; the desktop and Android apps use it, #1136 and #1137; iOS follows with #1133).** The answer that completes a
+  #1135; the desktop, Android and iOS apps use it, #1136, #1137 and #1133).** The answer that completes a
   pairing carries `account_id`, and so does `GET /api/player/device`, so that a device paired
   earlier learns it without pairing again. Both read it from the token's own row. It is the account's
   row id: a random UUID that never changes, is never reused and says nothing about the person. An app
@@ -341,14 +341,13 @@ direction is enough, and the plan describes this one.
   of anything, and row-level security takes its account from the token's row, never from a client.
   Neither the server nor an app shows it on a screen or writes it to a log. An app that gets no id, or a malformed
   one, treats the account as unknown.
-  - *As built in the apps (#1136, #1137).* The desktop keys its stored state on the server and the
-    id; the Android app binds its class cache, cursor and markers to the id. Both keep the id in the
+  - *As built in the apps (#1136, #1137, #1133).* The desktop keys its stored state on the server and the
+    id; the Android and iOS apps bind their class cache, cursor and markers to the id. All three keep the id in the
     pairing record beside the token, and the email is for display only. While the id is not known,
     nothing cached is served or stored, and the app asks for it at start and again at each sync. An
     id once stored for a token stays when a later answer has none; another valid id for the same
     token wipes what is stored. State an earlier version kept under the email is deleted, never
-    adopted; the pairing itself stays. The iOS app's parser passes over the field, and the iOS app
-    stores no classes until #1133.
+    adopted; the pairing itself stays. The iOS app stored no classes before #1133.
   - *As built, when a pairing is replaced (desktop, #1139).* When the computer is paired to another
     account, or the server names another account for the same pairing, the earlier account's
     Swedebeat token, cache key and mixes, its music files index and its saved classes are deleted

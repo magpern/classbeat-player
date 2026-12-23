@@ -6,6 +6,7 @@ import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
+import { fitAgainOnFonts } from "./font-refit.ts";
 import { renderKeys } from "./keys.ts";
 import type { KeyHandlers } from "./keys.ts";
 
@@ -65,6 +66,7 @@ export class RunScreen {
 
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
+    fitAgainOnFonts(this.root, () => this.fit());
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): boolean {
@@ -103,7 +105,7 @@ export class RunScreen {
     if (layout) this.fit();
   }
 
-  /** The fitting steps (companion.md, "Fitting text"), again after a change of size. */
+  /** The fitting steps (companion.md, "Fitting text"), again after a change of size or of font. */
   fit(): void {
     fitCue(this.root);
   }

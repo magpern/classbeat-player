@@ -21,9 +21,10 @@ final class IntentAnswersTests: XCTestCase {
             // The rider's session answers these (RiderSessionTests).
             "join": nil,
             "leave": nil,
-            "listClasses": #"{"classes":[],"status":"unavailable"}"#,
-            "syncNow": #"{"classes":[],"status":"unavailable"}"#,
-            "getClass": #"{"error":"not_found"}"#,
+            // The class cache and its sync answer these (InstructorIntentsTests).
+            "listClasses": nil,
+            "syncNow": nil,
+            "getClass": nil,
             "followAccess": #"{"granted":false,"state":"unavailable"}"#,
             "follow": #"{"state":"unavailable"}"#,
             "unfollow": #"{"state":"stopped"}"#,

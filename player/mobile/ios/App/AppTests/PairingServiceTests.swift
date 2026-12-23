@@ -26,7 +26,7 @@ final class PairingServiceTests: XCTestCase {
 
         XCTAssertTrue(rig.service.paired)
         XCTAssertEqual(rig.service.view(), .paired(email: "rider@classbeat.test", deviceName: nil, expired: false, notice: nil))
-        let held = PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test")
+        let held = PairingRecord(origin: origin, token: Secrets.token(), email: "rider@classbeat.test", accountId: Accounts.a)
         XCTAssertEqual(rig.store.text, held.text())
         XCTAssertEqual(rig.service.credential(), held)
         XCTAssertEqual(rig.backend.open, 0)
@@ -62,7 +62,7 @@ final class PairingServiceTests: XCTestCase {
 
     func testLoadHoldsAStoredRecordForThisBackendAndChecksIt() {
         let rig = PairingRig()
-        rig.store.text = PairingRecord(origin: origin, token: Secrets.token(), email: nil).text()
+        rig.store.text = PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: Accounts.a).text()
         rig.service.load()
         XCTAssertTrue(rig.service.paired)
         XCTAssertEqual(rig.backend.requests.map(\.description), ["GET /api/player/device (with the device token)"])
@@ -73,7 +73,7 @@ final class PairingServiceTests: XCTestCase {
     }
 
     func testLoadDeletesARecordItCannotReadOrOneForAnotherBackend() {
-        for text in ["not json", PairingRecord(origin: "https://other.test", token: Secrets.token(), email: nil).text()!] {
+        for text in ["not json", PairingRecord(origin: "https://other.test", token: Secrets.token(), email: nil, accountId: Accounts.a).text()!] {
             let rig = PairingRig()
             rig.store.text = text
             rig.service.load()
@@ -85,7 +85,7 @@ final class PairingServiceTests: XCTestCase {
         }
         // With no backend in the build, a stored record is never used.
         let rig = PairingRig(origin: nil)
-        rig.store.text = PairingRecord(origin: origin, token: Secrets.token(), email: nil).text()
+        rig.store.text = PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: Accounts.a).text()
         rig.service.load()
         XCTAssertFalse(rig.service.paired)
         XCTAssertNil(rig.store.text)
@@ -273,5 +273,71 @@ final class PairingServiceTests: XCTestCase {
         rig.service.begin()
         XCTAssertEqual(rig.backend.requests.count, 0)
         XCTAssertEqual(rig.service.view(), .unpaired(notice: .noServer))
+    }
+
+    // The account's id (issue #1133, contract #1134).
+
+    private func loaded(_ accountId: String?) -> PairingRig {
+        let rig = PairingRig()
+        rig.store.text = PairingRecord(origin: origin, token: Secrets.token(), email: nil, accountId: accountId).text()
+        rig.service.load()
+        return rig
+    }
+
+    private func stored(_ rig: PairingRig) -> String? {
+        rig.store.text.flatMap { PairingRecord.parse($0, allowLoopbackHttp: false) }?.accountId
+    }
+
+    func testTheIdIsKeptWithThePairingOnceKnown() {
+        let rig = loaded(nil)
+        XCTAssertNil(rig.service.holder?.accountId)
+        rig.backend.ok(FakeBackend.deviceBody())
+        XCTAssertEqual(rig.service.holder?.accountId, Accounts.a)
+        XCTAssertEqual(stored(rig), Accounts.a)
+        XCTAssertEqual(rig.ports.cacheForgets, 0)
+    }
+
+    func testAnotherIdIsStoredBeforeTheClassesGo() {
+        let rig = loaded(Accounts.a)
+        var order: [String] = []
+        rig.ports.forgets = { order.append(self.stored(rig) == Accounts.b ? "kept" : "too early") }
+        rig.backend.ok(FakeBackend.deviceBody(Accounts.b))
+        XCTAssertEqual(order, ["kept"])
+        XCTAssertEqual(rig.service.holder?.accountId, Accounts.b)
+        XCTAssertTrue(rig.service.paired)
+    }
+
+    func testAnAnswerAboutAnotherPairingChangesNothing() {
+        let rig = loaded(Accounts.a)
+        rig.service.checked(Secrets.token("C"), .ok(name: "Phone", accountId: Accounts.b))
+        rig.service.checked(Secrets.token("C"), .gone)
+        XCTAssertEqual(rig.service.holder?.accountId, Accounts.a)
+        XCTAssertEqual(rig.ports.cacheForgets, 0)
+        // And about the one held, it is used.
+        rig.service.checked(Secrets.token(), .expired)
+        XCTAssertNil(rig.service.credential())
+        XCTAssertNotNil(rig.service.holder, "an expired pairing's classes still show")
+    }
+
+    func testEachPairingHeldHasItsOwnNumberAndNoneHasNone() {
+        let rig = PairingRig()
+        XCTAssertNil(rig.service.holding)
+        rig.pair()
+        let first = rig.service.holding
+        XCTAssertNotNil(first)
+        rig.service.refused(.expired)
+        rig.service.begin()
+        XCTAssertEqual(rig.service.holding, first, "a new code is only waited for")
+        rig.service.cancel()
+        XCTAssertEqual(rig.service.holding, first)
+        rig.backend.answerNext(.unreachable)
+        rig.service.begin()
+        rig.backend.ok(FakeBackend.startBody())
+        rig.ports.fireNext()
+        rig.backend.ok(FakeBackend.tokenBody(Secrets.token("C")))
+        XCTAssertNotNil(rig.service.holding)
+        XCTAssertNotEqual(rig.service.holding, first)
+        rig.service.unpair()
+        XCTAssertNil(rig.service.holding)
     }
 }

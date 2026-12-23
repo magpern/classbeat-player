@@ -7,13 +7,15 @@ import Capacitor
 // It also starts the mode holder (issue #895): the two mode plugins go on the bridge before it is
 // locked, and the app opens in rider mode once the view has loaded. The mode holder also keeps the
 // idle timer and the external display in step (issue #897), and holds the rider's session, whose
-// token is dropped when the app goes (issue #898).
+// token is dropped when the app goes (issue #898), and the class intents, which stop when this screen
+// goes (issue #1133).
 final class ShellViewController: CAPBridgeViewController {
     private var controller: ModeController?
     private var screens: AlertScreens?
     private var loader: WebPageLoader?
     private var pairing: PairingService?
     private var riderSession: RiderSession?
+    private var classes: InstructorIntents?
 
     override func instanceDescriptor() -> InstanceDescriptor {
         WebViewFactory.descriptor()
@@ -39,7 +41,7 @@ final class ShellViewController: CAPBridgeViewController {
         let screens = AlertScreens(host: self)
         let loader = WebPageLoader(webView)
         let display = ExternalDisplay(source: DisplayScenes.shared, surface: SceneRoomSurface(scenes: DisplayScenes.shared))
-        let (pairing, ports, riderTransport) = Self.makePairing()
+        let (pairing, ports, classes, riderTransport) = Self.makePairing()
         let riderSession = RiderSession(transport: riderTransport)
         // The pairing screen (issue #925) is drawn natively over the page; the controller wires the
         // service's unpair to instructor mode closing.
@@ -51,12 +53,14 @@ final class ShellViewController: CAPBridgeViewController {
             pairing: pairingUi,
             awake: KeepAwake(AppIdleTimer()),
             display: display,
-            rider: riderSession
+            rider: riderSession,
+            classes: classes
         ) { failed in
             fatalError("classbeat: the mode switch could not drop \(failed)")
         }
         self.pairing = pairing
         self.riderSession = riderSession
+        self.classes = classes
         let rider = RiderModePlugin()
         rider.controller = controller
         let instructor = InstructorModePlugin()
@@ -105,11 +109,20 @@ final class ShellViewController: CAPBridgeViewController {
         riderSession?.drop()
     }
 
+    /// This screen is gone for good, though the app may go on and make another (SceneDelegate): its
+    /// class sync and its pairing stop, so nothing of them reads, stores or deletes anything beside the
+    /// next one's. What is stored stays.
+    func close() {
+        classes?.close()
+        riderSession?.drop()
+    }
+
     /// The pairing (issue #896): the first-launch wipe runs before anything reads the Keychain, the
     /// class cache is made excluded from backup, and the backend is the one fixed in the build
     /// (BackendSetting, ADR 0016 section 4). With none the phone pairs nothing.
-    /// Rider mode's transport (issue #1144) comes with it, on the same origin and the same calls.
-    private static func makePairing() -> (PairingService, PairingPorts, RiderTransport) {
+    /// Rider mode's transport (issue #1144) and the class intents (issue #1133) come with it, on the same
+    /// origin and the same calls.
+    private static func makePairing() -> (PairingService, PairingPorts, InstructorIntents, RiderTransport) {
         // A cache that cannot be kept out of backup closes pairing, never the app (issue #926).
         let (store, cache) = ClassCacheFolder.launch(base: { try ClassCacheFolder.applicationSupport() }) {
             FirstLaunch.store(defaults: .standard, keychain: SystemKeychain())
@@ -126,7 +139,8 @@ final class ShellViewController: CAPBridgeViewController {
             store: store,
             ports: ports
         )
-        return (service, ports, riderTransport(origin: origin, debug: BuildFlavor.isDebug, calls: calls))
+        let classes = InstructorIntents(pairing: service, cache: cache, transport: calls)
+        return (service, ports, classes, riderTransport(origin: origin, debug: BuildFlavor.isDebug, calls: calls))
     }
 
     /// The one place the real transport is made: for the build's own origin, or offline with none.

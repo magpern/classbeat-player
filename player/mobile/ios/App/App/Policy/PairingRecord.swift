@@ -1,13 +1,29 @@
 import Foundation
 
 // What the Keychain item holds (issue #896, ADR 0016 section 4): the device token, the account's
-// email (nil for an account with none) and the backend that issued the token. The Swift twin of
-// Android's PairingRecord.kt. The token is used with that backend only. Its text form never shows
-// the token. Pure: Foundation's JSON only.
+// email (nil for an account with none), its stable id and the backend that issued the token. The Swift
+// twin of Android's PairingRecord.kt. The token is used with that backend only. Its text form shows
+// neither the token nor the account. Pure: Foundation's JSON only.
+//
+// `email` is for display only. `accountId` is what everything stored for the account belongs to; nil
+// while it is unknown (a phone paired before the backend sent it, or an older backend), when nothing
+// cached is served or stored (issue #1133). A token belongs to one account for its whole life.
 struct PairingRecord: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     let origin: String
     let token: String
     let email: String?
+    let accountId: String?
+
+    func withAccount(_ id: String) -> PairingRecord {
+        PairingRecord(origin: origin, token: token, email: email, accountId: id)
+    }
+
+    /// Whether `other` is this same pairing: the same token, and the same account unless this one did
+    /// not know it yet.
+    func continues(_ other: PairingRecord?) -> Bool {
+        guard let other = other, other.token == token else { return false }
+        return accountId == nil || other.accountId == accountId
+    }
 
     static let maxText = 16 * 1024
 
@@ -17,7 +33,7 @@ struct PairingRecord: Equatable, CustomStringConvertible, CustomDebugStringConve
 
     /// The record as JSON text, keys sorted, so the same record is always the same text.
     func text() -> String? {
-        let object: [String: Any] = ["v": 1, "origin": origin, "token": token, "email": email ?? NSNull()]
+        let object: [String: Any] = ["v": 1, "origin": origin, "token": token, "email": email ?? NSNull(), "account_id": accountId ?? NSNull()]
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else {
             return nil
         }
@@ -36,9 +52,11 @@ struct PairingRecord: Equatable, CustomStringConvertible, CustomDebugStringConve
         guard let token = raw["token"] as? String, PairingProtocol.isDeviceToken(token), let rawEmail = raw["email"] else {
             return nil
         }
-        if rawEmail is NSNull { return PairingRecord(origin: origin, token: token, email: nil) }
+        // A record of an earlier version has no account id, and a malformed one counts as none.
+        let accountId = PairingProtocol.accountId(raw)
+        if rawEmail is NSNull { return PairingRecord(origin: origin, token: token, email: nil, accountId: accountId) }
         guard let email = PairingProtocol.shownText(rawEmail, PairingProtocol.maxEmail) else { return nil }
-        return PairingRecord(origin: origin, token: token, email: email)
+        return PairingRecord(origin: origin, token: token, email: email, accountId: accountId)
     }
 }
 
@@ -49,7 +67,7 @@ protocol SecretStore: AnyObject {
     /// no pairing.
     func available() -> Bool
 
-    /// Keeps the text; false when it could not be kept (nothing half-written is left).
+    /// Keeps the text; false when it could not be kept: what was kept before is then still there.
     func save(_ text: String) -> Bool
 
     /// The text, or nil when there is none or it cannot be read.

@@ -28,6 +28,11 @@ final class BackendTransportTests: XCTestCase {
         XCTAssertEqual(r, retry, line: line)
     }
 
+    /// Told apart from an answer with no body.
+    private func assertTooLong(_ answer: HttpAnswer?, line: UInt = #line) {
+        guard case .http(200, let body?, nil)? = answer, body is TooLong else { return XCTFail("\(String(describing: answer))", line: line) }
+    }
+
     private func assertUnreachable(_ answer: HttpAnswer?, _ what: String = "", line: UInt = #line) {
         guard case .unreachable? = answer else { return XCTFail("answered: \(what)", line: line) }
     }
@@ -60,12 +65,14 @@ final class BackendTransportTests: XCTestCase {
         XCTAssertNil(r.header("Cookie"))
     }
 
-    func testARevokeIsADeleteAndAnAnswerThatIsNotJsonHasNoBody() {
+    func testARevokeIsADeleteAndAnAnswerThatIsEmptyOrNotJsonHasNoBody() {
         FakeHttp.answer { _ in FakeHttp.Reply(status: 204) }
         assertHttp(call(.onFakeHttp(), Calls.revoke(origin, Secrets.token())), 204, nil)
         XCTAssertEqual(FakeHttp.seen.map(\.method), ["DELETE"])
-        FakeHttp.answer { _ in .json(200, "<html>") }
-        assertHttp(call(.onFakeHttp(), Calls.device(origin, Secrets.token())), 200, nil)
+        for text in ["", "<html>"] {
+            FakeHttp.answer { _ in .json(200, text) }
+            assertHttp(call(.onFakeHttp(), Calls.device(origin, Secrets.token())), 200, nil)
+        }
     }
 
     func testARidersJoinCarriesTheCodeAndTheNicknameAndNoCredential() {
@@ -101,10 +108,10 @@ final class BackendTransportTests: XCTestCase {
         for request in [Calls.device(origin, token), Calls.changes(origin, token, after: 0)!, Calls.classDocument(origin, token, id)!] {
             // Announced by its length, no byte of it given: answered at once, from the length alone.
             FakeHttp.answer { _ in FakeHttp.Reply(headers: ["Content-Length": "\(cap + 1)"], ends: false) }
-            assertHttp(call(.onFakeHttp(), request), 200, nil)
+            assertTooLong(call(.onFakeHttp(), request))
             // Not announced, and never ending: answered once past the limit, so the rest is not waited for.
             FakeHttp.answer { _ in FakeHttp.Reply(chunks: [Data(count: cap), Data(count: 1)], ends: false) }
-            assertHttp(call(.onFakeHttp(), request), 200, nil)
+            assertTooLong(call(.onFakeHttp(), request))
         }
     }
 

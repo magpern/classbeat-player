@@ -6,9 +6,10 @@ import Security
 // backup restored to another phone (`WhenPasscodeSetThisDeviceOnly`). If the Keychain refuses it,
 // the phone does not pair: there is no other place the token is ever kept.
 
-/// The three Keychain calls, behind a protocol so a test can refuse or record each one.
+/// The four Keychain calls, behind a protocol so a test can refuse or record each one.
 protocol KeychainCalls: AnyObject {
     func add(_ query: [String: Any]) -> OSStatus
+    func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus
     func copy(_ query: [String: Any]) -> (OSStatus, Data?)
     func delete(_ query: [String: Any]) -> OSStatus
 }
@@ -17,6 +18,10 @@ protocol KeychainCalls: AnyObject {
 final class SystemKeychain: KeychainCalls {
     func add(_ query: [String: Any]) -> OSStatus {
         SecItemAdd(query as CFDictionary, nil)
+    }
+
+    func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus {
+        SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     }
 
     func copy(_ query: [String: Any]) -> (OSStatus, Data?) {
@@ -71,7 +76,11 @@ final class KeychainSecretStore: SecretStore {
 
     func save(_ text: String) -> Bool {
         let data = Data(text.utf8)
-        _ = keychain.delete(Self.item(Self.account))
+        // An item already there is changed in place, whole or not at all: a save that fails leaves the
+        // pairing kept before (issue #1133). Its access class stays the one it was added with.
+        let status = keychain.update(Self.item(Self.account), [kSecValueData as String: data])
+        if status == errSecSuccess { return load() == text }
+        if status != errSecItemNotFound { return false }
         // Read back, so a save that did not land is a failure, not a token lost later.
         if keychain.add(Self.addQuery(Self.account, data)) == errSecSuccess, load() == text { return true }
         delete()
