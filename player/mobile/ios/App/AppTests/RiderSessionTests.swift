@@ -213,6 +213,47 @@ final class RiderSessionTests: XCTestCase {
         XCTAssertEqual(toPage, ["refused"])
     }
 
+    func testAJoinAnsweredAfterTheRiderLeftChangesNothingAlsoAfterJoiningAgain() {
+        session.join("KXPD-RMTB", "Sam", reply)
+        session.leave(reply)
+        XCTAssertEqual(toPage, [#"{"result":"left"}"#])
+        session.join("KXPD-RMTB", "Bo", reply)
+        XCTAssertEqual(transport.joins.count, 2)
+        toPage = []
+        // The first join's answer, late: no token is kept, and the second join still waits for its own.
+        transport.answerJoin(RiderFixtures.joinedAnswer)
+        XCTAssertFalse(session.joined)
+        XCTAssertEqual(toPage, ["refused"])
+        transport.answerJoin(RiderFixtures.joinedAnswer)
+        XCTAssertTrue(session.joined)
+        XCTAssertEqual(toPage, ["refused", #"{"result":"joined"}"#])
+        assertTokenNeverReachedThePage()
+    }
+
+    func testALinkThatNeverAnsweredAndOpensAfterTheRiderLeftSaysNothingAlsoAfterJoiningAgain() {
+        joined()
+        session.open(reply)
+        let late = transport.links[0]
+        session.receive(reply)
+        session.leave(reply)
+        XCTAssertTrue(late.closed)
+        toPage = []
+        for again in [false, true] {
+            if again {
+                joined()
+                session.receive(reply) // waiting
+                toPage = []
+            }
+            late.events.opened()
+            late.events.text(example("welcome-rider/host-in.json"))
+            late.events.text(example("ended/host-ended.json"))
+            late.events.closed(4401)
+            XCTAssertEqual(late.sent, [])
+            XCTAssertEqual(toPage, [])
+            XCTAssertEqual(session.joined, again)
+        }
+    }
+
     func testTheClassEndedOrTheTokenRefusedDropsTheTokenAndALostLinkKeepsItToReconnect() {
         joined()
         var link = opened()

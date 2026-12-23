@@ -7,9 +7,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { typed } from "../../../web/src/rider/core/join.ts";
 import type { FieldName } from "../../../web/src/rider/core/join.ts";
-import { CODE_ERROR, ENDING_WORDS, backToCode, continueCode, ended, joinAnswered, joinPressed, keepRiding, onEvent, retry, start } from "../src/rider/flow.ts";
+import { CODE_ERROR, ENDING_WORDS, NO_CONNECTION, NO_WELCOME_MS, askLeave, backToCode, complete, continueCode, ended, joinAnswered, joinPressed, keepRiding, livePlate, onEvent, retry, start } from "../src/rider/flow.ts";
 import type { Ending, Flow } from "../src/rider/flow.ts";
 import { endIfOver } from "../src/rider/ending.ts";
+import { LEAVE_WAIT_MS, counts } from "../src/rider/leave-guard.ts";
 import { parseEvent } from "../src/rider/native.ts";
 import type { NativeEvent } from "../src/rider/native.ts";
 import { NUMBERS_KEY, Numbers } from "../src/rider/numbers.ts";
@@ -30,7 +31,7 @@ function inClass(remember: boolean): Flow {
   if (remember) f = { ...f, form: { ...f.form, remember: true, remembered: true } };
   const r = joinPressed(f);
   assert.deepEqual(r.send, { session: "KXPD-RMTB", nickname: "Sam" });
-  f = joinAnswered(r.flow, { kind: "joined" });
+  f = joinAnswered(r.flow, { kind: "joined" }, 0);
   assert.equal(f.screen, "live");
   f = onEvent(f, { kind: "opened" }, 1);
   return onEvent(f, frame("welcome-rider", "host-in.json"), 2);
@@ -83,6 +84,21 @@ test("each of the endings opens step 1 with no nickname, FTP or heart rate, and 
   }
 });
 
+test("leaving before the join is answered deletes the remembered numbers too; Back to step 1 and a refusal keep them", () => {
+  const joining = joinPressed(type(continueCode(type(start(true, { ftp: 250, hrmax: 185 }), "code", "KXPD-RMTB")), "nickname", "Sam")).flow;
+  assert.equal(joining.live, null);
+  const kept = remembered();
+  assert.equal(endIfOver(joining, ended(joining, "left"), kept.numbers), true);
+  assert.equal(kept.map.size, 0);
+  assertFresh(ended(joining, "left"), "left");
+  const details = continueCode(type(start(true, { ftp: 250, hrmax: 185 }), "code", "KXPD-RMTB"));
+  for (const [was, next] of [[details, backToCode(details)], [joining, joinAnswered(joining, { kind: "unreachable" }, 0)], [joining, joinAnswered(joining, { kind: "joined" }, 0)]] as const) {
+    const still = remembered();
+    assert.equal(endIfOver(was, next, still.numbers), false);
+    assert.deepEqual(still.numbers.load(), { ftp: 250, hrmax: 185 });
+  }
+});
+
 test("only an ending deletes the remembered numbers: a lost link, Back and Keep riding keep them", () => {
   const was = inClass(true);
   for (const next of [onEvent(was, { kind: "closed", code: 1006 }, 3), onEvent(was, { kind: "back" }, 3), keepRiding(onEvent(was, { kind: "back" }, 3))]) {
@@ -105,10 +121,39 @@ test("app.ts runs every flow change through the ending, and keeps the numbers on
 test("Back asks before leaving, Keep riding goes back, and only the rider's own Leave shows no plate", () => {
   const asked = onEvent(inClass(true), { kind: "back" }, 3);
   assert.equal(asked.screen, "leave");
-  assert.equal(onEvent(asked, { kind: "back" }, 4).screen, "leave");
+  assert.equal(onEvent(asked, { kind: "back" }, 4).screen, "live", "Back on the question is Keep riding");
   assert.equal(keepRiding(asked).screen, "live");
   assert.equal(ENDING_WORDS.left, null);
   for (const how of ["removed", "ended", "lapsed"] as const) assert.ok(ENDING_WORDS[how]?.[0]);
+});
+
+test("the plate while joining comes 10 s after the answer, stays through every try, and goes once welcomed", () => {
+  const joining = joinPressed(type(continueCode(type(start(true, null), "code", "KXPD-RMTB")), "nickname", "Sam")).flow;
+  assert.equal(livePlate(joining, 1e9), null, "not before the answer");
+  let f = joinAnswered(joining, { kind: "joined" }, 500);
+  assert.equal(NO_WELCOME_MS, 10_000);
+  assert.deepEqual([livePlate(f, 10_499), livePlate(f, 10_500)], [null, NO_CONNECTION]);
+  f = onEvent(onEvent(f, { kind: "closed", code: 1006 }, 11_000), { kind: "opened" }, 12_000);
+  assert.equal(livePlate(f, 12_000), NO_CONNECTION);
+  f = onEvent(f, frame("welcome-rider", "host-away.json"), 13_000);
+  assert.equal(livePlate(f, 13_000), null);
+  assert.equal(livePlate(onEvent(f, { kind: "closed", code: 1006 }, 14_000), 14_000), "Reconnecting");
+  // With a class to show, its own top line says it (web/src/rider/core/view.ts).
+  f = onEvent(f, frame("rider-state", "running-three-coming.json"), 14_000);
+  assert.equal(livePlate(onEvent(f, { kind: "closed", code: 1006 }, 15_000), 15_000), null);
+});
+
+test("My numbers asks before leaving while the class goes on; complete, there is no ride to protect", () => {
+  const f = onEvent(inClass(true), frame("rider-state", "running-three-coming.json"), 3);
+  assert.equal(askLeave(f).screen, "leave");
+  assert.equal(complete(f), false);
+  assert.equal(complete({ ...f, live: { ...f.live!, state: { ...f.live!.state!, status: "ended" } } }), true);
+  assert.equal(askLeave(start(true, null)).screen, "code");
+});
+
+test("a press counts from 500 ms after the key appeared", () => {
+  assert.equal(LEAVE_WAIT_MS, 500);
+  assert.deepEqual([counts(1000, 1000), counts(1000, 1499), counts(1000, 1500)], [false, false, true]);
 });
 
 test("a mode switch wipes the remembered numbers: the new page opens step 1 with no FTP, heart rate or nickname", () => {
@@ -156,15 +201,15 @@ test("Join sends only the code and the nickname, and nothing while a field is wr
 
 test("the join's answers: refused pages, plates on step 2, and Try again", () => {
   const joining = joinPressed(type(continueCode(type(start(true, null), "code", "KXPD-RMTB")), "nickname", "Sam")).flow;
-  const notJoined = joinAnswered(joining, { kind: "answer", status: 404, body: { error: "cannot_join" } });
+  const notJoined = joinAnswered(joining, { kind: "answer", status: 404, body: { error: "cannot_join" } }, 0);
   assert.equal(notJoined.screen, "not_joined");
   assert.equal(retry(notJoined).screen, "details");
-  assert.equal(joinAnswered(joining, { kind: "unreachable" }).screen, "no_connection");
-  const tooMany = joinAnswered(joining, { kind: "answer", status: 429, body: null });
+  assert.equal(joinAnswered(joining, { kind: "unreachable" }, 0).screen, "no_connection");
+  const tooMany = joinAnswered(joining, { kind: "answer", status: 429, body: null }, 0);
   assert.deepEqual([tooMany.screen, tooMany.form.plate, tooMany.form.busy], ["details", "too_many", false]);
-  assert.equal(joinAnswered(joining, { kind: "answer", status: 0, body: null }).form.plate, "went_wrong");
+  assert.equal(joinAnswered(joining, { kind: "answer", status: 0, body: null }, 0).form.plate, "went_wrong");
   // A late answer after the page moved on changes nothing.
-  assert.equal(joinAnswered(notJoined, { kind: "joined" }), notJoined);
+  assert.equal(joinAnswered(notJoined, { kind: "joined" }, 0), notJoined);
 });
 
 test("a lost link is not an ending: the class stays, to reconnect", () => {

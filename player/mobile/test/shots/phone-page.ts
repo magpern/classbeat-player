@@ -1,6 +1,6 @@
 // The phone app's pages as shipped (build-config.mjs, src/page.ts with its CSP), built into a temporary
 // folder and opened from files in headless Chrome, with a stand-in for Capacitor's native bridge that
-// answers instructor mode's calls from fixed values and records them (issue #871). No device, no
+// answers the pages' calls from fixed values and records them (issue #871). No device, no
 // network, no account. Playwright drives the Chrome the machine already has; CHROME_PATH overrides it.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,13 +35,16 @@ export async function buildSite(swift?: string): Promise<{ dir: string; remove: 
 export type Answers = Readonly<Record<string, unknown>>;
 
 // The parts of Capacitor's native bridge that @capacitor/core reads (PluginHeaders, nativePromise):
-// only instructor mode's plugin, with the methods the pages call.
+// each mode's plugin, with the methods its pages call.
 const BRIDGE = `
   window.__native = [];
   window.Capacitor = {
-    PluginHeaders: [{ name: "InstructorMode", methods: ["askRiderMode", "listClasses", "getClass", "syncNow", "unpair", "pairAgain", "followAccess", "openFollowSetting", "follow", "unfollow", "reading", "sendPlay", "sendPause", "sendNext"].map((name) => ({ name, rtype: "promise" })) }],
+    PluginHeaders: [{ name: "InstructorMode", methods: ["askRiderMode", "listClasses", "getClass", "syncNow", "unpair", "pairAgain", "followAccess", "openFollowSetting", "follow", "unfollow", "reading", "sendPlay", "sendPause", "sendNext"].map((name) => ({ name, rtype: "promise" })) },
+      { name: "RiderMode", methods: ["instructorWay", "askInstructorMode", "join", "open", "receive", "leave"].map((name) => ({ name, rtype: "promise" })) }],
     nativePromise: (plugin, method, options) => {
       window.__native.push([plugin, method, options ?? null]);
+      // Rider mode's live session has a stand-in of its own (rider-page.ts).
+      if (window.__rider?.[method]) return window.__rider[method]();
       if (!(method in window.__answers)) return new Promise(() => {});
       // A method a test holds is answered when the test releases it, with the answer of that moment.
       const answer = () => JSON.parse(JSON.stringify(window.__answers[method]));
@@ -61,8 +64,8 @@ export interface PhonePage {
   close(): Promise<void>;
 }
 
-/** Opens [path] of the built site (with its query and fragment) at [size], time paused. */
-export async function openPhonePage(browser: Browser, dir: string, path: string, size: readonly [number, number], answers: Answers, platform: "web" | "ios" = "web"): Promise<PhonePage> {
+/** Opens [path] of the built site (with its query and fragment) at [size], time paused. [setup] runs before the page's own script. */
+export async function openPhonePage(browser: Browser, dir: string, path: string, size: readonly [number, number], answers: Answers, platform: "web" | "ios" = "web", setup = ""): Promise<PhonePage> {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, hasTouch: true });
   // Code serialised into the page by `evaluate` may be wrapped by the transpiler's `__name` helper.
   await context.addInitScript("globalThis.__name = (f) => f;");
@@ -70,6 +73,7 @@ export async function openPhonePage(browser: Browser, dir: string, path: string,
   // Capacitor reads the platform from the web view: WKWebView's message handler is what says iOS.
   if (platform === "ios") await context.addInitScript("window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };");
   await context.addInitScript(BRIDGE);
+  if (setup !== "") await context.addInitScript(setup);
   const page = await context.newPage();
   await page.clock.install({ time: new Date("2026-11-26T18:00:00Z") });
   await page.clock.pauseAt(new Date("2026-11-26T18:00:01Z"));

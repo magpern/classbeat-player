@@ -183,6 +183,14 @@ test("the numbers are kept only when asked, under one key, and forget deletes th
   assert.equal(s.map.size, 0);
   assert.equal(n.remember({ ftp: null, hrmax: null }), false);
   assert.equal(s.map.size, 0);
+  // Join and Done: written while the switch is on, deleted when it is off, untouched where storage is refused.
+  const numbers = { ftp: 250, hrmax: 185 };
+  assert.equal(n.keep({ storage: true, remember: true, remembered: false }, numbers), true);
+  assert.deepEqual(n.load(), numbers);
+  assert.equal(n.keep({ storage: false, remember: false, remembered: false }, numbers), false);
+  assert.equal(s.map.size, 1);
+  assert.equal(n.keep({ storage: true, remember: false, remembered: true }, numbers), false);
+  assert.equal(s.map.size, 0);
   const broken = new Numbers(() => {
     throw new Error("no storage");
   });

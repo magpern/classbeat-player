@@ -24,6 +24,15 @@ export interface Clock {
   later(fn: () => void, ms: number): () => void;
 }
 
+/** The page's own clock and timers. */
+export const pageClock: Clock = {
+  now: () => performance.now(),
+  later(fn, ms) {
+    const t = setTimeout(fn, ms);
+    return () => clearTimeout(t);
+  },
+};
+
 export class NativeLink {
   private stopped = false;
   private tries = 0;

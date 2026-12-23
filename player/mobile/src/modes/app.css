@@ -10,6 +10,11 @@
 .strip { display: flex; flex-direction: column; gap: max(12px, 1.4vh); border-top: 2px solid var(--stage-line); padding-top: max(12px, 2vh); margin-top: max(12px, 1vh); }
 .strip .sl { font-size: var(--c-label); color: var(--light-2); line-height: 1.2; }
 
+/* Rider mode's My numbers: "Leave" is last, under a line, apart from Forget and Done. */
+.leave-row { display: flex; flex-direction: column; border-top: 2px solid var(--stage-line); padding-top: max(12px, 2vh); margin-top: max(12px, 1vh); }
+/* A heading or the class view has the focus so that a screen reader starts there: it is no control, so no ring. */
+:is(main, h1, [role=heading])[tabindex="-1"]:focus { outline: none; }
+
 /* Rider step 2 with remembered numbers: Join the class on its own full line, Back and Forget under it. */
 .duo.trio { grid-template-columns: 1fr 1fr; }
 .duo.trio > :first-child { grid-column: 1 / -1; }

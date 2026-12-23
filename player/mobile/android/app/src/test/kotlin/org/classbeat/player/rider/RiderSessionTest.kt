@@ -192,6 +192,49 @@ class RiderSessionTest {
     }
 
     @Test
+    fun `a join answered after the rider left changes nothing, also after joining again`() {
+        session.join("KXPD-RMTB", "Sam", reply)
+        session.leave(reply)
+        assertEquals(listOf("""{"result":"left"}"""), toPage)
+        session.join("KXPD-RMTB", "Bo", reply)
+        assertEquals(2, transport.joins)
+        toPage.clear()
+        // The first join's answer, late: no token is kept, and the second join still waits for its own.
+        transport.answerJoin(HttpAnswer.Http(200, mapOf("riderToken" to token), null))
+        assertFalse(session.joined)
+        assertEquals(listOf("refused"), toPage)
+        transport.answerJoin(HttpAnswer.Http(200, mapOf("riderToken" to token), null))
+        assertTrue(session.joined)
+        assertEquals(listOf("refused", """{"result":"joined"}"""), toPage)
+        assertTokenNeverReachedThePage()
+    }
+
+    @Test
+    fun `a link that never answered and opens after the rider left says nothing, also after joining again`() {
+        joined()
+        session.open(reply)
+        val late = transport.links.last()
+        session.receive(reply)
+        session.leave(reply)
+        assertTrue(late.closed)
+        toPage.clear()
+        for (again in listOf(false, true)) {
+            if (again) {
+                joined()
+                session.receive(reply) // waiting
+                toPage.clear()
+            }
+            late.listener.opened()
+            late.listener.text(example("welcome-rider", "host-in.json"))
+            late.listener.text(example("ended", "host-ended.json"))
+            late.listener.closed(4401)
+            assertTrue(late.sent.isEmpty())
+            assertTrue(toPage.isEmpty())
+            assertEquals(again, session.joined)
+        }
+    }
+
+    @Test
     fun `the class ended, or the token refused, drops the token, and a lost link keeps it to reconnect`() {
         joined()
         var link = opened()
