@@ -13,6 +13,8 @@
 // Every class file names its account. A class file that does not read back as exactly this, with the
 // hash it was kept with, is damaged: never guessed at, listed or played, and kept, as the mark that
 // the class is to be fetched again. It cannot say whose it is, so it is the account's in sync.json.
+// A class held whose file is gone, or is another version, gets such a file in its place (`stand`):
+//   {"v":1,"account":"<key>"}
 // The cache is loaded only as one account's: a class file of another account, or class files, damaged
 // ones too, with no cursor of their account, mean the cache is wiped before anything syncs.
 // A file or folder that cannot be read at all (a disk fault) decides nothing: the load throws and
@@ -51,6 +53,8 @@ export interface ClassCache {
   load(): StoredSync;
   /** Throws when the class could not be kept, or while a wipe is unfinished. `publishedAt`: null when not known. */
   keep(account: string, id: string, hash: string, document: Readonly<Record<string, unknown>>, publishedAt: string | null): void;
+  /** Puts a mark in the place of a class file that is gone or not the one held: it reads as damaged, of this account. Throws when it could not. */
+  stand(account: string, id: string): void;
   /** Throws when one of them could not be deleted. */
   remove(ids: readonly string[]): void;
   /** Throws when the cursor could not be kept, or while a wipe is unfinished. `skipped`: the skip markers, kept in the same file. */
@@ -178,6 +182,12 @@ export function classCache(dir: string, remove: DeleteInside = deleteInside, rea
       const file = classFile(id);
       ensure();
       writeAtomic(remove, file, JSON.stringify({ v: 1, account, hash, document, ...(publishedAt === null ? {} : { published_at: publishedAt }) }));
+    },
+    stand(account, id) {
+      if (!KEY.test(account)) throw new Error("not a mark");
+      const file = classFile(id);
+      ensure();
+      writeAtomic(remove, file, JSON.stringify({ v: 1, account }));
     },
     remove(ids) {
       for (const id of ids) remove(classes, classFile(id));

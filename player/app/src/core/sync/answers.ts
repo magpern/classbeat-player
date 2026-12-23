@@ -67,6 +67,12 @@ function refusal(a: HttpAnswer): Refusal {
   return { kind: "unexpected" };
 }
 
+/**
+ * Whether an answer to a class's request that is a refusal says something about that class only: the
+ * server answered, and not about the token (401) or its rate (429), which hold for every request.
+ */
+export const aboutTheClass = (a: HttpAnswer): boolean => a.kind === "http" && a.status !== 401 && a.status !== 429;
+
 function change(v: unknown): Change | null {
   if (!isObject(v) || !hasOnly(v, CHANGE_KEYS)) return null;
   const { class_id: id, removed, content_hash: hash, position } = v;

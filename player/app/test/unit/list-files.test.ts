@@ -24,7 +24,7 @@ function rig() {
   };
   const files: FilesView = { id: r.rows[1]!.id, hash: r.rows[1]!.hash, phase: "idle", held: false, total: 3, missing: [], searched: false, failed: false };
   const controller = createListController({
-    sync: { view: () => ({ ...SYNCED, classes: 2, pinned: r.pinned as never }), list: () => r.rows, pin: () => (r.pins++, {}), unpin: () => void (r.pinned = null), watch: () => undefined },
+    sync: { view: () => ({ ...SYNCED, classes: 2, pinned: r.pinned as never }), list: () => r.rows, pin: () => (r.pins++, {}), unpin: () => void (r.pinned = null), watch: () => undefined, oneLook: (fn) => fn()},
     pairing: { view: () => PAIRED },
     account: () => r.account,
     open: () => OPENED,
@@ -37,7 +37,7 @@ function rig() {
 test("the view carries the files state of the local classes, and none for a list without any", () => {
   const { controller, files } = rig();
   assert.deepEqual(controller.view().files, [files]);
-  const bare = createListController({ sync: { view: () => ({ ...SYNCED }), list: () => [row("Alpha", 1)], pin: () => ({}), unpin: () => undefined, watch: () => undefined }, pairing: { view: () => PAIRED }, account: () => null, open: () => OPENED, mix: () => MIX_DISABLED });
+  const bare = createListController({ sync: { view: () => ({ ...SYNCED }), list: () => [row("Alpha", 1)], pin: () => ({}), unpin: () => undefined, watch: () => undefined, oneLook: (fn) => fn()}, pairing: { view: () => PAIRED }, account: () => null, open: () => OPENED, mix: () => MIX_DISABLED });
   assert.deepEqual(bare.view().files, []);
 });
 

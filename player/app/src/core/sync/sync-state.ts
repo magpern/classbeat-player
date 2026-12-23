@@ -23,6 +23,12 @@ export interface Faults {
   readonly lasting: boolean;
 }
 
+/** The wait before a damaged class whose asking failed is asked for again: its failures in a row, and when it is due. */
+export interface MendWait {
+  readonly failures: number;
+  readonly at: number;
+}
+
 /** `unavailable`: the cache could not be read; it is kept, and read again later. */
 export type Status = "unpaired" | "syncing" | "synced" | "offline" | "waiting" | "expired" | "unavailable";
 
@@ -34,6 +40,8 @@ export interface Run {
   readonly account: string;
   /** A full resync: the cursor is committed only at its end. */
   readonly full: boolean;
+  /** Asks only for damaged classes that are due, between two syncs: no page of changes is asked for. */
+  readonly mending: boolean;
   /** The cursor the current page was asked after. */
   readonly after: number;
   readonly page: { readonly cursor: number; readonly more: boolean } | null;
@@ -75,6 +83,10 @@ export interface SyncState {
    * file stays on disk as the mark. In the order they are asked for: one that could not be, goes last.
    */
   readonly damaged: ReadonlySet<string>;
+  /** The damaged classes that wait on their own, by id: never one that is not in `damaged`. In memory only. */
+  readonly mends: ReadonlyMap<string, MendWait>;
+  /** When the next page of changes is due after a sync that went well; 0 when the last one did not. */
+  readonly listAt: number;
   /** What the last read of the list could not read, or null. */
   readonly faults: Faults | null;
   /** The last run ended because a write to the cache failed. */
@@ -100,4 +112,5 @@ export interface SyncState {
 export const EMPTY: ReadonlyMap<string, string> = new Map();
 export const NONE: ReadonlySet<string> = new Set();
 export const NO_STAMPS: ReadonlyMap<string, string> = new Map();
-export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, damaged: NONE, faults: null, unsaved: false, lasting: false, run: null, runs: 0, failures: 0, asks: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };
+export const NO_WAITS: ReadonlyMap<string, MendWait> = new Map();
+export const INITIAL: SyncState = { account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, damaged: NONE, mends: NO_WAITS, listAt: 0, faults: null, unsaved: false, lasting: false, run: null, runs: 0, failures: 0, asks: 0, status: "unpaired", pinned: null, wipeAfterPin: false, wipePending: false, unread: true };

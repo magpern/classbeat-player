@@ -18,6 +18,8 @@ export type Effect =
   | { readonly do: "mark" }
   /** Ask the pairing to learn whose account the token reads; it tells sync when it has. */
   | { readonly do: "identify" }
+  /** These damaged classes have no damaged file to be known by after a restart: write a mark in each one's place. */
+  | { readonly do: "stand"; readonly account: string; readonly ids: readonly string[] }
   /** Tell the pairing what the server said about its token. */
   | { readonly do: "report"; readonly kind: "gone" | "expired" }
   /** Send `due` at `at` (the edge's one timer; a new wake replaces the last). */
@@ -28,11 +30,16 @@ export type SyncEvent =
   | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly damaged: ReadonlySet<string>; readonly wipePending: boolean }
   /** The cache could not be read: a disk fault, not a cache shown to be another account's. */
   | { readonly type: "unreadable"; readonly lasting: boolean }
-  /** The list was read: the held classes whose file is damaged, and what could not be read. */
-  | { readonly type: "read"; readonly damaged: readonly string[]; readonly faults: Faults | null }
-  | { readonly type: "due"; readonly credential: Credential | null }
+  /**
+   * The list was read: the held classes whose file is damaged, and what could not be read. `bare`:
+   * those of the damaged whose file is gone, or is a whole class file but not the one held.
+   */
+  | { readonly type: "read"; readonly damaged: readonly string[]; readonly faults: Faults | null; readonly bare?: readonly string[] }
+  /** `timed`: the timer of the last wake, not a start, a new pairing or the user. */
+  | { readonly type: "due"; readonly credential: Credential | null; readonly timed?: boolean }
   | { readonly type: "listed"; readonly run: number; readonly answer: ListResult }
-  | { readonly type: "fetched"; readonly run: number; readonly id: string; readonly answer: FetchResult }
+  /** `own`: the answer is about this class alone (core/sync/answers.ts, `aboutTheClass`). */
+  | { readonly type: "fetched"; readonly run: number; readonly id: string; readonly answer: FetchResult; readonly own?: boolean }
   /** The result of a keep, remove or commit: true when it is on disk. */
   | { readonly type: "written"; readonly run: number; readonly ok: boolean }
   /** The result of a wipe: true when nothing of the cache is left. */

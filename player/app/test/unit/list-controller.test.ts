@@ -45,7 +45,7 @@ function rig() {
       list: () => (r.listed++, r.rows),
       pin: (id, hash) => (r.pins.push([id, hash]), r.pinResult),
       unpin: () => void r.unpins++,
-      watch: (l) => void (r.listener = l),
+      watch: (l) => void (r.listener = l), oneLook: (fn) => fn(),
     },
     pairing: { view: () => r.pairing },
     account: () => r.account,

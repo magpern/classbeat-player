@@ -60,6 +60,11 @@ export interface SyncService {
    */
   named(): NamedMixes | null;
   /**
+   * Runs `fn` as one look at the list: `list`, `mixes`, `spared`, `named` and `document` in it, and in
+   * what it sets off, read and hash each saved class at most once together. Without it each call is a look.
+   */
+  oneLook<T>(fn: () => T): T;
+  /**
    * Takes the snapshot of a cached class for play, or null when it is not held or does not read
    * back with its hash. Sync never changes it; a newer version applies after `unpin`.
    */

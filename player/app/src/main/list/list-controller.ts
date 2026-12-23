@@ -14,7 +14,7 @@ import type { PairingService } from "../pairing/service.ts";
 import type { SyncService } from "../sync/service.ts";
 
 export interface ListDeps {
-  readonly sync: Pick<SyncService, "view" | "list" | "pin" | "unpin" | "watch">;
+  readonly sync: Pick<SyncService, "view" | "list" | "pin" | "unpin" | "watch" | "oneLook">;
   readonly pairing: Pick<PairingService, "view">;
   /** The key of the account the pairing's token reads (not the email), or null when not paired or not known. */
   readonly account: () => string | null;
@@ -50,34 +50,37 @@ export function createListController(d: ListDeps): ListController {
   };
   d.sync.watch(stale);
 
+  const look = (): ListView => {
+    const pairing = d.pairing.view();
+    // Another pairing or account, another list: read it again. The key is the account's
+    // stable id's, never the email's: an account with the same email is another account.
+    const key = d.account();
+    const account = pairing.state === "paired" ? `paired:${key ?? ""}` : pairing.state;
+    if (account !== who) {
+      who = account;
+      stale();
+      d.files?.reset();
+      // The snapshot is the account's it was taken under: never shown under another pairing.
+      snapshot = null;
+    }
+    if (key !== null && key !== lastKey) {
+      lastKey = key;
+      listNo += 1;
+    }
+    // The rows before the view: reading them is what finds a class that cannot be listed.
+    if (!fresh) {
+      cached = d.sync.list();
+      fresh = true;
+    }
+    const sync = d.sync.view();
+    // It lives only while the class is being played, and not while the cache is being wiped.
+    if (sync.pinned === null || sync.wiping) snapshot = null;
+    return { sync, pairing, listNo, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
+  };
+
   return {
-    view() {
-      const pairing = d.pairing.view();
-      // Another pairing or account, another list: read it again. The key is the account's
-      // stable id's, never the email's: an account with the same email is another account.
-      const key = d.account();
-      const account = pairing.state === "paired" ? `paired:${key ?? ""}` : pairing.state;
-      if (account !== who) {
-        who = account;
-        stale();
-        d.files?.reset();
-        // The snapshot is the account's it was taken under: never shown under another pairing.
-        snapshot = null;
-      }
-      if (key !== null && key !== lastKey) {
-        lastKey = key;
-        listNo += 1;
-      }
-      // The rows before the view: reading them is what finds a class that cannot be listed.
-      if (!fresh) {
-        cached = d.sync.list();
-        fresh = true;
-      }
-      const sync = d.sync.view();
-      // It lives only while the class is being played, and not while the cache is being wiped.
-      if (sync.pinned === null || sync.wiping) snapshot = null;
-      return { sync, pairing, listNo, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
-    },
+    // The rows and the music files of its local classes come from the same documents.
+    view: () => d.sync.oneLook(look),
     start(id, hash) {
       // One class at a time: the shell refuses, whatever the page shows.
       if (d.sync.view().pinned !== null) return false;

@@ -21,6 +21,8 @@ export interface PrefetchDeps {
   readonly spared: () => readonly string[] | null;
   /** The same with their account, only while that list is complete (SyncService `named`); else null. */
   readonly named: () => NamedMixes | null;
+  /** Runs `fn` as one look at the list, so that the three above read each class once together (SyncService `oneLook`). */
+  readonly oneLook: (fn: () => void) => void;
   /** The open class's mix (MixPlayer `openMix`), or null. */
   readonly open: () => string | null;
 }
@@ -47,7 +49,8 @@ export function createPrefetch(d: PrefetchDeps): Prefetch {
     return o === null ? [] : [o];
   };
 
-  const next = (): void => {
+  const next = (): void => d.oneLook(ahead);
+  const ahead = (): void => {
     const a = d.account();
     if (busy || a === null || d.view().state !== "signed_in") return;
     if (a !== askedFor) {
@@ -79,8 +82,10 @@ export function createPrefetch(d: PrefetchDeps): Prefetch {
   return {
     synced() {
       skipped = new Set();
-      sweep();
-      next();
+      d.oneLook(() => {
+        sweep();
+        next();
+      });
     },
     check() {
       const state = d.view().state;

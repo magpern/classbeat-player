@@ -25,11 +25,12 @@
 //   the pairing gone. A class answer that cannot be kept is skipped, its cached copy kept, and
 //   the cursor moves past it: it is fetched again only once it is published again or on a resync.
 // - A damaged class is asked for by its id at the end of each sync, until it is replaced, removed or
-//   a skip marker (mend-policy.ts).
+//   a skip marker (mend-policy.ts). One whose asking fails waits on its own: the changes are asked for
+//   at their normal pace, and between two syncs only the class that is due is asked for.
 import type { FetchResult, ListResult, Refusal } from "./answers.ts";
 import { backoffMs, retryWaitMs, SYNC_EVERY_MS } from "./backoff-policy.ts";
-import { mendNext, sameIds } from "./mend-policy.ts";
-import { EMPTY, NO_STAMPS, NONE } from "./sync-state.ts";
+import { mendFailed, mendNext, mendsNow, mendsOf, mendWaits, mendWakeAt, sameIds } from "./mend-policy.ts";
+import { EMPTY, NO_STAMPS, NO_WAITS, NONE } from "./sync-state.ts";
 import type { Applied, Credential, Faults, Run, SyncState, Wait } from "./sync-state.ts";
 import type { Effect, Step, SyncEvent } from "./sync-events.ts";
 
@@ -41,7 +42,7 @@ const stay = (state: SyncState): Step => ({ state, effects: [] });
 const later = (state: SyncState, at: number, effects: readonly Effect[] = []): Step => ({ state, effects: [...effects, { do: "wake", at }] });
 
 /** The cache emptied: nothing held, no account, no cursor, no status of a sync. The pin and the counters stay. */
-const emptied = (s: SyncState): SyncState => ({ ...s, account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, damaged: NONE, faults: null, unsaved: false, run: null, status: "unpaired", wipeAfterPin: false });
+const emptied = (s: SyncState): SyncState => ({ ...s, account: null, owner: null, cursor: 0, held: EMPTY, published: NO_STAMPS, notUpdated: NONE, damaged: NONE, mends: NO_WAITS, listAt: 0, faults: null, unsaved: false, run: null, status: "unpaired", wipeAfterPin: false });
 
 /** Forget the cache now and ask the edge to delete it; it counts as gone only once `wiped` says so. */
 const wiping = (s: SyncState): Step => ({ state: { ...emptied(s), wipePending: true }, effects: [{ do: "wipe" }] });
@@ -50,11 +51,17 @@ const wiping = (s: SyncState): Step => ({ state: { ...emptied(s), wipePending: t
 const wipeLater = (s: SyncState): Step => ({ state: { ...s, wipeAfterPin: true }, effects: [{ do: "mark" }] });
 
 function newRun(s: SyncState, account: string, full: boolean): Step {
-  const run: Run = { id: s.runs + 1, account, full, after: full ? 0 : s.cursor, page: null, todo: [], committed: false, seen: new Set(), asked: NONE, markers: s.notUpdated, wait: { for: "list" } };
-  return { state: { ...s, owner: account, runs: run.id, run, asks: 0, unsaved: false, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
+  const run: Run = { id: s.runs + 1, account, full, mending: false, after: full ? 0 : s.cursor, page: null, todo: [], committed: false, seen: new Set(), asked: NONE, markers: s.notUpdated, wait: { for: "list" } };
+  return { state: { ...s, owner: account, runs: run.id, run, asks: 0, listAt: 0, unsaved: false, status: "syncing" }, effects: [{ do: "list", run: run.id, after: run.after }] };
 }
 
-function due(s: SyncState, c: Credential | null, now: number): Step {
+/** A run between two syncs: only the damaged classes that are due, as if an empty page had just been applied. */
+function mendRun(s: SyncState, account: string, now: number): Step {
+  const run: Run = { id: s.runs + 1, account, full: false, mending: true, after: s.cursor, page: { cursor: s.cursor, more: false }, todo: [], committed: true, seen: new Set(), asked: NONE, markers: s.notUpdated, wait: { for: "list" } };
+  return advance({ ...s, runs: run.id, run, unsaved: false, status: "syncing" }, run, now);
+}
+
+function due(s: SyncState, c: Credential | null, timed: boolean, now: number): Step {
   if (s.wipeAfterPin) return stay(s);
   if (s.run !== null) {
     // Another account's run ends here: what is stored for that account does not wait for its answer.
@@ -77,7 +84,10 @@ function due(s: SyncState, c: Credential | null, now: number): Step {
     // Synced from 0 once the wipe is reported done.
     return wiping(s);
   }
-  return newRun(s, c.account, false);
+  // The timer, before the next page of changes is due: a damaged class is, or it came a moment early.
+  if (timed && now < s.listAt && s.listAt - now <= SYNC_EVERY_MS) return [...s.damaged].some((id) => !mendWaits(s.mends, id, now)) ? mendRun(s, c.account, now) : later(s, mendWakeAt(s, now));
+  // A start, a new pairing or the user asks for everything now.
+  return newRun(timed ? s : { ...s, mends: mendsNow(s.mends) }, c.account, false);
 }
 
 /** The pairing is gone: wipe now, or once the class being played has ended. */
@@ -103,7 +113,7 @@ function refused(s: SyncState, r: Refusal, now: number): Step {
   if (r.kind === "expired") return later({ ...s, run: null, status: "expired" }, now + SYNC_EVERY_MS, [{ do: "report", kind: "expired" }]);
   const failures = s.failures + 1;
   const wait = r.kind === "retry" ? retryWaitMs(failures, r.afterMs) : backoffMs(failures);
-  return later({ ...s, run: null, failures, unsaved: false, status: r.kind === "offline" ? "offline" : "waiting" }, now + wait);
+  return later({ ...s, run: null, listAt: 0, failures, unsaved: false, status: r.kind === "offline" ? "offline" : "waiting" }, now + wait);
 }
 
 /** The class a refused answer or a failed write was for is asked for after the other damaged ones next time. */
@@ -117,6 +127,8 @@ function advance(s: SyncState, run: Run, now: number): Step {
     const c = run.todo[i];
     const rest = { ...run, todo: run.todo.slice(i + 1) };
     if (c.removed) return waiting(s, rest, { for: "write", then: { drop: [c.id] } }, { do: "remove", run: run.id, ids: [c.id] });
+    // Its damaged file is the mark, so the cursor can pass it: it is asked for by its id once it is due.
+    if (s.damaged.has(c.id) && mendWaits(s.mends, c.id, now)) continue;
     if (s.held.get(c.id) !== c.hash) return waiting(s, rest, { for: "fetch", id: c.id, publishedAt: c.publishedAt }, { do: "fetch", run: run.id, id: c.id });
     // Already held as it is: the copy is current, so it is no longer "not updated". The clear reaches
     // the disk with this page's cursor, so a crash before that write repeats the page and clears it.
@@ -140,8 +152,11 @@ function advance(s: SyncState, run: Run, now: number): Step {
     const next: Run = { ...idle, after: page.cursor, page: null, committed: false, wait: { for: "list" } };
     return { state: { ...s, run: next }, effects: [{ do: "list", run: run.id, after: page.cursor }] };
   }
-  const mend = mendNext(s, run);
-  if (mend === null) return later({ ...s, run: null, failures: 0, status: "synced" }, now + SYNC_EVERY_MS);
+  const mend = mendNext(s, run, (id) => mendWaits(s.mends, id, now));
+  if (mend === null) {
+    const done: SyncState = { ...s, run: null, failures: 0, status: "synced", listAt: run.mending ? s.listAt : now + SYNC_EVERY_MS };
+    return later(done, mendWakeAt(done, now));
+  }
   if (mend.do === "ask") return waiting(s, { ...idle, asked: new Set(run.asked).add(mend.id) }, { for: "fetch", id: mend.id, publishedAt: null }, { do: "fetch", run: run.id, id: mend.id });
   if (mend.do === "shed") return waiting(s, idle, { for: "write", then: { shed: mend.ids } }, { do: "remove", run: run.id, ids: mend.ids });
   return waiting(s, idle, { for: "write", then: { cursor: page.cursor, skipped: s.notUpdated } }, { do: "commit", run: run.id, account: run.account, cursor: page.cursor, skipped: [...s.notUpdated].sort() });
@@ -158,7 +173,7 @@ function applied(s: SyncState, run: Run, then: Applied): [SyncState, Run] {
   // The marker that took the class's place stays.
   if ("shed" in then) {
     for (const id of then.shed) damaged.delete(id);
-    return [{ ...s, damaged, run: free }, free];
+    return [{ ...s, damaged, mends: mendsOf(s.mends, damaged), run: free }, free];
   }
   const held = new Map(s.held);
   const published = new Map(s.published);
@@ -178,7 +193,7 @@ function applied(s: SyncState, run: Run, then: Applied): [SyncState, Run] {
       damaged.delete(id);
     }
   }
-  return [{ ...s, held, published, notUpdated, damaged, run: free }, free];
+  return [{ ...s, held, published, notUpdated, damaged, mends: mendsOf(s.mends, damaged), run: free }, free];
 }
 
 function listed(s: SyncState, run: Run, a: ListResult, now: number): Step {
@@ -188,13 +203,19 @@ function listed(s: SyncState, run: Run, a: ListResult, now: number): Step {
   return advance(s, { ...run, page: { cursor: a.cursor, more: a.more }, todo: a.changes, committed: false, seen }, now);
 }
 
-function fetched(s: SyncState, run: Run, id: string, publishedAt: string | null, a: FetchResult, now: number): Step {
+function fetched(s: SyncState, run: Run, id: string, publishedAt: string | null, a: FetchResult, own: boolean, now: number): Step {
   if (a.kind === "class") return waiting(s, run, { for: "write", then: { set: [id, a.hash, publishedAt] } }, { do: "keep", run: run.id, account: run.account, id, hash: a.hash, publishedAt, document: a.document });
   // Removed since the page was listed: the cached copy goes now; its removal comes in a later page.
   if (a.kind === "not_found") return waiting(s, run, { for: "write", then: { drop: [id] } }, { do: "remove", run: run.id, ids: [id] });
   // Not a class to keep: skipped, and any cached copy stays as it is (and is marked not updated).
   if (a.kind === "unusable") return advance({ ...s, notUpdated: new Set(s.notUpdated).add(id) }, { ...run, asked: new Set(run.asked).add(id) }, now);
-  return refused(askedLast(s, id), a, now);
+  if (!s.damaged.has(id) || a.kind === "gone" || a.kind === "expired") return refused(s, a, now);
+  const next = askedLast({ ...s, mends: mendFailed(s.mends, id, a.kind === "retry" ? a.afterMs : null, now) }, id);
+  // The class alone fails: it waits, and the run goes on with the others.
+  if (own) return advance(next, { ...run, asked: new Set(run.asked).add(id) }, now);
+  // No answer, or one about the token: the run ends. The class waits its own, longer, time, so the
+  // next sync comes after the first wait and is not held up by it again.
+  return refused({ ...next, failures: 0 }, a, now);
 }
 
 /** A write did not reach the disk: nothing of it counts as held, and the page is repeated later. */
@@ -205,13 +226,15 @@ function unwritten(s: SyncState, then: Applied, now: number): Step {
 
 const sameFaults = (a: Faults | null, b: Faults | null): boolean => a === b || (a !== null && b !== null && a.folder === b.folder && a.none === b.none && a.lasting === b.lasting && sameIds(a.ids, b.ids));
 
-/** The list was read. A damaged class is held no more; its file, and any skip marker it had, stay. */
-function readBack(s: SyncState, found: readonly string[], faults: Faults | null): SyncState {
+/** The list was read. A damaged class is held no more; its file, or a mark in its place, and any skip marker it had, stay. */
+function readBack(s: SyncState, found: readonly string[], faults: Faults | null, bare: readonly string[]): Step {
   const next = sameFaults(s.faults, faults) ? s : { ...s, faults };
   const ids = found.filter((id) => s.held.has(id));
-  if (ids.length === 0) return next;
+  if (ids.length === 0) return stay(next);
   const without = (m: ReadonlyMap<string, string>): ReadonlyMap<string, string> => new Map([...m].filter(([id]) => !ids.includes(id)));
-  return { ...next, held: without(s.held), published: without(s.published), damaged: new Set([...s.damaged, ...ids]) };
+  const state: SyncState = { ...next, held: without(s.held), published: without(s.published), damaged: new Set([...s.damaged, ...ids]) };
+  const stand = bare.filter((id) => ids.includes(id));
+  return { state, effects: s.account === null || stand.length === 0 ? [] : [{ do: "stand", account: s.account, ids: stand }] };
 }
 
 export function step(s: SyncState, e: SyncEvent, now: number): Step {
@@ -232,13 +255,13 @@ export function step(s: SyncState, e: SyncEvent, now: number): Step {
       return later({ ...s, failures, lasting: e.lasting, status: "unavailable" }, now + backoffMs(failures));
     }
     case "read":
-      return stay(readBack(s, e.damaged, e.faults));
+      return readBack(s, e.damaged, e.faults, e.bare ?? []);
     case "due":
-      return due(s, e.credential, now);
+      return due(s, e.credential, e.timed === true, now);
     case "listed":
       return run !== null && run.id === e.run && run.wait.for === "list" ? listed(s, run, e.answer, now) : stay(s);
     case "fetched":
-      return run !== null && run.id === e.run && run.wait.for === "fetch" && run.wait.id === e.id ? fetched(s, run, e.id, run.wait.publishedAt, e.answer, now) : stay(s);
+      return run !== null && run.id === e.run && run.wait.for === "fetch" && run.wait.id === e.id ? fetched(s, run, e.id, run.wait.publishedAt, e.answer, e.own === true, now) : stay(s);
     case "written":
       if (run === null || run.id !== e.run || run.wait.for !== "write") return stay(s);
       if (!e.ok) return unwritten(s, run.wait.then, now);
