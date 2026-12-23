@@ -8,10 +8,10 @@ import { NAME_CHECKS, nameLines } from "./ios-names.ts";
 import { OWN } from "./ios-own-names.ts";
 import { reachesElsewhere, reachingLines } from "./ios-reach.ts";
 import { iosText, swiftFiles } from "./ios-sources.ts";
-import { APP_MEMBERS, APP_WORDS } from "./ios-system-names.ts";
+import { APP_MEMBERS, APP_NAMES, APP_WORDS, TEST_NAMES } from "./ios-system-names.ts";
 import { scopes } from "./swift-scopes.ts";
 import { strictRead } from "./swift-strict.ts";
-import { freeWords, membersOff, ownWords } from "./swift-words.ts";
+import { freeWords, membersOff, ownWords, sharedWords } from "./swift-words.ts";
 
 const at = (path: string): string => join(...path.split("/"));
 const NAV = [at("ios/App/App/LockedNavigation.swift"), "    private let inner: WebViewDelegationHandler\n"] as const;
@@ -76,7 +76,7 @@ const MUTATIONS: Mutation[] = [
   ]),
   ...["let s = FakeStore()", "let a: FakeHttp.Seen", "let a: Secrets"].map((l) => plant("a name off the list", NAV, l)),
   ...["let a: Heard", "let a: Stuck", "let a: M", "let a: Link", "let a: Reply"].map((l) => plant("a name off the list", FAKES, l)),
-  ...["let f = fopen", "let a = arc4random()", "getentropy(p, 1)", "func planted(a: Int) { b(system: 1); system(c) }", "view.interactionState = s", "session.connectionProxyDictionary = [:]", "a\n        .planted()"].map((l) =>
+  ...["let f = fopen", "let a = arc4random()", "getentropy(p, 1)", "func planted(a: Int) { b(system: 1); system(c) }", "view.interactionState = s", "session.connectionProxyDictionary = [:]", "a\n        .planted()", "inner.before()", "inner.widest = nil", "let kept = before"].map((l) =>
     plant("a system function or member off the list", NAV, l)),
   ...[
     'w.load(URLRequest(url: URL(string: "https://other.test")!))', "w.load(asked)", "load(asked)", "let r = URLRequest(url: u)", "let a = UIApplication\n        .shared", "a.open(link)",
@@ -105,10 +105,29 @@ test("each check of the names fails on a planted example, in an app file and in 
 
 test("the lists of small-letter names hold no name that the app does not use", () => {
   const app = swiftFiles.filter((f) => !f.path.includes("AppTests")).map((f) => strictRead(f.text).code);
-  const own = ownWords(app);
-  const used = (find: typeof freeWords): string[] => [...new Set(app.flatMap((code) => find(code, own)).map((w) => w.name))].sort();
+  const shared = sharedWords(app);
+  const used = (find: typeof freeWords): string[] => [...new Set(app.flatMap((code) => find(code, ownWords(code, shared))).map((w) => w.name))].sort();
   assert.deepEqual([...APP_WORDS].sort(), used(freeWords));
   assert.deepEqual([...APP_MEMBERS].sort(), used(membersOff));
+  assert.deepEqual([...TEST_NAMES].filter((n) => APP_NAMES.has(n)), []);
+});
+
+test("a name of ours is ours in its own file, and in the others only where a type offers it", () => {
+  const theirs = [
+    "struct Held {", "    let offered = 1", "    private let hidden = 1", "    private(set) var seen = 1", "    func parts() -> (one: Int, two: (Int)) {", "        let inside = 1", "    }", "    private func own() -> (mine: Int) { 1 }", "}",
+    "private struct Shut { let shut = 1 }", "enum Way {", "    case left, right(Int)", "}", "let top = 1", "",
+  ].join("\n");
+  const shared = sharedWords([theirs]);
+  assert.deepEqual([...shared.members].sort(), ["left", "offered", "one", "parts", "right", "seen", "two"]);
+  assert.deepEqual([...shared.alone].sort(), ["left", "offered", "one", "parts", "right", "seen", "top", "two"]);
+  const inUse = "f(a.offered, a.hidden, a.seen, a.one, a.inside, a.mine, a.shut, a.left, a.top)";
+  const members = (code: string): string[] => membersOff(code, ownWords(code, shared)).map((w) => w.name);
+  assert.deepEqual(members(inUse), ["hidden", "inside", "mine", "shut", "top"]);
+  // In the file itself a name in a function is still no member.
+  assert.deepEqual(members(`${theirs}${inUse}`), ["inside", "top"]);
+  const alone = "g(top, inside, hidden)\n";
+  assert.deepEqual(freeWords(alone, ownWords(alone, shared)).map((w) => w.name).filter((n) => n !== "g"), ["inside", "hidden"]);
+  assert.deepEqual(freeWords(`${theirs}${alone}`, ownWords(theirs, shared)).map((w) => w.name), ["g"]);
 });
 
 test("a type is used in the known forms without a fault", () => {

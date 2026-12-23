@@ -73,6 +73,20 @@ it("a touch that may still have its click is kept, however late the page hears o
   assert.equal(p.click(bike, 2 * CLICK_WITHIN_MS), true);
 });
 
+it("a click still queued when the next tap comes presses its key, on a page that is slow", () => {
+  const [strap, bike] = [new Key("strap"), new Key("bike")];
+  const p = page(strap, bike);
+  tap(p, strap, 1000, 1);
+  tap(p, bike, 1000 + 2 * CLICK_WITHIN_MS, 2);
+  // The mouse's one id, used again.
+  tap(p, strap, 1000 + 4 * CLICK_WITHIN_MS, 2);
+  assert.equal(p.kept(), 3, "no press goes before a click comes");
+  assert.equal(p.click(strap, 1000), true);
+  assert.equal(p.click(bike, 1000 + 2 * CLICK_WITHIN_MS), true);
+  assert.equal(p.click(strap, 1000 + 4 * CLICK_WITHIN_MS), true);
+  assert.equal(p.kept(), 0);
+});
+
 for (const [who, ids] of [["two fingers", [5, 6]], ["the mouse, which has one id", [1, 1]]] as const) {
   it(`two quick taps on one key are matched with their clicks in order: ${who}`, () => {
     const key = new Key("strap");

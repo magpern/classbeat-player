@@ -75,7 +75,9 @@ interface ClassCache {
 
     /**
      * Deletes every class, the cursor, the skipped ids and the account they were bound to. Throws when
-     * something is left: then the cache is nobody's, and the next [bind], of any account, wipes it.
+     * something is left: then the cache is nobody's, and the next [bind], of any account, wipes it. Only this
+     * object remembers that, so only until the app restarts or its activity is made anew. After that, classes
+     * whose state file is gone are still nobody's, and a state file that could not go names its account again.
      */
     fun clear()
 }
