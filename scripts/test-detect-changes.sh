@@ -308,7 +308,6 @@ cd "$tmp"
 
 # What the workflow gives the script.
 detect_env="$(awk '/- id: detect/{on=1;next} on&&/run:/{on=0} on' "$here/../.github/workflows/ci.yml" | sed 's/^ *//;s/\r$//')"
-# shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
 cd "$lanes"
 # A failed diff runs everything: the head of a push is not in the clone.
 o="$tmp.out"
@@ -346,6 +345,7 @@ check "ci.yml: an edit of the title or text starts no job but pr-title and the r
 check "ci.yml: the gate is called ci except for an edit of the title or text" "1" \
   "$(grep -cxF "    name: \${{ $text && 'text edit, nothing tested' || 'ci' }}" "$workflow")"
 
+# shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
 check "ci.yml: what the detect step gets" \
   "$(printf '%s\n' 'env:' 'EVENT: ${{ github.event_name }}' 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}' 'BEFORE_SHA: ${{ github.event.before }}' 'HEAD_SHA: ${{ github.sha }}' 'BASE_CHANGED: ${{ github.event.changes.base != null }}' 'BASE_SHA: ${{ github.event.pull_request.base.sha }}' 'BASE_REF: ${{ github.event.pull_request.base.ref }}')" \
   "$detect_env"
