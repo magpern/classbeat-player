@@ -20,6 +20,9 @@ export const current = (s: SyncState, id: string): SyncState => (s.notUpdated.ha
 /** Only the waits of classes that are still asked for by their id. */
 export const pruned = (s: SyncState): SyncState => ({ ...s, mends: mendsOf(s.mends, new Set([...s.damaged, ...s.again.keys()])) });
 
+/** The classes to list on disk as held, with their hashes; null for a damaged one. */
+export const heldNow = (s: Pick<SyncState, "held" | "damaged">): ReadonlyMap<string, string | null> => new Map<string, string | null>([...s.held, ...[...s.damaged].map((id) => [id, null] as const)]);
+
 /** A write is on disk: the state says so, and the run waits for nothing. */
 export function applied(s: SyncState, run: Run, then: Applied): [SyncState, Run] {
   const free: Run = { ...run, wait: { for: "list" } };
@@ -27,6 +30,7 @@ export function applied(s: SyncState, run: Run, then: Applied): [SyncState, Run]
     const committed: Run = { ...free, committed: true, markers: then.skipped, again: then.again };
     return [{ ...s, account: run.account, cursor: then.cursor, notUpdated: then.skipped, again: then.again, run: committed }, committed];
   }
+  if ("date" in then) return [{ ...s, published: new Map(s.published).set(...then.date), run: free }, free];
   const damaged = new Set(s.damaged);
   // The marker that took the class's place stays.
   if ("shed" in then) {

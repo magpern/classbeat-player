@@ -176,6 +176,7 @@ test("a saved class whose hash is right and that the list cannot show: no row, t
   assert.equal(titles(s).length, 3);
   // Every class: the panel's state, not an empty list that is complete.
   for (const id of [ID_A, ID_B, ID_C]) classCache(r.dir).keep(ANN, id, contentHash(odd), odd, STAMP);
+  classCache(r.dir).commit(ANN, 6);
   const all = await r.start();
   assert.deepEqual([titles(all), all.view().classes, all.view().incomplete, all.view().unavailable], [[], 0, true, null]);
   r.credential = pairedAs(BOB);

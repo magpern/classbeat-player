@@ -7,8 +7,10 @@ export type Effect =
   | { readonly do: "list"; readonly run: number; readonly after: number }
   | { readonly do: "fetch"; readonly run: number; readonly id: string }
   | { readonly do: "keep"; readonly run: number; readonly account: string; readonly id: string; readonly hash: string; readonly publishedAt: string | null; readonly document: Readonly<Record<string, unknown>> }
+  /** The held class, unchanged, was published at another time than its copy says: the copy gets this one. */
+  | { readonly do: "date"; readonly run: number; readonly account: string; readonly id: string; readonly hash: string; readonly publishedAt: string }
   | { readonly do: "remove"; readonly run: number; readonly ids: readonly string[] }
-  /** The cursor and the skip markers (class ids; `again`: those to ask for again) are one write: neither is on disk without the other. */
+  /** The cursor and the skip markers (class ids; `again`: those to ask for again) are one write, with the list of the classes held then (`heldNow`): none is on disk without the others. */
   | { readonly do: "commit"; readonly run: number; readonly account: string; readonly cursor: number; readonly skipped: readonly string[]; readonly again?: ReadonlyMap<string, string | null> }
   /** Read the cache; the result goes back in as `loaded` or `unreadable`. */
   | { readonly do: "load" }
@@ -41,7 +43,7 @@ export type SyncEvent =
   | { readonly type: "listed"; readonly run: number; readonly answer: ListResult }
   /** `own`: the answer is about this class alone (core/sync/answers.ts, `aboutTheClass`). */
   | { readonly type: "fetched"; readonly run: number; readonly id: string; readonly answer: FetchResult; readonly own?: boolean }
-  /** The result of a keep, remove or commit: true when it is on disk. */
+  /** The result of a keep, date, remove or commit: true when it is on disk. */
   | { readonly type: "written"; readonly run: number; readonly ok: boolean }
   /** The result of a wipe: true when nothing of the cache is left. */
   | { readonly type: "wiped"; readonly ok: boolean }

@@ -60,7 +60,7 @@ export function diskRig() {
     /** The class folder cannot be listed, with this code. */
     folder: null as string | null,
     /** Which write to the cache fails. */
-    failing: new Set<"keep" | "remove" | "commit" | "stand">(),
+    failing: new Set<"keep" | "date" | "remove" | "commit" | "stand">(),
     deleted: [] as string[],
     /** The class files read from the disk, in order, by class id. */
     reads: [] as string[],
@@ -79,7 +79,7 @@ export function diskRig() {
         deleteInside(from, path);
       };
       const real = classCache(dir, remove, read);
-      const guard = <A extends unknown[]>(what: "keep" | "remove" | "commit" | "stand", fn: (...a: A) => void) => (...a: A): void => {
+      const guard = <A extends unknown[]>(what: "keep" | "date" | "remove" | "commit" | "stand", fn: (...a: A) => void) => (...a: A): void => {
         if (r.failing.has(what)) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
         fn(...a);
       };
@@ -87,7 +87,7 @@ export function diskRig() {
         if (r.folder !== null) throw Object.assign(new Error(r.folder), { code: r.folder });
         real.probe();
       };
-      return { ...real, probe, keep: guard("keep", real.keep), remove: guard("remove", real.remove), commit: guard("commit", real.commit), stand: guard("stand", real.stand) };
+      return { ...real, probe, keep: guard("keep", real.keep), date: guard("date", real.date), remove: guard("remove", real.remove), commit: guard("commit", real.commit), stand: guard("stand", real.stand) };
     },
     /** The cache as a finished earlier run left it: these classes of Ann's, at cursor 5. */
     filled(ids: readonly string[] = [ID_A, ID_B, ID_C], skipped: string[] = []): void {
@@ -136,7 +136,13 @@ export function diskRig() {
       t.fn();
       await settle();
     },
-    onDisk: (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, SYNC_FILE), "utf8")) as Record<string, unknown>,
+    /** The cursor file without its list of the held classes, and that list. */
+    onDisk(): Record<string, unknown> {
+      const rest = JSON.parse(readFileSync(join(dir, SYNC_FILE), "utf8")) as Record<string, unknown>;
+      delete rest.held;
+      return rest;
+    },
+    listed: (): unknown => (JSON.parse(readFileSync(join(dir, SYNC_FILE), "utf8")) as { held?: unknown }).held ?? {},
     /** Every file in the class folder. */
     names: (): string[] => (existsSync(join(dir, CLASSES_DIR)) ? readdirSync(join(dir, CLASSES_DIR)).sort() : []),
     end(): void {
