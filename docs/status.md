@@ -313,13 +313,15 @@ could not read their classes (#1178, #1180). With no backend address, as committ
 still pairs nothing. Nothing of this has run on a device or against a real backend.
 
 Also merged since: rider mode's live connection on Android, on a small WebSocket client of our own
-(#1171, #1192); an interrupted wipe, damaged class files and a class over the size limit on the
+(#1171, #1192), used only by a build with an HTTPS backend address; an interrupted wipe, damaged class files and a class over the size limit on the
 phones (#1184, #1177, #1191); damaged, unreadable and unsaved classes on the desktop (#1193, #1181,
 #1198), with the spec (#1195, #1196).
 
 Open:
 - Phones: the words when classes could not be read or shown, and a sync when the app comes back to
-  the front (#1179, #1197, #1201); no way to leave while a rider is still joining (#1199).
+  the front (#1179, #1197, #1201); a rider on an iPhone has no way to leave a class, and one
+  on Android has only the Back button (#1199). One class whose answer is never readable holds up the
+  sync on both phones, shown as "Sync is waiting" (#1197).
 - iOS: reading the list off the main thread and flushing to disk (#1185); a slow-server test that
   depends on time (#1183); tests that open pages through a fake (#1165).
 - Desktop: a class file that is gone or not the one the app holds (#1200).

@@ -136,8 +136,9 @@ readable only while the phone is unlocked, and the folder is left out of backups
 over 64 KiB is skipped and the list says that it is incomplete; an answer that cannot be read ends
 the sync there, the list says "Sync is waiting", and the next sync asks again (when the page loads or
 after a new pairing). Only `FileClassCache.swift` may read or write class files, and an
-allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). Open: reading off the main
-thread and an explicit flush to disk (#1185).
+allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). A damaged class file is
+kept as the mark, the list says that it is incomplete, and the next sync asks for the class again
+(#1184, #1191). Open: reading off the main thread and an explicit flush to disk (#1185).
 
 ### 5. The music: the manual clock
 

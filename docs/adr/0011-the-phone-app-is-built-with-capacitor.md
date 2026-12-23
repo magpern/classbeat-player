@@ -142,8 +142,10 @@ intents** with checked arguments and answers, never a general channel. In partic
   *As built (#666):* rider mode has "join", "open", "receive" and "leave". "Send the rider's
   message" is not built: in PL8 a rider sends only its `hello` (ADR 0007). The intent comes with
   the first rider message the web view builds, with its own argument test.
-  *As built (#1171, 2026-12-23):* on Android these intents reach a server: the app wires
-  `LiveRiderTransport` over the socket of section 8.
+  *As built (#1171, 2026-12-23):* on Android, when the build is given an HTTPS
+  backend origin, the app wires `LiveRiderTransport` over the socket of section 8. As committed, no
+  build has one: the release origin is empty and the debug origin is loopback over http, so both
+  wire `OfflineRiderTransport` and no join reaches a server.
 - Every intent has a test that rejects unexpected arguments.
 
 ### 4. The web view is locked down
