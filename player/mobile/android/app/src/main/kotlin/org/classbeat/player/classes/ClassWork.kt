@@ -17,8 +17,11 @@ interface ClassWork {
 }
 
 /**
- * Wipes [cache] after all that was asked for before. When it does not finish, what is left is nobody's: the
- * next pairing, of the same account too, finishes it before anything is read or synced ([ClassCache.bind]).
+ * Wipes [cache] after all that was asked for before. When it does not finish, what is left is nobody's, and
+ * the next pairing, of the same account too, finishes it before anything is read or synced ([ClassCache.bind]).
+ * Only [cache] itself remembers that, so only until the app restarts or its activity is made anew. After that,
+ * classes whose state file could not be deleted are used again for the same account, and wiped for another
+ * one (ADR 0011, section 5).
  */
 fun ClassWork.forget(cache: ClassCache) = run({ cache.clear() }) {}
 
