@@ -24,7 +24,8 @@ else
   [ "${EVENT-}" = pull_request ] && range="$base...$head"
   # --no-renames lists both paths of a rename, so moving web/a.ts to docs/a.ts is not docs-only (#438).
   # shellcheck disable=SC2086
-  files="$(git diff --no-renames --name-only $range 2>/dev/null)" || all=1
+  # core.quotepath=false: a non-ASCII name is listed as it is, not quoted, or it would look like an unknown path.
+  files="$(git -c core.quotepath=false diff --no-renames --name-only $range 2>/dev/null)" || all=1
 fi
 
 # A change that touches only documentation runs no tests (issue #435, owner 2026-11-14): every

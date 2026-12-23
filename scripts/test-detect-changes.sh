@@ -282,6 +282,10 @@ has "after the import: a change to that backend file runs the mobile job (#1166)
 b="$(git rev-parse HEAD)"; git rm -q web/src/room/dom.ts; git commit -qm "delete a file the phone app imports"
 has "a deleted file the phone app still imports runs the mobile job (#1166)" "$(flags push "$b" HEAD)" mobile
 
+# A non-ASCII documentation name is still documentation, not an unknown path.
+b="$(git rev-parse HEAD)"; echo x >"docs/röst.md" && git add -A && git commit -qm "a non-ASCII document"
+check "a document with a non-ASCII name runs nothing (#1166)" "" "$(flags push "$b" HEAD)"
+
 # A path nobody knows runs every code job (#1166).
 b="$(git rev-parse HEAD)"; mkdir -p tools && echo x >tools/a.txt && git add -A && git commit -qm "a new top-level folder"
 check "an unknown top-level folder runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
