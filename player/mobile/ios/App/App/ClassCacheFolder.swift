@@ -38,11 +38,11 @@ final class ClassCacheFolder {
     /// of backup means no pairing at all, a store that refuses everything, so instructor mode never
     /// opens and no class is ever cached; rider mode, which caches nothing, still launches. The
     /// store is opened only when the folder is ready.
-    static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCacheFolder?) {
-        guard let root = try? base() else { return (ClosedSecretStore(), nil) }
-        let cache = ClassCacheFolder(base: root, files: files)
-        guard (try? cache.prepare()) != nil else { return (ClosedSecretStore(), nil) }
-        return (store(), cache)
+    static func launch(base: () throws -> URL, store: () -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {
+        guard let root = try? base() else { return (ClosedSecretStore(), ClosedClassCache()) }
+        let folder = ClassCacheFolder(base: root, files: files)
+        guard (try? folder.prepare()) != nil else { return (ClosedSecretStore(), ClosedClassCache()) }
+        return (store(), FileClassCache(folder: folder, files: files))
     }
 
     /// Deletes every cached class, and leaves an empty folder, still excluded from backup.

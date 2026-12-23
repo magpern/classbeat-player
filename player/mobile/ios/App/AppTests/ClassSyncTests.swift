@@ -1,0 +1,341 @@
+import XCTest
+@testable import App
+
+// The class sync over a fake backend and a cache in memory (issue #1133), as Android's ClassSyncTest and
+// SyncInFlightTest: what is fetched, kept, removed and skipped, when the cursor moves, and what a sync still
+// running does when its pairing is no longer the one held.
+final class ClassSyncTests: XCTestCase {
+    private typealias F = FakeClasses
+    private typealias Outcome = ClassSync.Outcome
+
+    private let backend = FakeBackend()
+    private let first = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: "first@example.test", accountId: Accounts.a)
+    private let second = PairingRecord(origin: FakeBackend.origin, token: Secrets.token("C"), email: "second@example.test", accountId: Accounts.b)
+    private var record: PairingRecord?
+    /// Already the paired account's, so what a test puts in it before a sync is kept.
+    private let cache = MemoryCache(Accounts.a)
+    private var refusals: [PairingProtocol.Refusal] = []
+    private var outs: [Outcome] = []
+    private var sync: ClassSync!
+
+    private let a = FakeClasses.doc("Alpha")
+    private let b = FakeClasses.doc("Bravo")
+
+    override func setUp() {
+        super.setUp()
+        record = first
+        sync = ClassSync(
+            transport: backend, cache: cache, credential: { [unowned self] in self.record },
+            refused: { [unowned self] in self.refusals.append($0) }, checked: { _, _ in XCTFail("the account is known") }
+        )
+    }
+
+    /// Answers by path: the changes after a cursor, and each class.
+    private func serve(_ pages: [Int: HttpAnswer], _ classes: [String: HttpAnswer] = [:]) {
+        backend.route = { r in
+            if let after = F.after(r) { return pages[after] ?? .unreachable }
+            return classes[String(r.path.suffix(36))] ?? .unreachable
+        }
+    }
+
+    private func start() { sync.run { [unowned self] in self.outs.append($0) } }
+
+    private func run() -> Outcome? {
+        outs = []
+        start()
+        backend.flush()
+        XCTAssertEqual(outs.count, 1)
+        return outs.last
+    }
+
+    private var sent: [String] { backend.requests.map { $0.path } }
+
+    func testFetchesNewClassesPageByPageAndMovesTheCursorAfterEach() throws {
+        serve(
+            [0: F.page(5, true, F.change(F.id(1), 3, a)), 5: F.page(9, false, F.change(F.id(2), 7, b))],
+            [F.id(1): F.answer(F.id(1), a), F.id(2): F.answer(F.id(2), b)]
+        )
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.position, 9)
+        XCTAssertEqual(try cache.document(F.id(1)), F.text(a))
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(2)])
+        XCTAssertTrue(backend.requests.allSatisfy { $0.token == Secrets.token() })
+    }
+
+    func testAClassWhoseHashIsUnchangedIsNotFetchedARemovalRemoves() {
+        cache.hold(F.id(1), a)
+        cache.hold(F.id(2), b)
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a), F.change(F.id(2), 3))])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(Array(cache.docs.keys), [F.id(1)])
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    func testAClassWhoseContentDoesNotMatchItsHashNeverReachesTheCache() {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), b, hash: F.hash(a))])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.docs.count, 0)
+    }
+
+    /// The transport hands over no body for an answer over its limit: that class is one that could not be
+    /// loaded, and the ones after it still are. A page that long is no answer to go on.
+    func testAClassOverTheLimitIsSkippedAndTheRestSynced() {
+        cache.hold(F.id(1), a)
+        serve(
+            [0: F.page(6, false, F.change(F.id(1), 2, b), F.change(F.id(2), 3, b), F.change(F.id(3), 5, a))],
+            [F.id(1): FakeBackend.answered(nil), F.id(2): FakeBackend.answered(nil), F.id(3): F.answer(F.id(3), a)]
+        )
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [F.id(1), F.id(2)])
+        XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a), "the older copy stays")
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(3)])
+        XCTAssertEqual(cache.position, 6)
+        serve([6: FakeBackend.answered(nil)])
+        XCTAssertEqual(run(), .unexpected)
+        XCTAssertEqual(cache.position, 6)
+        XCTAssertEqual(cache.docs.count, 2)
+    }
+
+    func testRevokedForgetsThroughThePairingExpiredKeepsTheCache() {
+        cache.hold(F.id(1), a)
+        serve([0: FakeBackend.tokenExpired])
+        XCTAssertEqual(run(), .expired)
+        XCTAssertEqual(refusals, [.expired])
+        XCTAssertEqual(cache.docs.count, 1)
+        serve([0: FakeBackend.error(401, "token_revoked")])
+        XCTAssertEqual(run(), .gone)
+        XCTAssertEqual(refusals, [.expired, .gone])
+    }
+
+    func testOfflineAndServerFaultsChangeNothing() {
+        serve([0: .unreachable])
+        XCTAssertEqual(run(), .offline)
+        serve([0: FakeBackend.error(503, "x")])
+        XCTAssertEqual(run(), .retry)
+        XCTAssertEqual(refusals, [])
+        XCTAssertEqual(cache.position, 0)
+    }
+
+    func testAResyncWalksFromTheStartAndThenRemovesWhatItDidNotSee() {
+        cache.hold(F.id(9), b)
+        cache.position = 50
+        serve([50: F.resync, 0: F.page(3, true, F.change(F.id(1), 2, a)), 3: F.page(6, false)], [F.id(1): F.answer(F.id(1), a)])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(Array(cache.docs.keys), [F.id(1)])
+        XCTAssertEqual(cache.position, 6)
+        // One that asks for a resync again is not an answer to trust.
+        serve([6: F.resync, 0: F.resync])
+        XCTAssertEqual(run(), .unexpected)
+        XCTAssertEqual(cache.docs.count, 1)
+    }
+
+    func testUnpairedDuringASyncWritesNothingMore() {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a)])
+        start()
+        record = nil
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded])
+        XCTAssertEqual(cache.docs.count, 0)
+        XCTAssertEqual(cache.position, 0)
+    }
+
+    func testASecondCallerJoinsTheRunningSyncAndAFullDiskIsStorage() {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a)])
+        cache.fails = true
+        start()
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [.storage, .storage])
+        XCTAssertEqual(sent.count, 2)
+    }
+
+    func testAStoppedSyncAsksWritesAndAnswersNothingMore() {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a)])
+        start()
+        sync.stop()
+        backend.flush()
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(cache.docs.count, 0)
+        XCTAssertEqual(cache.position, 0)
+    }
+
+    func testNoCredentialNoCall() {
+        record = nil
+        XCTAssertEqual(run(), .notPaired)
+        XCTAssertEqual(sent, [])
+    }
+
+    // The markers of classes that could not be loaded.
+
+    func testAnUnusableClassIsNotedByIdWithThePagesCursorAndAHeldCopyIsKept() {
+        cache.hold(F.id(1), a)
+        serve([0: F.page(4, false, F.change(F.id(1), 2, b))], [F.id(1): F.answer(F.id(1), a, hash: F.hash(b))])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [F.id(1)])
+        XCTAssertEqual(cache.position, 4)
+        XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a))
+    }
+
+    func testAnEmptyPageAndAPageOfOtherIdsClearNothing() {
+        cache.skippedIds = [F.id(1)]
+        serve([0: F.page(3, true), 3: F.page(5, false, F.change(F.id(2), 4, b))], [F.id(2): F.answer(F.id(2), b)])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [F.id(1)])
+    }
+
+    func testAVerifiedCopyARemovalOrANotFoundClearsTheMarkerInThePagesCommit() {
+        cache.skippedIds = [F.id(1), F.id(2), F.id(3)]
+        serve(
+            [0: F.page(6, false, F.change(F.id(1), 2, a), F.change(F.id(2), 3), F.change(F.id(3), 5, b))],
+            [F.id(1): F.answer(F.id(1), a), F.id(3): FakeBackend.error(404, "not_found")]
+        )
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [])
+    }
+
+    func testAClassAlreadyHeldAtTheSameHashClearsItsMarker() {
+        cache.hold(F.id(1), a)
+        cache.skippedIds = [F.id(1)]
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))])
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [])
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    func testACrashAfterACopyWasKeptLeavesTheNextSyncToClearTheMarker() {
+        cache.hold(F.id(1), a)
+        cache.skippedIds = [F.id(1)]
+        serve([0: F.page(4, false, F.change(F.id(1), 2, b))], [F.id(1): F.answer(F.id(1), b)])
+        cache.failsCommit = true
+        XCTAssertEqual(run(), .storage)
+        // The copy was kept, the cursor and the marker were not touched.
+        XCTAssertEqual(cache.docs[F.id(1)]?.hash, F.hash(b))
+        XCTAssertEqual(cache.position, 0)
+        XCTAssertEqual(cache.skippedIds, [F.id(1)])
+        cache.failsCommit = false
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [])
+        XCTAssertEqual(cache.position, 4)
+    }
+
+    func testACrashAfterAnUnusableClassDoesNotMoveTheCursorSoThePageComesAgain() {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a, hash: F.hash(b))])
+        cache.failsCommit = true
+        XCTAssertEqual(run(), .storage)
+        XCTAssertEqual(cache.position, 0)
+        cache.failsCommit = false
+        XCTAssertEqual(run(), .upToDate)
+        XCTAssertEqual(cache.skippedIds, [F.id(1)])
+    }
+
+    func testACompletedResyncClearsTheMarkersOfIdsItDidNotListOneCutShortClearsNone() {
+        cache.hold(F.id(2), b)
+        cache.skippedIds = [F.id(1), F.id(2), F.id(3)]
+        cache.position = 50
+        var pages = [50: F.resync, 0: F.page(3, true, F.change(F.id(3), 2, a)), 3: HttpAnswer.unreachable]
+        let classes = [F.id(3): F.answer(F.id(3), a, hash: F.hash(b))]
+        serve(pages, classes)
+        XCTAssertEqual(run(), .offline)
+        XCTAssertEqual(cache.skippedIds, [F.id(1), F.id(2), F.id(3)])
+        XCTAssertEqual(cache.position, 50)
+        XCTAssertEqual(cache.docs.count, 1)
+        pages[3] = F.page(6, false)
+        serve(pages, classes)
+        XCTAssertEqual(run(), .upToDate)
+        // The third was listed and is still unusable: it stays. The others were not listed: gone.
+        XCTAssertEqual(cache.skippedIds, [F.id(3)])
+        XCTAssertEqual(cache.docs.count, 0)
+    }
+
+    // A sync still running when the phone is paired again.
+
+    func testASyncAskedForAfterPairingAgainDoesNotTakeTheOldPairingsOutcome() {
+        // The first pairing's token is the one the backend now calls expired; the second is valid.
+        backend.route = { r in r.token == Secrets.token() ? FakeBackend.tokenExpired : F.page(3, false) }
+        start()
+        record = second
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded, .upToDate])
+        XCTAssertEqual(refusals, [])
+        XCTAssertEqual(cache.position, 3)
+        XCTAssertEqual(cache.account, Accounts.b)
+    }
+
+    func testAnAccountChangeDuringTheListRequestStoresNothingOfTheOldSync() {
+        let a = self.a
+        backend.route = { r in r.token == Secrets.token() ? F.page(4, false, F.change(F.id(1), 2, a)) : F.page(1, false) }
+        start()
+        record = second
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded, .upToDate])
+        XCTAssertEqual(cache.docs.count, 0)
+        XCTAssertEqual(cache.position, 1)
+        XCTAssertFalse(backend.requests.contains { $0.token == Secrets.token() && F.after($0) == nil }, "no class of the old one is asked for")
+    }
+
+    func testAnAccountChangeDuringAClassRequestStoresNothingOfTheOldSync() {
+        backend.route = { [unowned self] r in
+            if r.token == self.second.token { return F.page(1, false) }
+            if F.after(r) != nil { return F.page(4, false, F.change(F.id(1), 2, self.a)) }
+            // The phone is paired to another account while the class is being asked for.
+            self.record = self.second
+            self.start()
+            return F.answer(F.id(1), self.a)
+        }
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded, .upToDate])
+        XCTAssertEqual(cache.docs.count, 0)
+        XCTAssertEqual(cache.position, 1)
+        XCTAssertEqual(cache.account, Accounts.b)
+    }
+
+    func testAnotherAccountIdForTheSameTokenEndsTheRunningSyncAndIsNotJoined() {
+        let a = self.a
+        backend.route = { _ in F.page(4, false, F.change(F.id(1), 2, a)) }
+        start()
+        record = first.withAccount(Accounts.b)
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded])
+        XCTAssertEqual(sent.count, 1)
+
+        record = first
+        start()
+        record = first.withAccount(Accounts.b)
+        backend.route = { _ in F.page(1, false) }
+        start()
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded, .superseded, .upToDate])
+        XCTAssertEqual(cache.account, Accounts.b)
+    }
+
+    func testAWaiterThatAsksAgainFromItsAnswerIsJoinedToTheNewSyncAndAnswered() {
+        backend.route = { _ in F.page(3, false) }
+        var said: [String] = []
+        sync.run { [unowned self] old in
+            said.append("old \(old)")
+            self.sync.run { said.append("again \($0)") }
+        }
+        record = second
+        sync.run { said.append("new \($0)") }
+        backend.flush()
+        XCTAssertEqual(said, ["old superseded", "new upToDate", "again upToDate"])
+    }
+
+    /// The second line of defence: the cache is another account's by the time an answer comes.
+    func testAWriteForAnAccountTheCacheIsNotClaimedForIsRefusedAndTheSyncEnds() throws {
+        serve([0: F.page(4, false, F.change(F.id(1), 2, a))], [F.id(1): F.answer(F.id(1), a)])
+        start()
+        _ = try cache.claim(Accounts.b)
+        backend.flush()
+        XCTAssertEqual(outs, [.superseded])
+        XCTAssertEqual(cache.docs.count, 0)
+        XCTAssertEqual(cache.position, 0)
+        XCTAssertEqual(cache.account, Accounts.b)
+    }
+}

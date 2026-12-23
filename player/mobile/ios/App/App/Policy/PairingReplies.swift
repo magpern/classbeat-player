@@ -13,9 +13,9 @@ extension PairingMachine {
     static func polled(_ s: Waiting, _ answer: PairingProtocol.Poll, _ now: Int) -> Step {
         let state = State.waiting(s)
         switch answer {
-        case let .ok(token, email):
-            let record = PairingRecord(origin: s.origin, token: token, email: email)
-            let p = Paired(attempt: s.attempt, record: record, deviceName: nil, expired: false, notice: nil)
+        case let .ok(token, email, accountId):
+            let record = PairingRecord(origin: s.origin, token: token, email: email, accountId: accountId)
+            let p = Paired(attempt: s.attempt, record: record)
             // A "pair again" replaces the expired token, and it is given back too, whether the new
             // one is kept or not (issue #926). Best effort only: the backend refuses an expired token
             // (401 token_expired) before its revoke runs, and ends it by idle expiry (ADR 0002), so
@@ -59,8 +59,8 @@ extension PairingMachine {
     /// A token that arrives when nothing waits for it (after cancel, or for an older attempt) is
     /// never kept and never shown: it is given back to the backend that issued it, as a failed save
     /// is. The one exception is the token this state already holds.
-    static func late(_ s: State, _ origin: String, _ token: String, _ email: String?) -> Step {
-        if case let .paired(p) = s, p.record.token == token { return Step(state: s) }
-        return Step(state: s, effects: [.revoke(PairingRecord(origin: origin, token: token, email: email))])
+    static func late(_ s: State, _ record: PairingRecord) -> Step {
+        if case let .paired(p) = s, p.record.token == record.token { return Step(state: s) }
+        return Step(state: s, effects: [.revoke(record)])
     }
 }

@@ -15,4 +15,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
+
+    /// The system took the scene back while the app was away; it may make another later, with a new
+    /// shell. This one stops first (issue #1133).
+    func sceneDidDisconnect(_ scene: UIScene) {
+        (window?.rootViewController as? ShellViewController)?.close()
+        window = nil
+    }
 }

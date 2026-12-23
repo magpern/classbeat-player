@@ -8,6 +8,7 @@ enum PairingProtocol {
     private static let deviceCode = "cbp_dc_" + secret
     private static let deviceToken = "cbp_dev_" + secret
     private static let userCode = "[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}"
+    private static let account = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
     private static let hidden = "[\\p{C}\\u2028\\u2029]"
 
     static let minIntervalS = 5
@@ -19,6 +20,19 @@ enum PairingProtocol {
     static func isDeviceToken(_ v: Any?) -> Bool {
         guard let s = v as? String else { return false }
         return WholeMatch.matches(s, deviceToken)
+    }
+
+    /// The account's stable id (schema/pairing-api/v1): a random UUID, version 4, in lower case. Opaque,
+    /// compared as exact text, never shown and never logged.
+    static func isAccountId(_ v: Any?) -> Bool {
+        guard let s = v as? String else { return false }
+        return WholeMatch.matches(s, account)
+    }
+
+    /// The answer's `account_id`; nil when it is missing (an older server) or malformed: the account is unknown.
+    static func accountId(_ body: Any?) -> String? {
+        guard let id = field(body, "account_id") as? String, isAccountId(id) else { return nil }
+        return id
     }
 
     static func field(_ body: Any?, _ key: String) -> Any? {
@@ -82,7 +96,7 @@ enum PairingProtocol {
     }
 
     enum Poll: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-        case ok(token: String, email: String?)
+        case ok(token: String, email: String?, accountId: String?)
         case refused(String)
         /// No answer, a server fault or a rate limit: ask again later.
         case retry(afterMs: Int?)
@@ -122,6 +136,6 @@ enum PairingProtocol {
             email = shown
         }
         guard let token = map["device_token"] as? String, isDeviceToken(token) else { return .unexpected }
-        return .ok(token: token, email: email)
+        return .ok(token: token, email: email, accountId: accountId(map))
     }
 }

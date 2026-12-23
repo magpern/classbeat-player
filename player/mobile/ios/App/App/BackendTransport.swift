@@ -3,8 +3,9 @@ import Foundation
 // The real transport (issue #1143, ADR 0016 section 4): the backend origin fixed in the build, and
 // nothing else. The Swift twin of Android's HttpsBackendTransport.
 //
-// This is the one Swift file the network guard lets use the URLSession types it names (owner,
-// 2026-12-22; player/mobile/test/ios-transport.test.ts pins them). It keeps TransportContract: it calls
+// This is one of the two Swift files the network guard lets use the URLSession types it names, and the
+// only one that makes the backend calls; the other is RiderSocket.swift (owner, 2026-12-22;
+// player/mobile/test/ios-transport.test.ts pins them). It keeps TransportContract: it calls
 // only what TransportContract.address allows, over HTTPS (loopback HTTP in a debug build only) with
 // the system's own certificate and host checks, follows no redirect, keeps no cookie, cache or
 // credential, reads at most 64 KiB of an answer and gives the whole call 10 seconds. It never throws

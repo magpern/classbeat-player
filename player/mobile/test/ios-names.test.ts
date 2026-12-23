@@ -53,9 +53,10 @@ const DECLARED = [
   "struct PageGate<A: Sequence<[String: Set<Int>]>, BuildFlavor> {}", "func planted<Names: Way<(Int) -> Int>, BuildFlavor>(_ a: Names) {}", "func planted<A, B: Way<C>(_ a: A) {}",
 ];
 
-/** The room screen's show, with brackets in its first argument (issue #1144). */
+/** The room screen's show, with brackets in its first argument (issue #1144), or kept (issue #1133). */
 const SHOWN = [
   "s.show(f(), page, gone: a, crashed: b)", "s.show(Int(a), page)", "s.show(f(g(h(1), 2)), page)", "s.show(a[0], page)", "s.show((1), page)", "s.show(f { 1 }, page)", 's.show(f(")"), page)', "s.show(f(a: 1, b: 2), page)",
+  "let f = s.show", "s.show?(1, page, gone: a, crashed: b)", "s.show!(1, page, gone: a, crashed: b)", "[s.show].forEach { _ = $0 }", "(s.show)(1, page)",
   "s.show(f(1),\n        page, gone: a)", "s.show(\n        f(1),\n        page,\n        gone: a)", "s.show(f(\n        1), page)",
 ];
 
@@ -79,14 +80,14 @@ const MUTATIONS: Mutation[] = [
     plant("a system function or member off the list", NAV, l)),
   ...[
     'w.load(URLRequest(url: URL(string: "https://other.test")!))', "w.load(asked)", "load(asked)", "let r = URLRequest(url: u)", "let a = UIApplication\n        .shared", "a.open(link)",
-    'PhonePairingPorts(cache: nil).openPage("https://other.test")', "ports.openPage(page)", "let f = ports.openPage", "let s = SceneRoomSurface(scenes: a)", "s.show(1, page, gone: a, crashed: b)", ...SHOWN, "s.show(1, page) { } crashed: { }", "let l = WebPageLoader(w)",
+    'PhonePairingPorts(cache: c).openPage("https://other.test")', "ports.openPage(page)", "let f = ports.openPage", "let s = SceneRoomSurface(scenes: a)", "s.show(1, page, gone: a, crashed: b)", ...SHOWN, "s.show(1, page) { } crashed: { }", "let l = WebPageLoader(w)",
     "d.webView(w, decidePolicyFor: a) { _ in }",
     'let t = HttpsBackendTransport(buildOrigin: "https://other.test", allowLoopbackHttp: false) { _ in }', "let t = ShellViewController.backendTransport",
     // Issue #1144: the rider's socket, and the shell's function that makes one.
     'let s = RiderSocket(buildOrigin: "https://other.test", allowLoopbackHttp: false)', "let make = RiderSocket.self", "let t = ShellViewController.riderTransport", "let t = ShellViewController.riderTransport(origin: a, debug: b, calls: c)",
   ].map((l) => plant("an address off its list", FAKES, l)),
   ...["ports.openPage(page)", "let f = ports.openPage", "s.show(1, page, gone: a, crashed: b)", ...SHOWN].map((l) => plant("an address off its list", NAV, l)),
-  ["an address off its list", at("ios/App/App/ExternalDisplay.swift"), "            page,\n            gone:", "            other,\n            gone:", false],
+  ["an address off its list", at("ios/App/App/ExternalDisplay.swift"), "surface.show(display, page,", "surface.show(display, other,", false],
   ["an address off its list", FAKES[0], "standIns: [FakeHttp.self]", "standIns: []", false],
   ["an address off its list", at("ios/App/AppTests/DisplayTests.swift"), "NavigationPolicy.appOrigin + ExternalDisplayPolicy.idlePage", '"https://other.test"', false],
 ];

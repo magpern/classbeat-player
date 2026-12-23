@@ -1,0 +1,61 @@
+// The phone's copy of one account's classes, in native storage the web view cannot reach (issue #1133):
+// the Swift twin of Android's ClassCache.kt. It belongs to one account id (PairingRecord.accountId) at a
+// time: `claim` says whose, and every write names the account it is for and is refused when the cache is
+// another's. Each write is whole or not made, and throws if it could not be. Pure: no import at all.
+protocol ClassCache: AnyObject {
+    /// Makes the cache `account`'s. Called with the current pairing's account id before anything is
+    /// read, served or synced. A cache of another account, or of none on record, is wiped first; true
+    /// when it was. Throws when that could not be done: nothing may be read then.
+    func claim(_ account: String) throws -> Bool
+
+    /// The last place synced to; 0 for none.
+    func cursor() throws -> Int
+
+    /// Every class held, by id, with the content hash of its stored document.
+    func held() throws -> [String: String]
+
+    /// The stored document, as canonical JSON, only when it is still one; else nil.
+    func document(_ id: String) throws -> [UInt8]?
+
+    func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws
+
+    func drop(_ account: String, _ id: String) throws
+
+    /// The ids whose newer version could not be loaded and is not yet replaced or removed. Only ids:
+    /// nothing of the rejected document is kept (docs/design/class-list.md, "What each client keeps").
+    func skipped() throws -> Set<String>
+
+    /// Stores the cursor and the skipped ids in one write, so a restart never has one without the other.
+    func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws
+
+    /// Deletes every class, the cursor, the skipped ids and the account they belonged to.
+    func clear() throws
+}
+
+/// Why the cache did not do as asked. Nothing was written, and no text of it holds an id.
+enum ClassCacheError: Error {
+    /// A write named an account the cache is not claimed for.
+    case notThisAccount
+    /// Something is there and could not be read (a locked phone), so nothing is decided about it.
+    case unreadable
+    /// Files that had to go are still there.
+    case notCleared
+    /// An id, a cursor or a document that is not one.
+    case notValid
+    /// This launch has no cache: its folder could not be kept out of backup.
+    case closed
+}
+
+/// The cache of a launch whose folder could not be kept out of backup. That launch holds no pairing
+/// (ClassCacheFolder.launch), so nothing asks; if anything did, nothing would be served or stored.
+final class ClosedClassCache: ClassCache {
+    func claim(_ account: String) throws -> Bool { throw ClassCacheError.closed }
+    func cursor() throws -> Int { throw ClassCacheError.closed }
+    func held() throws -> [String: String] { throw ClassCacheError.closed }
+    func document(_ id: String) throws -> [UInt8]? { throw ClassCacheError.closed }
+    func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws { throw ClassCacheError.closed }
+    func drop(_ account: String, _ id: String) throws { throw ClassCacheError.closed }
+    func skipped() throws -> Set<String> { throw ClassCacheError.closed }
+    func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws { throw ClassCacheError.closed }
+    func clear() throws { throw ClassCacheError.closed }
+}

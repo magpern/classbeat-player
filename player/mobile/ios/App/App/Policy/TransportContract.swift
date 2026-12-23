@@ -7,9 +7,10 @@
 // reads at most the request's body cap, never throws and never logs: every failure is
 // `.unreachable`. It answers on the main thread, later, never from inside `call`.
 //
-// The real one is HttpsBackendTransport (BackendTransport.swift, issue #1143), the only Swift file the
-// network guard lets call the backend (owner, 2026-12-22); a build with no backend address wires
-// OfflineTransport, and most tests a fake backend.
+// The real one is HttpsBackendTransport (BackendTransport.swift, issue #1143), the only Swift file that
+// makes these calls. The network guard lets one more use the network, RiderSocket.swift, for rider mode's
+// connection alone (owner, 2026-12-22). A build with no backend address wires OfflineTransport, and most
+// tests a fake backend.
 
 protocol BackendTransport: AnyObject {
     func call(_ request: BackendRequest, answer: @escaping (HttpAnswer) -> Void)

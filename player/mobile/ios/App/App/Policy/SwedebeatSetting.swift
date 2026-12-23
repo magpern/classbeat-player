@@ -6,3 +6,9 @@
 enum SwedebeatSetting {
     static let swedebeatEnabled = false
 }
+
+/// That service's name as a class's music source (schema/class-format), here so that no other file holds
+/// it: the class list names it on a row, and the page then marks the class as not available.
+enum MarkedSource {
+    static let name = "swedebeat"
+}

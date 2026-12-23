@@ -28,7 +28,7 @@ final class BackendPairingTests: XCTestCase {
                 guard let bearer = bearer else { return Self.json(401, ["error": "token_unknown"]) }
                 if expired.contains(bearer) { return Self.json(401, ["error": "token_expired"]) }
                 if gone.contains(bearer) { return Self.json(401, ["error": "token_revoked"]) }
-                if r.method == "GET" { return Self.json(200, ["device": ["name": "Phone"]]) }
+                if r.method == "GET" { return Self.json(200, FakeBackend.deviceBody()) }
                 gone.insert(bearer)
                 return FakeHttp.Reply(status: 204)
             default: return Self.json(404, [:])

@@ -59,8 +59,9 @@ protocol RiderPipeEvents: AnyObject {
 
 /// One live link on its pipe. Its events hear of its end once, and nothing after `close`.
 final class LiveLink: RiderLink, RiderPipeEvents {
-    /// While the instructor is in, a state comes at least every 2 s: a link that brings nothing for
-    /// this long is lost, though nothing said so (docs/design/rider.md, as the web page has it).
+    /// While the instructor is in, a state comes at least every 2 s (ADR 0007 section 8): a link that
+    /// brings nothing for this long is lost, though nothing said so, as on the web page
+    /// (web/src/rider/app.ts).
     static let quietMs = 10_000
     /// How long a link that cannot be read any more waits for its close code.
     static let codeWaitMs = 1000

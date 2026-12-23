@@ -22,7 +22,7 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     private func storedToken(_ keychain: FakeKeychain) {
-        let text = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil).text()!
+        let text = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil, accountId: Accounts.a).text()!
         keychain.items = [KeychainSecretStore.account: Data(text.utf8)]
     }
 

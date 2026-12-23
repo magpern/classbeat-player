@@ -8,11 +8,34 @@
 
 /* Begin PBXBuildFile section */
 		EDC5ABEE8AEC8BE3F20B45C4 /* RiderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5EE1D2D0D81653666F92DE3 /* RiderBridge.swift */; };
+		A5D1133A0000000000000005 /* PageAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000005 /* PageAnswers.swift */; };
+		A5D1133A0000000000000004 /* InstructorIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000004 /* InstructorIntents.swift */; };
+		A5D1133A0000000000000003 /* InstructorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000003 /* InstructorBridge.swift */; };
+		A5D1133A0000000000000002 /* FileClassCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000002 /* FileClassCache.swift */; };
+		A5D1133A0000000000000001 /* ClassSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000001 /* ClassSync.swift */; };
 		D7D3889D4B37F28CD2EC57CC /* RiderSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1880BCC71FC9CAE368E24AC /* RiderSession.swift */; };
 		4A0E79B43C5E4498124D5286 /* RiderTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F08EBDF024BE5F1E21F3695 /* RiderTransport.swift */; };
 		A5D1144A0000000000000001 /* LiveRiderTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1144B0000000000000001 /* LiveRiderTransport.swift */; };
 		C70A4EEDF7592573AB0A982E /* RiderWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C3B91A06E78CB7C3DFBFCE5 /* RiderWire.swift */; };
+		A5D1133A000000000000000B /* StrictJson.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000B /* StrictJson.swift */; };
+		A5D1133A000000000000000A /* Sha256.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000A /* Sha256.swift */; };
+		A5D1133A0000000000000009 /* ClassRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000009 /* ClassRows.swift */; };
+		A5D1133A0000000000000008 /* ClassCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000008 /* ClassCache.swift */; };
+		A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000007 /* ClassAnswers.swift */; };
+		A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000006 /* CanonicalJson.swift */; };
 		792C9E0535CAA2A34EF85022 /* RiderExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CAF1361EAC0062CD0EEA892 /* RiderExamples.swift */; };
+		A5D1133A0000000000000017 /* ScreenGoneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000017 /* ScreenGoneTests.swift */; };
+		A5D1133A0000000000000016 /* PairedAgainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000016 /* PairedAgainTests.swift */; };
+		A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000015 /* InstructorIntentsTests.swift */; };
+		A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000014 /* IncompleteListTests.swift */; };
+		A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000013 /* FileClassCacheTests.swift */; };
+		A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000012 /* ClassSyncTests.swift */; };
+		A5D1133A0000000000000011 /* ClassFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000011 /* ClassFakes.swift */; };
+		A5D1133A0000000000000010 /* ClassExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000010 /* ClassExamples.swift */; };
+		A5D1133A000000000000000F /* ClassAnswersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000F /* ClassAnswersTests.swift */; };
+		A5D1133A000000000000000E /* CanonicalJsonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000E /* CanonicalJsonTests.swift */; };
+		A5D1133A000000000000000D /* AccountIdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000D /* AccountIdTests.swift */; };
+		A5D1133A000000000000000C /* AccountChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000C /* AccountChangeTests.swift */; };
 		27F2231A3D02CD8F4313A51A /* RiderFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043ED2656C1B7FED0C0F7B01 /* RiderFakes.swift */; };
 		F88333F97C6E94528AD930E5 /* RiderSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A06FEDF5C9C53843366FB21 /* RiderSessionTests.swift */; };
 		F04EDEE8180B7D7B93248D49 /* PairingAnswersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */; };
@@ -129,11 +152,34 @@
 
 /* Begin PBXFileReference section */
 		A5EE1D2D0D81653666F92DE3 /* RiderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderBridge.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000005 /* PageAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageAnswers.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000004 /* InstructorIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstructorIntents.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000003 /* InstructorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstructorBridge.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000002 /* FileClassCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileClassCache.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000001 /* ClassSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassSync.swift; sourceTree = "<group>"; };
 		A1880BCC71FC9CAE368E24AC /* RiderSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderSession.swift; sourceTree = "<group>"; };
 		7F08EBDF024BE5F1E21F3695 /* RiderTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderTransport.swift; sourceTree = "<group>"; };
 		A5D1144B0000000000000001 /* LiveRiderTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRiderTransport.swift; sourceTree = "<group>"; };
 		9C3B91A06E78CB7C3DFBFCE5 /* RiderWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderWire.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000B /* StrictJson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrictJson.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000A /* Sha256.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sha256.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000009 /* ClassRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassRows.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000008 /* ClassCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCache.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000007 /* ClassAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassAnswers.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000006 /* CanonicalJson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalJson.swift; sourceTree = "<group>"; };
 		9CAF1361EAC0062CD0EEA892 /* RiderExamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderExamples.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000017 /* ScreenGoneTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenGoneTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000016 /* PairedAgainTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PairedAgainTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000015 /* InstructorIntentsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstructorIntentsTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000014 /* IncompleteListTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncompleteListTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000013 /* FileClassCacheTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileClassCacheTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000012 /* ClassSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassSyncTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000011 /* ClassFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassFakes.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000010 /* ClassExamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassExamples.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000F /* ClassAnswersTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassAnswersTests.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000E /* CanonicalJsonTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CanonicalJsonTests.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000D /* AccountIdTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountIdTests.swift; sourceTree = "<group>"; };
+		A5D1133B000000000000000C /* AccountChangeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountChangeTests.swift; sourceTree = "<group>"; };
 		043ED2656C1B7FED0C0F7B01 /* RiderFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderFakes.swift; sourceTree = "<group>"; };
 		1A06FEDF5C9C53843366FB21 /* RiderSessionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderSessionTests.swift; sourceTree = "<group>"; };
 		26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingAnswersTests.swift; sourceTree = "<group>"; };
@@ -294,6 +340,11 @@
 			isa = PBXGroup;
 			children = (
 				A5EE1D2D0D81653666F92DE3 /* RiderBridge.swift */,
+				A5D1133B0000000000000005 /* PageAnswers.swift */,
+				A5D1133B0000000000000004 /* InstructorIntents.swift */,
+				A5D1133B0000000000000003 /* InstructorBridge.swift */,
+				A5D1133B0000000000000002 /* FileClassCache.swift */,
+				A5D1133B0000000000000001 /* ClassSync.swift */,
 				53B3D9EFAC1213D3C0DA23C3 /* PhonePairingPorts.swift */,
 				067BF634EFDAF8D83814E431 /* ClassCacheFolder.swift */,
 				A5D1143B0000000000000001 /* BackendTransport.swift */,
@@ -345,6 +396,18 @@
 			isa = PBXGroup;
 			children = (
 				9CAF1361EAC0062CD0EEA892 /* RiderExamples.swift */,
+				A5D1133B0000000000000017 /* ScreenGoneTests.swift */,
+				A5D1133B0000000000000016 /* PairedAgainTests.swift */,
+				A5D1133B0000000000000015 /* InstructorIntentsTests.swift */,
+				A5D1133B0000000000000014 /* IncompleteListTests.swift */,
+				A5D1133B0000000000000013 /* FileClassCacheTests.swift */,
+				A5D1133B0000000000000012 /* ClassSyncTests.swift */,
+				A5D1133B0000000000000011 /* ClassFakes.swift */,
+				A5D1133B0000000000000010 /* ClassExamples.swift */,
+				A5D1133B000000000000000F /* ClassAnswersTests.swift */,
+				A5D1133B000000000000000E /* CanonicalJsonTests.swift */,
+				A5D1133B000000000000000D /* AccountIdTests.swift */,
+				A5D1133B000000000000000C /* AccountChangeTests.swift */,
 				043ED2656C1B7FED0C0F7B01 /* RiderFakes.swift */,
 				1A06FEDF5C9C53843366FB21 /* RiderSessionTests.swift */,
 				26D356AF2FE812C6D146EC85 /* PairingAnswersTests.swift */,
@@ -402,6 +465,12 @@
 				7F08EBDF024BE5F1E21F3695 /* RiderTransport.swift */,
 				A5D1144B0000000000000001 /* LiveRiderTransport.swift */,
 				9C3B91A06E78CB7C3DFBFCE5 /* RiderWire.swift */,
+				A5D1133B000000000000000B /* StrictJson.swift */,
+				A5D1133B000000000000000A /* Sha256.swift */,
+				A5D1133B0000000000000009 /* ClassRows.swift */,
+				A5D1133B0000000000000008 /* ClassCache.swift */,
+				A5D1133B0000000000000007 /* ClassAnswers.swift */,
+				A5D1133B0000000000000006 /* CanonicalJson.swift */,
 				197A8BE9EB00002751D22CF7 /* PairingStates.swift */,
 				5865A9954F535567D99C95F9 /* PairingTokenAnswers.swift */,
 				B219DD865082449FF315D876 /* PairingReplies.swift */,
@@ -609,6 +678,18 @@
 			buildActionMask = 2147483647;
 			files = (
 				792C9E0535CAA2A34EF85022 /* RiderExamples.swift in Sources */,
+				A5D1133A0000000000000017 /* ScreenGoneTests.swift in Sources */,
+				A5D1133A0000000000000016 /* PairedAgainTests.swift in Sources */,
+				A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */,
+				A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */,
+				A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */,
+				A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */,
+				A5D1133A0000000000000011 /* ClassFakes.swift in Sources */,
+				A5D1133A0000000000000010 /* ClassExamples.swift in Sources */,
+				A5D1133A000000000000000F /* ClassAnswersTests.swift in Sources */,
+				A5D1133A000000000000000E /* CanonicalJsonTests.swift in Sources */,
+				A5D1133A000000000000000D /* AccountIdTests.swift in Sources */,
+				A5D1133A000000000000000C /* AccountChangeTests.swift in Sources */,
 				27F2231A3D02CD8F4313A51A /* RiderFakes.swift in Sources */,
 				F88333F97C6E94528AD930E5 /* RiderSessionTests.swift in Sources */,
 				449D2BF37C0664B61664029D /* AnswerPolicyTests.swift in Sources */,
@@ -652,10 +733,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				EDC5ABEE8AEC8BE3F20B45C4 /* RiderBridge.swift in Sources */,
+				A5D1133A0000000000000005 /* PageAnswers.swift in Sources */,
+				A5D1133A0000000000000004 /* InstructorIntents.swift in Sources */,
+				A5D1133A0000000000000003 /* InstructorBridge.swift in Sources */,
+				A5D1133A0000000000000002 /* FileClassCache.swift in Sources */,
+				A5D1133A0000000000000001 /* ClassSync.swift in Sources */,
 				D7D3889D4B37F28CD2EC57CC /* RiderSession.swift in Sources */,
 				4A0E79B43C5E4498124D5286 /* RiderTransport.swift in Sources */,
 				A5D1144A0000000000000001 /* LiveRiderTransport.swift in Sources */,
 				C70A4EEDF7592573AB0A982E /* RiderWire.swift in Sources */,
+				A5D1133A000000000000000B /* StrictJson.swift in Sources */,
+				A5D1133A000000000000000A /* Sha256.swift in Sources */,
+				A5D1133A0000000000000009 /* ClassRows.swift in Sources */,
+				A5D1133A0000000000000008 /* ClassCache.swift in Sources */,
+				A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */,
+				A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */,
 				83678B1599EDFC85EBF20A22 /* AlertScreens.swift in Sources */,
 				335C4E49EBE76B14595BF6E0 /* AppDelegate.swift in Sources */,
 				C72D5498DC7BA292492CA65E /* BridgeFilter.swift in Sources */,

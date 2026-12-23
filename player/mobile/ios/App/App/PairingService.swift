@@ -53,6 +53,9 @@ final class PairingService {
     private var wakes = 0
     private var inFront = true
 
+    /// The screen that made this is gone (`close`).
+    private var closed = false
+
     init(origin: String?, allowLoopbackHttp: Bool, version: String, transport: BackendTransport, store: SecretStore, ports: PairingPorts) {
         self.origin = origin
         self.allowLoopbackHttp = allowLoopbackHttp
@@ -114,6 +117,22 @@ final class PairingService {
         dispatch(.checked(attempt: p.attempt, answer: refusal == .gone ? .gone : .expired))
     }
 
+    /// `GET /api/player/device` was answered for the pairing with `token`: a sync asks it to learn the
+    /// account. An answer about any other pairing changes nothing.
+    func checked(_ token: String, _ answer: PairingProtocol.Device) {
+        guard case let .paired(p) = state, p.record.token == token else { return }
+        dispatch(.checked(attempt: p.attempt, answer: answer))
+    }
+
+    /// The screen that made this is gone, and the next one reads the store itself. From here no answer
+    /// changes, stores or deletes anything, no pairing is held, and a token that still arrives is given
+    /// back. Not an unpair: the store and the classes stay.
+    func close() {
+        closed = true
+        changed = {}
+        forgotten = {}
+    }
+
     /// Whether a pairing is held, expired or not: instructor mode may open.
     var paired: Bool {
         if case .paired = state { return true }
@@ -122,8 +141,26 @@ final class PairingService {
 
     /// The record to call the backend with: paired, not expired, and for the build's backend.
     func credential() -> PairingRecord? {
-        guard case let .paired(p) = state, !p.expired, p.record.origin == origin else { return nil }
+        guard !closed, case let .paired(p) = state, !p.expired, p.record.origin == origin else { return nil }
         return p.record
+    }
+
+    /// The pairing whose account's classes may be shown: the one held, expired or not, also while a
+    /// "pair again" from it runs. Nil when none is held, so nothing cached is shown.
+    var holder: PairingRecord? { heldNow?.record }
+
+    /// Tells the pairing of `holder` from any other this service held, also one of the same account; nil
+    /// when none is held. A number that says nothing of the pairing.
+    var holding: Int? { heldNow?.since }
+
+    private var heldNow: PairingMachine.Paired? {
+        if closed { return nil }
+        switch state {
+        case let .paired(p): return p
+        case let .waiting(w): return w.back
+        case let .starting(_, _, back): return back
+        case .unpaired: return nil
+        }
     }
 
     /// Every secret this phone holds now, for the answer guard: the tokens (one kept in `back`)
@@ -148,6 +185,12 @@ final class PairingService {
 
     /// Events queue: an effect that answers at once (the store) never re-enters the machine.
     private func dispatch(_ event: PairingMachine.Event) {
+        if closed {
+            if case let .polled(_, origin, .ok(token, email, accountId)) = event {
+                run(.revoke(PairingRecord(origin: origin, token: token, email: email, accountId: accountId)))
+            }
+            return
+        }
         queue.append(event)
         if running { return }
         running = true
@@ -175,8 +218,9 @@ final class PairingService {
                 self.dispatch(.pollDue(attempt: attempt))
             }
         case let .pollCall(attempt, origin, deviceCode):
-            transport.call(Calls.pairingToken(origin, deviceCode)) { [weak self] answer in
-                self?.dispatch(.polled(attempt: attempt, origin: origin, answer: PairingProtocol.parsePoll(answer)))
+            // Held until it is answered: a token that comes after the screen has gone is given back.
+            transport.call(Calls.pairingToken(origin, deviceCode)) { answer in
+                self.dispatch(.polled(attempt: attempt, origin: origin, answer: PairingProtocol.parsePoll(answer)))
             }
         case let .save(attempt, record):
             let ok = record.text().map { store.save($0) } ?? false
@@ -185,6 +229,9 @@ final class PairingService {
             transport.call(Calls.device(record.origin, record.token)) { [weak self] answer in
                 self?.dispatch(.checked(attempt: attempt, answer: PairingProtocol.parseDevice(answer)))
             }
+        // Not kept is no failure here (Effect.keep), and the answer needs no event.
+        case let .keep(record): _ = record.text().map { store.save($0) }
+        case .forgetCache: ports.forgetCache()
         case .forget:
             store.delete()
             ports.forgetCache()

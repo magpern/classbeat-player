@@ -96,6 +96,7 @@ final class ModeControllerTests: XCTestCase {
     private var rig: PairingRig!
     private var pairingScreens: FakePairingScreens!
     private var riderLive: FakeRiderTransport!
+    private var cache: MemoryCache!
 
     override func setUp() {
         super.setUp()
@@ -112,6 +113,7 @@ final class ModeControllerTests: XCTestCase {
         rig = PairingRig()
         pairingScreens = FakePairingScreens()
         riderLive = FakeRiderTransport()
+        cache = MemoryCache()
         controller = ModeController(
             lock: lock,
             screens: screens,
@@ -120,6 +122,7 @@ final class ModeControllerTests: XCTestCase {
             awake: KeepAwake(flag),
             display: ExternalDisplay(source: displays, surface: surface),
             rider: RiderSession(transport: riderLive),
+            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend),
             secrets: { [unowned self] in self.tokens },
             stop: { [unowned self] failed in self.stops.append(failed) }
         )
@@ -334,16 +337,16 @@ final class ModeControllerTests: XCTestCase {
         XCTAssertEqual(RiderFixtures.object(link.sent[0])?["token"] as? String, RiderFixtures.token)
         XCTAssertEqual(call(.rider, "receive").answers.first?["kind"] as? String, "opened")
         // The controller's last check holds the rider token too, whoever builds the answer.
-        XCTAssertFalse(controller.mayAnswer(["x": RiderFixtures.token]))
-        XCTAssertFalse(controller.mayAnswer(["x": String(RiderFixtures.token.dropFirst(10))]))
-        XCTAssertTrue(controller.mayAnswer(["kind": "opened"]))
+        XCTAssertFalse(controller.answers.mayAnswer(["x": RiderFixtures.token]))
+        XCTAssertFalse(controller.answers.mayAnswer(["x": String(RiderFixtures.token.dropFirst(10))]))
+        XCTAssertTrue(controller.answers.mayAnswer(["kind": "opened"]))
         let waiting = call(.rider, "receive")
         let status = RiderExamples.text("host-status/connected.json")
         link.events.text(status)
         XCTAssertEqual(waiting.answers.first?["text"] as? String, status)
         XCTAssertEqual(call(.rider, "leave").result, "left")
         XCTAssertTrue(link.closed)
-        XCTAssertTrue(controller.mayAnswer(["x": RiderFixtures.token]), "the token went with the session")
+        XCTAssertTrue(controller.answers.mayAnswer(["x": RiderFixtures.token]), "the token went with the session")
     }
 
     func testAnEventAfterRiderModeClosedIsRefusedNotSentToTheNextPage() {
@@ -608,5 +611,46 @@ final class ModeControllerTests: XCTestCase {
         enterInstructor()
         controller.shown("/room.html")
         XCTAssertEqual(surface.log, [])
+    }
+
+    // The instructor's classes (issue #1133).
+
+    /// Paired, in instructor mode, with a backend that has one class.
+    private func enterWithOneClass() {
+        rig.pair()
+        let doc = FakeClasses.doc("Alpha")
+        rig.backend.route = { r in
+            if let after = FakeClasses.after(r) { return after == 0 ? FakeClasses.page(4, false, FakeClasses.change(FakeClasses.id(1), 2, doc)) : FakeClasses.page(after, false) }
+            return FakeClasses.answer(FakeClasses.id(1), doc)
+        }
+        enterInstructor()
+    }
+
+    func testInstructorModeSyncsListsAndOpensAClass() {
+        enterWithOneClass()
+        XCTAssertEqual(FakeClasses.status(call(.instructor, "listClasses").answers.first), "syncing")
+        let sync = call(.instructor, "syncNow")
+        XCTAssertEqual(sync.answers.count, 0)
+        rig.backend.flush()
+        XCTAssertEqual(FakeClasses.status(sync.answers.first), "synced")
+        XCTAssertEqual(FakeClasses.titles(sync.answers.first), ["Alpha"])
+        XCTAssertEqual(FakeClasses.titles(call(.instructor, "listClasses").answers.first), ["Alpha"])
+        XCTAssertNotNil(FakeClasses.document(call(.instructor, "getClass", ["id": FakeClasses.id(1)]).answers.first))
+        XCTAssertTrue(call(.instructor, "getClass", ["id": "x"]).refusedOnly)
+        for name in ["listClasses", "syncNow"] { XCTAssertTrue(call(.rider, name).refusedOnly, name) }
+    }
+
+    /// The page that asked is gone: its call is refused. The sync itself goes on, as on Android.
+    func testASyncAnsweredAfterInstructorModeClosedTellsThatPageNothing() {
+        enterWithOneClass()
+        let sync = call(.instructor, "syncNow")
+        _ = call(.instructor, "askRiderMode")
+        screens.toRider?()
+        controller.shown(PageOpener.blank)
+        controller.shown("/rider.html")
+        XCTAssertEqual(controller.current, .rider)
+        rig.backend.flush()
+        XCTAssertTrue(sync.refusedOnly)
+        XCTAssertEqual(cache.docs.count, 1)
     }
 }

@@ -104,13 +104,10 @@ final class ExternalDisplay {
         shownOn = display
         shownPage = page
         generation += 1
-        let show = generation
-        surface.show(
-            display,
-            page,
-            gone: { [weak self] in if let self = self, show == self.generation { self.lost() } },
-            crashed: { [weak self] in if let self = self, show == self.generation { self.crashed() } }
-        )
+        let turn = generation
+        let gone = { [weak self] in if let self = self, turn == self.generation { self.lost() } }
+        let dead = { [weak self] in if let self = self, turn == self.generation { self.crashed() } }
+        surface.show(display, page, gone: gone, crashed: dead)
     }
 
     /// The system took it down: not shown; the next display or page event decides again.

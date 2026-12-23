@@ -19,9 +19,6 @@ final class RiderBridge {
     /// Whether a rider is joined.
     var joined: Bool { session.joined }
 
-    /// The token, while one is held: no answer may carry it.
-    var secrets: [String] { session.secrets }
-
     /// Told whenever `joined` may have changed.
     var changed: () -> Void {
         get { session.changed }

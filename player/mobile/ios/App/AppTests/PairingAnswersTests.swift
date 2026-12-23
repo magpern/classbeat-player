@@ -45,6 +45,7 @@ final class PairingAnswersTests: XCTestCase {
     }
 
     private var rig: PairingRig!
+    private var cache: MemoryCache!
     private var lock: Lock!
     private var screens: Screens!
     private var pairing: FakePairingScreens!
@@ -54,6 +55,7 @@ final class PairingAnswersTests: XCTestCase {
     override func setUp() {
         super.setUp()
         rig = PairingRig()
+        cache = MemoryCache()
         lock = Lock()
         screens = Screens()
         pairing = FakePairingScreens()
@@ -66,7 +68,8 @@ final class PairingAnswersTests: XCTestCase {
             pairing: rig.ui(pairing),
             awake: KeepAwake(FakeFlag()),
             display: ExternalDisplay(source: FakeDisplays(), surface: FakeSurface()),
-            rider: RiderSession(transport: FakeRiderTransport())
+            rider: RiderSession(transport: FakeRiderTransport()),
+            classes: InstructorIntents(pairing: rig.service, cache: cache, transport: rig.backend)
         ) { _ in
             XCTFail("a switch could not drop everything")
         }
@@ -184,12 +187,12 @@ final class PairingAnswersTests: XCTestCase {
     /// #926): the device code while it waits, the token once paired.
     func testAnAnswerHoldingTheTokenWouldBeRefused() {
         rig.toWaiting()
-        XCTAssertFalse(controller.mayAnswer(["way": Secrets.deviceCode()]))
-        XCTAssertTrue(controller.mayAnswer(["way": "lock"]))
+        XCTAssertFalse(controller.answers.mayAnswer(["way": Secrets.deviceCode()]))
+        XCTAssertTrue(controller.answers.mayAnswer(["way": "lock"]))
         rig.backend.ok(FakeBackend.tokenBody())
-        XCTAssertFalse(controller.mayAnswer(["way": Secrets.token()]))
-        XCTAssertFalse(controller.mayAnswer(["result": ["nested": "x" + Secrets.token() + "y"]]))
-        XCTAssertTrue(controller.mayAnswer(["way": "lock"]))
+        XCTAssertFalse(controller.answers.mayAnswer(["way": Secrets.token()]))
+        XCTAssertFalse(controller.answers.mayAnswer(["result": ["nested": "x" + Secrets.token() + "y"]]))
+        XCTAssertTrue(controller.answers.mayAnswer(["way": "lock"]))
     }
 
     /// Every answer to the page goes through `answer`, which refuses one holding the pairing's own
@@ -197,16 +200,16 @@ final class PairingAnswersTests: XCTestCase {
     func testTheAnswerPathRefusesThePairingsSecrets() {
         rig.toWaiting()
         let waiting = Call()
-        controller.answer(waiting, ["way": Secrets.deviceCode()])
+        controller.answers.answer(waiting, ["way": Secrets.deviceCode()])
         XCTAssertEqual(waiting.refusals, 1)
         XCTAssertTrue(waiting.answers.isEmpty)
         rig.backend.ok(FakeBackend.tokenBody())
         let paired = Call()
-        controller.answer(paired, ["result": ["nested": Secrets.token()]])
+        controller.answers.answer(paired, ["result": ["nested": Secrets.token()]])
         XCTAssertEqual(paired.refusals, 1)
         XCTAssertTrue(paired.answers.isEmpty)
         let plain = Call()
-        controller.answer(plain, ["way": "lock"])
+        controller.answers.answer(plain, ["way": "lock"])
         XCTAssertEqual(plain.refusals, 0)
         XCTAssertEqual(plain.answers.first?["way"] as? String, "lock")
     }
@@ -290,4 +293,25 @@ final class PairingAnswersTests: XCTestCase {
         try assertNoSecret()
     }
 
+
+    /// A class passes the same last check (issue #1133): one that holds the phone's own token is refused.
+    func testAClassThatHoldsTheTokenIsRefused() throws {
+        rig.pair()
+        let leaky = FakeClasses.doc("x" + Secrets.token() + "y"), plain = FakeClasses.doc("Alpha")
+        cache.account = Accounts.a
+        cache.hold(FakeClasses.id(1), leaky)
+        cache.hold(FakeClasses.id(2), plain)
+        try start()
+        call(.rider, "askInstructorMode")
+        lock.done?(true)
+        controller.shown(PageOpener.blank)
+        controller.shown("/instructor.html")
+        for (id, refusals) in [(FakeClasses.id(1), 1), (FakeClasses.id(2), 0)] {
+            let one = Call()
+            controller.handle(.instructor, "getClass", ["id": id], one)
+            XCTAssertEqual(one.refusals, refusals)
+            XCTAssertEqual(one.answers.count, 1 - refusals)
+        }
+        XCTAssertEqual(call(.instructor, "listClasses").refusals, 1)
+    }
 }
