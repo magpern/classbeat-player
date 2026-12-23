@@ -2,6 +2,7 @@ package org.classbeat.player.classes
 
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.backend.TooLong
 import org.classbeat.player.classes.ClassAnswers.FetchResult
 import org.classbeat.player.classes.ClassAnswers.ListResult
 import org.classbeat.player.classes.ClassAnswers.Refusal
@@ -44,6 +45,18 @@ class ClassAnswersTest {
         assertEquals(ListResult.Refused(Refusal.EXPIRED), ClassAnswers.parseChanges(FakeBackend.error(401, "token_expired"), 0))
         assertEquals(unexpected, ClassAnswers.parseChanges(FakeBackend.error(401, "other"), 0))
         assertEquals(ListResult.Resync, ClassAnswers.parseChanges(HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null), 7))
+    }
+
+    @Test
+    fun `a class over the limit is skipped, an answer with no body or none that is JSON is not, and a page is neither`() {
+        assertEquals(FetchResult.Unusable, ClassAnswers.parseClass(FakeBackend.ok(TooLong), id(1)))
+        for (body in listOf(null, "text", 1.0, emptyList<Any>())) {
+            assertEquals(FetchResult.Refused(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.ok(body), id(1)))
+        }
+        // Only of a class that was answered: a refusal stays one, however long.
+        assertEquals(FetchResult.Refused(Refusal.RETRY), ClassAnswers.parseClass(FakeBackend.status(503, TooLong), id(1)))
+        assertEquals(FetchResult.Refused(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.status(401, TooLong), id(1)))
+        for (body in listOf(null, TooLong)) assertEquals(unexpected, ClassAnswers.parseChanges(FakeBackend.ok(body), 0))
     }
 
     @Test

@@ -19,7 +19,8 @@ import org.classbeat.player.pairing.PairingRecord
  *
  * The cursor moves only after a page's classes are stored, so a sync cut short repeats work and
  * never skips a class. A resync (the backend no longer has the cursor's history) walks the whole
- * list from 0 and only then removes what it did not see.
+ * list from 0 and only then removes what it did not see. The cursor is past a class whose file is
+ * damaged, so each sync ends by asking for those again, by id (issue #1184).
  */
 class ClassSync(
     private val transport: BackendTransport,
@@ -164,20 +165,24 @@ class ClassSync(
                     // A resync that asks for a resync again is not an answer to trust.
                     ListResult.Resync -> if (seen == null) page(record, 0, HashSet()) else finish(Outcome.UNEXPECTED)
                     is ListResult.Refused -> refuse(r.why)
-                    is ListResult.Page -> apply(record, r, r.changes.iterator(), cache.held(), seen)
+                    is ListResult.Page -> apply(record, r, r.changes.iterator(), cache.held().toMutableMap(), seen)
                 }
             }
         }
     }
 
-    /** Applies a page's changes one by one, fetching each class whose hash changed. */
-    private fun apply(record: PairingRecord, page: ListResult.Page, rest: Iterator<ClassAnswers.Change>, held: Map<String, String>, seen: MutableSet<String>?) {
+    /**
+     * Applies a page's changes one by one, fetching each class whose hash changed. [held] is what was held
+     * when the page came, less what the page removed or fetched.
+     */
+    private fun apply(record: PairingRecord, page: ListResult.Page, rest: Iterator<ClassAnswers.Change>, held: MutableMap<String, String?>, seen: MutableSet<String>?) {
         while (rest.hasNext()) {
             val c = rest.next()
             if (c.removed) {
                 seen?.remove(c.id)
                 cache.remove(record.account(), c.id)
                 skipped.remove(c.id)
+                held.remove(c.id)
                 continue
             }
             seen?.add(c.id)
@@ -186,6 +191,7 @@ class ClassSync(
                 skipped.remove(c.id)
                 continue
             }
+            held.remove(c.id)
             return fetch(record, c.id) { apply(record, page, rest, held, seen) }
         }
         when {
@@ -197,12 +203,34 @@ class ClassSync(
                 cache.held().keys.filter { it !in seen }.forEach { cache.remove(record.account(), it) }
                 // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
                 skipped.retainAll(seen)
-                cache.commit(record.account(), page.cursor, skipped)
-                finish(Outcome.UP_TO_DATE)
+                held.keys.retainAll(seen)
+                settle(record, page.cursor, held)
             }
-            else -> {
-                cache.commit(record.account(), page.cursor, skipped)
-                finish(Outcome.UP_TO_DATE)
+            else -> settle(record, page.cursor, held)
+        }
+    }
+
+    /** The last page is applied: its cursor is stored, then what is damaged in [held] is fetched again. */
+    private fun settle(record: PairingRecord, cursor: Long, held: Map<String, String?>) {
+        cache.commit(record.account(), cursor, skipped)
+        mend(record, cursor, held.filterValues { it == null }.keys.iterator())
+    }
+
+    /**
+     * Fetches the damaged classes again, one by one. The damaged file is replaced or removed last, after
+     * the marker is stored: stopped anywhere, the class still counts as missing and is asked for again.
+     */
+    private fun mend(record: PairingRecord, cursor: Long, damaged: Iterator<String>) {
+        if (!damaged.hasNext()) return finish(Outcome.UP_TO_DATE)
+        val id = damaged.next()
+        transport.send(Calls.classDocument(record.origin, record.token, id)) { answer ->
+            guarded(record) {
+                val r = ClassAnswers.parseClass(answer, id)
+                if (r is FetchResult.Refused) return@guarded refuse(r.why)
+                if (r == FetchResult.Unusable) skipped.add(id) else skipped.remove(id)
+                cache.commit(record.account(), cursor, skipped)
+                if (r is FetchResult.Class) cache.put(record.account(), id, r.hash, r.text) else cache.remove(record.account(), id)
+                mend(record, cursor, damaged)
             }
         }
     }

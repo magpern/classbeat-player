@@ -55,16 +55,27 @@ final class FileClassCacheTests: XCTestCase {
         XCTAssertEqual(try c.held(), [:])
     }
 
-    func testAChangedOrStrayFileIsDeletedNeverRead() throws {
-        let c = try claimed()
-        try c.put(mine, F.id(1), digest, text)
+    /// A damaged file is never read, and stays as the mark until its class is stored anew or removed.
+    func testADamagedFileIsKeptAsTheMarkAndAStrayOneIsDeleted() throws {
         let stray = base.folder.url.appendingPathComponent("documents").appendingPathComponent("stray.txt")
-        try base.plant(base.file(F.id(1)), Array("{ \"class\": 1 }".utf8))
-        try base.plant(stray, [1])
-        XCTAssertNil(try c.document(F.id(1)))
-        XCTAssertFalse(base.holds(F.id(1)))
-        XCTAssertEqual(try c.held(), [:])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stray.path))
+        for bytes in [Array("{ \"class\": 1 }".utf8), [], [0, 0, 0, 0], Array(text.prefix(30))] {
+            let c = try claimed()
+            try c.put(mine, F.id(1), digest, text)
+            try c.put(mine, F.id(2), digest, text)
+            try base.plant(base.file(F.id(1)), bytes)
+            try base.plant(stray, [1])
+            for again in [c, fresh()] {
+                XCTAssertNil(try again.document(F.id(1)))
+                XCTAssertEqual(try again.held(), [F.id(1): nil, F.id(2): digest])
+            }
+            XCTAssertTrue(base.holds(F.id(1)))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: stray.path))
+            try c.put(mine, F.id(1), digest, text)
+            XCTAssertEqual(try c.held(), [F.id(1): digest, F.id(2): digest])
+            try base.plant(base.file(F.id(1)), bytes)
+            try c.drop(mine, F.id(1))
+            XCTAssertEqual(try c.held(), [F.id(2): digest])
+        }
     }
 
     func testClearDeletesEveryClassTheCursorAndTheAccount() throws {

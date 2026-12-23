@@ -39,8 +39,8 @@ class AndroidPairingPorts(private val activity: Activity, private val cache: Cla
         try {
             cache.clear()
         } catch (e: Exception) {
-            // Nothing is shown without a pairing, and what is left is still bound to its account:
-            // another account's pairing wipes it before anything is read (ClassCache.bind).
+            // Nothing is shown without a pairing, and what is left is nobody's: the next pairing, of the
+            // same account too, finishes the wipe before anything is read or synced (ClassCache.bind).
         }
     }
 }

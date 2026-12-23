@@ -56,16 +56,18 @@ class InstructorIntents(
      * `{classes: [{id, title, minutes, songs, notUpdated?}], status, incomplete?}`: every cached class
      * with the list's shape. The two optional keys are present only as true (a missing key means false,
      * for the parser iOS shares) and carry no id, title or count: `notUpdated` on a row whose newer
-     * version was rejected (an older copy is shown), `incomplete` when a rejected class has no row
-     * (docs/design/class-list.md, "A list that is incomplete").
+     * version was rejected (an older copy is shown), `incomplete` when a rejected class, or one whose saved
+     * file is damaged, has no row (docs/design/class-list.md, "A list that is incomplete").
      */
     fun listClasses(reply: Reply) {
         val rows: List<ClassRows.Row>
         val skipped: Set<String>
+        val damaged: Set<String>
         try {
             val mine = open()
-            val held = if (mine) cache.held().keys else emptySet()
-            rows = held.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+            val held = if (mine) cache.held() else emptyMap()
+            damaged = held.filterValues { it == null }.keys
+            rows = held.keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
             skipped = if (mine) cache.skipped() else emptySet()
         } catch (e: Exception) {
             return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
@@ -79,7 +81,7 @@ class InstructorIntents(
         }
         val shown = rows.map { it.id }.toSet()
         val reading = mapOf("classes" to list, "status" to status)
-        val incomplete = cues && skipped.any { it !in shown }
+        val incomplete = cues && (skipped + damaged).any { it !in shown }
         answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
     }
 

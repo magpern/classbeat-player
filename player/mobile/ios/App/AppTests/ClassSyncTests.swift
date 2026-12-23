@@ -95,6 +95,52 @@ final class ClassSyncTests: XCTestCase {
         XCTAssertEqual(cache.docs.count, 2)
     }
 
+    /// Damaged classes are fetched again after the last page, each once, by what the server says of them now.
+    func testDamagedClassesAreFetchedAgainEachOnce() {
+        cache.position = 9
+        cache.damaged = Set((1...7).map { F.id($0) })
+        cache.skippedIds = [F.id(1), F.id(2)]
+        serve(
+            [9: F.page(12, true, F.change(F.id(6), 11, b)), 12: F.page(14, false, F.change(F.id(4), 13, b), F.change(F.id(5), 14))],
+            [
+                F.id(1): F.answer(F.id(1), a), F.id(2): FakeBackend.error(404, "not_found"), F.id(3): FakeBackend.answered(TooLong()),
+                F.id(4): F.answer(F.id(4), b), F.id(6): F.answer(F.id(6), b), F.id(7): F.answer(F.id(7), a),
+            ]
+        )
+        XCTAssertEqual(outcome(), .upToDate)
+        XCTAssertEqual(sent.count, 8, "two pages and six classes")
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(4), F.id(6), F.id(7)])
+        XCTAssertEqual(cache.damaged, [])
+        XCTAssertEqual(cache.skippedIds, [F.id(3)], "over the limit now: a skipped class like any other")
+        XCTAssertEqual(cache.position, 14)
+    }
+
+    func testADamagedClassThatCouldNotBeFetchedStaysMarkedAndIsAskedForAgain() {
+        cache.position = 9
+        cache.damaged = [F.id(1)]
+        let pages = [9: F.page(12, false), 12: F.page(12, false)]
+        serve(pages, [F.id(1): .unreachable])
+        XCTAssertEqual(outcome(), .offline)
+        XCTAssertEqual(cache.position, 12, "what the page brought is kept")
+        serve(pages, [F.id(1): F.answer(F.id(1), a)])
+        cache.failsCommit = true
+        XCTAssertEqual(outcome(), .storage)
+        XCTAssertEqual(cache.damaged, [F.id(1)])
+        cache.failsCommit = false
+        XCTAssertEqual(outcome(), .upToDate)
+        XCTAssertEqual(cache.damaged, [])
+        XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a))
+    }
+
+    func testAResyncThatNoLongerListsADamagedClassRemovesItAndAsksForNothing() {
+        cache.position = 50
+        cache.damaged = [F.id(1)]
+        serve([50: F.resync, 0: F.page(6, false)])
+        XCTAssertEqual(outcome(), .upToDate)
+        XCTAssertEqual(cache.damaged, [])
+        XCTAssertEqual(sent.count, 2)
+    }
+
     /// As on Android: an answer with no body, or none that is JSON, says nothing of the class. The sync stops
     /// at it, skips nothing, and the next one asks for the same class again.
     func testAClassAnsweredWithNoBodyIsNotSkippedAndIsAskedForAgain() {

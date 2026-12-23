@@ -22,6 +22,16 @@ mkdir -p "$r/player"
 check "no packages: empty listing" "" "$(bash "$here/list-node-packages.sh" "$r")"
 mkpkg "$r/player/spikes/a" '{"name":"a"}'
 mkpkg "$r/player/scene/spike" '{"devDependencies":{"electron":"1"}}'
+# A fake electron package: its install.js writes the runtime, or fails when NOFETCH exists.
+mkdir -p "$r/player/scene/spike/node_modules/electron"
+echo '{"version":"1.0.0"}' >"$r/player/scene/spike/node_modules/electron/package.json"
+cat >"$r/player/scene/spike/node_modules/electron/install.js" <<'F'
+const fs = require("fs"), path = require("path");
+if (fs.existsSync("NOFETCH")) { console.error("Response code 504 for https://github.com/x/electron.zip"); process.exit(1); }
+fs.mkdirSync(path.join(__dirname, "dist"), { recursive: true });
+fs.writeFileSync(path.join(__dirname, "dist", "electron"), "");
+fs.writeFileSync(path.join(__dirname, "path.txt"), "electron");
+F
 mkpkg "$r/player/nolock" '{"name":"x"}' nolock
 mkpkg "$r/player/spikes/a/node_modules/dep" '{"name":"dep"}'
 expected="player/scene/spike electron
@@ -58,6 +68,23 @@ touch "$r/player/spikes/a/FAIL"
 if PATH="$bin:$PATH" bash "$here/run-node-packages.sh" "$r" >/dev/null 2>&1; then rc=0; else rc=$?; fi
 check "failing package fails the run" "1" "$rc"
 check "other packages still ran" "1" "$(grep -c 'npm test in spike' "$LOG")"
+
+# The two CI steps (#1182): `install` installs and fetches Electron and runs no test; a failed
+# Electron download fails it at once; `test` runs no `npm ci`.
+rm "$r/player/spikes/a/FAIL"
+: >"$LOG"
+PATH="$bin:$PATH" bash "$here/run-node-packages.sh" "$r" install >/dev/null
+check "install: npm ci per package, no npm test" "2 0" "$(grep -c '^npm ci' "$LOG") $(grep -c '^npm test' "$LOG" || true)"
+check "install: the Electron runtime is there" "yes" "$([ -f "$r/player/scene/spike/node_modules/electron/path.txt" ] && echo yes)"
+: >"$LOG"
+PATH="$bin:$PATH" bash "$here/run-node-packages.sh" "$r" test >/dev/null
+check "test: npm test per package, no npm ci" "2 0" "$(grep -c '^npm test' "$LOG") $(grep -c '^npm ci' "$LOG" || true)"
+rm -rf "$r/player/scene/spike/node_modules/electron/dist"
+touch "$r/player/scene/spike/NOFETCH"
+: >"$LOG"
+if DOWNLOAD_WAIT_UNIT=0 PATH="$bin:$PATH" bash "$here/run-node-packages.sh" "$r" install >/dev/null 2>&1; then rc=0; else rc=$?; fi
+check "a failed Electron download fails the install step" "1" "$rc"
+check "and stops there: the next package is not installed" "0" "$(grep -c 'npm ci in a$' "$LOG" || true)"
 
 rm -rf "$r/player"
 mkdir -p "$r/player"

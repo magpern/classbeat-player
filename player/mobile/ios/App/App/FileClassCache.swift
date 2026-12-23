@@ -4,8 +4,9 @@ import Foundation
 // document per class, named by its id, and one state file with the account they belong to, the cursor and
 // the ids of classes that could not be loaded. The Swift twin of Android's FileClassCache.kt. The folder
 // is left out of backups. Each file is written whole or not at all, and is readable only while the phone
-// is unlocked (complete file protection). A document is read back only when it is still canonical JSON;
-// anything else is deleted.
+// is unlocked (complete file protection). A document is read back only when it is still canonical JSON.
+// A class file that is not is damaged: it is never served, and stays as the mark that the class is to be
+// fetched again, until that class is stored anew or removed (issue #1184).
 //
 // Classes are kept only under a state file that names their account, and a wipe deletes that file first:
 // stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next `claim`,
@@ -92,26 +93,26 @@ final class FileClassCache: ClassCache {
         return documents.appendingPathComponent(id + Self.suffix, isDirectory: false)
     }
 
-    func held() throws -> [String: String] {
+    func held() throws -> [String: String?] {
         guard exists(documents) else { return [:] }
-        var out: [String: String] = [:]
+        var out: [String: String?] = [:]
         for name in try files.contentsOfDirectory(atPath: documents.path) {
             let id = String(name.dropLast(Self.suffix.count))
             guard name.hasSuffix(Self.suffix), Calls.isClassId(id) else {
                 try? files.removeItem(at: documents.appendingPathComponent(name))
                 continue
             }
-            if let text = try document(id) { out[id] = CanonicalJson.hash(text) }
+            // Nil when it is damaged, and it is still listed.
+            let hash: String? = try document(id).map { CanonicalJson.hash($0) }
+            out[id] = hash
         }
         return out
     }
 
     func document(_ id: String) throws -> [UInt8]? {
-        let file = try self.file(id)
-        guard let text = try bytes(file) else { return nil }
-        if let value = StrictJson.parse(text), let canonical = try? CanonicalJson.write(value), canonical == text { return text }
-        try? files.removeItem(at: file)
-        return nil
+        guard let text = try bytes(try file(id)), let value = StrictJson.parse(text) else { return nil }
+        guard let canonical = try? CanonicalJson.write(value), canonical == text else { return nil }
+        return text
     }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {

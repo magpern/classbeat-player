@@ -18,6 +18,7 @@ function rig(outcomes: Record<string, CacheOutcome> = {}) {
   let view: MixView = SIGNED_IN;
   let account: string | null = A;
   let listed: readonly string[] = ["mix_2", "mix_1"];
+  let whole = true;
   let named: NamedMixes | null = null;
   let open: string | null = null;
   const log: string[] = [];
@@ -37,6 +38,7 @@ function rig(outcomes: Record<string, CacheOutcome> = {}) {
     view: () => view,
     account: () => account,
     listed: () => listed,
+    spared: () => (whole ? listed : null),
     named: () => named,
     open: () => open,
   });
@@ -55,6 +57,7 @@ function rig(outcomes: Record<string, CacheOutcome> = {}) {
     setView: (v: MixView) => (view = v),
     setAccount: (a: string | null) => (account = a),
     setListed: (l: readonly string[]) => (listed = l),
+    setWhole: (w: boolean) => (whole = w),
     setNamed: (n: NamedMixes | null) => (named = n),
     setOpen: (o: string | null) => (open = o),
   };
@@ -179,4 +182,11 @@ test("no list that is not complete, nor another account's, deletes anything", ()
     r.log.filter((l) => l.startsWith("evict")),
     [],
   );
+});
+
+test("while a class cannot be listed, a download ahead tells the cache that not every mix is known", () => {
+  const r = rig();
+  r.setWhole(false);
+  r.p.synced();
+  assert.deepEqual(r.log, [`A mix_2 ${JSON.stringify({ keep: null, pinned: [], fit: true })}`]);
 });

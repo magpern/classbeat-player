@@ -18,7 +18,7 @@ const ANN = "a".repeat(64);
 const BOB = "b".repeat(64);
 const credentialOf = (account: string, t = account[0]): SyncCredential => ({ origin: "https://classbeat.example", token: `cbp_dev_${t.repeat(43)}`, account, expired: false });
 /** The view of a sync that has not begun: what another account's pairing is given. */
-const NOT_BEGUN: SyncView = { status: "unpaired", unavailable: null, wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null };
+const NOT_BEGUN: SyncView = { status: "unpaired", unavailable: null, wiping: false, unsaved: false, classes: 0, notUpdated: [], incomplete: false, pinned: null };
 
 let dir: string;
 let credential: SyncCredential | null;
@@ -137,7 +137,7 @@ async function annsInFlight(): Promise<{ s: SyncService; end: (a: HttpAnswer) =>
   s.start();
   assert.ok(s.pin(ID_A) !== null);
   await settle();
-  assert.deepEqual(s.view(), { status: "syncing", unavailable: null, wiping: false, classes: 1, notUpdated: [ID_A], incomplete: true, pinned: { id: ID_A, after: "none" } });
+  assert.deepEqual(s.view(), { status: "syncing", unavailable: null, wiping: false, unsaved: false, classes: 1, notUpdated: [ID_A], incomplete: true, pinned: { id: ID_A, after: "none" } });
   return { s, end: async (a) => (end(a), settle()) };
 }
 

@@ -198,7 +198,7 @@ function build(): App {
     cue: (c) => void cues.mix.push(c.url),
     align: (ms) => controller.align(ms),
     now: () => Date.now(),
-    listed: () => [],
+    spared: () => [],
     named: () => null,
   });
   const live = setupLive(controller, pairing);

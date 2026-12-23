@@ -32,7 +32,7 @@ export function row(title: string, n: number, over: Partial<ListRow> = {}): List
 export const rows = (titles: readonly string[]): ListRow[] => titles.map((t, i) => row(t, i + 1));
 
 export const PAIRED: Extract<PairingView, { state: "paired" }> = { state: "paired", email: "ana@example.com", deviceName: "Studio PC", pairAgain: false };
-export const SYNCED: SyncView = { status: "synced", unavailable: null, wiping: false, classes: 0, notUpdated: [], incomplete: false, pinned: null };
+export const SYNCED: SyncView = { status: "synced", unavailable: null, wiping: false, unsaved: false, classes: 0, notUpdated: [], incomplete: false, pinned: null };
 
 export function view(over: Omit<Partial<ListView>, "sync"> & { sync?: Partial<SyncView> } = {}): ListView {
   const { sync, ...rest } = over;

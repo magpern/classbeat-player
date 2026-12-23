@@ -1,12 +1,12 @@
 // The effects class sync asks the edge for and the events the edge sends back (core/sync/sync-model.ts).
 // Types only: no I/O, no logic.
 import type { FetchResult, ListResult } from "./answers.ts";
-import type { Credential, SyncState } from "./sync-model.ts";
+import type { Credential, Faults, SyncState } from "./sync-model.ts";
 
 export type Effect =
   | { readonly do: "list"; readonly run: number; readonly after: number }
   | { readonly do: "fetch"; readonly run: number; readonly id: string }
-  | { readonly do: "keep"; readonly run: number; readonly account: string; readonly id: string; readonly hash: string; readonly publishedAt: string; readonly document: Readonly<Record<string, unknown>> }
+  | { readonly do: "keep"; readonly run: number; readonly account: string; readonly id: string; readonly hash: string; readonly publishedAt: string | null; readonly document: Readonly<Record<string, unknown>> }
   | { readonly do: "remove"; readonly run: number; readonly ids: readonly string[] }
   /** The cursor and the skip markers (class ids) are one write: neither is on disk without the other. */
   | { readonly do: "commit"; readonly run: number; readonly account: string; readonly cursor: number; readonly skipped: readonly string[] }
@@ -25,9 +25,11 @@ export type Effect =
 
 export type SyncEvent =
   /** The cache on disk at start; `wipePending` when an earlier wipe did not finish. */
-  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly wipePending: boolean }
+  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly damaged: ReadonlySet<string>; readonly wipePending: boolean }
   /** The cache could not be read: a disk fault, not a cache shown to be another account's. */
   | { readonly type: "unreadable"; readonly lasting: boolean }
+  /** The list was read: the held classes whose file is damaged, and what could not be read. */
+  | { readonly type: "read"; readonly damaged: readonly string[]; readonly faults: Faults | null }
   | { readonly type: "due"; readonly credential: Credential | null }
   | { readonly type: "listed"; readonly run: number; readonly answer: ListResult }
   | { readonly type: "fetched"; readonly run: number; readonly id: string; readonly answer: FetchResult }

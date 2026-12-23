@@ -8,9 +8,22 @@ on:
 permissions:
   contents: read
 
+# A pull request has one group, so a newer push replaces the older run. Each commit pushed to main has its own: a
+# group keeps only the newest waiting run, and a run compares only with the commit before it, so a replaced run is a
+# merge that is never tested (#1166).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
+# package against the lockfile, uv against uv.lock. Gradle retries each request (6 attempts, waits from
+# 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
+env:
+  npm_config_fetch_retries: "4"
+  UV_HTTP_RETRIES: "5"
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=6
+    -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
   # Path detection. Lane jobs added later use, for example:
@@ -29,6 +42,7 @@ jobs:
       android: ${{ steps.detect.outputs.android }}
       mobile: ${{ steps.detect.outputs.mobile }}
       web: ${{ steps.detect.outputs.web }}
+      web_static: ${{ steps.detect.outputs.web_static }}
       desktop: ${{ steps.detect.outputs.desktop }}
       code: ${{ steps.detect.outputs.code }}
       scene_spec: ${{ steps.detect.outputs.scene_spec }}
@@ -37,6 +51,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+      # detect-changes.sh runs scripts/shared-imports.mjs; the same Node as the other jobs.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
       - id: detect
         env:
           EVENT: ${{ github.event_name }}
@@ -77,6 +95,7 @@ jobs:
           bash scripts/test-check-apk-manifest.sh
           bash scripts/test-release-player.sh
           bash scripts/test-gradle-resolve-deps.sh
+          bash scripts/test-downloads.sh
           bash scripts/test-sign-android-apk.sh
           bash scripts/test-check-screenshot-uploads.sh
           bash scripts/test-export-xcresult-screenshots.sh
@@ -115,9 +134,14 @@ jobs:
           cache-dependency-path: player/**/package-lock.json
       - if: steps.found.outputs.count != '0'
         name: Install xvfb for Electron packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
-      - name: npm ci and npm test in every package
-        run: bash scripts/run-node-packages.sh .
+        run: >-
+          bash scripts/retry-download.sh "the apt mirror, package xvfb"
+          bash -c 'sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb'
+      # A step of its own (#1182): a download that fails stops the job here, before any test.
+      - name: npm ci and the Electron runtime in every package
+        run: bash scripts/run-node-packages.sh . install
+      - name: npm test in every package
+        run: bash scripts/run-node-packages.sh . test
       # Conditioned on the committed screenshot sources (hashFiles is empty when they do not exist
       # yet), so main stays green before #138 lands and the upload then fails CI if no screenshots
       # were produced. always() uploads on red runs too, like room-screenshots-shard-<n>.
@@ -206,12 +230,16 @@ jobs:
           cache: npm
           cache-dependency-path: player/app/package-lock.json
       - run: npm ci
+      - name: Fetch the Electron runtime
+        run: bash ../../scripts/fetch-electron.sh .
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
       - name: Install xvfb
         if: matrix.label == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+        run: >-
+          bash ../../scripts/retry-download.sh "the apt mirror, package xvfb"
+          bash -c 'sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb'
       - name: e2e (Linux, under xvfb)
         if: matrix.label == 'linux'
         timeout-minutes: 10
@@ -243,7 +271,7 @@ jobs:
   # is skipped, failed or cancelled in that case.
   web:
     needs: changes
-    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.player == 'true' || needs.changes.outputs.schema == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.web_static == 'true' || needs.changes.outputs.player == 'true' || needs.changes.outputs.schema == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -256,12 +284,14 @@ jobs:
       - name: Install
         working-directory: web
         run: npm ci
+      # web_static: a file the web unit tests read from outside web/ changed (scripts/shared-imports.mjs), so the
+      # static checks run but the spec shards, which do not read it, do not (#1166).
       - name: Web checks (lint, types, build, unit tests, shard check)
-        if: needs.changes.outputs.web == 'true'
+        if: needs.changes.outputs.web == 'true' || needs.changes.outputs.web_static == 'true'
         working-directory: web
         run: bash ci.sh static
       - name: Drift test only (player/ or schema/ changed, web/ did not)
-        if: needs.changes.outputs.web != 'true'
+        if: needs.changes.outputs.web != 'true' && needs.changes.outputs.web_static != 'true'
         working-directory: web
         run: node --import tsx --test test/unit/snapshot-compat.test.ts
 
@@ -387,7 +417,8 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
+          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job
       # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved
       # once per build-file hash (no save after an exact hit); a failed download saves a partial one.
@@ -462,7 +493,8 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job
       # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved
       # once per build-file hash (no save after an exact hit); a failed download saves a partial one.
@@ -619,7 +651,7 @@ jobs:
           npm run build
       - name: Install CocoaPods dependencies
         working-directory: player/mobile/ios/App
-        run: pod install
+        run: bash "$GITHUB_WORKSPACE/scripts/retry-download.sh" "cdn.cocoapods.org, pods" pod install
       # The marker is older than every shot this run makes; scripts/check-ios-shots-fresh.sh compares against it (#1004).
       - name: Mark the start of the iOS test run
         run: touch "$RUNNER_TEMP/ios-run-start"

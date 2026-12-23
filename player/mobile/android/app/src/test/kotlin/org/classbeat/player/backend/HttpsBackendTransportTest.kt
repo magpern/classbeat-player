@@ -96,7 +96,7 @@ class HttpsBackendTransportTest {
             // Announced by its length, and not announced: read up to the limit, then dropped.
             for (length in listOf(true, false)) {
                 LoopbackHttps { Reply(200, over, length = length) }.use { s ->
-                    assertEquals(HttpAnswer.Http(200, null, null), call(transport(s), request(s.origin)))
+                    assertEquals(HttpAnswer.Http(200, TooLong, null), call(transport(s), request(s.origin)))
                 }
             }
         }

@@ -88,7 +88,7 @@ function rig(
     cue: (c) => void cues.push(c),
     align: (ms) => void aligned.push(ms),
     now: () => t,
-    listed: () => o.listed ?? [],
+    spared: () => o.listed ?? [],
     named: () => o.named ?? null,
   });
   return {

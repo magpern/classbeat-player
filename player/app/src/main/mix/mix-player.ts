@@ -38,8 +38,8 @@ export interface MixPlayerDeps {
   readonly align: (classMs: number) => void;
   /** The system clock's ms (`Date.now()`, playback-setup.ts): a report's age is the room's `Date.now()` taken from it. */
   readonly now: () => number;
-  /** The mix ids the account's synced classes name (SyncService `mixes`). */
-  readonly listed: () => readonly string[];
+  /** The mixes an eviction spares, those the account's synced classes name (SyncService `spared`). */
+  readonly spared: () => readonly string[] | null;
   /** The same with their account, only while that list is complete (SyncService `named`); else null. */
   readonly named: () => NamedMixes | null;
 }
@@ -85,7 +85,7 @@ const blank = (loadId: number, fetch: OpenDownload | null, classLengthMs: number
 
 export function createMixPlayer(d: MixPlayerDeps): MixPlayer {
   let run = blank(0, null, 0);
-  const fetchDeps = { cache: d.cache, view: d.view, account: d.account, keep: d.listed, now: d.now };
+  const fetchDeps = { cache: d.cache, view: d.view, account: d.account, keep: d.spared, now: d.now };
   let seq = 0;
 
   const send = (url: string | null, playing: boolean, classMs: number): void => {
@@ -107,7 +107,7 @@ export function createMixPlayer(d: MixPlayerDeps): MixPlayer {
     // The synced list sweeps only its own account's cache.
     const n = d.named();
     const named = n !== null && n.account === a ? n.mixes : null;
-    void d.cache.evict(a, { keep: d.listed(), pinned: open === null ? [] : [open], ...(named === null ? {} : { named }) }).catch(() => undefined);
+    void d.cache.evict(a, { keep: d.spared(), pinned: open === null ? [] : [open], ...(named === null ? {} : { named }) }).catch(() => undefined);
   };
   const fallBack = (reason: FallbackReason): void => {
     stop();

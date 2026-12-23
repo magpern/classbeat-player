@@ -7,7 +7,8 @@
 //
 // The cursor moves only after a page's classes are stored, so a sync cut short repeats work and never
 // skips a class. A resync (the backend no longer has the cursor's history) walks the whole list from 0
-// and only then removes what it did not see.
+// and only then removes what it did not see. The cursor is past a class whose file is damaged, so each
+// sync ends by asking for those again, by id (issue #1184).
 final class ClassSync {
     enum Outcome: Equatable {
         case upToDate, notPaired, offline, retry, expired, gone, unexpected, storage
@@ -165,11 +166,12 @@ final class ClassSync {
         }
     }
 
-    /// The page being applied: where it leads, and what was held when it came.
+    /// The page being applied: where it leads, and what was held when it came, less what it removed or
+    /// fetched.
     private struct Page {
         let cursor: Int
         let more: Bool
-        let held: [String: String]
+        var held: [String: String?]
         var seen: Set<String>?
     }
 
@@ -181,6 +183,7 @@ final class ClassSync {
                 page.seen?.remove(c.id)
                 try cache.drop(try account(run), c.id)
                 run.skipped.remove(c.id)
+                page.held[c.id] = nil
                 continue
             }
             page.seen?.insert(c.id)
@@ -189,6 +192,7 @@ final class ClassSync {
                 run.skipped.remove(c.id)
                 continue
             }
+            page.held[c.id] = nil
             return try fetch(run, c.id, Array(changes.dropFirst(i + 1)), page)
         }
         if let seen = page.seen {
@@ -198,7 +202,26 @@ final class ClassSync {
             run.skipped = run.skipped.filter { seen.contains($0) }
         }
         try cache.commit(try account(run), page.cursor, run.skipped)
-        if page.more { self.page(run, after: page.cursor, seen: nil) } else { finish(.upToDate) }
+        if page.more { return self.page(run, after: page.cursor, seen: nil) }
+        let seen = page.seen
+        let damaged = page.held.filter { $0.value == nil && seen?.contains($0.key) != false }
+        try mend(run, page.cursor, Array(damaged.keys))
+    }
+
+    /// Fetches the damaged classes again, one by one. The damaged file is replaced or removed last, after the
+    /// marker is stored: stopped anywhere, the class still counts as missing and is asked for again.
+    private func mend(_ run: Run, _ cursor: Int, _ damaged: [String]) throws {
+        guard let id = damaged.first else { return finish(.upToDate) }
+        guard let call = Calls.classDocument(run.record.origin, run.record.token, id) else { return finish(.unexpected) }
+        ask(run, call) { sync, answer in
+            let fetched = ClassAnswers.parseClass(answer, id)
+            if case let .refused(why) = fetched { return sync.refuse(why) }
+            if fetched == .unusable { run.skipped.insert(id) } else { run.skipped.remove(id) }
+            let account = try sync.account(run)
+            try sync.cache.commit(account, cursor, run.skipped)
+            if case let .document(hash, text) = fetched { try sync.cache.put(account, id, hash, text) } else { try sync.cache.drop(account, id) }
+            try sync.mend(run, cursor, Array(damaged.dropFirst()))
+        }
     }
 
     /// Fetches one class, then goes on with the `rest` of its page.

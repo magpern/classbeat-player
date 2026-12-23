@@ -24,7 +24,8 @@ else
   [ "${EVENT-}" = pull_request ] && range="$base...$head"
   # --no-renames lists both paths of a rename, so moving web/a.ts to docs/a.ts is not docs-only (#438).
   # shellcheck disable=SC2086
-  files="$(git diff --no-renames --name-only $range 2>/dev/null)" || all=1
+  # core.quotepath=false: a non-ASCII name is listed as it is, not quoted, or it would look like an unknown path.
+  files="$(git -c core.quotepath=false diff --no-renames --name-only $range 2>/dev/null)" || all=1
 fi
 
 # A change that touches only documentation runs no tests (issue #435, owner 2026-11-14): every
@@ -33,14 +34,36 @@ fi
 # gates the script tests, deploy-file tests and shellcheck in repo-checks. scripts/check-repo.sh
 # (the never-commit guard) and the pr-title check do not depend on it and always run.
 docs_only=0
-if [ "$all" -eq 0 ] && [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq '^(docs/|[^/]+\.md$)'; then
+if [ "$all" -eq 0 ] && [ -n "$files" ] && ! grep -Evq '^(docs/|[^/]+\.md$)' <<<"$files"; then
   docs_only=1
+fi
+
+# Two things beyond the path rules below make a flag true (issue #1166), both failing closed:
+# (The greps read here-strings, not pipes: under pipefail, grep -q leaving early fails a pipeline on a long list.)
+#  - Shared code. A package also uses files outside its own folder (the phone app imports player/app/src/core and
+#    web/src, the web tests read player/ and backend/ sources, the scene reads web/src/design, ...). The list is
+#    found from the source by scripts/shared-imports.mjs, not written by hand, and a change to any file a package
+#    uses turns on that package's flags, here in `shared`. If the script fails, everything counts as changed.
+#  - A path nobody knows. Only the top-level folders and root files in $known have a rule; a change to anything else
+#    (a new top-level folder, a root file such as package.json) turns on every flag, so a new package or a moved one
+#    is never silently skipped.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+shared=""
+known='^(backend/|schema/|web/|player/|docs/|scripts/|docker/|\.github/|\.claude/|[^/]+\.md$|\.gitignore$|\.gitattributes$)'
+if [ "$all" -eq 0 ] && [ "$docs_only" -eq 0 ] && [ -n "$files" ]; then
+  if grep -Evq "$known" <<<"$files"; then
+    all=1
+  # The scan's errors stay in the log. An exit of 0 with no "shared:" line is a failure too.
+  elif ! shared="$(node "$here/shared-imports.mjs" --affected <<<"$files")" || [[ "$shared" != shared:* ]]; then
+    echo "detect-changes: shared-imports.mjs failed, so everything counts as changed" >&2
+    all=1
+  fi
 fi
 
 flag() { # flag <name> <extended regex>
   if [ "$docs_only" -eq 1 ]; then
     echo "$1=false" >>"$out"
-  elif [ "$all" -eq 1 ] || printf '%s\n' "$files" | grep -Eq "$2"; then
+  elif [ "$all" -eq 1 ] || [[ " $shared " == *" $1 "* ]] || grep -Eq "$2" <<<"$files"; then
     echo "$1=true" >>"$out"
   else
     echo "$1=false" >>"$out"
@@ -90,6 +113,9 @@ flag mobile '^(player/mobile/|\.github/workflows/)'
 # player/app/src/core/** and schema/generated/ts are already covered by the drift-only step,
 # through the player and schema flags.
 flag web '^(web/|schema/live/|backend/src/player_backend/request_policy\.py$|backend/src/player_backend/(rider|control)_page_policy\.py$|backend/tests/test_control_page\.py$|player/app/src/core/clock/(clock|plan|view)\.ts$|player/scene/model/src/flash-marks\.ts$)'
+# The web job's static checks (lint, types, build, unit tests); `web` also runs the spec shards. A change under web/
+# runs both, so this flag matters for what the web unit tests read from elsewhere (shared above, #1166).
+flag web_static '^web/'
 # Something other than documentation changed (a docs-only change sets every flag false, above).
 # An empty diff with a known base (an empty or rebased-away change) fails safe: code is true, so the
 # script tests and shellcheck run as before (#438).
@@ -101,7 +127,7 @@ flag desktop '^(player/|web/|schema/|scripts/(build|package|release)[^/]*|\.gith
 # parses its energy and quality tables (#527). A change to it runs the node-packages job even when it is
 # the only thing that changed. This is not part of the docs-only rule above, so it is set apart from flag():
 # every other documentation change still runs no tests (#437). An unknown base counts as everything.
-if [ "$all" -eq 1 ] || printf '%s\n' "$files" | grep -Fxq 'docs/design/scene.md'; then
+if [ "$all" -eq 1 ] || grep -Fxq 'docs/design/scene.md' <<<"$files"; then
   echo "scene_spec=true" >>"$out"
 else
   echo "scene_spec=false" >>"$out"

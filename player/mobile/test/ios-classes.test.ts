@@ -121,7 +121,7 @@ const MUTATIONS: Mutation[] = [
   swap("another write", CACHE, ".completeFileProtection", ".noFileProtection"),
   swap("another write", CACHE, "[.atomic, .completeFileProtection]", "[.completeFileProtection]"),
   swap("another write", CACHE, "        try folder.prepare()\n", ""),
-  swap("files elsewhere", CACHE, "        try? files.removeItem(at: file)\n", ""),
+  swap("files elsewhere", CACHE, "                try? files.removeItem(at: documents.appendingPathComponent(name))\n", ""),
   swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
   swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),
 ];

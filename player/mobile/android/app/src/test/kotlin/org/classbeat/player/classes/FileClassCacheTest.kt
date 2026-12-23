@@ -50,16 +50,81 @@ class FileClassCacheTest {
     }
 
     @Test
-    fun `a changed or stray file is deleted, never read`() {
-        val c = cache()
+    fun `a damaged file is never read and stays as the mark until its class is stored anew or removed, a stray one is deleted`() {
+        val accented = CanonicalJson.write(doc("Été")).toByteArray()
+        val damaged = listOf(
+            "{ \"class\": 1 }".toByteArray(),
+            ByteArray(0),
+            ByteArray(40),
+            text.toByteArray().copyOf(30),
+            // One byte of an accented letter gone wrong: still JSON once read as text, and not what was stored.
+            accented.copyOf().also { it[accented.indexOfFirst { b -> b < 0 }] = 0xff.toByte() },
+        )
+        for (bytes in damaged) {
+            val c = cache()
+            c.put(mine, id(1), hash(d), text)
+            c.put(mine, id(2), hash(d), text)
+            val f = File(tmp.root, "classes/${id(1)}.json")
+            f.writeBytes(bytes)
+            File(tmp.root, "classes/stray.txt").writeText("x")
+            for (again in listOf(c, FileClassCache(tmp.root))) {
+                assertNull(again.document(id(1)))
+                assertEquals(mapOf(id(1) to null, id(2) to hash(d)), again.held())
+            }
+            assertTrue(f.exists())
+            assertFalse(File(tmp.root, "classes/stray.txt").exists())
+            c.put(mine, id(1), hash(d), text)
+            assertEquals(mapOf(id(1) to hash(d), id(2) to hash(d)), c.held())
+            f.writeBytes(bytes)
+            c.remove(mine, id(1))
+            assertEquals(mapOf(id(2) to hash(d)), c.held())
+        }
+    }
+
+    @Test
+    fun `a wipe that fails at any step leaves nobody's cache, of the same account too, until it is done`() {
+        val names = { tmp.root.walkTopDown().filter(File::isFile).map { it.name }.toSet() }
+        for (works in 0..3) {
+            var left = Int.MAX_VALUE
+            val c = FileClassCache(tmp.root) { if (left == 0) false else it.delete().also { left-- } }
+            assertTrue(c.bind(mine))
+            c.put(mine, id(1), hash(d), text)
+            c.put(mine, id(2), hash(d), text)
+            c.commit(mine, 12, setOf(id(3)))
+            left = works
+            val before = names()
+            assertThrows(IOException::class.java) { c.clear() }
+            if (works == 0) assertEquals(before, names()) else assertFalse(state.exists())
+            repeat(2) { assertThrows(IOException::class.java) { c.bind(mine) } }
+            assertEquals(0L, c.cursor())
+            assertTrue(c.skipped().isEmpty())
+            assertThrows(ClassCache.NotThisAccount::class.java) { c.put(mine, id(1), hash(d), text) }
+            assertThrows(ClassCache.NotThisAccount::class.java) { c.commit(mine, 13, emptySet()) }
+            left = Int.MAX_VALUE
+            assertTrue(c.bind(mine))
+            assertTrue(c.held().isEmpty())
+            assertFalse(c.bind(mine))
+            c.clear()
+        }
+    }
+
+    @Test
+    fun `when only the state file cannot go, no class goes either`() {
+        val c = FileClassCache(tmp.root) { it.name != "cursor" && it.delete() }
+        c.bind(mine)
         c.put(mine, id(1), hash(d), text)
-        val f = File(tmp.root, "classes/${id(1)}.json")
-        f.writeText("{ \"class\": 1 }")
-        File(tmp.root, "classes/stray.txt").writeText("x")
-        assertNull(c.document(id(1)))
-        assertFalse(f.exists())
-        assertTrue(c.held().isEmpty())
-        assertFalse(File(tmp.root, "classes/stray.txt").exists())
+        assertThrows(IOException::class.java) { c.clear() }
+        assertTrue(File(tmp.root, "classes/${id(1)}.json").exists())
+        assertTrue(state.exists())
+    }
+
+    @Test
+    fun `a wipe takes a half-written state file too, and no file of the app beside the cache`() {
+        val c = cache()
+        File(tmp.root, "cursor.tmp").writeText(mine)
+        File(tmp.root, "other").writeText("x")
+        c.clear()
+        assertEquals(listOf("other"), tmp.root.list()!!.toList())
     }
 
     @Test
