@@ -90,11 +90,11 @@ function repo({ scripts = APP_SCRIPTS, ci = APP_CI, app = true } = {}) {
   // The fakes log what would run. `node` itself stays real for what the script asks of it.
   const bin = join(root, "bin");
   const fake = (name, body) => (put(root, `bin/${name}`, `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
-  // A fake fails in the package whose folder is named in FAIL_IN.
-  const end = '[ "$(basename "$PWD")" != "${FAIL_IN-}" ]';
-  fake("npm", `echo "$(basename "$PWD"): npm $*" >>"$LOG"; ${end}`);
+  // A fake fails the one command whose line in the log is FAIL_ON.
+  const logged = (line) => `line="${line}"; echo "$line" >>"$LOG"; [ "$line" != "\${FAIL_ON-}" ]`;
+  fake("npm", logged('$(basename "$PWD"): npm $*'));
   fake("xvfb-run", 'shift; exec "$@"');
-  fake("node", `case "$1" in --import) echo "$(basename "$PWD"): node $*" >>"$LOG"; ${end} ;; *) exec "${process.execPath}" "$@" ;; esac`);
+  fake("node", `case "$1" in --import) ${logged('$(basename "$PWD"): node $*')} ;; *) exec "${process.execPath}" "$@" ;; esac`);
   return root;
 }
 
@@ -102,10 +102,10 @@ function run(root, ...args) {
   return runFailing("", root, ...args);
 }
 
-function runFailing(failIn, root, ...args) {
+function runFailing(failOn, root, ...args) {
   const log = join(root, "log");
   writeFileSync(log, "");
-  const env = { ...process.env, LOG: log, FAIL_IN: failIn, PATH: join(root, "bin") + delimiter + process.env.PATH };
+  const env = { ...process.env, LOG: log, FAIL_ON: failOn, PATH: join(root, "bin") + delimiter + process.env.PATH };
   const out = spawnSync("bash", [join(HERE, "run-node-packages.sh"), root, "test", ...args], { env, encoding: "utf8" });
   return { status: out.status, output: out.stdout + out.stderr, ran: readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
@@ -132,13 +132,21 @@ describe("run-node-packages.sh in parts", { skip: process.platform === "win32" }
   it("without a part runs every package's own test, as before", () => {
     assert.deepEqual(run(repo()).ran, ["app: npm test", "other: npm test"]);
   });
-  it("fails a part when a command of one of its packages fails", () => {
-    for (const [failIn, part] of [["app", "rest"], ["other", "rest"], ...SHOT_PARTS.map((shots) => ["app", shots])]) {
-      const r = runFailing(failIn, repo(), part, total);
-      assert.equal(r.status, 1, `${part}, ${failIn}: ${r.output}`);
-      assert.match(r.output, new RegExp(`FAILED: player/${failIn}`));
-    }
-  });
+  // The commands are those a green run of the part really ran, so a new one is covered with no list here.
+  for (const part of PARTS) {
+    it(`fails the part ${part} when any one of its commands fails`, () => {
+      const root = repo();
+      const green = run(root, part, total);
+      assert.equal(green.status, 0, green.output);
+      assert.ok(green.ran.length > 0);
+      for (const command of green.ran) {
+        const r = runFailing(command, root, part, total);
+        assert.ok(r.ran.includes(command), `${command}: not reached`);
+        assert.equal(r.status, 1, `${command}: ${r.output}`);
+        assert.match(r.output, new RegExp(`FAILED: player/${command.split(":")[0]}`), command);
+      }
+    });
+  }
   const changed = {
     "another test script": { scripts: { ...APP_SCRIPTS, test: "bash ci.sh && npm run more" } },
     "another test:shots": { scripts: { ...APP_SCRIPTS, "test:shots": `${APP_SCRIPTS["test:shots"]} "test/more/*.test.ts"` } },
