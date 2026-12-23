@@ -24,8 +24,8 @@ let busy = false;
 
 const line = el("span", { class: "ok", tier: "label", lines: 2, text: STATUS_WORDS.syncing.line });
 line.setAttribute("role", "status");
-// "Unpair this phone" sits on the status row, small and plain, so it costs the list no height and
-// never reads as a class. It only asks: the native "Unpair this phone?" question decides.
+// "Unpair this phone" has its own line under the status words, small and plain, so that it stays where it is
+// when they change and never reads as a class. It only asks: the native "Unpair this phone?" question decides.
 const unpairKey = key("key quiet", "unpair", UNPAIR, () => void once(() => native.unpair()));
 const status = el("div", { class: "status" }, [line, unpairKey]);
 // The incomplete-list detail line, under the status row (and under a plate); in the live region too.
