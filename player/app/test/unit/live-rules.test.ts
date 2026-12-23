@@ -160,11 +160,14 @@ function tapAll(c: Case, allowed: readonly CompanionAction[], t: number, applied
 
 // Every action published, whatever the state at the tap: this is any picture the phone can have
 // shown, tapped on a changed state (publishing more can only let more through check 5).
-test("no phone command except undo_resync stops following, and none is applied that the state at the tap does not allow", () => {
-  const applied = new Set<string>();
-  for (const c of CASES) for (const t of TAP_TIMES) tapAll(c, COMPANION_ACTIONS, t, applied);
-  assert.deepEqual([...applied].sort(), ["jump", "next", "pause", "resume", "start", "undo"]);
-});
+// One test for each tap time, so that none takes long (#1235).
+for (const t of TAP_TIMES) {
+  test(`no phone command except undo_resync stops following, and none is applied that the state at the tap does not allow (at +${t - NOW} ms)`, () => {
+    const applied = new Set<string>();
+    for (const c of CASES) tapAll(c, COMPANION_ACTIONS, t, applied);
+    assert.deepEqual([...applied].sort(), ["jump", "next", "pause", "resume", "start", "undo"]);
+  });
+}
 
 // One test for each picture, so that none takes long (#1235).
 const PICTURES: readonly (readonly [string, PlayerState, boolean])[] = [
