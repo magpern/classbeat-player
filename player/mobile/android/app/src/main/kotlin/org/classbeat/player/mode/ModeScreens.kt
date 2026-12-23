@@ -72,14 +72,19 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
     )
 
     /** [rider] is the target: the spec's screen is the switch to rider mode; the other way mirrors it. */
-    fun switching(rider: Boolean) = show(
-        lead = listOf(
-            ScreenLine.Tag(if (rider) "Rider mode" else "Instructor mode"),
-            ScreenLine.Title(if (rider) "Switching to rider mode" else "Switching to instructor mode"),
-            ScreenLine.Working(if (rider) "Closing instructor mode" else "Closing rider mode"),
-        ),
-        keys = emptyList(),
-    )
+    fun switching(rider: Boolean) {
+        val title = if (rider) "Switching to rider mode" else "Switching to instructor mode"
+        show(
+            lead = listOf(
+                ScreenLine.Tag(if (rider) "Rider mode" else "Instructor mode"),
+                ScreenLine.Title(title),
+                ScreenLine.Working(if (rider) "Closing instructor mode" else "Closing rider mode"),
+            ),
+            keys = emptyList(),
+            // It has no key to take the focus: a screen reader says the title as the screen appears, once.
+            paneTitle = title,
+        )
+    }
 
     override fun hide() {
         shown?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -114,6 +119,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         act: List<ScreenLine> = emptyList(),
         pairing: Boolean = false,
         focus: Int = 0,
+        paneTitle: String? = null,
     ) {
         hide()
         val landscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -171,6 +177,8 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
             // Takes every touch, so nothing reaches the page underneath.
             isClickable = true
             isFocusable = true
+            // Set before the screen is attached, so that it is told as a pane that appears.
+            accessibilityPaneTitle = paneTitle
             addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         activity.addContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
