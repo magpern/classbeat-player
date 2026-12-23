@@ -213,7 +213,7 @@ test("a class whose answer fails keeps the cue and does not hold up the others: 
   for (const id of [ID_A, ID_B, ID_C]) damage(r.file(id));
   r.classes.set(ID_A, err(500, {}));
   const s = await r.start();
-  assert.deepEqual([r.fetched, s.view().status, s.view().unsaved], [[ID_A, ID_B, ID_C], "synced", false]);
+  assert.deepEqual([r.fetched, s.view().status, s.view().unsaved], [[ID_A, ID_B, ID_C], "waiting", false]);
   s.syncNow();
   await new Promise((x) => setTimeout(x, 20));
   assert.deepEqual(r.fetched, [ID_A, ID_B, ID_C, ID_A]);

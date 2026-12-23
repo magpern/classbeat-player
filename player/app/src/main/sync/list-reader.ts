@@ -3,6 +3,7 @@
 // what a disk fault kept it from reading ("A class file that cannot be read on the desktop"). In one
 // look, however many ask, each class file is read and hashed at most once. While something could not be read it reads again by itself, after
 // the fault backoff, whatever the pairing or the sync says. It deletes nothing and logs nothing.
+import { hasRow } from "../../core/sync/class-list.ts";
 import { backoffMs } from "../../core/sync/backoff-policy.ts";
 import { lastingFault } from "../../core/sync/fault-policy.ts";
 import type { Faults, SyncState } from "../../core/sync/sync-model.ts";
@@ -18,8 +19,9 @@ export interface ListReaderDeps {
   /**
    * Takes what a read found; the watchers are told when it changed. `bare`: the damaged ones with no
    * damaged file to be known by at the next start: it is gone, or it is another version of the class.
+   * `hidden`: read back as held, and the list has no row for it.
    */
-  readonly found: (damaged: readonly string[], faults: Faults | null, bare: readonly string[]) => void;
+  readonly found: (damaged: readonly string[], faults: Faults | null, bare: readonly string[], hidden: readonly string[]) => void;
   readonly setTimer: (fn: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
 }
@@ -123,7 +125,7 @@ export function createListReader(d: ListReaderDeps): ListReader {
     const faults: Faults | null = lasting.length === 0 ? null : { ids, folder, none: documents.size === 0, lasting: lasting.every((x) => x) };
     if (faults === null) disarm();
     else arm();
-    d.found(damaged, faults, bare);
+    d.found(damaged, faults, bare, [...documents].filter(([, doc]) => !hasRow(doc)).map(([id]) => id));
     return documents;
   }
 

@@ -8,8 +8,8 @@ export type Effect =
   | { readonly do: "fetch"; readonly run: number; readonly id: string }
   | { readonly do: "keep"; readonly run: number; readonly account: string; readonly id: string; readonly hash: string; readonly publishedAt: string | null; readonly document: Readonly<Record<string, unknown>> }
   | { readonly do: "remove"; readonly run: number; readonly ids: readonly string[] }
-  /** The cursor and the skip markers (class ids) are one write: neither is on disk without the other. */
-  | { readonly do: "commit"; readonly run: number; readonly account: string; readonly cursor: number; readonly skipped: readonly string[] }
+  /** The cursor and the skip markers (class ids; `again`: those to ask for again) are one write: neither is on disk without the other. */
+  | { readonly do: "commit"; readonly run: number; readonly account: string; readonly cursor: number; readonly skipped: readonly string[]; readonly again?: ReadonlyMap<string, string | null> }
   /** Read the cache; the result goes back in as `loaded` or `unreadable`. */
   | { readonly do: "load" }
   /** Delete every cached class and the cursor; the result goes back in as `wiped`. */
@@ -27,14 +27,15 @@ export type Effect =
 
 export type SyncEvent =
   /** The cache on disk at start; `wipePending` when an earlier wipe did not finish. */
-  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly damaged: ReadonlySet<string>; readonly wipePending: boolean }
+  | { readonly type: "loaded"; readonly account: string | null; readonly cursor: number; readonly held: ReadonlyMap<string, string>; readonly published: ReadonlyMap<string, string>; readonly skipped: ReadonlySet<string>; readonly again?: ReadonlyMap<string, string | null>; readonly damaged: ReadonlySet<string>; readonly wipePending: boolean }
   /** The cache could not be read: a disk fault, not a cache shown to be another account's. */
   | { readonly type: "unreadable"; readonly lasting: boolean }
   /**
    * The list was read: the held classes whose file is damaged, and what could not be read. `bare`:
-   * those of the damaged whose file is gone, or is a whole class file but not the one held.
+   * those of the damaged whose file is gone, or is a whole class file but not the one held. `hidden`:
+   * held and read back, with no row in the list.
    */
-  | { readonly type: "read"; readonly damaged: readonly string[]; readonly faults: Faults | null; readonly bare?: readonly string[] }
+  | { readonly type: "read"; readonly damaged: readonly string[]; readonly faults: Faults | null; readonly bare?: readonly string[]; readonly hidden?: readonly string[] }
   /** `timed`: the timer of the last wake, not a start, a new pairing or the user. */
   | { readonly type: "due"; readonly credential: Credential | null; readonly timed?: boolean }
   | { readonly type: "listed"; readonly run: number; readonly answer: ListResult }

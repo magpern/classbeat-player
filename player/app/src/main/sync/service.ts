@@ -36,7 +36,7 @@ const attempt = (fn: () => void): boolean => {
 };
 
 /** What the class list shows depends on these; a new Map or object means a change (the model never edits one in place). */
-const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting, s.damaged, s.faults, s.unsaved];
+const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting, s.damaged, s.faults, s.unsaved, s.hidden];
 const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean => a.every((x, i) => x === b[i]);
 
 export function createSyncService(d: SyncDeps): SyncService {
@@ -122,7 +122,7 @@ export function createSyncService(d: SyncDeps): SyncService {
         // Past a damaged class only once it is known to be damaged at the next start too.
         return write(e.run, () => {
           stand(e.account);
-          d.cache.commit(e.account, e.cursor, e.skipped);
+          d.cache.commit(e.account, e.cursor, e.skipped, e.again);
         });
       case "stand":
         for (const id of e.ids) unmarked.add(id);
@@ -189,7 +189,7 @@ export function createSyncService(d: SyncDeps): SyncService {
     cache: d.cache,
     state: () => state,
     serves,
-    found: (damaged, faults, bare) => dispatch({ type: "read", damaged, faults, bare }),
+    found: (damaged, faults, bare, hidden) => dispatch({ type: "read", damaged, faults, bare, hidden }),
     setTimer: d.setTimer,
     clearTimer: d.clearTimer,
   });

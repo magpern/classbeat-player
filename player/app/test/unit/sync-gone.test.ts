@@ -92,7 +92,7 @@ for (const how of ["gone", "another version of the class"]) {
     r.failing.clear();
     s.syncNow();
     await new Promise((x) => setTimeout(x, 15));
-    assert.deepEqual([s.view().status, r.onDisk().cursor], ["synced", 6]);
+    assert.deepEqual([s.view().status, s.view().unsaved, r.onDisk().cursor], ["waiting", false, 6]);
     r.changes = () => OFFLINE;
     assert.equal((await r.start()).view().incomplete, true);
   });

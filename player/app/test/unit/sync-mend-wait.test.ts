@@ -40,23 +40,23 @@ const resync = async (s: SyncService): Promise<void> => {
   await new Promise((x) => setTimeout(x, 15));
 };
 
-const FAILS: Readonly<Record<string, HttpAnswer>> = { "a server fault": err(500, {}), "a refusal": err(403, { error: "forbidden" }), "an answer that is not JSON": ok(undefined) };
+const FAILS: Readonly<Record<string, HttpAnswer>> = { "a server fault": err(500, {}), "a refusal": err(410, { error: "gone" }), "an answer that is not JSON": ok(undefined) };
 for (const [how, answer] of Object.entries(FAILS)) {
   test(`${how} for ever: the class is asked for at 30 s doubling to 30 minutes, the changes every 5 minutes`, async () => {
     r.filled();
     damage(r.file(ID_A));
     r.classes.set(ID_A, answer);
     const s = await r.start();
-    assert.deepEqual([r.pages, r.fetched, s.view().status, s.view().incomplete], [1, [ID_A], "synced", true]);
+    assert.deepEqual([r.pages, r.fetched, s.view().status, s.view().incomplete], [1, [ID_A], "waiting", true]);
     const { pages, classes } = await pass(3 * 60 * MIN);
     assert.deepEqual(pages, Array.from({ length: 36 }, (_, i) => (i + 1) * SYNC_EVERY_MS));
     assert.deepEqual(classes.map((ms) => ms / MIN), [0.5, 1.5, 3.5, 7.5, 15.5, 31.5, 61.5, 91.5, 121.5, 151.5]);
     assert.ok(existsSync(r.file(ID_A)), "nothing is deleted for it");
-    assert.deepEqual([s.view().status, s.view().incomplete, s.view().classes], ["synced", true, 2]);
+    assert.deepEqual([s.view().status, s.view().unsaved, s.view().incomplete, s.view().classes], ["waiting", false, true, 2]);
     // It is answered at last.
     r.classes.delete(ID_A);
     await pass(MAX_BACKOFF_MS);
-    assert.deepEqual([s.view().incomplete, s.view().classes], [false, 3]);
+    assert.deepEqual([s.view().status, s.view().incomplete, s.view().classes], ["synced", false, 3]);
     assert.deepEqual((await pass(60 * MIN)).classes, []);
     // The next fault of it begins at the first wait.
     damage(r.file(ID_A));
@@ -181,7 +181,7 @@ test("the pairing runs out or ends while a class waits: it is not asked for", as
 
 test("which answers are about the class alone", () => {
   for (const a of Object.values(FAILS)) assert.equal(aboutTheClass(a), true);
-  for (const a of [OFFLINE, err(429, {}), err(401, {})]) assert.equal(aboutTheClass(a), false);
+  for (const a of [OFFLINE, err(429, {}), err(401, {}), err(403, {})]) assert.equal(aboutTheClass(a), false);
 });
 
 test("the waits: a Retry-After only lengthens one, a clock put back ends it, and only damaged classes have one", () => {
