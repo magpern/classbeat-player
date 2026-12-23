@@ -21,6 +21,7 @@ export const INFO_KEYS = new Set([
   "UIApplicationSceneManifest",
   "UILaunchScreen",
   "UIRequiredDeviceCapabilities",
+  "UIStatusBarStyle",
   "UISupportedInterfaceOrientations",
   "UISupportedInterfaceOrientations~ipad",
   "UIViewControllerBasedStatusBarAppearance",

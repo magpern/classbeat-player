@@ -69,6 +69,10 @@ are set by the height alone, since the companion's width caps are for a 2 : 1 ph
 Window insets: the pages sit inside Android's system bars and the display cutout
 (`WindowInsets`); the sizes above are the window inside them.
 
+**System bars.** On both phones the app's black runs under the status bar, the navigation bar and the
+cutout, and the bars' icons and text are always light, whatever the phone's theme; nothing of a screen
+or a page is drawn under them.
+
 ## Measurable checks
 
 [shoot.js](mockups/shoot.js) and [measure.js](mockups/measure.js) run these on every app shot with

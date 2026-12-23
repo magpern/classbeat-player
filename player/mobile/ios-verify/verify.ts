@@ -59,7 +59,7 @@ export function verifyBuild(derivedData: string, project: string, tools: Tools):
   return found;
 }
 
-const BUILT: Json = { CFBundleIdentifier: "x", DTXcode: "1640", UIApplicationSceneManifest: scenes("App"), UIAppFonts: APP_FONTS, NSAppTransportSecurity: DEBUG_ATS };
+const BUILT: Json = { CFBundleIdentifier: "x", DTXcode: "1640", UIApplicationSceneManifest: scenes("App"), UIAppFonts: APP_FONTS, NSAppTransportSecurity: DEBUG_ATS, UIStatusBarStyle: "UIStatusBarStyleLightContent", UIViewControllerBasedStatusBarAppearance: true };
 const omit = (v: Json, key: string): Json => Object.fromEntries(Object.entries(v as object).filter(([k]) => k !== key)) as Json;
 const add = (v: Json, extra: { [key: string]: Json }): Json => ({ ...(v as object), ...extra }) as Json;
 const ID = "AA0000000000000000000099";
@@ -93,6 +93,9 @@ export function selfTest(project: string, tools: Tools): string[] {
       ["a banned key deeper", add(BUILT, { UILaunchScreen: { NSLocationUsageDescription: "x" } }), true, false],
       ["a fourth font name", add(BUILT, { UIAppFonts: [...(APP_FONTS as string[]), "extra.ttf"] }), true, false],
       ["an unlisted key", add(BUILT, { UIStatusBarHidden: true }), true, false],
+      ["no status bar style", omit(BUILT, "UIStatusBarStyle"), true, false],
+      ["dark status bar icons", add(BUILT, { UIStatusBarStyle: "UIStatusBarStyleDarkContent" }), true, false],
+      ["a status bar of the app's", add(BUILT, { UIViewControllerBasedStatusBarAppearance: false }), true, false],
       ["arbitrary loads", add(BUILT, { NSAppTransportSecurity: { NSAllowsArbitraryLoads: true } }), true, false],
       ["loads in release", BUILT, false, false],
     ];

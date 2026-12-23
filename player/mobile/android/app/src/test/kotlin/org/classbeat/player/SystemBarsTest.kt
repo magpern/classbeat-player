@@ -21,6 +21,7 @@ import org.classbeat.player.policy.Mode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -189,8 +190,12 @@ class SystemBarsTest {
     @Test
     fun `the lockdown ran whole in the activity these tests use`() {
         start(gesture = true)
+        assertNull("SystemBars is off the bridge", activity.bridge.getPlugin("SystemBars"))
+        switchMode()
+        assertNull("and stays off after a switch", activity.bridge.getPlugin("SystemBars"))
         assertTrue(ShadowServiceWorkers.controller.settings.blockNetworkLoads)
         assertTrue(!ShadowServiceWorkers.controller.settings.allowFileAccess)
+        assertTrue(!ShadowServiceWorkers.controller.settings.allowContentAccess)
         assertNotNull(ShadowServiceWorkers.controller.client)
     }
 

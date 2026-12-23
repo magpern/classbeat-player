@@ -33,6 +33,10 @@ export function plistFindings(name: string, plist: Json, { debug, built }: Plist
     found.push(`${name}: the scene manifest is not the one window scene`);
   }
   if (!isDeepStrictEqual(plist["UIAppFonts"], APP_FONTS)) found.push(`${name}: UIAppFonts is not the three bundled fonts`);
+  // Light status bar icons on the app's black in either appearance (#1279): Capacitor's view controller asks for the
+  // style named here, which it does only while the appearance is the view controllers' to ask for.
+  if (plist["UIStatusBarStyle"] !== "UIStatusBarStyleLightContent") found.push(`${name}: UIStatusBarStyle is not light content`);
+  if (plist["UIViewControllerBasedStatusBarAppearance"] !== true) found.push(`${name}: the status bar is not the view controller's`);
   const ats = plist["NSAppTransportSecurity"];
   if (!debug && ats !== undefined) found.push(`${name}: NSAppTransportSecurity is set (HTTPS only means no exception)`);
   if (debug && !isDeepStrictEqual(ats, DEBUG_ATS)) found.push(`${name}: the transport security is not the localhost exception alone`);
