@@ -19,6 +19,9 @@ export const LEAVE = {
   keep: "Keep riding",
 } as const;
 
+/** What a form page shows, but for what is typed in its fields: while it is the same, nothing is drawn. */
+export const formKey = (f: Form): string => JSON.stringify([f.code, f.errors, f.remember, f.remembered, f.storage, f.plate]);
+
 export interface CodeHandlers {
   typed(text: string): void;
   continue(): void;

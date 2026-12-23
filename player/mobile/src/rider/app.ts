@@ -25,7 +25,7 @@ import { parseJoinReply } from "./native.ts";
 import type { NativeEvent } from "./native.ts";
 import { donePressed, forgotten, rememberPressed, typedInto } from "./numbers-form.ts";
 import { Numbers } from "./numbers.ts";
-import { codePage, detailsPage, leavePage, notice, refusedWithTag } from "./pages.ts";
+import { codePage, detailsPage, formKey, leavePage, notice, refusedWithTag } from "./pages.ts";
 import { HEADING, Stage, byAction } from "./stage.ts";
 import { ModeStrip } from "./strip.ts";
 
@@ -187,11 +187,6 @@ export class RiderModeApp {
     this.stage.show("code", JSON.stringify([f.form.errors, f.ending, this.strip.key]), "#rider-code", build);
   }
 
-  private formKey(): string {
-    const f = this.flow.form;
-    return JSON.stringify([f.code, f.errors, f.remember, f.remembered, f.storage, f.plate]);
-  }
-
   private draw(): void {
     const f = this.flow;
     const form = f.form;
@@ -205,7 +200,7 @@ export class RiderModeApp {
         break;
       case "details":
         if (form.busy) atOnce = this.joining(null);
-        else this.stage.show("details", this.formKey(), "#rider-nickname", () => detailsPage(form, this.handlers, () => this.set(backToCode(this.flow))));
+        else this.stage.show("details", formKey(this.flow.form), "#rider-nickname", () => detailsPage(form, this.handlers, () => this.set(backToCode(this.flow))));
         break;
       case "not_joined":
       case "no_connection": {
@@ -227,7 +222,7 @@ export class RiderModeApp {
   private joining(plate: string | null): string {
     const busy = { ...this.flow.form, busy: true };
     const build = (): HTMLElement => this.said(plate, detailsPage(busy, this.handlers, () => undefined, plate));
-    this.stage.show("joining", JSON.stringify([this.formKey(), plate]), HEADING, build);
+    this.stage.show("joining", JSON.stringify([formKey(this.flow.form), plate]), HEADING, build);
     return "joining";
   }
 
@@ -272,7 +267,7 @@ export class RiderModeApp {
     }
     if (this.sheet) {
       // From the question, "Keep riding" goes back to the key that asked it.
-      this.stage.show("sheet", this.formKey(), from === "leave" ? byAction("leave") : HEADING, () => numbersSheet(this.flow.form, this.handlers));
+      this.stage.show("sheet", formKey(this.flow.form), from === "leave" ? byAction("leave") : HEADING, () => numbersSheet(this.flow.form, this.handlers));
       return v.done ? "sheet" : null;
     }
     const completes = v.done && !this.runDone;
