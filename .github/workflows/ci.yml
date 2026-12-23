@@ -29,6 +29,7 @@ jobs:
       android: ${{ steps.detect.outputs.android }}
       mobile: ${{ steps.detect.outputs.mobile }}
       web: ${{ steps.detect.outputs.web }}
+      web_static: ${{ steps.detect.outputs.web_static }}
       desktop: ${{ steps.detect.outputs.desktop }}
       code: ${{ steps.detect.outputs.code }}
       scene_spec: ${{ steps.detect.outputs.scene_spec }}
@@ -243,7 +244,7 @@ jobs:
   # is skipped, failed or cancelled in that case.
   web:
     needs: changes
-    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.player == 'true' || needs.changes.outputs.schema == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.web_static == 'true' || needs.changes.outputs.player == 'true' || needs.changes.outputs.schema == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -256,12 +257,14 @@ jobs:
       - name: Install
         working-directory: web
         run: npm ci
+      # web_static: a file the web unit tests read from outside web/ changed (scripts/shared-imports.mjs), so the
+      # static checks run but the spec shards, which do not read it, do not (#1166).
       - name: Web checks (lint, types, build, unit tests, shard check)
-        if: needs.changes.outputs.web == 'true'
+        if: needs.changes.outputs.web == 'true' || needs.changes.outputs.web_static == 'true'
         working-directory: web
         run: bash ci.sh static
       - name: Drift test only (player/ or schema/ changed, web/ did not)
-        if: needs.changes.outputs.web != 'true'
+        if: needs.changes.outputs.web != 'true' && needs.changes.outputs.web_static != 'true'
         working-directory: web
         run: node --import tsx --test test/unit/snapshot-compat.test.ts
 

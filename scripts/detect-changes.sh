@@ -37,10 +37,29 @@ if [ "$all" -eq 0 ] && [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq '
   docs_only=1
 fi
 
+# Two things beyond the path rules below make a flag true (issue #1166), both failing closed:
+#  - Shared code. A package also uses files outside its own folder (the phone app imports player/app/src/core and
+#    web/src, the web tests read player/ and backend/ sources, the scene reads web/src/design, ...). The list is
+#    found from the source by scripts/shared-imports.mjs, not written by hand, and a change to any file a package
+#    uses turns on that package's flags, here in `shared`. If the script fails, everything counts as changed.
+#  - A path nobody knows. Only the top-level folders and root files in $known have a rule; a change to anything else
+#    (a new top-level folder, a root file such as package.json) turns on every flag, so a new package or a moved one
+#    is never silently skipped.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+shared=""
+known='^(backend/|schema/|web/|player/|docs/|scripts/|docker/|\.github/|\.claude/|[^/]+\.md$|\.gitignore$|\.gitattributes$)'
+if [ "$all" -eq 0 ] && [ "$docs_only" -eq 0 ] && [ -n "$files" ]; then
+  if printf '%s\n' "$files" | grep -Evq "$known"; then
+    all=1
+  elif ! shared="$(printf '%s\n' "$files" | node "$here/shared-imports.mjs" --affected 2>/dev/null)"; then
+    all=1
+  fi
+fi
+
 flag() { # flag <name> <extended regex>
   if [ "$docs_only" -eq 1 ]; then
     echo "$1=false" >>"$out"
-  elif [ "$all" -eq 1 ] || printf '%s\n' "$files" | grep -Eq "$2"; then
+  elif [ "$all" -eq 1 ] || [[ " $shared " == *" $1 "* ]] || printf '%s\n' "$files" | grep -Eq "$2"; then
     echo "$1=true" >>"$out"
   else
     echo "$1=false" >>"$out"
@@ -90,6 +109,9 @@ flag mobile '^(player/mobile/|\.github/workflows/)'
 # player/app/src/core/** and schema/generated/ts are already covered by the drift-only step,
 # through the player and schema flags.
 flag web '^(web/|schema/live/|backend/src/player_backend/request_policy\.py$|backend/src/player_backend/(rider|control)_page_policy\.py$|backend/tests/test_control_page\.py$|player/app/src/core/clock/(clock|plan|view)\.ts$|player/scene/model/src/flash-marks\.ts$)'
+# The web job's static checks (lint, types, build, unit tests); `web` also runs the spec shards. A change under web/
+# runs both, so this flag matters for what the web unit tests read from elsewhere (shared above, #1166).
+flag web_static '^web/'
 # Something other than documentation changed (a docs-only change sets every flag false, above).
 # An empty diff with a known base (an empty or rebased-away change) fails safe: code is true, so the
 # script tests and shellcheck run as before (#438).

@@ -25,13 +25,20 @@ flags() { # flags <event> <base> <head>: the true flags, space separated
   local o="$tmp.out"
   : >"$o"
   GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
-  { grep '=true' "$o" | grep -v '^code=' | grep -v '^scene_spec=' | grep -v '^scene_shots=' || true; } | sed 's/=true//' | tr '\n' ' ' | sed 's/ $//'
+  { grep '=true' "$o" | grep -v '^code=' | grep -v '^scene_spec=' | grep -v '^scene_shots=' | grep -v '^web_static=' || true; } | sed 's/=true//' | tr '\n' ' ' | sed 's/ $//'
 }
 codeflag() { # codeflag <event> <base> <head>: the `code` output (true or false)
   local o="$tmp.out"
   : >"$o"
   GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
   grep '^code=' "$o" | sed 's/^code=//'
+}
+
+staticfn() { # staticfn <event> <base> <head>: the `web_static` output (true or false)
+  local o="$tmp.out"
+  : >"$o"
+  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  grep '^web_static=' "$o" | sed 's/^web_static=//'
 }
 
 scenefn() { # scenefn <event> <base> <head>: the `scene_spec` output (true or false)
@@ -209,5 +216,75 @@ check "another web file does not run the shots (#644)" "false" "$(shotsfn push "
 b="$(git rev-parse HEAD)"; commit docs/design/scene.md
 check "docs alone do not run the shots (#644)" "false" "$(shotsfn push "$b" HEAD)"
 check "an unknown base runs the shots (#644)" "true" "$(shotsfn pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
+
+# Shared code (#1166): the real tree, copied into a temporary repository, so the scan reads the real imports.
+if node --test "$here/test-shared-imports.mjs" >"$tmp.node" 2>&1; then
+  echo "ok   shared-imports.mjs tests"
+else
+  echo "FAIL shared-imports.mjs tests" >&2
+  tail -30 "$tmp.node" >&2
+  fail=1
+fi
+rm -f "$tmp.node"
+real="$tmp/real"
+mkdir "$real"
+(cd "$here/.." && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -xf - -C "$real"
+cd "$real"
+rm -rf .git
+git init -q -b main .
+git add -A
+git commit -qm "the tree"
+changed() { # changed <path>...: commit a change to each path (a new line, so the file differs)
+  local f
+  for f in "$@"; do echo "// $RANDOM" >>"$f"; done
+  git add -A
+  git commit -qm "change $*"
+}
+has() { # has <what> <flags> <flag>...: every flag is among the flags
+  local what="$1" raw="$2" got=" $2 " f
+  shift 2
+  for f in "$@"; do
+    case "$got" in *" $f "*) echo "ok   $what: $f" ;; *) echo "FAIL $what: $f missing from [$raw]" >&2; fail=1 ;; esac
+  done
+}
+b="$(git rev-parse HEAD)"; changed player/app/src/core/player-reducers.ts
+has "player-reducers.ts, which the phone app imports, runs the mobile job (#1166)" "$(flags push "$b" HEAD)" mobile player
+b="$(git rev-parse HEAD)"; changed web/src/rider/core/join.ts
+has "a web file the phone app imports runs the mobile job (#1166)" "$(flags push "$b" HEAD)" mobile web
+b="$(git rev-parse HEAD)"; changed player/app/src/core/format.ts
+check "a player file the web unit tests read runs the web static checks but not the spec shards (#1166)" "true false" "$(staticfn push "$b" HEAD) $(flags push "$b" HEAD | grep -qw web && echo true || echo false)"
+b="$(git rev-parse HEAD)"; changed schema/generated/ts/class.d.ts
+has "the generated class types run the mobile and android jobs (#1166)" "$(flags push "$b" HEAD)" mobile android schema backend
+b="$(git rev-parse HEAD)"; changed web/src/room/mix-words.ts
+has "a file the Android spike's scene demo uses runs the android job (#1166)" "$(flags push "$b" HEAD)" android web
+check "and the scene's browser shots (#1166)" "true" "$(shotsfn push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; changed player/scene/model/src/frame.ts
+has "the scene model is bundled into the Android spike (#1166)" "$(flags push "$b" HEAD)" android player
+b="$(git rev-parse HEAD)"; changed docker/purge-loop.sh
+has "a script the backend tests read runs the backend job (#1166)" "$(flags push "$b" HEAD)" backend
+b="$(git rev-parse HEAD)"; changed web/src/site/net/api.ts
+check "a web file the phone app does not import does not run it (#1166)" "false" "$(flags push "$b" HEAD | grep -qw mobile && echo true || echo false)"
+b="$(git rev-parse HEAD)"; changed docs/design/system.md
+check "documentation only still runs nothing (#1166, #435)" "" "$(flags push "$b" HEAD)"
+
+# A new import is covered at once, with no list to edit (#1166).
+b="$(git rev-parse HEAD)"; changed backend/src/player_backend/live_route_policy.py
+check "before the import: the phone app does not use a backend file" "false" "$(flags push "$b" HEAD | grep -qw mobile && echo true || echo false)"
+printf 'import "../../../backend/src/player_backend/live_route_policy.py";\n' >player/mobile/src/zz-new-import.ts
+git add -A; git commit -qm "the phone app starts to import a backend file"
+b="$(git rev-parse HEAD)"; changed backend/src/player_backend/live_route_policy.py
+has "after the import: a change to that backend file runs the mobile job (#1166)" "$(flags push "$b" HEAD)" mobile backend
+
+# A deleted file that something still names runs what names it (the importer would break unseen otherwise).
+b="$(git rev-parse HEAD)"; git rm -q web/src/room/dom.ts; git commit -qm "delete a file the phone app imports"
+has "a deleted file the phone app still imports runs the mobile job (#1166)" "$(flags push "$b" HEAD)" mobile
+
+# A path nobody knows runs every code job (#1166).
+b="$(git rev-parse HEAD)"; mkdir -p tools && echo x >tools/a.txt && git add -A && git commit -qm "a new top-level folder"
+check "an unknown top-level folder runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; echo '{}' >package.json && git add -A && git commit -qm "a new root file"
+check "an unknown root file runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; changed scripts/other.sh
+check "a known folder with no rule still runs no job (#1166)" "" "$(flags push "$b" HEAD)"
 
 exit "$fail"
