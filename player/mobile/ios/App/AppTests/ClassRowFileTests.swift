@@ -97,7 +97,8 @@ final class ClassRowFileTests: XCTestCase {
         try hold(1, alpha)
         try hold(2, bravo)
         let good = try bytes(rowFile(1))
-        var bad: [[UInt8]] = [good + [10], try bytes(rowFile(2)), Array("2".utf8) + good.dropFirst(), [UInt8](repeating: 255, count: 300)]
+        let longer: [UInt8] = good + [10], later: [UInt8] = Array("2".utf8) + good.dropFirst()
+        var bad: [[UInt8]] = [longer, later, try bytes(rowFile(2)), [UInt8](repeating: 255, count: 300)]
         for i in good.indices {
             var other = good
             other[i] ^= 1

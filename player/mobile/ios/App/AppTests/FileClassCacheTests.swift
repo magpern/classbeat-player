@@ -190,8 +190,9 @@ final class FileClassCacheTests: XCTestCase {
     }
 
     /// A wipe that fails at any step leaves nobody's cache: of the same account too, until one has finished.
+    /// The steps: the state, two classes with their rows, and their folder.
     func testAFailedWipeLeavesNobodysCacheUntilItIsDone() throws {
-        for works in 0..<4 {
+        for works in 0..<6 {
             var left = works
             let c = FileClassCache(folder: base.folder, delete: { file in
                 if left == 0 { throw ClassRig.Stopped() }

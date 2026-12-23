@@ -21,7 +21,9 @@ struct ClassRowFile {
             shown = ["title": row.title, "minutes": Double(row.minutes), "songs": Double(row.songs), "source": source, "newer": row.newer] as [String: Any]
         }
         guard let line = try? CanonicalJson.write(shown) else { return nil }
-        let lines = Array((version + "\n" + String(size) + "\n" + hash + "\n").utf8) + line + [newline]
+        var lines = Array("\(version)\n\(size)\n\(hash)\n".utf8)
+        lines += line
+        lines.append(newline)
         return lines + Array(CanonicalJson.hash(lines).utf8)
     }
 

@@ -202,7 +202,7 @@ class AccountIdTest {
 
     @Test
     fun `the app stopping anywhere in the wipe after another id leaves nothing of the first to serve`() {
-        for (at in 0..2) {
+        for (at in 0..3) {
             tmp.root.listFiles()!!.forEach { it.deleteRecursively() }
             store.text = oldRecord
             device = FakeBackend.device()
