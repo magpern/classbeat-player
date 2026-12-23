@@ -74,6 +74,9 @@ What this ADR takes as given:
   is refused with 409 `sessions_full` (amended 2026-11-13, #176: neither ADR named the answer).
   *Default behind the app's live-session interface:* carrying one session into the next class is
   a later, reviewed change; nothing in the messages assumes either way.
+  *As built (#1139):* a session starts only for a class of the account paired now, or for a class
+  from a file; an earlier account's open class gets no phone remote. The app ends its session at once when its pairing ends
+  (ADR 0002, sections 6 and 8).
 - **Ending.** The host sends `end` over its connection, or the live process ends the session by
   ADR 0002's rules. Every connection is closed with 4403; the app shows "phone remote ended" and
   the class goes on.

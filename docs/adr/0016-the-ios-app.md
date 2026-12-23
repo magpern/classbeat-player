@@ -108,9 +108,27 @@ be reached. A release build takes HTTPS only; a debug build may also take loopba
 debug Info plist allows for `localhost` only. The shell makes the transport in one place. The app's
 Swift has no logging call, and its guards are allowlists (`player/mobile/test/ios-transport.test.ts`).
 
-Still to come: the rider socket (#1144), so rider mode stays offline until then, and class sync
-(#1133), so no classes sync until then. Until sync lands the room screen runs on a bundled demo
-class, as Android did before #649.
+*(As built, #1144, 2026-12-23.)* The rider socket exists: `RiderSocket.swift`, one WebSocket to
+`/api/live/ws` on the same fixed origin. It uses an ephemeral session with no cache, cookie or
+credential store, follows no redirect, leaves certificates to the system, takes no frame over
+64 KiB (a larger one ends the link, which then connects again) and logs nothing. The rider token is
+in neither the address nor a header. A release build connects over TLS; a debug build may also use
+plain `ws` to this machine. The join, `POST /api/live/join`, is one more fixed call and goes through
+`BackendTransport.swift`. What a link does with its connection is pure code
+(`Policy/LiveRiderTransport.swift`): a link that does not open within 10 s is lost, as is one that
+brings nothing for 10 s while the instructor is in. With no backend address, as committed, the shell
+wires `OfflineRiderTransport` and rider mode stays offline.
+
+Only a real device and a real backend can show these, and none has been tried:
+- the system sends the `Origin` header as set (the server refuses a rider without it);
+- the close codes 4401, 4403 and 4409 arrive as sent, and in which order with the read error;
+- a lost network, a change from Wi-Fi to mobile, the lock screen and a return from the background;
+- a server with an untrusted certificate is refused.
+
+The Android app's rider connection is approved and not built (#1171).
+
+Still to come: class sync (#1133), so no classes sync and iOS stores none until then. The room
+screen runs on a bundled demo class, as Android did before #649.
 
 ### 5. The music: the manual clock
 
@@ -163,8 +181,11 @@ The checks of ADR 0011 section 8 are extended to all Swift and Objective-C under
   `URLSession` lets through the words `URLSession`, `URLSessionConfiguration`,
   `URLSessionDataDelegate`, `URLSessionDataTask` and `URLSessionTask`; every other
   `URLSession...` type and every other check stays in full in that file, and every other Swift
-  file, tests included, keeps the full ban. The rider socket's file is still to come (#1144), and
-  `URLSessionWebSocketTask` stays banned until then;
+  file, tests included, keeps the full ban. *(As built, #1144.)* In `RiderSocket.swift` alone it
+  lets through `URLSession`, `URLSessionConfiguration`, `URLSessionTask`,
+  `URLSessionWebSocketDelegate` and `URLSessionWebSocketTask`, and the one line that sends a frame on
+  its task. Each of the two files is also pinned by its own guards (`ios-transport.test.ts`,
+  `ios-socket.test.ts`), and the shell alone makes the transports, for the build's own origin;
   `writeValue` (rule 2); and a `WKWebView(` created anywhere but the one factory that applies
   section 2. The Info.plist and
 entitlement allowlists of section 2 are guards too. These are only additions; no existing check is

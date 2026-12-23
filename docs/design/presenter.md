@@ -117,6 +117,12 @@ runs. PL5's layout keeps the drawer a fixed share of the window and gives the li
 
 ## Controls
 
+**A control that cannot act** (as built). The presenter's clock buttons stay visible and are never
+disabled: where one cannot act, a press changes nothing. This also holds after a class of an earlier
+account has ended (the computer was paired to another account meanwhile, #1139): it stays on "Class
+Complete" and is not entered again, so no clock or link button brings it back. The link buttons are
+shown and hidden by the link state as for any class.
+
 **The room screen has five of them; the rest are here.** The room screen's control band carries
 only Start, Pause and Resume, Previous, Next and End (the owner's five), with the same routing
 and the same "stops following" wording as a second line (room-2d.md). Back 5 s, Forward 5 s,
