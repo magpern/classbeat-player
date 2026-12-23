@@ -6,6 +6,8 @@ import Security
 // never synced; a Keychain that refuses means no pairing and nothing kept anywhere else.
 final class KeychainSecretStoreTests: XCTestCase {
     private let text = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil, accountId: Accounts.a).text()!
+    /// What an ended pairing leaves: no token, no account.
+    private let word = Data("unpaired".utf8)
 
     func testTheTokenIsAGenericPasswordOnlyWhilePasscodeSetOnThisDevice() {
         let keychain = FakeKeychain()
@@ -29,7 +31,88 @@ final class KeychainSecretStoreTests: XCTestCase {
         XCTAssertEqual(store.load(), text)
         store.delete()
         XCTAssertNil(store.load())
+        XCTAssertEqual(keychain.items, [KeychainSecretStore.account: word])
+    }
+
+    /// The word is written in the one change that takes the token out, and a new token takes its place the same way,
+    /// so the app stopped at any point has the one or the other (issue #1240).
+    func testEndingAPairingAndKeepingTheNextOneAreOneChangeEach() {
+        let keychain = FakeKeychain()
+        let store = KeychainSecretStore(keychain: keychain)
+        XCTAssertTrue(store.save(text))
+        keychain.log = []
+        store.delete()
+        XCTAssertEqual(keychain.log, ["update"])
+        XCTAssertTrue(store.unpaired())
+        keychain.log = []
+        XCTAssertTrue(store.save(text))
+        XCTAssertEqual(keychain.log.filter { $0 != "copy" }, ["update"])
+        XCTAssertFalse(store.unpaired())
+        XCTAssertEqual(store.load(), text)
+        XCTAssertEqual(keychain.added.count, 1)
+    }
+
+    func testOnlyAPairingTheAppEndedWithNoneKeptSinceIsCertainToBeNone() {
+        let keychain = FakeKeychain()
+        let store = KeychainSecretStore(keychain: keychain)
+        XCTAssertFalse(store.unpaired(), "not found is not ended")
+        XCTAssertTrue(store.save(text))
+        XCTAssertFalse(store.unpaired())
+        // Lost without the app, as when the passcode is removed.
+        keychain.items = [:]
+        XCTAssertNil(store.load())
+        XCTAssertFalse(store.unpaired())
+        XCTAssertTrue(store.save(text))
+        store.delete()
+        XCTAssertTrue(store.unpaired())
+        for fault in [errSecInteractionNotAllowed, errSecNotAvailable, errSecItemNotFound] {
+            keychain.copyFaults = [fault, fault]
+            XCTAssertNil(store.load())
+            XCTAssertFalse(store.unpaired(), "\(fault)")
+        }
+        XCTAssertTrue(store.unpaired())
+    }
+
+    func testAnItemThatCannotBeChangedIsRemovedAndTheWordWrittenAfterIt() {
+        let keychain = FakeKeychain()
+        let store = KeychainSecretStore(keychain: keychain)
+        XCTAssertTrue(store.save(text))
+        keychain.updateStatus = errSecInteractionNotAllowed
+        store.delete()
+        XCTAssertEqual(keychain.items, [KeychainSecretStore.account: word])
+        // With no word either, the token is gone and nothing is certain.
+        keychain.items = [KeychainSecretStore.account: Data(text.utf8)]
+        keychain.addStatus = errSecInteractionNotAllowed
+        store.delete()
         XCTAssertTrue(keychain.items.isEmpty)
+        XCTAssertFalse(store.unpaired())
+        // With nothing working the token stays, and is no ended pairing.
+        keychain.items = [KeychainSecretStore.account: Data(text.utf8)]
+        keychain.deleteStatus = errSecInteractionNotAllowed
+        store.delete()
+        XCTAssertEqual(store.load(), text)
+        XCTAssertFalse(store.unpaired())
+    }
+
+    /// A token that cannot be read back is given to the backend again, so it never stays: what was there before does.
+    func testASaveThatCannotBeReadBackLeavesWhatWasThereBefore() {
+        let other = PairingRecord(origin: FakeBackend.origin, token: Secrets.token("C"), email: nil, accountId: Accounts.b).text()!
+        for before in [text, nil] {
+            let keychain = FakeKeychain()
+            let store = KeychainSecretStore(keychain: keychain)
+            XCTAssertTrue(store.save(text))
+            if before == nil { store.delete() }
+            keychain.copyFaults = [nil, errSecInteractionNotAllowed]
+            XCTAssertFalse(store.save(other))
+            XCTAssertEqual(store.load(), before)
+            XCTAssertEqual(store.unpaired(), before == nil)
+            // Nor is an item written over that cannot be read to begin with.
+            keychain.copyFaults = [errSecInteractionNotAllowed]
+            keychain.log = []
+            XCTAssertFalse(store.save(other))
+            XCTAssertEqual(keychain.log, ["copy"])
+            XCTAssertEqual(store.load(), before)
+        }
     }
 
     /// Keeping the account's id on a pairing already stored (issue #1133) changes the one item in place: a

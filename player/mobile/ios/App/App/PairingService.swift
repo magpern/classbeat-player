@@ -66,13 +66,17 @@ final class PairingService {
     }
 
     /// Reads the stored pairing once, at start. A record that cannot be read or is for another
-    /// backend is deleted.
+    /// backend is deleted. With no pairing for certain the classes go again: the app may have been stopped
+    /// after the last one was ended and before its classes were gone (issue #1240). A Keychain that cannot be
+    /// read says nothing, and nothing goes. All of it is done before a new pairing can begin.
     func load() {
         let text = store.load()
         var record = text.flatMap { PairingRecord.parse($0, allowLoopbackHttp: allowLoopbackHttp) }
         if record?.origin != origin { record = nil }
         if text != nil && record == nil {
             store.delete()
+            ports.forgetCache()
+        } else if text == nil, store.unpaired() {
             ports.forgetCache()
         }
         dispatch(.loaded(record))

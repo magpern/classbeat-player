@@ -90,6 +90,10 @@ final class FakeStore: SecretStore {
     var isAvailable = true
     var saves = true
     var deletes = 0
+    /// False: the Keychain cannot be read now.
+    var reads = true
+    /// The last pairing was ended, and no other kept since.
+    private var ended = false
     /// Every text a save was asked to keep, kept or not.
     var saved: [String] = []
 
@@ -99,15 +103,21 @@ final class FakeStore: SecretStore {
 
     func save(_ text: String) -> Bool {
         saved.append(text)
-        if saves { self.text = text }
+        if saves {
+            self.text = text
+            ended = false
+        }
         return saves
     }
 
-    func load() -> String? { text }
+    func load() -> String? { reads ? text : nil }
+
+    func unpaired() -> Bool { reads && ended && text == nil }
 
     func delete() {
         deletes += 1
         text = nil
+        ended = true
     }
 }
 
@@ -151,6 +161,8 @@ final class FakeKeychain: KeychainCalls {
     var addStatus: OSStatus = errSecSuccess
     var deleteStatus: OSStatus?
     var updateStatus: OSStatus = errSecSuccess
+    /// How reading fails, once for each; nil for a read that works. Then every read works.
+    var copyFaults: [OSStatus?] = []
 
     func add(_ query: [String: Any]) -> OSStatus {
         log.append("add")
@@ -173,6 +185,7 @@ final class FakeKeychain: KeychainCalls {
 
     func copy(_ query: [String: Any]) -> (OSStatus, Data?) {
         log.append("copy")
+        if !copyFaults.isEmpty, let fault = copyFaults.removeFirst() { return (fault, nil) }
         guard let account = query[kSecAttrAccount as String] as? String, let data = items[account] else { return (errSecItemNotFound, nil) }
         return (errSecSuccess, data)
     }
