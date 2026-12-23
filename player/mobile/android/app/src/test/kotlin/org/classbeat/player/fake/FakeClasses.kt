@@ -75,6 +75,11 @@ class MemoryCache : ClassCache {
 
     override fun cursor() = position
 
+    override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
+        docs.forEach { (id, doc) -> visit(id, ClassCache.Saved.Whole(doc.second)) }
+        damaged.forEach { visit(it, ClassCache.Saved.Damaged) }
+    }
+
     override fun held(): Map<String, String?> = docs.mapValues { it.value.first } + damaged.associateWith { null }
 
     override fun document(id: String) = docs[id]?.second

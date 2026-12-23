@@ -171,7 +171,7 @@ class InstructorIntentsTest {
     private fun listNow() = intents.listClasses { answers += it }
 
     @Test
-    fun `no cue goes with a list that is unavailable`() {
+    fun `a sync that could not store is waiting, and keeps the rows and the cues it could read`() {
         serve()
         syncNow()
         // One marker with a row, one without: both cues show while the list is usable.
@@ -180,9 +180,53 @@ class InstructorIntentsTest {
         assertEquals(listOf("incomplete", "notUpdated"), cues().sorted())
         cache.fails = true
         syncNow()
-        assertEquals("unavailable", answered()!!["status"])
+        assertEquals("waiting", answered()!!["status"])
         assertEquals(2, (answered()!!["classes"] as List<*>).size)
-        assertEquals(emptyList<String>(), cues())
+        assertEquals(listOf("incomplete", "notUpdated"), cues().sorted())
+    }
+
+    @Test
+    fun `while a sync runs the word is syncing, whatever the last one ended with, and after it that one's own`() {
+        serve()
+        syncNow()
+        val route = backend.route
+        val ends: List<Pair<String, () -> Unit>> = listOf(
+            "synced" to {},
+            "offline" to { backend.route = { HttpAnswer.Unreachable } },
+            "waiting" to { backend.route = { FakeBackend.status(500) } },
+            "waiting" to { cache.fails = true },
+            "synced" to {},
+        )
+        for ((word, fault) in ends) {
+            intents.syncNow { answers += it }
+            listNow()
+            assertEquals("syncing", answered()!!["status"])
+            fault()
+            // The running one was asked before the fault, so it is answered as before; the next one meets it.
+            backend.flush()
+            syncNow()
+            assertEquals(word, answered()!!["status"])
+            listNow()
+            assertEquals(word, answered()!!["status"])
+            backend.route = route
+            cache.fails = false
+        }
+    }
+
+    @Test
+    fun `an account that is not known is waiting, or offline after a sync that was, and syncing while one runs`() {
+        store.text = PairingRecord(ORIGIN, Secrets.token(), "coach@example.test", null).text()
+        pairing.load()
+        backend.flush()
+        fun word(): Any? = listNow().let { answered()!!["status"] }
+        assertEquals("waiting", word())
+        intents.syncNow { answers += it }
+        assertEquals("syncing", word())
+        backend.flush()
+        assertEquals("offline", word())
+        backend.route = { FakeBackend.device(accountId = null) }
+        syncNow()
+        assertEquals(mapOf("classes" to emptyList<Any>(), "status" to "waiting"), answered())
     }
 
     @Test
@@ -201,7 +245,7 @@ class InstructorIntentsTest {
         assertEquals(emptyList<Any>(), answered()!!["classes"])
         assertEquals(emptyList<String>(), cues())
 
-        // The same account paired again, before its first sync: a new pairing starts at "syncing", not at the
+        // The same account paired again, before its first sync: a new pairing starts at "waiting", not at the
         // word of the one before (issue #1138). Its account's classes and markers are the same account's.
         backend.route = { r -> if (r.path == "/api/pairing/start") FakeBackend.started() else FakeBackend.token() }
         pairing.begin()
@@ -209,7 +253,7 @@ class InstructorIntentsTest {
         fakePorts.fireNext()
         backend.flush()
         listNow()
-        assertEquals("syncing", answered()!!["status"])
+        assertEquals("waiting", answered()!!["status"])
         assertEquals(2, (answered()!!["classes"] as List<*>).size)
         // The pairing is usable again and the account is the same: its cues are kept.
         assertEquals(listOf("incomplete", "notUpdated"), cues().sorted())

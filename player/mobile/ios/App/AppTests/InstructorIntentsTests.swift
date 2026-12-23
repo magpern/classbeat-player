@@ -112,16 +112,50 @@ final class InstructorIntentsTests: XCTestCase {
         ((list ?? [:]).keys + F.rows(list).flatMap { $0.keys }).filter { $0 == "incomplete" || $0 == "notUpdated" }.sorted()
     }
 
-    func testNoCueGoesWithAListThatIsUnavailable() {
+    func testASyncThatCouldNotStoreIsWaitingAndKeepsTheRowsAndCuesItCouldRead() {
         _ = rig.sync()
         // One marker with a row, one without: both cues show while the list is usable.
         cache.skippedIds = [F.id(1), F.id(7)]
         XCTAssertEqual(cues(rig.list()), ["incomplete", "notUpdated"])
         cache.fails = true
         let list = rig.sync()
-        XCTAssertEqual(F.status(list), "unavailable")
+        XCTAssertEqual(F.status(list), "waiting")
         XCTAssertEqual(F.rows(list).count, 2)
-        XCTAssertEqual(cues(list), [])
+        XCTAssertEqual(cues(list), ["incomplete", "notUpdated"])
+    }
+
+    func testWhileASyncRunsTheWordIsSyncingWhateverTheLastOneEndedWith() {
+        XCTAssertEqual(F.status(rig.list()), "waiting", "none has settled yet")
+        _ = rig.sync()
+        let ends: [(String, HttpAnswer?, Bool)] = [
+            ("synced", nil, false), ("offline", .unreachable, false), ("waiting", FakeBackend.error(500, "x"), false),
+            ("waiting", nil, true), ("synced", nil, false),
+        ]
+        for (word, answer, full) in ends {
+            instead = answer
+            cache.fails = full
+            var out: [String: Any]?
+            rig.intents.syncNow { out = $0 }
+            XCTAssertEqual(F.status(rig.list()), "syncing", word)
+            rig.backend.flush()
+            XCTAssertEqual(F.status(out), word)
+            XCTAssertEqual(F.status(rig.list()), word)
+        }
+    }
+
+    func testAnAccountThatIsNotKnownIsWaitingOrOfflineAfterASyncThatWas() throws {
+        let record = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: "coach@example.test", accountId: nil)
+        let unknown = try ClassRig(FakeStore(record), cache: MemoryCache())
+        defer { unknown.base.remove() }
+        unknown.launch()
+        XCTAssertEqual(RiderFixtures.written(unknown.list()), F.empty("waiting"))
+        unknown.intents.syncNow { _ in }
+        XCTAssertEqual(RiderFixtures.written(unknown.list()), F.empty("syncing"))
+        unknown.backend.flush()
+        XCTAssertEqual(RiderFixtures.written(unknown.list()), F.empty("offline"))
+        // An older server names no account.
+        unknown.route = { _ in FakeBackend.answered(FakeBackend.deviceBody(nil)) }
+        XCTAssertEqual(RiderFixtures.written(unknown.sync()), F.empty("waiting"))
     }
 
     func testNoCueGoesWithAListThatIsUnpairedAlsoWhenTheCacheCouldNotBeCleared() {
@@ -131,11 +165,11 @@ final class InstructorIntentsTests: XCTestCase {
         instead = FakeBackend.error(401, "token_revoked")
         XCTAssertEqual(RiderFixtures.written(rig.sync()), F.empty("unpaired"))
         XCTAssertEqual(cache.docs.count, 2)
-        // The same account paired again, before its first sync: a new pairing starts at "syncing", and its
+        // The same account paired again, before its first sync: a new pairing starts at "waiting", and its
         // account's classes and markers are the same account's.
         rig.pair(Secrets.token())
         let list = rig.list()
-        XCTAssertEqual(F.status(list), "syncing")
+        XCTAssertEqual(F.status(list), "waiting")
         XCTAssertEqual(F.rows(list).count, 2)
         XCTAssertEqual(cues(list), ["incomplete", "notUpdated"])
     }

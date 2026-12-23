@@ -102,7 +102,7 @@ final class AccountChangeTests: XCTestCase {
         try synced()
         expire()
         pairAs(Self.second)
-        XCTAssertEqual(F.status(rig.list()), "syncing", "the last sync's word was A's")
+        XCTAssertEqual(F.status(rig.list()), "waiting", "the last sync's word was A's")
         onlyB()
     }
 
@@ -152,7 +152,7 @@ final class AccountChangeTests: XCTestCase {
             expire()
             pairAs(Who(email: email, id: Accounts.b))
             XCTAssertEqual(rig.pairing.view(), .paired(email: email, deviceName: nil, expired: false, notice: nil), "the email is for display only")
-            XCTAssertEqual(F.status(rig.list()), "syncing")
+            XCTAssertEqual(F.status(rig.list()), "waiting")
             onlyB()
         }
     }

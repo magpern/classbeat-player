@@ -28,9 +28,15 @@ enum ClassAnswers {
         case notFound
         /// Not a class to keep: that class is skipped, and its cached copy kept.
         case unusable
+        /// An answer that cannot be read and may be about this one class: a server fault, or a body that is
+        /// not a JSON object. The class is asked for again at the next sync, and the others go on (issue #1197).
+        case unreadable(Why)
+        /// An answer about the pairing, the connection or the rate: nothing more is asked for now.
         case refused(Why)
     }
 
+    /// Statuses that say nothing of the class asked for: the token's, and the rate limit.
+    private static let notTheClass = [401, 403, 429]
     static let pageMax = 500
     private static let maxSource = 10_000
     private static let maxSafe = 9_007_199_254_740_991.0
@@ -124,13 +130,14 @@ enum ClassAnswers {
     /// one the answer states. Checked here, in native code, so the web view never gets a class whose
     /// hash was not checked. An answer over the transport's limit is a class that could not be
     /// loaded, and the ones after it still are. One with no body, or a body that is not a JSON object, says
-    /// nothing of the class: the sync stops there and asks again the next time.
+    /// nothing of the class: it is asked for again the next time, after the others.
     static func parseClass(_ a: HttpAnswer, _ id: String) -> Fetched {
         guard case let .http(status, body, _) = a else { return .refused(.offline) }
         if status == 404, only(body, ["error"])?["error"] as? String == "not_found" { return .notFound }
-        if status != 200 { return .refused(why(a)) }
+        if notTheClass.contains(status) { return .refused(why(a)) }
+        if status != 200 { return .unreadable(why(a)) }
         if body is TooLong { return .unusable }
-        guard body is [String: Any] else { return .refused(.unexpected) }
+        guard body is [String: Any] else { return .unreadable(.unexpected) }
         guard let o = only(body, classKeys), o["class_id"] as? String == id,
               let hash = contentHash(o["content_hash"]), let document = o["document"] as? [String: Any],
               whole(o["position"], 1) != nil, whole(o["publication_number"], 1) != nil,

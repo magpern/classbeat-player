@@ -51,10 +51,16 @@ class ClassAnswersTest {
     fun `a class over the limit is skipped, an answer with no body or none that is JSON is not, and a page is neither`() {
         assertEquals(FetchResult.Unusable, ClassAnswers.parseClass(FakeBackend.ok(TooLong), id(1)))
         for (body in listOf(null, "text", 1.0, emptyList<Any>())) {
-            assertEquals(FetchResult.Refused(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.ok(body), id(1)))
+            assertEquals(FetchResult.Unreadable(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.ok(body), id(1)))
         }
         // Only of a class that was answered: a refusal stays one, however long.
-        assertEquals(FetchResult.Refused(Refusal.RETRY), ClassAnswers.parseClass(FakeBackend.status(503, TooLong), id(1)))
+        assertEquals(FetchResult.Unreadable(Refusal.RETRY), ClassAnswers.parseClass(FakeBackend.status(503, TooLong), id(1)))
+        assertEquals(FetchResult.Unreadable(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.status(404), id(1)))
+        // The token, the rate and the connection are not this class's: nothing more is asked for.
+        assertEquals(FetchResult.Refused(Refusal.RETRY), ClassAnswers.parseClass(FakeBackend.status(429), id(1)))
+        assertEquals(FetchResult.Refused(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.status(403), id(1)))
+        assertEquals(FetchResult.Refused(Refusal.OFFLINE), ClassAnswers.parseClass(HttpAnswer.Unreachable, id(1)))
+        assertEquals(FetchResult.Refused(Refusal.EXPIRED), ClassAnswers.parseClass(FakeBackend.error(401, "token_expired"), id(1)))
         assertEquals(FetchResult.Refused(Refusal.UNEXPECTED), ClassAnswers.parseClass(FakeBackend.status(401, TooLong), id(1)))
         for (body in listOf(null, TooLong)) assertEquals(unexpected, ClassAnswers.parseChanges(FakeBackend.ok(body), 0))
     }

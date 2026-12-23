@@ -1,7 +1,8 @@
 // The instructor's class list as native code answers it (issue #631): read strictly, nothing guessed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, parseClassList, plateDetail, STATUS_WORDS, statusView, type ClassList } from "../src/modes/classes.ts";
+import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, parseClassList, plateDetail, STATUS_WORDS, statusView, type ClassList, NEEDS_NEWER } from "../src/modes/classes.ts";
+import { NEEDS_NEWER_PLAYER } from "../../app/src/core/list/screen.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const row = { id: ID, title: "Tempo builder", minutes: 45, songs: 11 };
@@ -59,6 +60,15 @@ test("the two cue keys are optional, and a missing key means false (iOS shares t
   assert.equal(parseClassList({ classes: [{ ...row, notUpdated: true, id2: 1 }], status: "synced" }), null);
 });
 
+test("a class of a format this app does not know says so in the desktop's words, in place of its length and songs", () => {
+  assert.equal(NEEDS_NEWER, NEEDS_NEWER_PLAYER);
+  const row = { id: ID, title: "Untitled class", minutes: 0, songs: 0 };
+  const list = (needsNewer: unknown) => parseClassList({ classes: [{ ...row, needsNewer }], status: "synced" });
+  assert.deepEqual(list(true)?.classes, [{ id: ID, title: "Untitled class", facts: NEEDS_NEWER, songs: 0, needsNewer: true }]);
+  assert.deepEqual(list(false)?.classes, [{ id: ID, title: "Untitled class", facts: "0 min · 0 songs", songs: 0 }]);
+  assert.equal(list("yes"), null);
+});
+
 test("the cue words follow the table: only 'synced' changes the status words", () => {
   const list = (status: ClassList["status"], n: number, incomplete = true): ClassList => ({
     classes: Array.from({ length: n }, (_, i) => ({ id: ID, title: `c${i}`, facts: "1 min · 1 song", songs: 1 })),
@@ -89,6 +99,6 @@ test("the plate that ran out says what is saved only where a class is listed: ea
     assert.equal(plateDetail(list), words, `listed ${listed}, incomplete ${incomplete}`);
   }
   // Only the expired status has a saved-classes sentence; unavailable keeps its own words; the rest have no plate.
-  assert.equal(plateDetail(parseClassList({ classes: [], status: "unavailable" })!), "They are still on this phone. Trying again soon.");
+  assert.equal(plateDetail(parseClassList({ classes: [], status: "unavailable" })!), "Close the app and open it again.");
   for (const s of ["syncing", "synced", "offline", "waiting", "unpaired"]) assert.equal(plateDetail(parseClassList({ classes: [], status: s })!), null, s);
 });

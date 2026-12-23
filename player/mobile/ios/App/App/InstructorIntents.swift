@@ -14,12 +14,14 @@ final class InstructorIntents {
     private let cache: ClassCache
     private let sync: ClassSync
 
-    /// The last sync's outcome in the class list's words (docs/design/class-list.md, "Status").
-    private var status = "syncing"
+    /// The last sync's outcome in the class list's words, "waiting" until one has settled anything
+    /// (docs/design/class-list.md, "Classes that could not be read, on the phones"). While one runs the word
+    /// is "syncing", whatever this is (`shownStatus`).
+    private var status = "waiting"
 
     /// The pairing `status` came from, by PairingService.holding's number, which says nothing of the
     /// pairing; nil for none. The word belongs to that pairing: a new pairing, of the same account too,
-    /// starts at "syncing" with the cache kept, so "expired" of the pairing before never shows for a
+    /// starts at "waiting" with the cache kept, so "expired" of the pairing before never shows for a
     /// valid one, and with no pairing held there is no word at all (`shownStatus`).
     private var statusOf: Int?
 
@@ -43,45 +45,57 @@ final class InstructorIntents {
     /// markers and last sync's word go first. False when no pairing says whose it is, or the one held
     /// does not know its account yet: nothing is served, and the cache is not touched.
     private func ready() throws -> Bool {
-        if pairing.holding != statusOf { say("syncing") }
+        if pairing.holding != statusOf { say("waiting") }
         guard let account = pairing.holder?.accountId else { return false }
-        if try cache.claim(account) { say("syncing") }
+        if try cache.claim(account) { say("waiting") }
         return true
     }
 
-    /// `{classes: [{id, title, minutes, songs, source?, notUpdated?}], status, incomplete?}`: every
-    /// cached class with the list's shape. The optional keys are present only when they say something,
-    /// and carry no id, title or count: `notUpdated` on a row whose newer version could not be loaded (an
-    /// older copy is shown), `incomplete` when such a class, or one whose saved file is damaged, has no row
+    /// `{classes: [{id, title, minutes, songs, source?, notUpdated?, needsNewer?}], status, incomplete?}`.
+    /// The optional keys are present only when they say something, and carry no id, title or count:
+    /// `notUpdated` on a row whose newer version could not be loaded (an older copy is shown), `needsNewer` on
+    /// one of a format this app does not know, `incomplete` when a class has no row
     /// (docs/design/class-list.md, "A list that is incomplete").
+    ///
+    /// Every class file and every marker is either a row or the reason for `incomplete`, whatever it is that
+    /// kept it from being a row (issue #1197): no reason is named here, so none can be forgotten. Only when
+    /// there are files and none of them could be read is the whole list "unavailable" (issue #1179).
     func listClasses(_ reply: ClassReply) {
         var rows: [ClassRows.Row] = []
+        var known: Set<String> = []
         var skipped: Set<String> = []
-        var missing: Set<String> = []
+        var files = 0, unread = 0
         do {
             if try ready() {
-                for (id, hash) in try cache.held() {
-                    if hash == nil { missing.insert(id) }
-                    if let text = try cache.document(id), let row = ClassRows.row(id, StrictJson.parse(text)) { rows.append(row) }
+                try cache.eachSaved { id, saved in
+                    known.insert(id)
+                    files += 1
+                    switch saved {
+                    case let .whole(text): if let row = ClassRows.row(id, StrictJson.parse(text)) { rows.append(row) }
+                    case .damaged: break
+                    case .unread: unread += 1
+                    }
                 }
                 skipped = try cache.skipped()
             }
         } catch {
-            return reply(["classes": [Any](), "status": "unavailable"])
+            return Self.unavailable(reply)
         }
-        let status = shownStatus
-        // No cue beside the "could not be read" plate. Unpaired, there is no marker to show one for.
-        if status == "unavailable" { (skipped, missing) = ([], []) }
+        if files > 0, unread == files { return Self.unavailable(reply) }
         let list = ClassRows.ordered(rows).map { Self.shown($0, older: skipped.contains($0.id)) }
-        var answer: [String: Any] = ["classes": list, "status": status]
-        if !skipped.union(missing).isSubset(of: rows.map { $0.id }) { answer["incomplete"] = true }
+        var answer: [String: Any] = ["classes": list, "status": shownStatus]
+        if !known.union(skipped).isSubset(of: rows.map { $0.id }) { answer["incomplete"] = true }
         reply(answer)
     }
+
+    /// What this read found, never kept: the next one that works shows the list again.
+    private static func unavailable(_ reply: ClassReply) { reply(["classes": [Any](), "status": "unavailable"]) }
 
     private static func shown(_ row: ClassRows.Row, older: Bool) -> [String: Any] {
         var out: [String: Any] = ["id": row.id, "title": row.title, "minutes": row.minutes, "songs": row.songs]
         if let source = row.source { out["source"] = source }
         if older { out["notUpdated"] = true }
+        if row.newer { out["needsNewer"] = true }
         return out
     }
 
@@ -89,8 +103,6 @@ final class InstructorIntents {
     func syncNow(_ reply: @escaping ClassReply) {
         sync.run { [weak self] outcome in
             guard let self = self else { return reply(nil) }
-            // A sync let go for a newer pairing says nothing about the pairing held: the list shows that
-            // pairing's own state, "syncing" until its own sync settles.
             self.say(Self.word(outcome))
             self.listClasses(reply)
         }
@@ -107,7 +119,7 @@ final class InstructorIntents {
     /// Unpairs this phone: the token and the cache go, and instructor mode closes (PairingService.forgotten).
     func unpair() {
         pairing.unpair()
-        say("syncing")
+        say("waiting")
     }
 
     /// The screen that made this is gone: its sync and its pairing stop, and neither reads, stores or
@@ -121,19 +133,19 @@ final class InstructorIntents {
         // Whatever the last sync said, it said it of a pairing that is gone.
         if pairing.holding == nil { return "unpaired" }
         if case .paired(_, _, true, _) = pairing.view() { return "expired" }
-        return status
+        return sync.busy ? "syncing" : status
     }
 
     private static func word(_ outcome: ClassSync.Outcome) -> String {
         switch outcome {
         case .upToDate: return "synced"
         case .offline: return "offline"
-        case .retry, .unexpected: return "waiting"
         case .expired, .notPaired: return "expired"
         case .gone: return "unpaired"
-        case .storage: return "unavailable"
-        // Whose classes they are is asked again at the next sync; until then the list is as before a first sync.
-        case .superseded, .accountUnknown: return "syncing"
+        case .retry, .unexpected, .storage: return "waiting"
+        // Nothing settled: whose classes they are was not said, or the sync was of a pairing no longer held,
+        // which says nothing of the one that is.
+        case .superseded, .accountUnknown: return "waiting"
         }
     }
 }
