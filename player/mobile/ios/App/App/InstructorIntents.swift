@@ -52,14 +52,16 @@ final class InstructorIntents {
     /// `{classes: [{id, title, minutes, songs, source?, notUpdated?}], status, incomplete?}`: every
     /// cached class with the list's shape. The optional keys are present only when they say something,
     /// and carry no id, title or count: `notUpdated` on a row whose newer version could not be loaded (an
-    /// older copy is shown), `incomplete` when such a class has no row (docs/design/class-list.md, "A
-    /// list that is incomplete").
+    /// older copy is shown), `incomplete` when such a class, or one whose saved file is damaged, has no row
+    /// (docs/design/class-list.md, "A list that is incomplete").
     func listClasses(_ reply: ClassReply) {
         var rows: [ClassRows.Row] = []
         var skipped: Set<String> = []
+        var missing: Set<String> = []
         do {
             if try ready() {
-                for id in try cache.held().keys {
+                for (id, hash) in try cache.held() {
+                    if hash == nil { missing.insert(id) }
                     if let text = try cache.document(id), let row = ClassRows.row(id, StrictJson.parse(text)) { rows.append(row) }
                 }
                 skipped = try cache.skipped()
@@ -69,10 +71,10 @@ final class InstructorIntents {
         }
         let status = shownStatus
         // No cue beside the "could not be read" plate. Unpaired, there is no marker to show one for.
-        if status == "unavailable" { skipped = [] }
+        if status == "unavailable" { (skipped, missing) = ([], []) }
         let list = ClassRows.ordered(rows).map { Self.shown($0, older: skipped.contains($0.id)) }
         var answer: [String: Any] = ["classes": list, "status": status]
-        if !skipped.isSubset(of: rows.map { $0.id }) { answer["incomplete"] = true }
+        if !skipped.union(missing).isSubset(of: rows.map { $0.id }) { answer["incomplete"] = true }
         reply(answer)
     }
 

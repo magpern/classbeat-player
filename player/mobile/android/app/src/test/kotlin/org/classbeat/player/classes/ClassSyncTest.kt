@@ -3,6 +3,7 @@ package org.classbeat.player.classes
 import org.classbeat.player.backend.BackendRequest
 import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
+import org.classbeat.player.backend.TooLong
 import org.classbeat.player.classes.ClassSync.Outcome
 import org.classbeat.player.fake.Accounts
 import org.classbeat.player.fake.FakeBackend
@@ -146,6 +147,94 @@ class ClassSyncTest {
         record = null
         assertEquals(Outcome.NOT_PAIRED, run())
         assertTrue(backend.sent.isEmpty())
+    }
+
+    @Test
+    fun `a class over the limit is skipped and the rest synced, a page over it changes nothing`() {
+        cache.put(Accounts.A, id(1), FakeClasses.hash(a), CanonicalJson.write(a))
+        serve(
+            mapOf(0L to page(6, false, change(id(1), 2, b), change(id(2), 3, b), change(id(3), 5, a))),
+            mapOf(id(1) to FakeBackend.ok(TooLong), id(2) to FakeBackend.ok(TooLong), id(3) to classAnswer(id(3), a)),
+        )
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(skipped(id(1), id(2)), cache.skipped())
+        assertEquals("the older copy stays", CanonicalJson.write(a), cache.document(id(1)))
+        assertEquals(setOf(id(1), id(3)), cache.docs.keys)
+        assertEquals(6L, cache.position)
+        serve(mapOf(6L to FakeBackend.ok(TooLong)))
+        assertEquals(Outcome.UNEXPECTED, run())
+        assertEquals(6L, cache.position)
+        assertEquals(2, cache.docs.size)
+        // Skipped, it is not asked for again until it is published again.
+        serve(mapOf(6L to page(6, false)))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(skipped(id(1), id(2)), cache.skipped())
+    }
+
+    /** Which classes were asked for, in order. */
+    private fun fetched() = backend.sent.map { it.path }.filter { "after=" !in it }.map { it.substringAfterLast('/').takeLast(1).toInt() }
+
+    @Test
+    fun `damaged classes are fetched again after the last page, each once, by what the server says of them now`() {
+        cache.position = 9
+        cache.damaged += (1..7).map(::id)
+        cache.skippedIds = skipped(id(1), id(2))
+        serve(
+            mapOf(9L to page(12, true, change(id(6), 11, b)), 12L to page(14, false, change(id(4), 13, b), change(id(5), 14))),
+            mapOf(
+                id(1) to classAnswer(id(1), a),
+                id(2) to FakeBackend.error(404, "not_found"),
+                id(3) to FakeBackend.ok(TooLong),
+                id(4) to classAnswer(id(4), b),
+                id(6) to classAnswer(id(6), b),
+                id(7) to classAnswer(id(7), a),
+            ),
+        )
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(listOf(6, 4), fetched().take(2))
+        assertEquals(listOf(1, 2, 3, 7), fetched().drop(2).sorted())
+        assertEquals(setOf(id(1), id(4), id(6), id(7)), cache.held().filterValues { it != null }.keys)
+        assertTrue(cache.damaged.isEmpty())
+        assertEquals("over the limit now: a skipped class like any other", skipped(id(3)), cache.skipped())
+        assertEquals(14L, cache.position)
+    }
+
+    @Test
+    fun `a damaged class that could not be fetched stays marked and is asked for by the next sync`() {
+        cache.position = 9
+        cache.damaged += id(1)
+        val pages = mapOf(9L to page(12, false), 12L to page(12, false))
+        serve(pages, mapOf(id(1) to HttpAnswer.Unreachable))
+        assertEquals(Outcome.OFFLINE, run())
+        assertEquals("what the page brought is kept", 12L, cache.position)
+        serve(pages, mapOf(id(1) to FakeBackend.ok(null)))
+        assertEquals(Outcome.UNEXPECTED, run())
+        serve(pages, mapOf(id(1) to classAnswer(id(1), a)))
+        cache.failsCommit = true
+        assertEquals(Outcome.STORAGE, run())
+        assertEquals(setOf(id(1)), cache.damaged)
+        cache.failsCommit = false
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(mapOf(id(1) to FakeClasses.hash(a)), cache.held())
+    }
+
+    @Test
+    fun `a resync that no longer lists a damaged class removes it and asks for nothing`() {
+        cache.position = 50
+        cache.damaged += id(1)
+        serve(mapOf(50L to HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null), 0L to page(6, false)))
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertTrue(cache.held().isEmpty())
+    }
+
+    @Test
+    fun `unpaired while a damaged class is fetched again writes nothing`() {
+        cache.damaged += id(1)
+        serve(mapOf(0L to page(4, false)), mapOf(id(1) to classAnswer(id(1), a)))
+        val route = backend.route
+        backend.route = { r -> route(r).also { if ("after=" !in r.path) record = null } }
+        assertEquals(Outcome.SUPERSEDED, run())
+        assertTrue(cache.docs.isEmpty())
     }
 
     private fun skipped(vararg ids: String) = ids.toSet()

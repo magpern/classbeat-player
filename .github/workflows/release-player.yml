@@ -36,6 +36,10 @@ on:
       - scripts/sign-android-apk.sh
       - scripts/test-sign-android-apk.sh
       - scripts/check-apk-manifest.sh
+      - scripts/retry-download.sh
+      - scripts/fetch-electron.sh
+      - scripts/gradle-resolve-deps.sh
+      - scripts/ci-resolve-deps.init.gradle
 
 permissions:
   contents: read
@@ -43,6 +47,16 @@ permissions:
 concurrency:
   group: release-player-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
+# package against the lockfile, uv against uv.lock. Gradle retries each request (6 attempts, waits from
+# 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
+env:
+  npm_config_fetch_retries: "4"
+  UV_HTTP_RETRIES: "5"
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=6
+    -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
   # Decides whether this run publishes and checks the tag. A tag that is not SemVer or not on main
@@ -82,7 +96,8 @@ jobs:
             exit 1
           fi
           if [ "$REF_TYPE" = tag ]; then
-            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            bash scripts/retry-download.sh "github.com, refs of main" \
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
             bash scripts/check-release-tag.sh "$TAG" "$COMMIT" refs/remotes/origin/main
           else
             echo "version=dry-run-${COMMIT:0:12}" >>"$GITHUB_OUTPUT"
@@ -127,13 +142,10 @@ jobs:
           got="$(node -p process.arch)"
           [ "$got" = "$WANT" ] || { echo "runner is $got, target needs $WANT" >&2; exit 1; }
       - run: npm ci
-      # npm ci does not fetch the Electron runtime here (the electron package runs no install script
-      # under this npm; in ci.yml the e2e test fetches it on first launch). Run Electron's own
-      # install.js, the version pinned in the lockfile, as scripts/build-mac.sh does.
+      # npm ci does not fetch the Electron runtime (the electron package runs no install script), so
+      # scripts/fetch-electron.sh runs Electron's own install.js, pinned in the lockfile.
       - name: Fetch the Electron runtime
-        run: |
-          if [ ! -d node_modules/electron/dist ]; then node node_modules/electron/install.js; fi
-          [ -d node_modules/electron/dist ] || { echo "no Electron runtime after install.js" >&2; exit 1; }
+        run: bash ../../scripts/fetch-electron.sh .
       - run: npm run build
       # Signing and notarisation will be added here once the owner provides the signing identities
       # (docs/owner.md). Until then the package is unsigned and the release notes say so.
@@ -210,12 +222,15 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Build the bundled page
         working-directory: player/mobile
         run: |
           npm ci
           npm run build
+      - name: Download the Gradle dependencies (retried on a download error; no test runs here)
+        run: bash scripts/gradle-resolve-deps.sh player/mobile/android
       - name: Release APK (unsigned)
         working-directory: player/mobile/android
         run: ./gradlew --no-daemon assembleRelease
@@ -252,7 +267,8 @@ jobs:
       - name: Android build tools from the runner image
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: android-release-unsigned
@@ -331,7 +347,8 @@ jobs:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
           set -euo pipefail
-          refs="$(git ls-remote "$REPO_URL" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          refs="$(bash scripts/retry-download.sh "github.com, refs of tag $TAG" \
+            git ls-remote "$REPO_URL" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
           # An annotated tag lists the tag object and its commit (^{}); a lightweight tag only the commit.
           remote="$(awk -v r="refs/tags/$TAG^{}" '$2 == r { print $1 }' <<<"$refs")"
           if [ -z "$remote" ]; then
@@ -414,11 +431,13 @@ jobs:
         run: |
           set -euo pipefail
           file=web/src/site/releases.json
-          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq 'add // []' >"$RUNNER_TEMP/releases.json"
+          # The release downloads are retried; the writes below are not.
+          fetch() { bash scripts/retry-download.sh "api.github.com, this repository's releases and files" "$@"; }
+          fetch gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq 'add // []' >"$RUNNER_TEMP/releases.json"
           latest="$(node scripts/site-releases-json.mjs tag "$RUNNER_TEMP/releases.json")"
           sums="$RUNNER_TEMP/SHA256SUMS"
           if [ -n "$latest" ]; then
-            gh release download "$latest" --pattern SHA256SUMS --output "$sums"
+            fetch gh release download "$latest" --pattern SHA256SUMS --output - >"$sums"
           else
             : >"$sums"
           fi

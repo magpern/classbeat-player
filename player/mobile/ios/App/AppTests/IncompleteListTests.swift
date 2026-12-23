@@ -108,6 +108,55 @@ final class IncompleteListTests: XCTestCase {
         XCTAssertEqual(F.incomplete(list), true)
     }
 
+    /// A damaged class is missing and the list says so, also after a restart and offline, until it is fetched
+    /// again: the cursor is past it and the server has no change to tell, so it is asked for by its id.
+    func testADamagedClassMakesTheListIncompleteUntilItIsFetchedAgain() throws {
+        pages[0] = F.page(5, false, F.change(F.id(1), 3, v1), F.change(F.id(2), 5, b))
+        good(1, v1)
+        good(2, b)
+        rig.launch()
+        _ = rig.sync()
+        try rig.base.plant(rig.base.file(F.id(1)), Array(#"{"SECRETTITLE":"#.utf8))
+        rig.launch()
+        for list in [rig.list(), rig.sync(), rig.list()] {
+            XCTAssertEqual(F.titles(list), ["Bravo"])
+            XCTAssertEqual(F.incomplete(list), true)
+            XCTAssertFalse(RiderFixtures.written(list).contains("SECRETTITLE"))
+        }
+        pages[5] = F.page(5, false)
+        classes[F.id(1)] = FakeBackend.answered(nil)
+        XCTAssertEqual(F.incomplete(rig.sync()), true)
+        good(1, v1)
+        let whole = rig.sync()
+        XCTAssertEqual(F.status(whole), "synced")
+        XCTAssertEqual(F.titles(whole), ["Alpha one", "Bravo"])
+        XCTAssertNil(F.incomplete(whole))
+        rig.launch()
+        XCTAssertNil(F.incomplete(rig.list()))
+        rig.backend.requests = []
+        _ = rig.sync()
+        XCTAssertEqual(rig.classCalls.count, 1, "only the change list")
+    }
+
+    func testAnOlderCopyThatIsDamagedIsIncompleteWhileTheNewerOneIsOverTheLimit() throws {
+        pages[0] = F.page(2, false, F.change(F.id(1), 2, v1))
+        good(1, v1)
+        rig.launch()
+        _ = rig.sync()
+        pages[2] = F.page(4, false, F.change(F.id(1), 4, v2))
+        classes[F.id(1)] = FakeBackend.answered(TooLong())
+        XCTAssertEqual(tags(rig.sync()), [true])
+        try rig.base.plant(rig.base.file(F.id(1)), [])
+        XCTAssertEqual(RiderFixtures.written(rig.list()), #"{"classes":[],"incomplete":true,"status":"synced"}"#)
+        pages[4] = F.page(4, false)
+        for calls in [2, 1] {
+            rig.backend.requests = []
+            let list = rig.sync()
+            XCTAssertEqual(RiderFixtures.written(list), #"{"classes":[],"incomplete":true,"status":"synced"}"#)
+            XCTAssertEqual(rig.classCalls.count, calls, "asked for once, then skipped as any other")
+        }
+    }
+
     func testAGenuinelyEmptyListIsNotIncompleteAndASkippedClassShowsBesideOthers() {
         pages[0] = F.page(2, false)
         rig.launch()

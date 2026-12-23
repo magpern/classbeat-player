@@ -32,7 +32,10 @@ class BackendRequest(
     override fun toString(): String = "$method $path" + if (token == null) "" else " (with the device token)"
 }
 
-/** What the transport hands back: a status with its JSON body (null when none or not JSON), or nothing. */
+/** The body of an answer over the transport's limit: it was not read, and nothing of it is kept. */
+object TooLong
+
+/** What the transport hands back: a status with its JSON body (null when none or not JSON, [TooLong] when over the limit), or nothing. */
 sealed class HttpAnswer {
     data class Http(val status: Int, val body: Any?, val retryAfterS: Int?) : HttpAnswer()
 

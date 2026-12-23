@@ -20,10 +20,14 @@ interface ClassCache {
     /** The last place synced to; 0 for none. */
     fun cursor(): Long
 
-    /** Every class held, by id, with the content hash of its stored document. */
-    fun held(): Map<String, String>
+    /**
+     * Every class held, by id, with the content hash of its stored document; null for one whose file is
+     * damaged. That file stays, never served, until the class is fetched again ([put]) or removed: it is
+     * the trace that a class is missing here (issue #1184).
+     */
+    fun held(): Map<String, String?>
 
-    /** The stored document, as canonical JSON text, only when it still matches its hash; else null. */
+    /** The stored document, as canonical JSON text, only when it is still that; else null. */
     fun document(id: String): String?
 
     fun put(account: String, id: String, hash: String, text: String)
@@ -39,6 +43,9 @@ interface ClassCache {
     /** Stores the cursor and the skipped ids in one write, so a restart never has one without the other. */
     fun commit(account: String, cursor: Long, skipped: Set<String>)
 
-    /** Deletes every class, the cursor, the skipped ids and the account they were bound to. */
+    /**
+     * Deletes every class, the cursor, the skipped ids and the account they were bound to. Throws when
+     * something is left: then the cache is nobody's, and the next [bind], of any account, wipes it.
+     */
     fun clear()
 }

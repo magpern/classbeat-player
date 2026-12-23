@@ -50,6 +50,9 @@ class MemoryCache : ClassCache {
     /** Whose classes these are; null for none on record. */
     var account: String? = null
     val docs = linkedMapOf<String, Pair<String, String>>()
+
+    /** The ids whose file is damaged. */
+    val damaged = mutableSetOf<String>()
     var position = 0L
     var fails = false
 
@@ -72,7 +75,7 @@ class MemoryCache : ClassCache {
 
     override fun cursor() = position
 
-    override fun held() = docs.mapValues { it.value.first }
+    override fun held(): Map<String, String?> = docs.mapValues { it.value.first } + damaged.associateWith { null }
 
     override fun document(id: String) = docs[id]?.second
 
@@ -80,12 +83,14 @@ class MemoryCache : ClassCache {
         mine(account)
         if (fails) error("disk full")
         docs[id] = hash to text
+        damaged.remove(id)
     }
 
     override fun remove(account: String, id: String) {
         mine(account)
         if (fails) error("disk full")
         docs.remove(id)
+        damaged.remove(id)
     }
 
     override fun skipped() = skippedIds
@@ -100,6 +105,7 @@ class MemoryCache : ClassCache {
     override fun clear() {
         account = null
         docs.clear()
+        damaged.clear()
         position = 0
         skippedIds = emptySet()
     }
