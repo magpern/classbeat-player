@@ -12,7 +12,7 @@ import { el } from "../../../web/src/room/dom.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
 import { swedebeatLine, swedebeatRow } from "./modes/swedebeat-view.ts";
-import { type ClassList, NOT_UPDATED, PAIR_AGAIN, parseClassList, STATUS_WORDS, statusView, UNPAIR } from "./modes/classes.ts";
+import { type ClassList, NOT_UPDATED, PAIR_AGAIN, parseClassList, plateDetail, STATUS_WORDS, statusView, UNPAIR } from "./modes/classes.ts";
 import { page, h1, key, modeTag, plate, strip } from "./modes/view.ts";
 import { INSTRUCTOR } from "./modes/words.ts";
 import { roomFor } from "./room/address.ts";
@@ -58,15 +58,16 @@ function show(reply: unknown): void {
 
 function render(list: ClassList): void {
   const words = STATUS_WORDS[list.status];
+  const detail = plateDetail(list);
   const view = statusView(list);
   line.textContent = view.line;
   line.className = view.away ? "away" : "ok";
   // A plate carries the same words as its head, so the line steps aside and the plate stands alone.
-  line.hidden = words.plate !== undefined;
+  line.hidden = detail !== null;
   shownPlate?.remove();
   shownPlate = null;
-  if (words.plate !== undefined) {
-    shownPlate = plate(words.line, words.plate);
+  if (detail !== null) {
+    shownPlate = plate(words.line, detail);
     if (list.status === "expired") {
       // The question "Pair again" opens is native; on success the list is read anew and synced.
       shownPlate.append(key("key", "pair_again", PAIR_AGAIN, () => void pairAgain()));

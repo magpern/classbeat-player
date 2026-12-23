@@ -117,4 +117,18 @@ class ExpiredThenPairedAgainTest {
 
     @Test
     fun `unpaired then paired again starts at syncing`() = check(Accounts.A, true, false, emptyList(), listOf("Bravo"))
+
+    @Test
+    fun `a cancelled pair again keeps the state expired, also in a second pair again`() {
+        expired()
+        pairing.begin()
+        backend.flush()
+        assertEquals("expired", list()["status"])
+        pairing.cancel()
+        assertEquals("expired", list()["status"])
+        pairing.begin()
+        backend.flush()
+        assertEquals("expired", list()["status"])
+        assertEquals(listOf("Alpha"), titles(list()))
+    }
 }

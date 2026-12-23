@@ -1,7 +1,7 @@
 // The instructor's class list as native code answers it (issue #631): read strictly, nothing guessed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, parseClassList, STATUS_WORDS, statusView, type ClassList } from "../src/modes/classes.ts";
+import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, parseClassList, plateDetail, STATUS_WORDS, statusView, type ClassList } from "../src/modes/classes.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const row = { id: ID, title: "Tempo builder", minutes: 45, songs: 11 };
@@ -74,4 +74,21 @@ test("the cue words follow the table: only 'synced' changes the status words", (
   assert.equal(statusView(list("expired", 0)).detail, INCOMPLETE_NO_CLASSES);
   for (const s of ["unpaired", "unavailable"] as const) assert.equal(statusView(list(s, 1)).detail, null);
   assert.deepEqual(statusView(list("synced", 0, false)), { line: "Up to date", away: false, detail: null });
+});
+
+test("the plate that ran out says what is saved only where a class is listed: each combination", () => {
+  const rows = [{ id: "00000000-0000-4000-8000-000000000001", title: "A", minutes: 30, songs: 5 }];
+  const cases: [boolean, boolean, string][] = [
+    [true, false, "Pair again to get new and changed classes. Saved classes still play."],
+    [true, true, "Pair again to get new and changed classes. Saved classes still play."],
+    [false, false, "Pair again to get your classes. No classes are saved on this phone."],
+    [false, true, "Pair again to get your classes."],
+  ];
+  for (const [listed, incomplete, words] of cases) {
+    const list = parseClassList({ classes: listed ? rows : [], status: "expired", ...(incomplete ? { incomplete: true } : {}) })!;
+    assert.equal(plateDetail(list), words, `listed ${listed}, incomplete ${incomplete}`);
+  }
+  // Only the expired status has a saved-classes sentence; unavailable keeps its own words; the rest have no plate.
+  assert.equal(plateDetail(parseClassList({ classes: [], status: "unavailable" })!), "They are still on this phone. Trying again soon.");
+  for (const s of ["syncing", "synced", "offline", "waiting", "unpaired"]) assert.equal(plateDetail(parseClassList({ classes: [], status: s })!), null, s);
 });

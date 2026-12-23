@@ -47,13 +47,29 @@ export function statusView(list: ClassList): { readonly line: string; readonly a
   return list.status === "synced" ? { line: INCOMPLETE_LINE, away: true, detail } : { line: words, away: false, detail };
 }
 
+/**
+ * The detail of the plate that ran out: the sentence about saved classes only where a class is listed
+ * (docs/design/class-list.md, "A pairing that ran out"). With none and the list incomplete the cue
+ * under the plate already says that none is shown.
+ */
+function expiredPlate(listed: boolean, incomplete: boolean): string {
+  if (listed) return "Pair again to get new and changed classes. Saved classes still play.";
+  return incomplete ? "Pair again to get your classes." : "Pair again to get your classes. No classes are saved on this phone.";
+}
+
+/** What a plate under the status row says for this list, or null where the status has no plate. */
+export function plateDetail(list: ClassList): string | null {
+  const p = STATUS_WORDS[list.status].plate;
+  return p === undefined ? null : typeof p === "string" ? p : p(list.classes.length > 0, list.incomplete);
+}
+
 /** The status line, or a plate (head, detail) for the states class-list.md shows as one. */
-export const STATUS_WORDS: Readonly<Record<Status, { readonly line: string; readonly plate?: string }>> = {
+export const STATUS_WORDS: Readonly<Record<Status, { readonly line: string; readonly plate?: string | ((listed: boolean, incomplete: boolean) => string) }>> = {
   syncing: { line: "Syncing" },
   synced: { line: "Up to date" },
   offline: { line: "Offline" },
   waiting: { line: "Sync is waiting" },
-  expired: { line: "The pairing has run out", plate: "Pair again to get new and changed classes. Saved classes still play." },
+  expired: { line: "The pairing has run out", plate: expiredPlate },
   unpaired: { line: "Not paired" },
   unavailable: { line: "The saved classes could not be read", plate: "They are still on this phone. Trying again soon." },
 };
