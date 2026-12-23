@@ -86,9 +86,9 @@ this checklist.
 
 With no address set (the state as committed) the pairing transport is the offline stand-in
 (`OfflineTransport` in `ShellViewController.swift`) and the phone never becomes paired. With an
-address set as above (ADR 0016 section 4, #1143), pairing runs through the real transport.
-Rider mode stays offline until #1144 (`OfflineRiderTransport`), and classes do not sync until
-#1133. The unit tests (#895 to #898, #1143) run on fakes of the screen lock, the Keychain, the
+address set as above (ADR 0016 section 4, #1143 and #1144), pairing and rider mode run through the
+real transports; with none, rider mode is offline too (`OfflineRiderTransport`). Classes do not sync
+until #1133. The unit tests (#895 to #898, #1143, #1144) run on fakes of the screen lock, the Keychain, the
 network and the display. They show the logic is right, not that a device, a backend or Bluetooth
 works; nothing in this file has been tried on a device or against a real backend. Each line says
 where it can run:
@@ -107,10 +107,11 @@ where it can run:
   you see, including whether the pairing screen can be closed again.
 - [ ] **Device only.** Keep-awake. The rule is in `KeepAwakePolicy.swift`: the screen stays on only
   while the app is in the foreground and either instructor mode shows its class page
-  (`/room.html`) or a rider is joined. Instructor mode needs a paired phone (a backend address set as above); a joined rider needs
-  rider mode, which stays offline until #1144. So expect the screen to dim and lock as usual in every
-  state you can reach without them. Report whether it does. Do not report keep-awake as passed. The idle-timer
-  call is not checked by the simulator.
+  (`/room.html`) or a rider is joined. Instructor mode needs a paired phone, and a joined rider needs a
+  live session to join, both with a backend address set as above. So expect the screen to dim and lock
+  as usual in every state you can reach without them. Report whether it does. Do not report keep-awake
+  as passed unless you reached one of the two states. The idle-timer call is not checked by the
+  simulator.
 
 ### Needs a backend address set as above
 
@@ -129,13 +130,22 @@ where it can run:
   whose certificate the phone does not trust (self-signed) and try to pair. The app must not pair
   and must show the plate for a server that could not be reached. If it pairs, stop and report it
   at once. No test reaches a real TLS server, so this is the only check of it.
+- [ ] **Rider mode (#898, #1144).** With a live session running on that backend (started by a paired
+  instructor app), join from rider mode with the class code and a nickname, follow the class, then
+  leave. Say what the page shows at each step. A join that works also shows that the server received
+  the `Origin` header it requires. The unit tests run on a fake backend and a connection in memory
+  only.
+- [ ] **Close codes (#1144).** While joined, have the instructor remove the rider, end the session,
+  and join the same rider again from a second connection if you can. Say what the page shows each
+  time. These are meant to arrive as the close codes 4401, 4403 and 4409.
+- [ ] **Device only. A lost connection (#1144).** While joined, turn the network off and on, change
+  from Wi-Fi to mobile data, lock the screen, and leave the app and come back, once within 5 minutes
+  and once after more. Say whether the page reconnects.
+- [ ] **A self-signed certificate, rider mode.** With the build of the self-signed check above, try to
+  join. The join must not succeed.
 
 ### Fakes only, not reachable yet
 
-- [ ] **Rider mode traffic (#898).** The join request and live link run on a fake transport
-  (`RiderFakes.swift`); the app wires `OfflineRiderTransport` until #1144, so every join answers
-  "unreachable", whatever address is set.
-  Try joining from rider mode and report what the page says. A real join is not tested.
 - [ ] **Bluetooth with a bike or heart-rate sensor.** No iOS Bluetooth code exists in the app and
   the Info.plist has no Bluetooth usage text, so there is nothing to try. Not tested before (plan
   section 14). Report "not built".

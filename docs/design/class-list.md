@@ -58,6 +58,10 @@ choice, no zone profile, no rider data, no ranking (rule 13).
   hand comes back with "Back to the class" or with File > "Show the room screen"
   (CmdOrCtrl+Shift+R). That menu item is greyed out whenever the room window may not open (no
   class open, or the instructor is on the list with no class pinned) and enabled otherwise.
+- **A change of account** (as built, #1139). When the computer is paired to another account while a
+  class of the earlier one is open and not started, that class closes, the room window with it, and
+  the class list shows. A class that has started goes on to its end; one that has ended stays until
+  it is left (ADR 0002, section 6).
 
 ## Content, in priority order
 

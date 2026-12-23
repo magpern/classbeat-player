@@ -98,7 +98,7 @@ every code. That is accepted, because the pairing code alone collects nothing (s
 | Session token `cbp_ses_` | Site, on sign-in by link or passkey | The site's API for one account | 14 days idle, 60 days absolute | Hash, in `sessions` | Cookie `__Host-cbp_session` | Sign out, "sign out everywhere", account deletion, expiry |
 | Pairing device code `cbp_dc_` | Site, when the app starts pairing | Collect one device token for one pending pairing | 10 minutes, single use | Hash, in `pairings` | App memory only | Use, expiry, denial on the site |
 | Pairing user code (short) | Same call | Lets a signed-in user approve that pending pairing | 10 minutes, single use | Hash, in `pairings` | Shown on the app's screen | Use, expiry |
-| Device token `cbp_dev_` | Site, on the first poll after approval | Read one account's classes and changes, and that account's opaque id (decided 2026-12-22, #1147, not built yet); start live sessions for that account. No write to stored data | No fixed end; ends after 180 days without use | Hash, in `devices` | Operating system keychain | The user on the site, account deletion, idle expiry; the app can revoke its own |
+| Device token `cbp_dev_` | Site, on the first poll after approval | Read one account's classes and changes, and that account's opaque id (decided 2026-12-22, #1147; as built, #1135); start live sessions for that account. No write to stored data | No fixed end; ends after 180 days without use | Hash, in `devices` | Operating system keychain | The user on the site, account deletion, idle expiry; the app can revoke its own |
 | Source link code `cbp_lc_` | Site, when the user approves a link | Exchange once for a source token | 60 seconds, single use | Hash, in `source_link_codes` | In the redirect to the source | Use, expiry |
 | Source token `cbp_src_` | Site, on the code exchange | Publish and remove classes for one account; read its own publication numbers. Reads no class content, devices or account data | No fixed end; ends after 365 days without use | Hash, in `source_links` | Encrypted in the source's own store | The user on the site, the source itself, account deletion, idle expiry |
 | Host token `cbp_hst_` | Live process, when a device starts a live session | Be the host of that one session | The session | Hash, in memory | App memory only | Session end; device revoked; account deleted |
@@ -271,8 +271,8 @@ The shape is the OAuth device flow (RFC 8628), with our own endpoints.
    Answers: `authorization_pending`, `slow_down`, `access_denied`, `expired_token`, or success.
 5. On the first poll after approval the server, in one transaction, creates the device token,
    stores its hash in `devices`, marks the pairing used and returns the token with the account's
-   email. The clear token is never stored. A second poll gets `expired_token`. (Decided 2026-12-22, #1147,
-   not built yet: the answer also gives the account's opaque id, see below.)
+   email. The clear token is never stored. A second poll gets `expired_token`. (Decided 2026-12-22, #1147;
+   as built, #1135: the answer also gives the account's opaque id, see below.)
 6. The app shows the email of the account it joined and saves the token in the keychain.
 
 If the answer of step 5 is lost, a device row exists whose token nobody holds. It shows on the
@@ -332,16 +332,38 @@ direction is enough, and the plan describes this one.
   the signed-in request that added the passkey or approved the link. (Amended by ADR 0010,
   section 7: sent to the account's verified display email, and shown on the account page.)
 - **The account id (decided 2026-12-22, #1147; contract #1134; the backend serves it as built,
-  #1135; the apps' part is still to come: #1136, #1137 and #1133).** The answer that completes a
+  #1135; the desktop and Android apps use it, #1136 and #1137; iOS follows with #1133).** The answer that completes a
   pairing carries `account_id`, and so does `GET /api/player/device`, so that a device paired
-  earlier learns it without pairing again. Both read it from the token's own row. The apps do not
-  bind anything to it yet, and the iOS app's parser passes over the field without keeping it. It is the account's row id: a random UUID that never
-  changes, is never reused and says nothing about the person. The app binds everything it stores for
-  an account to this id. The email cannot serve: it can be null, it can change, and it is not unique
+  earlier learns it without pairing again. Both read it from the token's own row. It is the account's
+  row id: a random UUID that never changes, is never reused and says nothing about the person. An app
+  binds everything it stores for an account to this id. The email cannot serve: it can be null, it can change, and it is not unique
   (ADR 0010, section 8). The id is an identifier, not a credential: no endpoint accepts it as proof
   of anything, and row-level security takes its account from the token's row, never from a client.
   Neither the server nor an app shows it on a screen or writes it to a log. An app that gets no id, or a malformed
   one, treats the account as unknown.
+  - *As built in the apps (#1136, #1137).* The desktop keys its stored state on the server and the
+    id; the Android app binds its class cache, cursor and markers to the id. Both keep the id in the
+    pairing record beside the token, and the email is for display only. While the id is not known,
+    nothing cached is served or stored, and the app asks for it at start and again at each sync. An
+    id once stored for a token stays when a later answer has none; another valid id for the same
+    token wipes what is stored. State an earlier version kept under the email is deleted, never
+    adopted; the pairing itself stays. The iOS app's parser passes over the field, and the iOS app
+    stores no classes until #1133.
+  - *As built, when a pairing is replaced (desktop, #1139).* When the computer is paired to another
+    account, or the server names another account for the same pairing, the earlier account's
+    Swedebeat token, cache key and mixes, its music files index and its saved classes are deleted
+    then. While a class plays, the saved classes wait until it ends, or for the next start; the
+    rest does not wait. A request still out for the earlier account is not waited for and its answer
+    is not used. The same account paired again keeps everything. While the server has not said whose
+    a new pairing is, nothing stored is served; it is kept until the account is known, except the
+    Swedebeat token, key and mixes, which the next start deletes. A new pairing the keychain refuses
+    deletes nothing. Local or mix music of a playing class stops, as on unpairing, and the class and
+    its clock go on. A class started from the class list belongs to its account, a class from a file
+    to none: at a change of account, one that has started goes on to its end, one that is open and
+    not started closes, and one that has ended stays on "Class Complete" until it is left and is not
+    entered again. A live session ends at once (section 8).
+  - *As built (Android, #1137).* The cache of another account is wiped before the new account's
+    classes are read, stored or served.
 - The token is not rotated (see Alternatives).
 
 ### 7. The source API
@@ -483,6 +505,10 @@ events.
   - Site session not active (signed out, "sign out everywhere", expired, account gone): that
     controller is dropped. The session goes on. A controller got by a control code is not tied
     to a sign-in; the host drops it.
+- *As built (desktop, #1139).* The app also ends its live session itself, at once, when its pairing
+  ends: unpairing, a token the server says is revoked or unknown, a new pairing, or another account
+  id for the same pairing. So the session also ends when the server could not be told. The class
+  goes on.
 - **The hint.** The site's transaction that revokes a device, ends sessions or deletes an
   account calls `pg_notify('live_revocations', <account id>)`. On a notification the live
   process runs the re-check at once for that account's sessions. A notification carries no

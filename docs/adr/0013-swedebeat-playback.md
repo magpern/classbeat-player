@@ -73,6 +73,7 @@ is that ADR. It rests on:
   device**, and only those end it. Each of them deletes, in this order: the cache key from the
   keychain, then the token, then the account's mix folder, so a crash between steps leaves only
   files that can no longer be decrypted, and the next start deletes them.
+  (As built, #1139: a pairing to another account ends it too, see the amendment below.)
 - **An invalid token.** A source answer that the token is no longer valid deletes the token only.
   The cache key and the mixes stay, and nothing plays them, because the mode policy (section 4)
   selects mix playback only while the account holds a token. The page shows "Connect Swedebeat
@@ -357,6 +358,19 @@ amends section 3 where it says which mixes are kept and how the cap works.
   again on `durationchange`; the mix is dropped for a wrong length (more than 1 000 ms from
   `length_ms`) only when two reports in a row give the same length, so an early estimate does not
   drop it (`main/mix/mix-player.ts`, `report`).
+
+## Amendment: accounts and a replaced pairing, as built (#1136, #1139)
+
+Records code already reviewed.
+
+- The account key of the token, the cache key and the mix folder is made from the server and the
+  account's stable id (ADR 0002, section 6), not the email. What an earlier version kept under the
+  email is deleted at the next start.
+- Besides sign-out, unpairing and the account's deletion, a pairing to another account, or another
+  account id from the server for the same pairing, ends the earlier account's token, key and mixes
+  at once, also while a class plays; a download still running stops first and the playing mix stops.
+- While the account of a new pairing is not known, nothing of an earlier account is used; the next
+  start deletes it.
 
 ## Amendment: sign-out ending mark as built (PL11, #709, #723, #728, #731, #734)
 
