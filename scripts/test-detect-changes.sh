@@ -286,11 +286,30 @@ has "a deleted file the phone app still imports runs the mobile job (#1166)" "$(
 b="$(git rev-parse HEAD)"; echo x >"docs/röst.md" && git add -A && git commit -qm "a non-ASCII document"
 check "a document with a non-ASCII name runs nothing (#1166)" "" "$(flags push "$b" HEAD)"
 
+# A scan that does not work runs everything: one that fails, and one that exits 0 without saying anything.
+broken="$tmp/broken"
+for how in 'process.exit(1);' 'process.exit(0);'; do
+  mkdir -p "$broken"
+  cp "$here/detect-changes.sh" "$broken/"
+  echo "$how" >"$broken/shared-imports.mjs"
+  b="$(git rev-parse HEAD)"; changed scripts/other.sh
+  saved="$here"; here="$broken"
+  check "a scan that ends with $how runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD 2>/dev/null)"
+  here="$saved"
+  rm -rf "$broken"
+done
+
 # A path nobody knows runs every code job (#1166).
 b="$(git rev-parse HEAD)"; mkdir -p tools && echo x >tools/a.txt && git add -A && git commit -qm "a new top-level folder"
 check "an unknown top-level folder runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
 b="$(git rev-parse HEAD)"; echo '{}' >package.json && git add -A && git commit -qm "a new root file"
 check "an unknown root file runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
+# On a long list too: a pipe to grep -q would fail here, under pipefail, and skip the rule.
+b="$(git rev-parse HEAD)"
+mkdir -p 0-new scripts/long
+for i in $(seq 1 3000); do : >"scripts/long/a-file-with-a-name-long-enough-to-fill-a-pipe-buffer-$i"; done
+echo x >0-new/a.txt && git add -A && git commit -qm "an unknown path first in a long list"
+check "an unknown path in a long list runs every job (#1166)" "backend schema player android mobile web desktop" "$(flags push "$b" HEAD)"
 b="$(git rev-parse HEAD)"; changed scripts/other.sh
 check "a known folder with no rule still runs no job (#1166)" "" "$(flags push "$b" HEAD)"
 
