@@ -204,6 +204,176 @@ for (const [name, platform] of PLATFORMS) {
     }
   });
 
+  test(`${name}: a finger or Space held on My numbers' "Leave" since before the class completed is no press`, async () => {
+    for (const [way, down, up] of [
+      ["finger", (r: Rider) => r.page.mouse.down(), (r: Rider) => r.page.mouse.up()],
+      ["Space", (r: Rider) => r.page.keyboard.down("Space"), (r: Rider) => r.page.keyboard.up("Space")],
+    ] as const) {
+      const r = await Rider.open(browser, site.dir, platform);
+      await r.inClass(RUNNING);
+      await r.tap("My numbers");
+      await r.run(LEAVE_WAIT_MS);
+      const box = (await r.key("Leave").boundingBox())!;
+      await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await r.key("Leave").focus();
+      await down(r);
+      await r.frame(DONE);
+      await r.run(1000);
+      // What the keyboard repeats while Space is held changes nothing.
+      if (way === "Space") for (let i = 0; i < 3; i++) await down(r);
+      await up(r);
+      await r.settle();
+      assert.deepEqual([(await r.calls()).includes("leave"), await r.page.locator("h1").textContent()], [false, "My numbers"], way);
+      // The next press is one of its own.
+      await down(r);
+      await up(r);
+      await r.settle();
+      await assertLeft(r);
+      await r.close();
+    }
+  });
+
+  test(`${name}: a press that is cancelled leaves nothing behind`, async () => {
+    const pointer = (r: Rider, type: string, x: number, y: number, isPrimary = true): Promise<void> =>
+      r.page.evaluate(([t, cx, cy, p]) => void document.elementFromPoint(cx, cy)!.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, isPrimary: p, clientX: cx, clientY: cy })), [type, x, y, isPrimary] as const);
+    /** A click with no pointer's events before it that still counts one press, as some assistive software sends. */
+    const counted = (r: Rider): Promise<void> => r.key("Leave").evaluate((k) => void k.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    const cases: Readonly<Record<string, (r: Rider, x: number, y: number) => Promise<void>>> = {
+      "a finger the system cancels": (r, x, y) => pointer(r, "pointerdown", x, y).then(() => pointer(r, "pointercancel", x, y)),
+      "a finger that goes up beside the key": (r, x, y) => pointer(r, "pointerdown", x, y).then(() => pointer(r, "pointerup", x, 40)),
+      "Space, its key gone from the page before it goes up": async (r) => {
+        await r.key("Leave").focus();
+        await r.page.keyboard.down("Space");
+        await r.key("Leave").evaluate((k) => {
+          const row = k.parentElement!;
+          k.remove();
+          row.append(k);
+        });
+        await r.page.keyboard.up("Space");
+      },
+      "Space, the focus gone before it goes up": async (r) => {
+        await r.key("Leave").focus();
+        await r.page.keyboard.down("Space");
+        await r.page.keyboard.press("Shift+Tab");
+        await r.page.keyboard.up("Space");
+      },
+      "Space, the focus gone and back before it goes up": async (r) => {
+        await r.key("Leave").focus();
+        await r.page.keyboard.down("Space");
+        await r.key("Done").focus();
+        await r.key("Leave").focus();
+        await r.page.keyboard.up("Space");
+      },
+    };
+    for (const [what, cancelled] of Object.entries(cases)) {
+      const r = await Rider.open(browser, site.dir, platform);
+      await r.inClass(RUNNING);
+      await r.tap("My numbers");
+      const box = (await r.key("Leave").boundingBox())!;
+      await cancelled(r, box.x + box.width / 2, box.y + box.height / 2);
+      await r.settle();
+      assert.equal(await r.page.locator("h1").textContent(), "My numbers", what);
+      await r.frame(DONE);
+      await r.run(LEAVE_WAIT_MS);
+      if (what.startsWith("Space")) await WAYS["a screen reader"]!(r);
+      else await counted(r);
+      await r.settle();
+      await assertLeft(r);
+      await r.close();
+    }
+    // Another press while the finger, or Space, is down takes nothing from it: it still came down too soon.
+    for (const other of ["finger", "Space"] as const) {
+      const r = await Rider.open(browser, site.dir, platform);
+      await r.inClass(RUNNING);
+      await r.tap("My numbers");
+      await r.run(LEAVE_WAIT_MS);
+      const box = (await r.key("Leave").boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await r.page.mouse.move(x, y);
+      await r.key("Leave").focus();
+      await (other === "finger" ? r.page.mouse.down() : r.page.keyboard.down("Space"));
+      await r.frame(DONE);
+      await r.run(LEAVE_WAIT_MS);
+      const elsewhere = r.page.locator("h1");
+      await elsewhere.evaluate((h: HTMLElement) => h.click());
+      await elsewhere.evaluate((h) => void h.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+      await (other === "finger" ? r.page.mouse.up() : r.page.keyboard.up("Space"));
+      await r.settle();
+      assert.equal((await r.calls()).includes("leave"), false, other);
+      await r.key("Leave").tap();
+      await r.settle();
+      await assertLeft(r);
+      await r.close();
+    }
+    // A second finger's end is not the first one's.
+    const r = await Rider.open(browser, site.dir, platform);
+    await STATES.waiting!(r);
+    const box = (await r.key("Leave").boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await pointer(r, "pointerdown", x, y);
+    await r.run(LEAVE_WAIT_MS);
+    for (const type of ["pointerdown", "pointercancel", "pointerup"]) await pointer(r, type, x, 40, false);
+    await pointer(r, "pointerup", x, y);
+    await counted(r);
+    await r.settle();
+    assert.equal((await r.calls()).includes("leave"), false, "it came down too soon");
+    await r.close();
+  });
+
+  test(`${name}: a finger beside "Leave", which the browser gives to it, came down when it came down`, async () => {
+    for (const state of ["waiting", "My numbers", "Class complete"] as const) {
+      for (const side of ["above", "below", "left", "right"] as const) {
+        for (const away of [2, 6, 10]) {
+          const what = `${state}, ${away} px ${side}`;
+          const r = await Rider.open(browser, site.dir, platform);
+          const cdp = await r.page.context().newCDPSession(r.page);
+          const touch = async (type: "touchStart" | "touchEnd", at: readonly [number, number]): Promise<void> => {
+            await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: at[0], y: at[1], radiusX: 15, radiusY: 15 }] });
+            await r.settle();
+          };
+          const spot = async (): Promise<readonly [number, number]> => {
+            const b = (await r.key("Leave").boundingBox())!;
+            const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+            const at = { above: [x, b.y - away], below: [x, b.y + b.height + away], left: [b.x - away, y], right: [b.x + b.width + away, y] } as const;
+            assert.equal(await r.page.evaluate(([cx, cy]) => document.elementFromPoint(cx, cy)?.closest("button") ?? null, at[side]), null, `${what}: beside every key`);
+            return at[side];
+          };
+          await r.page.evaluate(() => {
+            const w = window as unknown as { __clicks: number };
+            w.__clicks = 0;
+            addEventListener("click", (e) => (e.target as Element).closest('[data-action="leave"]') && w.__clicks++, { capture: true });
+          });
+          if (state === "My numbers") {
+            await r.inClass(RUNNING);
+            await r.tap("My numbers");
+            await r.key("Leave").evaluate((k) => k.scrollIntoView({ block: "center" }));
+            await r.run(LEAVE_WAIT_MS);
+            const at = await spot();
+            await touch("touchStart", at);
+            await r.frame(DONE);
+            await r.run(LEAVE_WAIT_MS + 100);
+            await touch("touchEnd", at);
+          } else {
+            await STATES[state]!(r);
+            await r.run(LEAVE_WAIT_MS - 100);
+            const at = await spot();
+            await touch("touchStart", at);
+            await r.run(200);
+            await touch("touchEnd", at);
+          }
+          assert.deepEqual([await r.page.evaluate(() => (window as unknown as { __clicks: number }).__clicks), (await r.calls()).includes("leave")], [1, false], `${what}: too soon`);
+          // The next press there is one of its own.
+          const at = await spot();
+          await touch("touchStart", at);
+          await touch("touchEnd", at);
+          assert.equal((await r.calls()).includes("leave"), true, `${what}: then one press works`);
+          await assertLeft(r);
+          await r.close();
+        }
+      }
+    }
+  });
+
   test(`${name}: "Leave" is new again each time it appears, and in My numbers once the class completes`, async () => {
     const r = await Rider.open(browser, site.dir, platform);
     await r.inClass(RUNNING);

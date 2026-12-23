@@ -25,7 +25,7 @@ import { parseJoinReply } from "./native.ts";
 import type { NativeEvent } from "./native.ts";
 import { donePressed, forgotten, rememberPressed, typedInto } from "./numbers-form.ts";
 import { Numbers } from "./numbers.ts";
-import { codePage, detailsPage, formKey, leavePage, notice, refusedWithTag } from "./pages.ts";
+import { NO_SENSORS, codePage, detailsPage, formKey, leavePage, notice, refusedWithTag } from "./pages.ts";
 import { HEADING, Stage, byAction } from "./stage.ts";
 import { ModeStrip } from "./strip.ts";
 
@@ -58,7 +58,7 @@ export class RiderModeApp {
     this.stage = new Stage(host);
     this.guard = new LeaveGuard(host, now);
     this.wake = new ScreenWake(() => this.draw());
-    this.sensors = new SensorPanel(source, () => this.draw());
+    this.sensors = new SensorPanel(source, () => this.draw(), NO_SENSORS);
     const storage = this.numbers.works();
     this.flow = start(storage, storage ? this.numbers.load() : null);
     this.handlers = {
@@ -261,8 +261,8 @@ export class RiderModeApp {
     if (v.done) this.sensors.stop();
     const s = this.sensors.sheet();
     if (s) {
-      // Its keys are for one sensor each, so a change makes it another page and none is kept (patch.ts).
-      this.stage.show(s.key, "", HEADING, s.build);
+      // One page while it is open: a device that changes is changed in place (patch.ts).
+      this.stage.show("sensors", s.key, HEADING, s.build);
       return null;
     }
     if (this.sheet) {

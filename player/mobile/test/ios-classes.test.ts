@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
 import { filesElsewhere } from "./ios-files.ts";
 import { hitsWhen, iosText, swiftFiles } from "./ios-sources.ts";
+import { strictRead } from "./swift-strict.ts";
 
 const SCHEMA = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "schema");
 const posix = (path: string): string => path.split(sep).join("/");
@@ -67,7 +68,7 @@ const FOLDER = "ios/App/App/ClassCacheFolder.swift";
  * from before, and that folder is made only once the mark is on the disk. */
 const FIRST_LAUNCH: Readonly<Record<string, readonly string[]>> = {
   [FIRST]: [
-    "case .there: if defaults.bool(forKey: Self.markerKey) { return true } guard settled() else { return false } defaults.set(true, forKey: Self.markerKey) return true case .unknown: return false case .missing: break } reread() if defaults.bool(forKey: Self.markerKey) { _ = keep() return true } if classesBefore != .missing { return false } guard wipe(), keep() else { return false } defaults.set(true, forKey: Self.markerKey) return true }",
+    "case .there: return defaults.bool(forKey: Self.markerKey) || settled() case .unknown: return false case .missing: break } reread() if defaults.bool(forKey: Self.markerKey) { _ = keep() return true } if classesBefore != .missing { return false } guard wipe(), keep() else { return false } defaults.set(true, forKey: Self.markerKey) return true }",
     "try Data().write(to: mark, options: [.noFileProtection]) } catch { return false } return settled() }",
     "private func settled() -> Bool { do { try flush(mark) try flush(base) return true } catch { return false } }",
   ],
@@ -76,6 +77,39 @@ const FIRST_LAUNCH: Readonly<Record<string, readonly string[]>> = {
 };
 /** The shell reads the Keychain and the classes as it is made, so it is made only once the phone can be read (issue #1244). */
 const SHELL_MADE = "self.window = window shellWait.whenReadable { [weak self] in self?.window?.rootViewController = ShellViewController() } if window.rootViewController == nil { window.rootViewController = UIViewController() } window.makeKeyAndVisible() }";
+const MODES = "ios/App/App/DefaultsModeStore.swift";
+const HOLDER = "ios/App/App/ModeHolder.swift";
+/** A switch is marked on the disk before anything of it changes, and the mark goes after the last change; whatever is not
+ * certain counts as a switch cut short. */
+const SWITCH: Readonly<Record<string, readonly string[]>> = {
+  [MODES]: [
+    "func wipePending() -> Bool { guard let file = file, Presence.of(file, look) == .missing else { return true } reread() if defaults.bool(forKey: Self.wipeKey) { return true } return defaults.string(forKey: Self.modeKey) == nil && !defaults.bool(forKey: FirstLaunch.markerKey) }",
+    "if pending { try? mark() } else if let file = file, Presence.of(file, look) != .missing { try FileManager.default.removeItem(at: file) } }",
+    "try Data().write(to: file, options: [.noFileProtection]) try flush(file) try flush(base) }",
+  ],
+  [HOLDER]: [
+    "var failed: [String] = [] do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) } if target == .rider {",
+    "try? store.setWipePending(false) current = target",
+  ],
+  [SHELL]: ["let store = DefaultsModeStore(base: try? ClassCacheFolder.applicationSupport()) try controller.start(device: device, store: store,"],
+};
+const KEYCHAIN = "ios/App/App/KeychainSecretStore.swift";
+const KEYCHAIN_TESTS = "ios/App/AppTests/KeychainSecretStoreTests.swift";
+/** Every line that names what empties the whole Keychain, by file and in order. */
+const EMPTIED: Readonly<Record<string, readonly string[]>> = {
+  [KEYCHAIN]: ["static func deleteAll(_ keychain: KeychainCalls) -> Bool {"],
+  [SHELL]: ["first: { FirstLaunch(base: $0, classesBefore: $1).run { KeychainSecretStore.deleteAll(keychain) } },"],
+  [KEYCHAIN_TESTS]: [
+    "XCTAssertTrue(KeychainSecretStore.deleteAll(keychain))",
+    "XCTAssertFalse(KeychainSecretStore.deleteAll(keychain))",
+    "XCTAssertTrue(KeychainSecretStore.deleteAll(keychain))",
+  ],
+  "ios/App/AppTests/FirstLaunchTests.swift": ["}, reread: reread).run { KeychainSecretStore.deleteAll(self.keychain) }"],
+  "ios/App/AppTests/UnlockWaitTests.swift": [
+    "first: { FirstLaunch(base: $0, classesBefore: $1, defaults: defaults).run { KeychainSecretStore.deleteAll(keychain) } },",
+  ],
+};
+const emptied = (v: string): string[] => strictRead(v).code.split("\n").filter((l) => /\bdeleteAll\b/.test(l)).map((l) => l.trim());
 const flat = (v: string): string => v.replace(/\s+/g, " ");
 /** The one write: the folder is left out of backups first, the file is whole and readable only while the phone is unlocked, and it is
  * flushed before it takes its name (issue #1185). */
@@ -93,6 +127,8 @@ const CHECKS = new Map<string, Check>([
   ["a flush that may fail unseen", hitsWhen((path, v) => posix(path) === FLUSHES && !code(v).includes(FLUSH))],
   // The state is written only once the classes it counts, and their names, are on the disk (issue #1185).
   ["a state before its classes", hitsWhen((path, v) => posix(path) === CACHE && !/try flush\(documents\) \} try flush\(folder\.url\) try write\(stateFile, [^;]*?\) try flush\(folder\.url\) \}/.test(code(v)))],
+  ["a switch not marked", hitsWhen((path, v) => (SWITCH[posix(path)] ?? []).some((part) => !code(v).includes(part)))],
+  ["the Keychain emptied elsewhere", hitsWhen((path, v) => JSON.stringify(emptied(v)) !== JSON.stringify(EMPTIED[posix(path)] ?? []))],
   ["a wipe on a doubt", hitsWhen((path, v) => (FIRST_LAUNCH[posix(path)] ?? []).some((part) => !code(v).includes(part)))],
   [
     "a shell before the unlock",
@@ -162,10 +198,20 @@ const MUTATIONS: Mutation[] = [
   swap("files elsewhere", CACHE, "                try? files.removeItem(at: documents.appendingPathComponent(name))\n", ""),
   swap("a shell before the unlock", SCENE, "shellWait.whenReadable { [weak self] in self?.window?.rootViewController = ShellViewController() }", "window.rootViewController = ShellViewController()"),
   swap("a shell before the unlock", SCENE, "window.rootViewController = UIViewController()", "window.rootViewController = ShellViewController()"),
+  swap("the Keychain emptied elsewhere", SHELL, "        let keychain = SystemKeychain()\n", "        let keychain = SystemKeychain()\n        _ = KeychainSecretStore.deleteAll(keychain)\n"),
+  swap("the Keychain emptied elsewhere", SHELL, "        let keychain = SystemKeychain()\n", "        let keychain = SystemKeychain()\n        let empty = KeychainSecretStore.deleteAll\n"),
+  swap("the Keychain emptied elsewhere", ANSWERS, ANSWERS_FIRST, `    let planted = KeychainSecretStore.deleteAll(SystemKeychain())\n${ANSWERS_FIRST}`),
+  swap("a switch not marked", MODES, "        reread()\n", ""),
+  swap("a switch not marked", MODES, "defaults.string(forKey: Self.modeKey) == nil && !defaults.bool(forKey: FirstLaunch.markerKey)", "false"),
+  swap("a switch not marked", MODES, "== .missing else", "!= .there else"),
+  swap("a switch not marked", MODES, "        try flush(file)\n", ""),
+  swap("a switch not marked", MODES, "        try flush(base)\n", ""),
+  swap("a switch not marked", HOLDER, "        do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) }\n", ""),
+  swap("a switch not marked", SHELL, "base: try? ClassCacheFolder.applicationSupport()", "base: nil"),
   swap("a wipe on a doubt", FIRST, "        reread()\n", ""),
   swap("a wipe on a doubt", FIRST, "        if classesBefore != .missing { return false }\n", ""),
   swap("a wipe on a doubt", FIRST, "case .unknown: return false", "case .unknown: break"),
-  swap("a wipe on a doubt", FIRST, "            guard settled() else { return false }\n", ""),
+  swap("a wipe on a doubt", FIRST, " || settled()", " || true"),
   swap("a wipe on a doubt", FIRST, "            try flush(mark)\n", ""),
   swap("a wipe on a doubt", FIRST, "            try flush(base)\n", ""),
   swap("a wipe on a doubt", FOLDER, "Presence.of(folder.url)", ".missing"),

@@ -43,6 +43,8 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "DefaultsModeStore.swift": [
     "func write(_ value: String) throws {",
+    "try FileManager.default.removeItem(at: file)",
+    "try Data().write(to: file, options: [.noFileProtection])",
   ],
   "DiskFlush.swift": [
     "let fd = open(url.path, O_RDONLY)",
@@ -75,7 +77,7 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
   "ModeHolder.swift": [
     "func write(_ value: String) throws",
     "try? store.write(Mode.rider.stored)",
-    "do { try store.write(Mode.rider.stored) } catch { failed.append(Self.storeFailure) }",
+    "do { try store.write(Mode.rider.stored) } catch {",
     "do { try store.write(Mode.instructor.stored) } catch { failed.append(Self.storeFailure) }",
   ],
   "Policy/CanonicalJson.swift": [

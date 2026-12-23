@@ -6,7 +6,8 @@
 // moments. An element that stays keeps its first listeners: a page drawn through here has only
 // listeners that read the state when they are called. Nothing here makes markup of a string.
 
-const role = (e: Element): string => [e.tagName, e.id, e.getAttribute("data-action"), e.getAttribute("role"), e.classList.item(0)].join("|");
+// An id names one control through all its states; without one, what it is and does tells.
+const role = (e: Element): string => (e.id !== "" ? `${e.tagName}#${e.id}` : [e.tagName, e.getAttribute("data-action"), e.getAttribute("role"), e.classList.item(0)].join("|"));
 
 function same(a: Node, b: Node): boolean {
   if (a instanceof Element && b instanceof Element) return role(a) === role(b);
