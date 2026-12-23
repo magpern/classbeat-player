@@ -747,24 +747,12 @@ jobs:
             || { echo "simulator '$SIM_NAME' on iOS $SIM_OS is not on the runner" >&2; exit 1; }
           log="$RUNNER_TEMP/xcodebuild.log"
           status=0
-          # TEMPORARY (#1287): the pictures with the status bar, on the test's word.
-          mkdir -p /tmp/classbeat-shots
-          ( while :; do
-              for w in /tmp/classbeat-shots/*.want; do
-                [ -e "$w" ] || continue
-                xcrun simctl io booted screenshot "${w%.want}.png" || true
-                mv "$w" "${w%.want}.done"
-              done
-              sleep 0.2
-            done ) >"$RUNNER_TEMP/shooter.log" 2>&1 &
-          shooter=$!
           xcodebuild test -workspace ios/App/App.xcworkspace -scheme App \
             -derivedDataPath "$IOS_DERIVED_DATA" \
             -destination "platform=iOS Simulator,name=$SIM_NAME,OS=$SIM_OS" \
             -resultBundlePath "$IOS_RESULT_BUNDLE" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$log" | tail -n 200 | node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --redact || status=$?
-          kill "$shooter" || true
           if [ "$status" -ne 0 ]; then
             node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --failures "$log"
           fi
@@ -776,15 +764,6 @@ jobs:
       - name: Export the XCTest screenshots
         if: always()
         run: bash scripts/export-xcresult-screenshots.sh "$RUNNER_TEMP/ios-tests.xcresult" "$RUNNER_TEMP/ios-screenshots"
-      - name: TEMPORARY, the pictures with the status bar (#1287)
-        if: always()
-        run: |
-          tail -n 5 "$RUNNER_TEMP/shooter.log" || true
-          cat /tmp/classbeat-shots/notes.txt || true
-          for f in /tmp/classbeat-shots/*.png; do
-            case "$f" in *turned*) sips -r 270 "$f" >/dev/null ;; esac
-            cp "$f" "$RUNNER_TEMP/ios-screenshots/"
-          done
       # id + the upload's condition: a failed check (a stale shot) stops the upload, while a red test run with fresh
       # shots still uploads (#1004).
       - name: Check the iOS screenshots are all from this run
