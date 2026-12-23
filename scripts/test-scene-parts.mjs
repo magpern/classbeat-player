@@ -1,5 +1,5 @@
 // Tests the parts of the `scene-shots` job (#1246): scripts/scene-parts.mjs, and what ci.yml does with the parts,
-// with its run step on a fake npm. No network, no browser.
+// with the job's run steps on a fake npm and node. No network, no browser.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -52,19 +52,39 @@ const runOf = (text, step) => new RegExp(`- name: ${step}\\n[\\s\\S]*?\\n {8}run
 const bin = mkdtempSync(join(tmpdir(), "scene-parts-"));
 after(() => rmSync(bin, { recursive: true, force: true }));
 
-const FAKE_NPM = '#!/bin/sh\necho "npm $*" >>"$LOG"\n';
+// The fakes log each command and fail the one whose line is FAIL_ON. The fake `npm run test:shots` runs the scene's
+// own script with the names appended, as npm does, so its build and its shot run are commands too.
+const SCENE_SCRIPTS = JSON.parse(readFileSync(join(REPO, "player/scene/render/package.json"), "utf8")).scripts;
+const logged = (line) => `line="${line}"; echo "$line" >>"$LOG"; [ "$line" != "\${FAIL_ON-}" ]`;
+const FAKE_NPM = `#!/bin/sh
+${logged("npm $*")} || exit 1
+if [ "$1 $2" = "run test:shots" ]; then shift 3; exec sh -c "$SHOTS $*"; fi
+`;
+const FAKE_NODE = `#!/bin/sh
+case "$1" in --import) ${logged("node $*")} ;; *) exec "${process.execPath}" "$@" ;; esac
+`;
 
 describe("ci.yml", { skip: process.platform === "win32" }, () => {
   const shots = job("scene-shots");
-  // The job's own run step, in its working directory, with a fake npm that logs what it is given.
-  const step = (part, total) => {
+  // Every run step of the job, in its order and working directory; like the runner, it stops at the first that fails.
+  const runs = [...`${shots}\n`.matchAll(/^(?: {6}- | {8})run: (?:\|\n((?: {10}.*\n)+)|(.+)\n)/gm)].map(([, block, line]) => block?.replace(/^ {10}/gm, "") ?? line);
+  const runJob = (part, total, failOn = "") => {
     const log = join(bin, "log");
     writeFileSync(log, "");
-    writeFileSync(join(bin, "npm"), FAKE_NPM);
-    chmodSync(join(bin, "npm"), 0o755);
-    const env = { ...process.env, LOG: log, PART: part, JOB_TOTAL: total, PATH: bin + delimiter + process.env.PATH };
-    const out = spawnSync("bash", ["-e", "-c", runOf(shots, "Scene shots and frame log")], { cwd: join(REPO, "player/scene/render"), env, encoding: "utf8" });
-    return { status: out.status, output: out.stdout + out.stderr, ran: readFileSync(log, "utf8").split("\n").filter(Boolean) };
+    for (const [name, text] of [["npm", FAKE_NPM], ["node", FAKE_NODE]]) {
+      writeFileSync(join(bin, name), text);
+      chmodSync(join(bin, name), 0o755);
+    }
+    const env = { ...process.env, LOG: log, PART: part, JOB_TOTAL: total, FAIL_ON: failOn, SHOTS: SCENE_SCRIPTS["test:shots"], PATH: bin + delimiter + process.env.PATH };
+    let status = 0;
+    let output = "";
+    for (const script of runs) {
+      const out = spawnSync("bash", ["-e", "-c", script], { cwd: join(REPO, "player/scene/render"), env, encoding: "utf8" });
+      status = out.status;
+      output += out.stdout + out.stderr;
+      if (status !== 0) break;
+    }
+    return { status, output, ran: readFileSync(log, "utf8").split("\n").filter(Boolean) };
   };
 
   it("runs exactly the parts that scene-parts.mjs names, each to the end", () => {
@@ -78,18 +98,31 @@ describe("ci.yml", { skip: process.platform === "win32" }, () => {
   });
   it("runs each part's own stages, and every stage once over the parts together", () => {
     const ran = NAMES.flatMap((part) => {
-      const r = step(part, TOTAL);
+      const r = runJob(part, TOTAL);
       assert.equal(r.status, 0, r.output);
-      assert.deepEqual(r.ran, [`npm run test:shots -- ${PARTS[part].join(" ")}`]);
-      return r.ran[0].split(" -- ")[1].split(" ");
+      const names = PARTS[part].join(" ");
+      assert.deepEqual(r.ran, ["npm ci", `npm run test:shots -- ${names}`, "npm run build", `node --import tsx tools/shots.ts ${names}`]);
+      return names.split(" ");
     });
     assert.deepEqual(ran.sort(), [...STAGES].sort());
   });
+  // The commands are those a green run of the part really ran, so a new one is covered with no list here.
+  it("fails the job when any one command of a part fails, and runs none after it", () => {
+    for (const part of NAMES) {
+      const green = runJob(part, TOTAL);
+      assert.equal(green.status, 0, green.output);
+      green.ran.forEach((command, i) => {
+        const r = runJob(part, TOTAL, command);
+        assert.notEqual(r.status, 0, `${part}, ${command}: ${r.output}`);
+        assert.deepEqual(r.ran, green.ran.slice(0, i + 1), `${part}, ${command}`);
+      });
+    }
+  });
   it("runs no shots when the part is not known or the matrix is another size", () => {
     for (const [part, total] of [["other", TOTAL], ["", TOTAL], ["flash", "4"]]) {
-      const r = step(part, total);
+      const r = runJob(part, total);
       assert.equal(r.status, 1, r.output);
-      assert.deepEqual(r.ran, []);
+      assert.deepEqual(r.ran, ["npm ci"]);
     }
   });
   it("names each part's artifact after it, and fails only the part that writes pictures when there are none", () => {
