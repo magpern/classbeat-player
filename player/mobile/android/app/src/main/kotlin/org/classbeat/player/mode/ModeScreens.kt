@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 
@@ -25,7 +26,15 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
     /** How a screen's keys sit: one under the other, side by side 1 : 2, or the pairing row ("Cancel" at the left). */
     private enum class Keys { STACKED, SIDE, ROW }
 
-    private var shown: View? = null
+    /** What a screen is made of: the lines of its two columns, its keys and how they sit, and the key with the focus. */
+    private data class Page(val lead: List<ScreenLine>, val act: List<ScreenLine>, val keys: List<Key>, val arrangement: Keys, val pairing: Boolean, val focus: Int)
+
+    private var shown: FrameLayout? = null
+    private var page: Page? = null
+    private var keyViews: List<View> = emptyList()
+
+    /** The text's growth the screen showing was built for ([Sizes.growth]). */
+    private var growth = 1f
 
     /** The lines showing and how to change each one's words, in order: [retext] uses them. */
     private var shownLines: List<ScreenLine> = emptyList()
@@ -91,9 +100,32 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
     override fun hide() {
         shown?.let { (it.parent as? ViewGroup)?.removeView(it) }
         shown = null
+        page = null
+        keyViews = emptyList()
         setters.clear()
         shownLines = emptyList()
     }
+
+    /**
+     * The system's text size changed: the screen showing is built again at the new size, in its place, with the
+     * words it has now. The key focus and a screen reader stay on what they were on, and nothing fades.
+     */
+    fun resized() {
+        val root = shown ?: return
+        val now = page ?: return
+        if (Sizes(activity, landscape).growth == growth) return
+        val read = tree(root).indexOfFirst { it.isAccessibilityFocused }
+        val focus = keyViews.indexOfFirst { it.isFocused }.let { if (it < 0) now.focus else it }
+        root.removeAllViews()
+        build(root, now.copy(lead = shownLines.take(now.lead.size), act = shownLines.drop(now.lead.size)))
+        keyViews.getOrNull(focus)?.requestFocus()
+        tree(root).getOrNull(read)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    private val landscape: Boolean get() = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun tree(from: View): List<View> =
+        listOf(from) + ((from as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { tree(g.getChildAt(it)) } } ?: emptyList())
 
     /**
      * A pairing screen: [lead] first (the left column in landscape), [act] (the steps) with the keys.
@@ -125,8 +157,31 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         fades: Boolean = true,
     ) {
         hide()
-        val landscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val root = FrameLayout(activity).apply {
+            setBackgroundColor(ScreenViews.STAGE)
+            // Takes every touch, so nothing reaches the page underneath.
+            isClickable = true
+            isFocusable = true
+            // Set before the screen is attached, so that it is told as a pane that appears.
+            accessibilityPaneTitle = paneTitle
+        }
+        build(root, Page(lead, act, keys, arrangement, pairing, focus))
+        activity.addContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        shown = root
+        // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
+        keyViews.getOrNull(focus)?.requestFocus()
+        if (fades && ValueAnimator.areAnimatorsEnabled()) {
+            root.alpha = 0f
+            root.animate().alpha(1f).setDuration(FADE_MS).start()
+        }
+    }
+
+    /** Builds [content] into [root] for the window and the text size there are now. */
+    private fun build(root: FrameLayout, content: Page) {
+        val (lead, act, keys, arrangement, pairing) = content
+        val landscape = landscape
         val size = Sizes(activity, landscape)
+        setters.clear()
         val views = ScreenViews(activity, size)
         val page = LinearLayout(activity).apply {
             orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -140,13 +195,13 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         // at the bottom (portrait) or the middle (landscape).
         if (!pairing) actColumn.gravity = if (landscape) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
         (lead + act).forEachIndexed { i, l ->
-            val built = views.line(l)
-            (if (i < lead.size) leadColumn else actColumn).addView(built.view)
-            setters += built.set
+            val line = views.line(l)
+            (if (i < lead.size) leadColumn else actColumn).addView(line.view)
+            setters += line.set
         }
         shownLines = lead + act
         val keyBox = if (arrangement == Keys.STACKED) actColumn else LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val keyViews = mutableListOf<View>()
+        val built = mutableListOf<View>()
         keys.forEachIndexed { i, key ->
             val gap = size.dp(PairingLook.KEY_GAP_DP)
             val params = when (arrangement) {
@@ -163,7 +218,7 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
                     if (i > 0) topMargin = gap
                 }
             }
-            keyBox.addView(views.key(key).also { keyViews += it }, params)
+            keyBox.addView(views.key(key).also { built += it }, params)
         }
         if (arrangement != Keys.STACKED) actColumn.addView(keyBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val height = if (pairing) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
@@ -180,24 +235,11 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (pairing) height else 0, if (pairing) 0f else 1f),
             )
         }
-        val root = FrameLayout(activity).apply {
-            setBackgroundColor(ScreenViews.STAGE)
-            // Takes every touch, so nothing reaches the page underneath.
-            isClickable = true
-            isFocusable = true
-            // Set before the screen is attached, so that it is told as a pane that appears.
-            accessibilityPaneTitle = paneTitle
-            val fitted = FittedPage(activity, page, size.growth, views::grow, scrolls = keys.isNotEmpty())
-            addView(fitted, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        activity.addContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        shown = root
-        // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
-        keyViews.getOrNull(focus)?.requestFocus()
-        if (fades && ValueAnimator.areAnimatorsEnabled()) {
-            root.alpha = 0f
-            root.animate().alpha(1f).setDuration(FADE_MS).start()
-        }
+        val fitted = FittedPage(activity, page, size.growth, views::grow, scrolls = keys.isNotEmpty())
+        root.addView(fitted, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        growth = size.growth
+        keyViews = built
+        this.page = content
     }
 
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }

@@ -110,7 +110,8 @@ class TextSizeTest {
             val usual = open(name, w, h, 1f).texts().map { it.textSize }
             val shown = open(name, w, h, scale)
             val where = "$name $w x $h at $scale"
-            val factors = shown.texts().mapIndexed { i, view -> view.textSize / usual[i] }
+            // The code has its own limit: OwnLimitTest.
+            val factors = shown.texts().zip(usual).filter { (view, _) -> view.text.toString() != CODE }.map { (view, px) -> view.textSize / px }
             for (factor in factors) assertEquals(where, factors.first(), factor, 0.03f)
             assertTrue("$where: ${factors.first()}", factors.first() >= 0.99f && factors.first() <= systemFactor(shown) + 0.02f)
         }

@@ -66,6 +66,11 @@ class RoomPresentation(
         web?.loadUrl(NavigationPolicy.APP_ORIGIN + page)
     }
 
+    /** The page's text at the system's text size, which the web view reads by itself only when it is made. */
+    fun textSized(zoom: Int) {
+        web?.settings?.textZoom = zoom
+    }
+
     /** Takes the web view off its window and frees it. */
     fun release() {
         web?.let {
@@ -134,6 +139,10 @@ class AndroidRoomSurface(private val activity: Activity) : RoomSurface {
 
     override fun load(page: String) {
         current?.load(page)
+    }
+
+    fun textSized(zoom: Int) {
+        current?.textSized(zoom)
     }
 
     override fun dismiss() {

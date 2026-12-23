@@ -2,6 +2,7 @@ package org.classbeat.player.mode
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -35,7 +36,9 @@ class ModeController(
     private val screens = ModeScreens(activity)
     private val keepAwake = KeepAwake(WindowScreenFlag(activity.window))
     private val opener = PageOpener(this)
-    private val externalDisplay = ExternalDisplay(AndroidDisplays(activity), AndroidRoomSurface(activity))
+    private val room = AndroidRoomSurface(activity)
+    private val externalDisplay = ExternalDisplay(AndroidDisplays(activity), room)
+    private val textSize = TextSize(activity.resources.configuration.fontScale, screens::resized, room::textSized)
     private lateinit var pairing: PairingUi
 
     /** Instructor mode's class intents. */
@@ -199,6 +202,9 @@ class ModeController(
             settle("unpaired")
         }
     }
+
+    /** The system's settings changed while the activity stays. */
+    fun configured(config: Configuration) = textSize.follow(config.fontScale, webView)
 
     /** Leaving the app while the question shows means "Stay". */
     fun stopped() {

@@ -100,6 +100,10 @@ by the same factor, up to the system's largest; words are never broken or cut, t
 everything keeps inside the safe area. The switching screen, which is brief and takes no input,
 grows only as far as all of it fits. A screen with keys grows in full and scrolls when it must, with
 every line and key reachable; this is the exception to the one-screen rule.
+A string that is never wrapped, the pairing code and an e-mail address, grows with the factor only as
+far as its line holds it; the other text grows on. The code stays the largest text on its page, so the
+other text stops growing just below it. A web address may wrap at "/" or before "."; where the line
+breaks is the platform's. An e-mail address is kept whole.
 
 ## Motion and reduced motion (all app screens)
 
