@@ -187,6 +187,31 @@ class OwnLimitTest {
         assertEquals(before, addressSize(said(shown)), 0.01f)
     }
 
+    /** A layout pass as the window makes one: only what asked for it is measured again. */
+    private fun pass(shown: Shown) {
+        val (width, height) = shown.root.width to shown.root.height
+        shown.root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        shown.root.layout(0, 0, width, height)
+    }
+
+    @Test
+    fun `words set in place at the default size are broken as when the screen opened`() {
+        fun screen(email: String) = PairingHarness.screen(PairingView.Paired(email, "Phone", false, null))
+        // Each is as high broken by the system as by us: nothing but the screen asks for a layout.
+        val addresses = listOf("anna-lena.svensson@cycling.example", "anna@cycling-studio-north.example")
+        for (email in addresses) {
+            val shown = PairingHarness.show(360, 640, screen(email), 2f, touch = true)
+            pass(shown)
+            assertEquals(email, listOf("Paired as", email), drawn(said(shown)))
+            for (next in listOf(email) + addresses) {
+                assertTrue(shown.screens.retext(screen(next).lines))
+                pass(shown)
+                assertEquals("$email then $next", listOf("Paired as", next), drawn(said(shown)))
+                assertEquals("$email then $next", "Paired as $next", spoken(said(shown)))
+            }
+        }
+    }
+
     @Test
     fun `at the default size nothing has a size of its own`() {
         for ((w, h) in windows) {

@@ -105,7 +105,8 @@ far as its line holds it; the other text grows on. The code stays the largest te
 other text stops growing just below it. A web address may wrap at "/" or before "."; where the line
 breaks is the platform's. An e-mail address is kept whole, on a line of its own if need be, whenever that
 line holds it at the ordinary size; a longer one breaks before the "@", and inside a part only if that part
-alone does not fit.
+alone does not fit. Inside a part it breaks at the last place that fits before a "." or after a "-" or "_", and
+otherwise after the last character that fits.
 
 ## Motion and reduced motion (all app screens)
 

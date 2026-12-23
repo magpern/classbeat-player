@@ -278,6 +278,18 @@ final class OwnLimitTests: XCTestCase {
         XCTAssertEqual(addressRow()?.own.isHidden, true)
     }
 
+    func testWordsSetInPlaceAtTheDefaultSizeAreBrokenForTheirAddress() {
+        let email = "head.instructor@studio-cycling.example"
+        show(paired("a@b.test"))
+        for next in [email, email, "a@b.test"] {
+            XCTAssertTrue(view.retext(PairingScreenModel.screen(paired(next), now: 0, returned: false, instructor: false)))
+            layOut()
+            XCTAssertEqual(addressRow()?.said.text, next == email ? "Paired as" : "Paired as " + next)
+            XCTAssertEqual(addressRow()?.own.text ?? "", next == email ? "head.instructor\n@studio-cycling.example" : "")
+            XCTAssertEqual(addressRow()?.row.accessibilityLabel, "Paired as " + next)
+        }
+    }
+
     // The same cases as Android's AddressBreaksTest.
     func testWhereAnAddressTooLongForALineIsBroken() {
         func broken(_ address: String, _ most: Int) -> [String] {
@@ -287,6 +299,9 @@ final class OwnLimitTests: XCTestCase {
         XCTAssertEqual(broken("a.very.long.name@x.test", 8), ["a.very", ".long", ".name", "@x.test"])
         XCTAssertEqual(broken("anna-lena_berg@x.test", 7), ["anna-", "lena_", "berg", "@x.test"])
         XCTAssertEqual(broken("abcdefghij@x.test", 4), ["abcd", "efgh", "ij", "@x", ".tes", "t"])
+        XCTAssertEqual(broken("one@two@x.test", 9), ["one@two", "@x.test"])
+        XCTAssertEqual(broken("a@@x", 3), ["a@", "@x"])
+        XCTAssertEqual(broken("ab\u{1F6B2}cd@x", 2), ["ab", "\u{1F6B2}c", "d", "@x"])
         XCTAssertEqual(broken("a\u{1F6B2}b@c", 0), ["a", "\u{1F6B2}", "b", "@", "c"])
     }
 

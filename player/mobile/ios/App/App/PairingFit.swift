@@ -75,12 +75,13 @@ extension PairingScreenView {
         if own.isHidden != whole { own.isHidden = whole }
     }
 
-    /// Where an address too long for one line is broken (issue #1274): before the "@", and inside a part only if
+    /// Where an address too long for one line is broken (issue #1274): before the (last) "@", and inside a part only if
     /// that part alone does not fit. Android has the same rule (AddressBreaks.kt).
     static func addressLines(_ address: String, fits: (String) -> Bool) -> [String] {
-        let parts = address.split(separator: "@")
-        guard parts.count == 2 else { return partLines(address, fits) }
-        return partLines(String(parts[0]), fits) + partLines("@" + String(parts[1]), fits)
+        let parts = address.split(separator: "@", omittingEmptySubsequences: false)
+        let local = parts.dropLast().joined(separator: "@")
+        guard !local.isEmpty else { return partLines(address, fits) }
+        return partLines(local, fits) + partLines("@" + String(parts[parts.count - 1]), fits)
     }
 
     /// `whole` on as few lines as it needs. Each is broken at the last place that still fits before a "." or after a

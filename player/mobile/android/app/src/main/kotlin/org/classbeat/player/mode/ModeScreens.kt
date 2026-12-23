@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
  * The three native screens of docs/design/app-modes.md ("A screen lock is needed", "Switch to rider
@@ -147,6 +148,9 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         if (shown == null || lines.size != setters.size || lines.zip(shownLines).any { (a, b) -> a::class != b::class }) return false
         lines.forEachIndexed { i, l -> setters[i]?.invoke(l) }
         shownLines = lines
+        // A text view whose new words are as high as the old asks for no layout, and the breaks are decided in one
+        // ([AddressText], [FittedPage]).
+        shown?.let { root -> tree(root).filterIsInstance<TextView>().forEach(View::requestLayout) }
         return true
     }
 
