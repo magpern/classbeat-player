@@ -4,6 +4,7 @@
 // drop deletes them (AndroidModeParts.kt). Nothing else is kept: never the nickname or the code, and
 // the rider token never reaches this page at all.
 import type { MyNumbers } from "../../../../web/src/rider/core/effort-calc.ts";
+import type { Form } from "../../../../web/src/rider/core/join.ts";
 import { parseRemembered, rememberedText } from "../../../../web/src/rider/core/fields.ts";
 
 export const NUMBERS_KEY = "classbeat.rider.numbers";
@@ -53,6 +54,14 @@ export class Numbers {
     } catch {
       return false;
     }
+  }
+
+  /** Join or Done: written only while the switch is on; with it off, what was kept goes. Whether something is kept now. */
+  keep(form: Pick<Form, "storage" | "remember" | "remembered">, n: MyNumbers): boolean {
+    if (!form.storage) return form.remembered;
+    if (form.remember) return this.remember(n);
+    if (form.remembered) this.forget();
+    return false;
   }
 
   forget(): void {

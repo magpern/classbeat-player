@@ -75,7 +75,7 @@ with three classes must fit at all six sizes. With the "Pair again" plate and th
 360x640 the page runs 25 px over (strip key bottom 665, window 640) and scrolls; that is allowed. The mock-up `app-instructor-start-expired` shows two classes so that it fits at all six sizes. In
 the iOS app with Swedebeat off, held sideways, the page may scroll to the end of the Swedebeat block
 in the left column at 640x360 with three classes and at 844x390 while the list is incomplete; the
-class keys and the strip stay inside the window.
+class keys and the strip stay inside the window. Upright at 360x640 with three classes it may scroll too.
 
 Where the app starts: always in rider mode, on a first launch and on every reopen. If the last
 mode used was instructor mode (and the phone is still paired and has a secure screen lock), the

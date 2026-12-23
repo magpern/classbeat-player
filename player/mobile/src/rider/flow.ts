@@ -14,9 +14,14 @@ import type { Form } from "../../../../web/src/rider/core/join.ts";
 import type { JoinRequest } from "../../../../schema/generated/ts/live-join-request.d.ts";
 import { startLive, step } from "../../../../web/src/rider/core/session.ts";
 import type { Gone, Live } from "../../../../web/src/rider/core/session.ts";
+import { RECONNECTING } from "../../../../web/src/rider/core/view.ts";
 import type { JoinReply, NativeEvent } from "./native.ts";
 
 export type Screen = "code" | "details" | "not_joined" | "no_connection" | "live" | "leave";
+
+/** With no welcome this long after the join was answered, the joining page says "No connection". */
+export const NO_WELCOME_MS = 10_000;
+export const NO_CONNECTION = "No connection";
 
 /** How the last class ended for this page: "left" is the rider's own Leave. */
 export type Ending = "left" | Gone;
@@ -39,11 +44,13 @@ export interface Flow {
   readonly nickname: string | null;
   readonly live: Live | null;
   readonly ending: Ending | null;
+  /** When the server answered the join that got this rider in. */
+  readonly answeredAt: number | null;
 }
 
 /** The page as it opens: step 1, and the remembered numbers ready for step 2 (never a nickname). */
 export function start(storage: boolean, remembered: MyNumbers | null): Flow {
-  return { screen: "code", form: initialForm(null, storage, remembered), mine: remembered ?? NO_NUMBERS, nickname: null, live: null, ending: null };
+  return { screen: "code", form: initialForm(null, storage, remembered), mine: remembered ?? NO_NUMBERS, nickname: null, live: null, ending: null, answeredAt: null };
 }
 
 /** "Continue": the code's shape only; nothing is sent. */
@@ -67,9 +74,9 @@ export function joinPressed(f: Flow): { flow: Flow; send?: JoinRequest } {
 }
 
 /** The join's answer: into the class, the form again with a plate, or a refused page. */
-export function joinAnswered(f: Flow, reply: JoinReply): Flow {
+export function joinAnswered(f: Flow, reply: JoinReply, at: number): Flow {
   if (!f.form.busy || f.screen !== "details") return f;
-  if (reply.kind === "joined") return { ...f, screen: "live", live: startLive() };
+  if (reply.kind === "joined") return { ...f, screen: "live", live: startLive(), answeredAt: at };
   const a = answered(f.form, outcomeOf(reply));
   const screen: Screen = a.next === "not_joined" || a.next === "no_connection" ? a.next : "details";
   return { ...f, screen, form: a.form };
@@ -78,10 +85,24 @@ export function joinAnswered(f: Flow, reply: JoinReply): Flow {
 /** "Try again" on a refused page: step 2 as it was. */
 export const retry = (f: Flow): Flow => (f.screen === "not_joined" || f.screen === "no_connection" ? { ...f, screen: "details" } : f);
 
-/** An event from native code. A class that is over for this rider ends here. */
+/** The plate of the page shown: joining with no welcome in time, or waiting with the phone's connection down. */
+export function livePlate(f: Flow, at: number): string | null {
+  const l = f.live;
+  if (!l || l.state) return null;
+  if (l.joined) return l.conn !== "open" || !l.welcomed ? RECONNECTING : null;
+  return f.answeredAt !== null && at - f.answeredAt >= NO_WELCOME_MS ? NO_CONNECTION : null;
+}
+
+/** The class is complete: "Leave" has no ride to protect, so it asks nothing. */
+export const complete = (f: Flow): boolean => f.live?.state?.status === "ended";
+
+/** "Leave" in My numbers while the class goes on. */
+export const askLeave = (f: Flow): Flow => (f.live && f.screen === "live" ? { ...f, screen: "leave" } : f);
+
+/** An event from native code. A class that is over for this rider ends here. Android's Back on the question is "Keep riding". */
 export function onEvent(f: Flow, e: NativeEvent, at: number): Flow {
   if (!f.live) return f;
-  if (e.kind === "back") return f.screen === "live" ? { ...f, screen: "leave" } : f;
+  if (e.kind === "back") return f.screen === "live" ? { ...f, screen: "leave" } : keepRiding(f);
   const live = step(
     f.live,
     e.kind === "frame" ? { type: "message", msg: e.msg, at } : e.kind === "opened" ? { type: "opened", at } : { type: "closed", code: e.code, at },
