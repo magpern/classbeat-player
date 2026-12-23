@@ -69,12 +69,20 @@ const command = (cmd: object): Promise<{ view: { status: string } | null } | nul
   page.evaluate((c) => (window as unknown as { player: { command(c: unknown): Promise<{ view: { status: string } | null } | null> } }).player.command(c), cmd);
 const onPage = (name: string): Promise<unknown> => page.waitForFunction((n) => location.pathname.endsWith(`/${n}`), name);
 
+/** The band's button that says the pinned band of this state is on screen (room-2d.md, "When it shows and when it hides"). */
+const PINNED: Record<string, string> = { "before-start": "remote", finished: "close" };
+
 /** A screenshot of the room window at a room size, for the Designer. Windowed only: a full-screen room keeps its display's size. */
 async function shot(room: Page, name: string): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"));
     if (w && !w.isFullScreen()) w.setContentSize(1280, 720);
   });
+  // With one display the band is up before the start and on "Class Complete", in a mark of its own, up to 500 ms after the screen (#1160).
+  const button = PINNED[name];
+  if (button !== undefined) {
+    await room.waitForFunction((id) => (window.screen as Screen & { isExtended?: boolean }).isExtended === true || document.querySelector(`.band[data-phase="shown"] [data-id="${id}"]`) !== null, button);
+  }
   await sleep(400);
   await room.screenshot({ path: join(SHOTS, `room-window-${name}.png`) });
 }
