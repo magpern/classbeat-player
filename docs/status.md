@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-22 (after #1130; `main` at 7e90a9a).
+Updated 2026-12-23 (after #1174; `main` at 8da2d90).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -298,13 +298,35 @@ retry a busy check (#1113, #1115); and the local-music e2e waiting only on an em
 checklist brought up to date (#1123, #1127; #1122, #1128); the spec for a class that could not be
 loaded (#1126, #1129); the Android list (#1124, #1131) and the desktop list (#1125, #1130) that say
 so, with the older-copy cue kept across a restart; and the Android class cache bound to the paired
-account (#1132, #1131). Open: a stable account id in place of the email, which ADR 0010 keeps for
-display only (contract #1134, backend #1135, desktop #1136, Android #1137); a sync still running when
-a phone is paired again (#1138); and clearing the earlier account's stored state on the desktop
-(#1139). The owner approved the iOS app's backend calls on 2026-12-22; open: the transport and
-pairing (#1143), the rider socket (#1144) and class sync (#1133). Notes: a comment in
-`room-scene.e2e.test.ts` still says every launch gets SwiftShader (#1119); one run rendered the
-`sw-reconnect` plate at 1000x720 in its short form, cause unknown (#1130).
+account (#1132, #1131). The owner approved the iOS app's backend calls on
+2026-12-22.
+
+**One account's data, and the iOS app's connections (2026-12-23).** Merged: a stable account id in
+place of the email, which ADR 0010 keeps for display only (contract #1134, backend #1135, desktop
+#1136, #1155, Android #1137, #1156); a sync still running when a phone is paired again (#1138,
+#1140); the earlier account's stored state and open class on the desktop, with every recursive
+delete in the main process going through one checked function (#1139, #1162); empty class list
+words for each state (spec #1157, #1159; desktop and Android #1158, #1168); the iOS transport and
+pairing (#1143, #1146), its rider socket (#1144, #1170), its class sync (#1133, #1175) and stricter
+iOS guards (#1152, #1161); as-built docs (#1153, #1154; #1172, #1173); and the spec for phones that
+could not read their classes (#1178, #1180). With no backend address, as committed, the iOS app
+still pairs nothing. Nothing of this has run on a device or against a real backend.
+
+Open:
+- Android: rider mode's live connection (#1171); an interrupted wipe and damaged class files, on iOS
+  too (#1184); one class over the size limit stops the sync (#1177).
+- iOS: reading the list off the main thread and flushing to disk (#1185); a slow-server test that
+  depends on time (#1183); tests that open pages through a fake (#1165).
+- Words: the phones when classes could not be read (#1179); the desktop when a class could not be
+  saved (#1181).
+- Note: one class whose answer is never readable holds up the sync on both phones, shown as "Sync is
+  waiting" (#1175 review).
+
+**Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
+second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
+rider pages fit their text again when the fonts are ready (#1176, #1186). Open: pages that load
+their fonts first (#1188). A fallback font shown at once does not fit the layouts (#1186 design
+review).
 
 ## ADR 0017: the instructor's own local music files, done on fakes
 
@@ -404,7 +426,12 @@ backend image ships `web/dist/j` too, with its contents checked (#387, #388); th
 checks run in five parallel shards (about 8 minutes instead of 27) and a change to documentation
 only runs no tests (#435, #437; follow-ups #438, #439); the scene's screenshot tests run in their own job, only when
 the scene can change, so the other Node package tests take about 8 minutes instead of 46 (#644,
-#645).
+#645); and a unit test result that is lost now fails the desktop test run, which had cut the reports
+of passing tests short (#1163, #1164).
+
+Open: a change to shared code runs the jobs of every package that uses it (#1166, #1169); a failed
+download says so, and a short outage does not fail a job (#1182, #1187); small desktop test leftovers
+(#1167).
 
 ## Scene spike
 
