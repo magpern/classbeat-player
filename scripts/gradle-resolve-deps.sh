@@ -1,35 +1,52 @@
 #!/usr/bin/env bash
 # Usage: scripts/gradle-resolve-deps.sh <gradle project dir>
-# Downloads a Gradle project's dependencies before its tests (#1096). Maven Central answers HTTP 429
-# under load and Gradle does not retry that, so a download error (429, 5xx, timeout, reset) is retried
-# with a growing wait, up to 5 attempts. The Gradle distribution the wrapper downloads is covered too. Any other failure (a build or resolution error) fails at once,
-# with Gradle's output above it. No test runs here.
-# GRADLE_RESOLVE_WAIT_UNIT (seconds, default 30) scales the wait; the test script sets it to 0.
+# Downloads a Gradle project's dependencies before its tests (#1096). Gradle retries a request that gets an HTTP
+# 429 or 5xx by itself, with the settings in GRADLE_OPTS of the workflows (6 attempts over about a minute, #1182).
+# An outage of Maven Central that lasts longer (429, 5xx, timeout, reset) is retried here with a growing wait, up
+# to 5 attempts. The Gradle distribution the wrapper downloads is covered too. Any other failure (a build or
+# resolution error) fails at once, with Gradle's output above it. No test runs here.
+# Every download is shown while Gradle runs (it holds its lines back for up to a minute). An attempt that has not
+# ended after 8 minutes is ended and counts as a failed download; all attempts together get 18 minutes, less than
+# the jobs' limits, and the message names the last address (#1194).
+# GRADLE_RESOLVE_WAIT_UNIT, GRADLE_RESOLVE_LIMIT and GRADLE_RESOLVE_TOTAL (seconds; default 30, 480, 1080) are for
+# the test script.
 set -uo pipefail
 dir=${1:?usage: gradle-resolve-deps.sh <gradle project dir>}
-init="$(cd "$(dirname "$0")" && pwd)/ci-resolve-deps.init.gradle"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/watched-run.sh
+. "$here/watched-run.sh"
+init="$here/ci-resolve-deps.init.gradle"
 unit=${GRADLE_RESOLVE_WAIT_UNIT:-30}
+limit=${GRADLE_RESOLVE_LIMIT:-480}
+deadline=$((SECONDS + ${GRADLE_RESOLVE_TOTAL:-1080}))
 transient='status code (429|5[0-9][0-9])|HTTP response code: (429|5[0-9][0-9])|timed out|Connection reset|Premature end of|Remote host terminated|Connection refused|UnknownHost'
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
+# --info is what makes Gradle name each download; its lines about caching and artifact transforms are left out.
+watched_show() { redact | grep -Ev '^ *$|^ *(Build cache is|Caching |Not caching|Not worth caching|Found locally available|Resource missing)' || true; }
 cd "$dir" || exit 1
 for attempt in 1 2 3 4 5; do
-  ./gradlew --no-daemon -q -I "$init" ciResolveDependencies >"$log" 2>&1
+  left=$((deadline - SECONDS))
+  [ "$left" -lt "$limit" ] || left=$limit
+  watched_run "$left" "$log" "$log" ./gradlew --no-daemon --info -I "$init" ciResolveDependencies
   status=$?
-  cat "$log"
   if [ "$status" -eq 0 ]; then
     echo "dependencies resolved (attempt $attempt)"
     exit 0
   fi
-  if ! grep -Eq "$transient" "$log"; then
+  why=""
+  if [ "$status" -eq 124 ]; then
+    why=" (no end after ${left}s)"
+  elif ! grep -Eq "$transient" "$log"; then
     echo "dependency resolution failed with an error that is not a download error; not retrying" >&2
     exit 1
   fi
-  [ "$attempt" -lt 5 ] || break
   wait=$((attempt * unit))
-  echo "dependency download failed (attempt $attempt of 5); waiting ${wait}s" >&2
+  if [ "$attempt" -ge 5 ] || [ $((deadline - SECONDS)) -le "$wait" ]; then break; fi
+  echo "dependency download failed (attempt $attempt of 5)$why; waiting ${wait}s" >&2
   sleep "$wait"
 done
-url=$(grep -Eo "https?://[^ '\"<>)]+" "$log" | tail -n 1 | sed 's/?.*//')
-echo "::error::dependencies could not be downloaded after 5 attempts${url:+ (last address: $url)}; see the Gradle output above" >&2
+# Gradle's own help pages are not a download.
+url=$(grep -Ev 'https://(docs|help)\.gradle\.org' "$log" | last_address)
+echo "::error::dependencies could not be downloaded after $attempt attempts$why${url:+ (last address: $url)}; see the Gradle output above" >&2
 exit 1

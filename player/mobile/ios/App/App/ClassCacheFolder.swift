@@ -42,7 +42,7 @@ final class ClassCacheFolder {
         guard let root = try? base() else { return (ClosedSecretStore(), ClosedClassCache()) }
         let folder = ClassCacheFolder(base: root, files: files)
         guard (try? folder.prepare()) != nil else { return (ClosedSecretStore(), ClosedClassCache()) }
-        return (store(), FileClassCache(folder: folder, files: files))
+        return (store(), FileClassCache(folder: folder, files: files, stop: { ClassQueue.shared.stopping }))
     }
 
     /// Deletes every cached class, and leaves an empty folder, still excluded from backup.

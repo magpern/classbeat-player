@@ -30,15 +30,20 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "guard let url = URL(string: NavigationPolicy.appOrigin + page) else { return }",
     "webView?.load(URLRequest(url: url))",
   ],
+  "DiskFlush.swift": [
+    "static func flush(_ url: URL) throws {",
+    "let fd = open(url.path, O_RDONLY)",
+  ],
   "ExternalDisplay.swift": [
     "surface.load(page)",
     "surface.show(display, page, gone: gone, crashed: dead)",
   ],
   "FileClassCache.swift": [
+    "private let flush: (URL) throws -> Void",
     "private let delete: (URL) throws -> Void",
     "private let documents: URL",
     "private let stateFile: URL",
-    "init(folder: ClassCacheFolder, files: FileManager = .default, delete: ((URL) throws -> Void)? = nil) {",
+    "flush: @escaping (URL) throws -> Void = DiskFlush.flush, delete: ((URL) throws -> Void)? = nil",
     "private func exists(_ file: URL) -> Bool { files.fileExists(atPath: file.path) }",
     "private func bytes(_ file: URL) throws -> [UInt8]? {",
     "private func write(_ file: URL, _ bytes: [UInt8]) throws {",

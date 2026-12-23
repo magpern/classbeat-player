@@ -18,8 +18,20 @@ concurrency:
 # A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
 # package against the lockfile, uv against uv.lock. Gradle retries each request (6 attempts, waits from
 # 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
+# A download that hangs is ended too (#1194): npm after 60 s for one package, uv and Gradle after their own
+# default of 30 s with no data, the backend image's build by scripts/test-backend-deploy.sh, the rest by
+# scripts/retry-download.sh. Only the job's own limit ends these: what the actions and the runner download
+# themselves (checkout, Node, uv, caches, artifacts, the postgres image), and in the release workflow the two
+# plain `gh api` reads of site-releases and the writes to GitHub, which are never tried twice.
+# UV_SHA256 is the checksum of uv-x86_64-unknown-linux-gnu.tar.gz of the version in .github/uv/requirements.txt,
+# from the .sha256 file beside it in uv's GitHub release; setup-uv refuses other bytes. A new uv version (Dependabot
+# opens that pull request) stays red until the new checksum is here. uv checks PYTHON_VERSION's archive against
+# the list it carries, so a newer Python may need a newer uv first.
 env:
+  UV_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+  PYTHON_VERSION: "3.12.16"
   npm_config_fetch_retries: "4"
+  npm_config_fetch_timeout: "60000"
   UV_HTTP_RETRIES: "5"
   GRADLE_OPTS: >-
     -Dorg.gradle.internal.repository.max.tentatives=6
@@ -89,6 +101,9 @@ jobs:
           bash scripts/test-check-providers.sh
           bash scripts/test-check-pr-title.sh
           bash scripts/test-detect-changes.sh
+          node --test scripts/test-workflow-scripts.mjs
+          node --test scripts/test-retry-uses.mjs
+          node --test scripts/test-tool-versions.mjs
           bash scripts/test-worktree.sh
           bash scripts/test-node-packages.sh
           bash scripts/test-build-mac.sh
@@ -134,9 +149,11 @@ jobs:
           cache-dependency-path: player/**/package-lock.json
       - if: steps.found.outputs.count != '0'
         name: Install xvfb for Electron packages
-        run: >-
-          bash scripts/retry-download.sh "the apt mirror, package xvfb"
-          bash -c 'sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb'
+        run: |
+          # sudo outside, so that the time limit can end apt. Only the download is tried again, not the install.
+          sudo bash scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" \
+            bash -c 'apt-get update && apt-get install -y --no-install-recommends --download-only xvfb'
+          sudo apt-get install -y --no-install-recommends --no-download xvfb
       # A step of its own (#1182): a download that fails stops the job here, before any test.
       - name: npm ci and the Electron runtime in every package
         run: bash scripts/run-node-packages.sh . install
@@ -237,9 +254,11 @@ jobs:
       - run: npm run test:unit
       - name: Install xvfb
         if: matrix.label == 'linux'
-        run: >-
-          bash ../../scripts/retry-download.sh "the apt mirror, package xvfb"
-          bash -c 'sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb'
+        run: |
+          # sudo outside, so that the time limit can end apt. Only the download is tried again, not the install.
+          sudo bash ../../scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" \
+            bash -c 'apt-get update && apt-get install -y --no-install-recommends --download-only xvfb'
+          sudo apt-get install -y --no-install-recommends --no-download xvfb
       - name: e2e (Linux, under xvfb)
         if: matrix.label == 'linux'
         timeout-minutes: 10
@@ -338,7 +357,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          python-version: "3.12"
+          version-file: .github/uv/requirements.txt
+          checksum: ${{ env.UV_SHA256 }}
+          python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: schema/**/uv.lock
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -384,7 +405,9 @@ jobs:
       - if: steps.present.outputs.found == 'true'
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          python-version: "3.12"
+          version-file: .github/uv/requirements.txt
+          checksum: ${{ env.UV_SHA256 }}
+          python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/**/uv.lock
       - if: steps.present.outputs.found == 'true'
@@ -416,8 +439,10 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
+          bash scripts/retry-download.sh "dl.google.com, Android SDK platform 35 and build tools 34.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job
       # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved
@@ -492,8 +517,10 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          bash scripts/retry-download.sh "dl.google.com, Android SDK packages" \
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
+          bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job
       # hit by a Maven Central 429 still keeps what it did download (#1096). A complete cache is saved

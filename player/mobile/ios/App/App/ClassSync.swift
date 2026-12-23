@@ -3,7 +3,8 @@
 // has none yet asks for it first, and reads and writes nothing until it has it. One sync runs at a time: a
 // sync asked for while one runs of the same pairing gets that one's outcome. After a new pairing it starts
 // afresh, and the one running ends as `superseded`. Every method runs on the main thread, and the
-// transport answers there. Pure: no import at all; the transport, the cache and the pairing are given.
+// transport answers there; the cache is read and written, and classes are parsed and hashed, in ClassWork
+// (issue #1185). Pure: no import at all; the transport, the cache and the pairing are given.
 //
 // The cursor moves only after a page's classes are stored, so a sync cut short repeats work and never
 // skips a class. A resync (the backend no longer has the cursor's history) walks the whole list from 0
@@ -39,6 +40,7 @@ final class ClassSync {
 
     private let transport: BackendTransport
     private let cache: ClassCache
+    private let work: ClassWork
     private let credential: () -> PairingRecord?
     private let refused: (PairingProtocol.Refusal) -> Void
     private let checked: (String, PairingProtocol.Device) -> Void
@@ -54,11 +56,12 @@ final class ClassSync {
     /// that ends or pauses the pairing, and `checked` hears what the backend said of the device with
     /// this token, so that the pairing keeps the account id.
     init(
-        transport: BackendTransport, cache: ClassCache, credential: @escaping () -> PairingRecord?,
+        transport: BackendTransport, cache: ClassCache, work: ClassWork, credential: @escaping () -> PairingRecord?,
         refused: @escaping (PairingProtocol.Refusal) -> Void, checked: @escaping (String, PairingProtocol.Device) -> Void
     ) {
         self.transport = transport
         self.cache = cache
+        self.work = work
         self.credential = credential
         self.refused = refused
         self.checked = checked
@@ -105,9 +108,14 @@ final class ClassSync {
     }
 
     private func start(_ run: Run) throws {
-        _ = try cache.claim(try account(run))
-        run.skipped = try cache.skipped()
-        page(run, after: try cache.cursor(), seen: nil)
+        let account = try self.account(run)
+        store(run, { cache in
+            _ = try cache.claim(account)
+            return (skipped: try cache.skipped(), cursor: try cache.cursor())
+        }) { sync, state in
+            run.skipped = state.skipped
+            sync.page(run, after: state.cursor, seen: nil)
+        }
     }
 
     /// The account every write is for: known, since only `start` leads to one.
@@ -127,6 +135,17 @@ final class ClassSync {
         transport.call(request) { [weak self] answer in
             guard let self = self else { return }
             self.guarded(run) { try step(self, answer) }
+        }
+    }
+
+    /// Does `job` on the cache, off the main thread, and runs `step` on what it gave, if this sync is still
+    /// the one running. Asked for only by the sync that runs, and done in the order asked for: a wipe for a
+    /// newer pairing comes after it, and a write that would come after a wipe is not asked for.
+    private func store<Found>(_ run: Run, _ job: @escaping (ClassCache) throws -> Found, _ step: @escaping (ClassSync, Found) throws -> Void) {
+        let cache = self.cache
+        work.run({ try job(cache) }) { [weak self] done in
+            guard let self = self else { return }
+            self.guarded(run) { try step(self, try done()) }
         }
     }
 
@@ -167,55 +186,48 @@ final class ClassSync {
             case .resync: if seen == nil { sync.page(run, after: 0, seen: []) } else { sync.finish(.unexpected) }
             case let .refused(why): sync.refuse(why)
             case let .page(changes, cursor, more):
-                let page = Page(from: after, cursor: cursor, more: more, held: try sync.cache.held(), seen: seen)
-                try sync.apply(run, changes, page)
+                sync.store(run, { try $0.held() }) { sync, held in
+                    try sync.apply(run, changes, ClassPage(from: after, cursor: cursor, more: more, held: held, seen: seen))
+                }
             }
         }
     }
 
-    /// The page being applied: where it was asked from (with that cursor stored it comes again), where it
-    /// leads, and what was held when it came, less what it removed or fetched.
-    private struct Page {
-        let from: Int
-        let cursor: Int
-        let more: Bool
-        var held: [String: String?]
-        var seen: Set<String>?
-    }
-
-    /// Applies a page's changes one by one, fetching each class whose hash changed.
-    private func apply(_ run: Run, _ changes: [ClassAnswers.Change], _ given: Page) throws {
+    /// Applies a page's changes in order: what was removed goes, and a class whose hash changed is fetched,
+    /// after which the rest of the page is applied.
+    private func apply(_ run: Run, _ changes: [ClassAnswers.Change], _ given: ClassPage) throws {
         var page = given
-        for (i, c) in changes.enumerated() {
-            if c.removed {
-                page.seen?.remove(c.id)
-                try cache.drop(try account(run), c.id)
-                run.skipped.remove(c.id)
-                page.held[c.id] = nil
-                continue
-            }
-            page.seen?.insert(c.id)
-            // Held and verified at this hash: any earlier rejection of this class is over.
-            if page.held[c.id] == c.hash {
-                run.skipped.remove(c.id)
-                continue
-            }
-            page.held[c.id] = nil
-            return try fetch(run, c.id, Array(changes.dropFirst(i + 1)), page)
+        let step = page.next(changes, &run.skipped)
+        let left = page
+        try drop(run, step.removed) { sync in
+            guard let next = step.fetch else { return try sync.turn(run, left) }
+            try sync.fetch(run, next.id, next.rest, left)
         }
+    }
+
+    private func drop(_ run: Run, _ ids: [String], _ step: @escaping (ClassSync) throws -> Void) throws {
+        if ids.isEmpty { return try step(self) }
+        let account = try self.account(run)
+        store(run, { cache in for id in ids { try cache.drop(account, id) } }) { sync, _ in try step(sync) }
+    }
+
+    /// Every change of the page is dealt with: stores the cursor and the markers, and goes on.
+    private func turn(_ run: Run, _ page: ClassPage) throws {
         if let seen = page.seen {
             if page.more { return self.page(run, after: page.cursor, seen: seen) }
-            for id in try cache.held().keys where !seen.contains(id) { try cache.drop(try account(run), id) }
             // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
             run.skipped = run.skipped.filter { seen.contains($0) }
         }
         // Never past a class that is to be asked for again.
         let reached = run.stuck?.cursor ?? page.cursor
-        try cache.commit(try account(run), reached, run.skipped)
-        if page.more { return self.page(run, after: page.cursor, seen: nil) }
-        let seen = page.seen
-        let damaged = page.held.filter { $0.value == nil && seen?.contains($0.key) != false }
-        try mend(run, reached, Array(damaged.keys))
+        let account = try self.account(run), skipped = run.skipped
+        store(run, { cache in
+            for id in page.unlisted { try cache.drop(account, id) }
+            try cache.commit(account, reached, skipped)
+        }) { sync, _ in
+            if page.more { return sync.page(run, after: page.cursor, seen: nil) }
+            try sync.mend(run, reached, page.damaged)
+        }
     }
 
     /// Fetches the damaged classes again, one by one. The damaged file is replaced or removed last, after the
@@ -227,42 +239,55 @@ final class ClassSync {
         }
         guard let call = Calls.classDocument(run.record.origin, run.record.token, id) else { return finish(.unexpected) }
         ask(run, call) { sync, answer in
-            let fetched = ClassAnswers.parseClass(answer, id)
-            if case let .refused(why) = fetched { return sync.refuse(why) }
-            // Nothing is stored: its damaged file is the mark, and the next sync asks for it again.
-            if case let .unreadable(why) = fetched {
-                run.stuck = run.stuck ?? (cursor: cursor, why: why)
-                return try sync.mend(run, cursor, Array(damaged.dropFirst()))
+            let account = try sync.account(run), before = run.skipped
+            sync.store(run, { cache -> ClassAnswers.Fetched in
+                let fetched = ClassAnswers.parseClass(answer, id)
+                var skipped = before
+                switch fetched {
+                // Nothing is stored: its damaged file is the mark, and the next sync asks for it again.
+                case .refused, .unreadable: return fetched
+                case .unusable: skipped.insert(id)
+                case .document, .notFound: skipped.remove(id)
+                }
+                try cache.commit(account, cursor, skipped)
+                if case let .document(hash, text) = fetched { try cache.put(account, id, hash, text) } else { try cache.drop(account, id) }
+                return fetched
+            }) { sync, fetched in
+                switch fetched {
+                case let .refused(why): return sync.refuse(why)
+                case let .unreadable(why): run.stuck = run.stuck ?? (cursor: cursor, why: why)
+                case .unusable: run.skipped.insert(id)
+                case .document, .notFound: run.skipped.remove(id)
+                }
+                try sync.mend(run, cursor, Array(damaged.dropFirst()))
             }
-            if fetched == .unusable { run.skipped.insert(id) } else { run.skipped.remove(id) }
-            let account = try sync.account(run)
-            try sync.cache.commit(account, cursor, run.skipped)
-            if case let .document(hash, text) = fetched { try sync.cache.put(account, id, hash, text) } else { try sync.cache.drop(account, id) }
-            try sync.mend(run, cursor, Array(damaged.dropFirst()))
         }
     }
 
     /// Fetches one class, then goes on with the `rest` of its page.
-    private func fetch(_ run: Run, _ id: String, _ rest: [ClassAnswers.Change], _ page: Page) throws {
+    private func fetch(_ run: Run, _ id: String, _ rest: [ClassAnswers.Change], _ page: ClassPage) throws {
         guard let call = Calls.classDocument(run.record.origin, run.record.token, id) else { return finish(.unexpected) }
         ask(run, call) { sync, answer in
-            switch ClassAnswers.parseClass(answer, id) {
-            case let .document(hash, text):
-                try sync.cache.put(try sync.account(run), id, hash, text)
-                run.skipped.remove(id)
-            case .notFound:
-                try sync.cache.drop(try sync.account(run), id)
-                run.skipped.remove(id)
-            // A class the phone cannot check is skipped; a copy it already holds is kept. Only its id is
-            // noted, and stored with the page's cursor.
-            case .unusable: run.skipped.insert(id)
-            // Noted as missing too, but the cursor stays before this page: it is asked for again.
-            case let .unreadable(why):
-                run.skipped.insert(id)
-                run.stuck = run.stuck ?? (cursor: page.from, why: why)
-            case let .refused(why): return sync.refuse(why)
+            let account = try sync.account(run)
+            sync.store(run, { cache -> ClassAnswers.Fetched in
+                let fetched = ClassAnswers.parseClass(answer, id)
+                if case let .document(hash, text) = fetched { try cache.put(account, id, hash, text) }
+                if case .notFound = fetched { try cache.drop(account, id) }
+                return fetched
+            }) { sync, fetched in
+                switch fetched {
+                case .document, .notFound: run.skipped.remove(id)
+                // A class the phone cannot check is skipped; a copy it already holds is kept. Only its id is
+                // noted, and stored with the page's cursor.
+                case .unusable: run.skipped.insert(id)
+                // Noted as missing too, but the cursor stays before this page: it is asked for again.
+                case let .unreadable(why):
+                    run.skipped.insert(id)
+                    run.stuck = run.stuck ?? (cursor: page.from, why: why)
+                case let .refused(why): return sync.refuse(why)
+                }
+                try sync.apply(run, rest, page)
             }
-            try sync.apply(run, rest, page)
         }
     }
 }

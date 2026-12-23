@@ -279,6 +279,18 @@ check "a web file the phone app does not import does not run it (#1166)" "false"
 b="$(git rev-parse HEAD)"; changed docs/design/system.md
 check "documentation only still runs nothing (#1166, #435)" "" "$(flags push "$b" HEAD)"
 
+# A script turns on the jobs that run it, found from ci.yml (#1194), and nothing else.
+b="$(git rev-parse HEAD)"; changed scripts/gradle-resolve-deps.sh
+check "a script of the Android jobs runs them (#1194)" "android mobile" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; changed scripts/watched-run.sh
+check "a script that other scripts use runs the jobs of all of them (#1194)" "player android mobile" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; echo "# a comment" >>.github/uv/requirements.txt; git add -A; git commit -qm "the uv version"
+check "the uv version runs the jobs that install it (#1194)" "backend schema desktop" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; git rm -q scripts/fetch-electron.sh; git commit -qm "delete a script the jobs still name"
+check "a deleted script that a job still names runs it (#1194)" "player" "$(flags push "$b" HEAD)"
+b="$(git rev-parse HEAD)"; changed scripts/worktree.sh
+check "a script no job runs sets no flag (#1194)" "" "$(flags push "$b" HEAD)"
+
 # A new import is covered at once, with no list to edit (#1166).
 b="$(git rev-parse HEAD)"; changed backend/src/player_backend/live_route_policy.py
 check "before the import: the phone app does not use a backend file" "false" "$(flags push "$b" HEAD | grep -qw mobile && echo true || echo false)"

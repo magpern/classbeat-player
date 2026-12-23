@@ -13,7 +13,7 @@ run_case() {
   # shellcheck disable=SC2016 # the fake gradlew's text, expanded when it runs, not here
   printf '#!/usr/bin/env bash\nn=$(( $(cat "%s/count" 2>/dev/null || echo 0) + 1 )); echo $n >"%s/count"\n%s\n' "$tmp" "$tmp" "$2" >"$tmp/gradlew"
   chmod +x "$tmp/gradlew"
-  bash "$here/gradle-resolve-deps.sh" "$tmp" >/dev/null 2>&1
+  bash "$here/gradle-resolve-deps.sh" "$tmp" >"$tmp/out" 2>&1
   code=$?
   calls=$(cat "$tmp/count" 2>/dev/null || echo 0)
   if [ "$code" = "$3" ] && [ "$calls" = "$4" ]; then echo "ok   $1"; else echo "FAIL $1 (exit $code, calls $calls)"; fail=1; fi
@@ -25,6 +25,18 @@ run_case "a resolution error is not retried" 'echo "Could not resolve all files 
 # shellcheck disable=SC2016 # $n belongs to the fake gradlew
 run_case "a 504 for the Gradle distribution is retried" '[ $n -ge 2 ] && exit 0; echo "java.io.IOException: Server returned HTTP response code: 504 for URL: https://services.gradle.org/x.zip"; exit 1' 0 2
 run_case "a 429 that never ends fails after 5 attempts" 'echo "Received status code 429 from server"; exit 1' 1 5
+# A Gradle that hangs is ended after the limit and tried again; the message names the last address (#1194).
+# shellcheck disable=SC2016 # $n belongs to the fake gradlew
+GRADLE_RESOLVE_LIMIT=1 run_case "a hang is ended and retried" '[ $n -ge 2 ] && exit 0; echo "Downloading https://repo.test/a.jar to /x"; sleep 311' 0 2
+if [ "$(pgrep -fc '^sleep 311$')" = 0 ]; then echo "ok   and nothing it started is left"; else echo "FAIL a process is left"; fail=1; fi
+GRADLE_RESOLVE_LIMIT=1 run_case "a hang that never ends fails after 5 attempts" 'echo "Downloading https://repo.test/a.jar?sig=SECRET to /x"; echo "Get more help at https://help.gradle.org."; sleep 311' 1 5
+says() { if grep -Fq -- "$2" "$tmp/out"; then echo "ok   $1"; else echo "FAIL $1: no [$2] in:"; cat "$tmp/out"; fail=1; fi; }
+says "it names the last download" "after 5 attempts (no end after 1s) (last address: https://repo.test/a.jar)"
+says "each download is shown" "Downloading https://repo.test/a.jar?<redacted> to /x"
+# Gradle is asked for the downloads only, never for a test or a build task: this script runs it again.
+# shellcheck disable=SC2016 # "$@" belongs to the fake gradlew
+run_case "Gradle runs the one download task" 'echo "args: $*"' 0 1
+says "and nothing else" "args: --no-daemon --info -I $here/ci-resolve-deps.init.gradle ciResolveDependencies"
 # The init script sweeps every resolvable configuration, with no list of names to fall behind (#1096:
 # the Kotlin compiler classpath was missed by a list). These checks fail if a list comes back or the
 # sweep stops covering the buildscript classpath.
