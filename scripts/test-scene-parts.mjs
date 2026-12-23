@@ -52,13 +52,15 @@ const runOf = (text, step) => new RegExp(`- name: ${step}\\n[\\s\\S]*?\\n {8}run
 const bin = mkdtempSync(join(tmpdir(), "scene-parts-"));
 after(() => rmSync(bin, { recursive: true, force: true }));
 
+const FAKE_NPM = '#!/bin/sh\necho "npm $*" >>"$LOG"\n';
+
 describe("ci.yml", { skip: process.platform === "win32" }, () => {
   const shots = job("scene-shots");
   // The job's own run step, in its working directory, with a fake npm that logs what it is given.
   const step = (part, total) => {
     const log = join(bin, "log");
     writeFileSync(log, "");
-    writeFileSync(join(bin, "npm"), '#!/bin/sh\necho "npm $*" >>"$LOG"\n');
+    writeFileSync(join(bin, "npm"), FAKE_NPM);
     chmodSync(join(bin, "npm"), 0o755);
     const env = { ...process.env, LOG: log, PART: part, JOB_TOTAL: total, PATH: bin + delimiter + process.env.PATH };
     const out = spawnSync("bash", ["-e", "-c", runOf(shots, "Scene shots and frame log")], { cwd: join(REPO, "player/scene/render"), env, encoding: "utf8" });
