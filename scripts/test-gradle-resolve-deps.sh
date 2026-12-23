@@ -22,6 +22,8 @@ run_case "a clean run is one call" 'exit 0' 0 1
 # shellcheck disable=SC2016 # $n belongs to the fake gradlew
 run_case "a 429 is retried and then succeeds" '[ $n -ge 3 ] && exit 0; echo "Received status code 429 from server: Too Many Requests"; exit 1' 0 3
 run_case "a resolution error is not retried" 'echo "Could not resolve all files for configuration :app:x"; exit 1' 1 1
+# shellcheck disable=SC2016 # $n belongs to the fake gradlew
+run_case "a 504 for the Gradle distribution is retried" '[ $n -ge 2 ] && exit 0; echo "java.io.IOException: Server returned HTTP response code: 504 for URL: https://services.gradle.org/x.zip"; exit 1' 0 2
 run_case "a 429 that never ends fails after 5 attempts" 'echo "Received status code 429 from server"; exit 1' 1 5
 # The init script sweeps every resolvable configuration, with no list of names to fall behind (#1096:
 # the Kotlin compiler classpath was missed by a list). These checks fail if a list comes back or the
