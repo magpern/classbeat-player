@@ -4,8 +4,15 @@
 // The desktop's rule guards read this file too, so the word they ban is put together here.
 const SOCKET = "Web" + "Socket";
 
+/** The set of the names; one that stands in the list twice is refused. */
+function listed(names: string[]): Set<string> {
+  const twice = names.filter((n, i) => names.indexOf(n) !== i);
+  if (twice.length > 0) throw new Error(`listed twice in ios-system-names.ts: ${twice.join(" ")}`);
+  return new Set(names);
+}
+
 /** Every name with a capital that the app uses and does not declare: types, C functions and constants. */
-export const APP_NAMES = new Set(
+export const APP_NAMES = listed(
   (
     "Any AnyClass AnyObject Array Bool Bundle CAPBridgeViewController CAPBridgedPlugin CAPPlugin CAPPluginCall CAPPluginMethod " +
     "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFPreferencesAppSynchronize CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
@@ -25,18 +32,18 @@ export const APP_NAMES = new Set(
   ).split(" "),
 );
 
-/** What the tests use besides. */
-export const TEST_NAMES = new Set(
+/** What the tests use besides; none of them is on the app's list. */
+export const TEST_NAMES = listed(
   (
-    "ArraySlice CGSize Character Date Dictionary NSDictionary NSError NSHomeDirectory ObjCBool RunLoop Selector StaticString Thread " +
+    "ArraySlice Character Date Dictionary NSDictionary NSError NSHomeDirectory ObjCBool RunLoop Selector StaticString Thread " +
     "UIGraphicsImageRenderer UInt URLProtocol UUID WKNavigationType XCTAssertEqual XCTAssertFalse XCTAssertGreaterThan " +
     "XCTAssertGreaterThanOrEqual XCTAssertLessThan XCTAssertLessThanOrEqual XCTAssertNil XCTAssertNoThrow XCTAssertNotEqual XCTAssertNotNil " +
     "XCTAssertThrowsError XCTAssertTrue XCTAttachment XCTFail XCTSkip XCTUnwrap XCTestCase UIUserInterfaceStyle"
   ).split(" "),
 );
 
-/** The app's words in small letters that nothing of ours declares (issue #1152): functions and constants. */
-export const APP_WORDS = new Set(
+/** The app's words in small letters that are not ours in their file (issue #1152): functions and constants. */
+export const APP_WORDS = listed(
   (
     "ceil clock_gettime_nsec_np errSecItemNotFound errSecSuccess fatalError fsync kCFPreferencesCurrentApplication kSecAttrAccessible kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly " +
     "kSecAttrAccount kSecAttrService kSecAttrSynchronizable kSecAttrSynchronizableAny kSecClass kSecClassCertificate kSecClassGenericPassword " +
@@ -45,8 +52,8 @@ export const APP_WORDS = new Set(
   ).split(" "),
 );
 
-/** What the app uses of the system's types after a dot, where nothing of ours has the name. */
-export const APP_MEMBERS = new Set(
+/** What the app uses of the system's types after a dot, where no member of ours in the file or offered to it has the name. */
+export const APP_MEMBERS = listed(
   (
     "absoluteString accessibilityAttributedLabel accessibilityIdentifier accessibilityLabel accessibilitySpeechSpellOut accessibilityTraits " +
     "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview " +
@@ -78,6 +85,7 @@ export const APP_MEMBERS = new Set(
     "unsupportedURL urlCache urlCredentialStorage urlHostname urlScheme urlSchemeHandler userDomainMask utf16 utf8 vertical waitsForConnectivity " +
     `web${"Socket"}Task ` +
     "webViewDelegationHandler websiteDataStore whitespaces whitespacesAndNewlines widthAnchor willEnterForegroundNotification " +
-    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes allSatisfy frame greatestFiniteMagnitude inset insetBy layoutIfNeeded maxY minX minY preferredContentSizeCategory safeAreaInsets scaledValue setNeedsLayout sizeThatFits traitCollection contentInsetAdjustmentBehavior contentLayoutGuide frameLayoutGuide insets panGestureRecognizer require subviews lineHeight focusedElement notificationVoiceOver layoutChanged"
+    "willResignActiveNotification willTerminateNotification windowExternalDisplayNonInteractive withoutEscapingSlashes allSatisfy frame greatestFiniteMagnitude inset insetBy layoutIfNeeded maxY minX minY preferredContentSizeCategory safeAreaInsets scaledValue setNeedsLayout sizeThatFits traitCollection contentInsetAdjustmentBehavior contentLayoutGuide frameLayoutGuide panGestureRecognizer require subviews lineHeight focusedElement notificationVoiceOver layoutChanged " +
+    "center config data height map object port resolve role self size top width"
   ).split(" "),
 );

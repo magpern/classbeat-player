@@ -41,7 +41,9 @@ protocol ClassCache: AnyObject {
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws
 
     /// Deletes every class, the cursor, the skipped ids and the account they belonged to. Throws when
-    /// something is left: then the cache is nobody's, and the next `claim`, of any account, wipes it.
+    /// something is left: then the cache is nobody's, and the next `claim`, of any account, wipes it. Only this
+    /// object remembers that, so only until the app restarts or its screen is made anew. After that, classes
+    /// whose state file is gone are still nobody's, and a state file that could not go names its account again.
     func clear() throws
 }
 

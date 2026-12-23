@@ -11,7 +11,7 @@ import { typesOf } from "./ios-transport-rules.ts";
 import { bindings, capitals, patterns, type Use } from "./swift-names.ts";
 import { scopes, type Declared, type Scopes } from "./swift-scopes.ts";
 import { strictRead } from "./swift-strict.ts";
-import { freeWords, membersOff, ownWords } from "./swift-words.ts";
+import { freeWords, membersOff, ownWords, sharedWords } from "./swift-words.ts";
 
 type Kind = "unlisted" | "undeclared" | "stands in" | "extension" | "operator" | "word";
 export interface Fault {
@@ -29,7 +29,7 @@ const listed = (path: string): string[] => (OWN[local(path)] ?? "").split(" ").f
 const pathOf = (d: Declared): string => (d.outer ? `${d.outer}.${d.name}` : d.name);
 
 const READ = swiftFiles.map((f) => ({ path: local(f.path), app: isApp(f.path), code: strictRead(f.text).code })).map((f) => ({ ...f, scopes: scopes(f.code) }));
-const APP_OWN_WORDS = ownWords(READ.filter((f) => f.app).map((f) => f.code));
+const SHARED_WORDS = sharedWords(READ.filter((f) => f.app).map((f) => f.code));
 
 /** What each name of ours means in one file, where it means that. */
 class Meaning {
@@ -139,9 +139,10 @@ function findFaults(path: string, text: string): Fault[] {
     else if (!allowed(u, path, code, meaning)) add("unlisted", u.at, u.name, ...unlistedWhy(u, path, meaning));
   }
   if (isApp(path)) {
+    const ours = ownWords(code, SHARED_WORDS);
     const how = "use one the app uses already; if it reaches no network, page, file, process or name built at run time, add it to";
-    for (const w of freeWords(code, APP_OWN_WORDS)) if (!APP_WORDS.has(w.name)) add("word", w.at, w.name, "a function or value of the system's that is not on the list", `${how} APP_WORDS (test/ios-system-names.ts)`);
-    for (const w of membersOff(code, APP_OWN_WORDS)) if (!APP_MEMBERS.has(w.name)) add("word", w.at, w.name, "a member of a system type that is not on the list", `${how} APP_MEMBERS (test/ios-system-names.ts)`);
+    for (const w of freeWords(code, ours)) if (!APP_WORDS.has(w.name)) add("word", w.at, w.name, "a function or value of the system's that is not on the list", `${how} APP_WORDS (test/ios-system-names.ts)`);
+    for (const w of membersOff(code, ours)) if (!APP_MEMBERS.has(w.name)) add("word", w.at, w.name, "a member of a system type that is not on the list", `${how} APP_MEMBERS (test/ios-system-names.ts)`);
   }
   return faults.sort((a, b) => a.at - b.at);
 }
