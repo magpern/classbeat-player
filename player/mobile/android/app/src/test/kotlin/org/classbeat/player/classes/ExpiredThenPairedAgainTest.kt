@@ -18,7 +18,10 @@ import org.classbeat.player.fake.Secrets
 import org.classbeat.player.pairing.PairingPorts
 import org.classbeat.player.pairing.PairingRecord
 import org.classbeat.player.pairing.PairingService
+import org.classbeat.player.pairing.PairingView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -44,9 +47,15 @@ class ExpiredThenPairedAgainTest {
     private var approves = Accounts.A
     private var online = true
 
+    /** The backend's answer when the phone asks for the new token. */
+    private var tokenAnswer: () -> HttpAnswer = { FakeBackend.token(tokenB, "a@example.test", approves) }
+
+    /** The backend's answer when a pairing starts. */
+    private var startAnswer: () -> HttpAnswer = { FakeBackend.started() }
+
     private fun route(r: BackendRequest): HttpAnswer = when {
-        r.path == "/api/pairing/start" -> FakeBackend.started()
-        r.path == "/api/pairing/token" -> FakeBackend.token(tokenB, "a@example.test", approves)
+        r.path == "/api/pairing/start" -> startAnswer()
+        r.path == "/api/pairing/token" -> tokenAnswer()
         r.path == "/api/player/device" -> FakeBackend.device(accountId = if (r.token == tokenA) Accounts.A else approves)
         !online -> HttpAnswer.Unreachable
         r.path.contains("after=0") && r.token == tokenA -> page(4, false, change(id(1), 2, alpha))
@@ -132,5 +141,44 @@ class ExpiredThenPairedAgainTest {
         backend.flush()
         assertEquals("expired", list()["status"])
         assertEquals(listOf("Alpha"), titles(list()))
+    }
+
+    /** A "pair again" that ends without a pairing: the old one is still held, expired, with its classes, and says so. */
+    private fun failed(polls: Boolean) {
+        expired()
+        val held = pairing.holding()
+        pairing.begin()
+        backend.flush()
+        if (polls) {
+            fake.fireNext()
+            backend.flush()
+        }
+        val view = pairing.view() as PairingView.Paired
+        assertEquals(true, view.expired)
+        assertNotNull(view.notice)
+        assertEquals(held, pairing.holding())
+        assertNull(pairing.credential())
+        assertEquals("expired", list()["status"])
+        assertEquals(listOf("Alpha"), titles(list()))
+        assertEquals("expired", sync()["status"])
+        assertEquals(listOf("Alpha"), titles(list()))
+    }
+
+    @Test
+    fun `a pair again that the instructor denied keeps the state expired and the classes`() {
+        tokenAnswer = { FakeBackend.error(400, "access_denied") }
+        failed(polls = true)
+    }
+
+    @Test
+    fun `a pair again whose code ran out keeps the state expired and the classes`() {
+        tokenAnswer = { FakeBackend.error(400, "expired_token") }
+        failed(polls = true)
+    }
+
+    @Test
+    fun `a pair again that cannot start keeps the state expired and the classes`() {
+        startAnswer = { HttpAnswer.Unreachable }
+        failed(polls = false)
     }
 }
