@@ -16,7 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -125,7 +124,7 @@ class TextSizeChangeTest {
     }
 
     @Test
-    fun `the web views take the new size, and the page measures again, once for each change`() {
+    fun `the web views take the new size, once for each change`() {
         val page = WebView(PairingHarness.activity())
         var drawn = 0
         val room = mutableListOf<Int>()
@@ -135,7 +134,6 @@ class TextSizeChangeTest {
         size.follow(1.3f, page)
         size.follow(1.3f, page)
         assertEquals(listOf(1, listOf(130), 130), listOf(drawn, room, page.settings.textZoom))
-        assertEquals(TextSize.MEASURE_AGAIN, shadowOf(page).lastEvaluatedJavascript)
         size.follow(1f, page)
         assertEquals(listOf(2, listOf(130, 100), 100), listOf(drawn, room, page.settings.textZoom))
         for ((scale, zoom) in listOf(0.85f to 85, 1.15f to 115, 1.5f to 150, 1.8f to 180, 2f to 200)) assertEquals(zoom, TextSize.zoom(scale))

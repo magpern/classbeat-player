@@ -102,7 +102,7 @@ final class OwnLimitTests: XCTestCase {
     }
 
     func testAnAddressIsKeptWholeAndTheOtherTextGrowsAsWithAShortOne() {
-        let long = "anna-lena@cycling.example"
+        let long = "anna-lena@ride.test"
         for (width, height) in Self.windows {
             stage(width: width, height: height)
             let spot = "\(Int(width))x\(Int(height))"
@@ -184,7 +184,8 @@ final class OwnLimitTests: XCTestCase {
         inWindow { window in
             show(code)
             let key = view.initialFocus
-            for sides in [CGFloat(40), 70] {
+            // The code still fits at its usual size, but no longer at the one it has grown to.
+            for sides in [CGFloat(10), 25] {
                 host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: sides, bottom: 0, right: sides)
                 window.layoutIfNeeded()
                 layOut()
