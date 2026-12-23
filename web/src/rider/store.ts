@@ -5,6 +5,7 @@
 //   is on, under one key. While it is off nothing is written there at all.
 // Nothing here logs.
 import type { MyNumbers } from "./core/effort-calc.ts";
+import type { Form } from "./core/join.ts";
 import { parseRemembered, rememberedText } from "./core/fields.ts";
 import { isRiderToken } from "./core/wire.ts";
 
@@ -81,4 +82,13 @@ export function forgetNumbers(): void {
   } catch {
     // Nothing stored.
   }
+}
+
+/** Join or Done: the numbers are written only while Remember is on; with it off, what was kept goes. */
+export function keepNumbers(f: Form, n: MyNumbers): Form {
+  if (!f.storage) return f;
+  if (f.remember) return { ...f, remembered: rememberNumbers(n) };
+  if (!f.remembered) return f;
+  forgetNumbers();
+  return { ...f, remembered: false };
 }

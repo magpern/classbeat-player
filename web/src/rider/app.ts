@@ -5,7 +5,7 @@
 // "Remember on this phone" is on; they are never sent. A tick four times a second runs the
 // countdown between state messages. Nothing here logs.
 import { ScreenWake } from "../companion/wake.ts";
-import { codeInAddress } from "./address-bar.ts";
+import { riderAddress } from "./core/address.ts";
 import { NO_NUMBERS } from "./core/effort-calc.ts";
 import type { MyNumbers } from "./core/effort-calc.ts";
 import { checkFtp, checkHrmax } from "./core/fields.ts";
@@ -23,10 +23,23 @@ import { RiderRun } from "./render/run.ts";
 import { SensorPanel } from "./sensor-panel.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import { RiderSocket } from "./socket.ts";
-import { forgetNumbers, forgetToken, loadNumbers, loadToken, rememberNumbers, saveToken, storageWorks } from "./store.ts";
+import { forgetNumbers, forgetToken, keepNumbers, loadNumbers, loadToken, saveToken, storageWorks } from "./store.ts";
 
 const TICK_MS = 250;
 const now = (): number => performance.now();
+
+/**
+ * The class code in the address, with the address made to hold at most `/j#<code>` (core/address.ts):
+ * a query string, a control code or any other fragment is replaced in place, so it stays in neither
+ * the address nor the history. `held`, in a class or while joining, is the code the address keeps,
+ * which may be none (a class restored with no fragment): then the address holds no code either.
+ */
+function codeInAddress(held?: { readonly code: string | null }): string | null {
+  const a = riderAddress(location.pathname, location.hash);
+  const target = held === undefined ? a.target : held.code !== null ? `${location.pathname}#${held.code}` : location.pathname;
+  if (location.href !== location.origin + target) history.replaceState(null, "", target);
+  return a.join;
+}
 
 export class RiderApp {
   private form: Form;
@@ -106,17 +119,6 @@ export class RiderApp {
     if (v !== "bad") this.mine = next(v);
   }
 
-  /** Join or Done: the numbers are written only while Remember is on; with it off, what was kept goes. */
-  private keep(n: MyNumbers): void {
-    const f = this.form;
-    if (!f.storage) return;
-    if (f.remember) this.form = { ...f, remembered: rememberNumbers(n) };
-    else if (f.remembered) {
-      forgetNumbers();
-      this.form = { ...f, remembered: false };
-    }
-  }
-
   private async join(): Promise<void> {
     const hadCode = this.form.code !== null;
     const r = submit(this.form);
@@ -127,7 +129,7 @@ export class RiderApp {
     this.address = r.send.session;
     this.mine = r.numbers;
     this.nickname = r.send.nickname;
-    this.keep(r.numbers);
+    this.form = keepNumbers(this.form, r.numbers);
     this.draw();
     const outcome = outcomeOf(await join(r.send));
     const a = answered(this.form, outcome);
@@ -161,7 +163,7 @@ export class RiderApp {
       return this.draw();
     }
     this.mine = c.numbers;
-    this.keep(c.numbers);
+    this.form = keepNumbers(this.form, c.numbers);
     this.sheet = false;
     this.draw();
   }
