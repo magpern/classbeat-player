@@ -21,8 +21,9 @@ internal class FittedPage(
     private val grow: (Float) -> Unit,
     private val scrolls: Boolean,
 ) : ScrollView(context) {
-    /** The window and the words last fitted: nothing is sized again while they are the same. */
+    /** The window and the words last fitted, and the factor found: see [onMeasure]. */
     private var fittedFor: String? = null
+    private var factor = 1f
 
     init {
         isFillViewport = true
@@ -39,21 +40,31 @@ internal class FittedPage(
         }
     }
 
+    // An activity that is an AppCompatActivity does not ask for the insets when a view is added to it.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (growth > 1f) requestApplyInsets()
+    }
+
+    /**
+     * Fits the text again when the window or its safe area changes, or the words do. A countdown's digits
+     * alone do not ask for it, as long as the words still fit.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (growth > 1f) {
-            val window = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)} $paddingTop $paddingBottom"
-            val asked = window + texts(page).joinToString("|") { it.text }
-            if (asked != fittedFor) {
-                fittedFor = asked
-                fit(widthMeasureSpec, heightMeasureSpec)
-            }
-        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (growth <= 1f) return
+        val window = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)} " +
+            "$paddingLeft $paddingTop $paddingRight $paddingBottom "
+        val asked = window + texts(page).joinToString("|") { it.text.replace(DIGIT, "0") }
+        if (asked != fittedFor || (factor > 1f && !texts(page).all(::whole))) {
+            fittedFor = asked
+            fit(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 
     private fun fit(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
-        var factor = growth
+        factor = growth
         while (true) {
             grow(factor)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -70,6 +81,7 @@ internal class FittedPage(
 
     private companion object {
         const val STEP = 0.95f
+        val DIGIT = Regex("\\d")
 
         /**
          * No line ends inside a word, and no line is left out. The system also breaks an address before a "/"

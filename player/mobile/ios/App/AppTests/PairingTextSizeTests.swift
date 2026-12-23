@@ -11,6 +11,9 @@ final class PairingTextSizeTests: XCTestCase {
     private var host: UIViewController!
     private var view: PairingScreenView!
     private var category = UIContentSizeCategory.large
+    /// What a screen reader is on, and what it was taken to.
+    private var focus: Any?
+    private var told: [Any?] = []
     private let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
 
     /// The phones each way up, down to the smallest iOS 16 runs on, and a tablet.
@@ -31,6 +34,8 @@ final class PairingTextSizeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         category = .large
+        focus = nil
+        told = []
         stage(width: 390, height: 844)
     }
 
@@ -38,7 +43,8 @@ final class PairingTextSizeTests: XCTestCase {
         host = UIViewController()
         host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
         view = PairingScreenView(
-            host: host, center: NotificationCenter(), reduceMotion: { true }, textSize: { [unowned self] _ in self.category }
+            host: host, center: NotificationCenter(), reduceMotion: { true }, textSize: { [unowned self] _ in self.category },
+            focused: { [unowned self] in self.focus }, announce: { [unowned self] in self.told.append($0) }
         )
     }
 
@@ -137,11 +143,16 @@ final class PairingTextSizeTests: XCTestCase {
                 let spot = "\(Int(width))x\(Int(height)) \(name)"
                 category = .large
                 show(pairing, returned: true)
-                let usual = labels.map { $0.font.pointSize }
+                let usual = labels.map { (words: $0.text ?? "", size: $0.font.pointSize) }
                 category = largest
                 show(pairing, returned: true)
-                let factors = zip(labels, usual).map { $0.font.pointSize / $1 }
-                XCTAssertEqual(factors.count, usual.count, spot)
+                // Grown, the tag is two labels, its dot and its words; both come from the one tag line.
+                let factors: [CGFloat] = labels.compactMap { label in
+                    let words = label.text ?? ""
+                    let base = usual.first { $0.words == words } ?? usual.first { $0.words.hasPrefix("\u{25CF}") }
+                    return base.map { label.font.pointSize / $0.size }
+                }
+                XCTAssertEqual(factors.count, labels.count, spot)
                 for factor in factors { XCTAssertEqual(factor, factors[0], accuracy: 0.02, spot) }
                 XCTAssertGreaterThanOrEqual(factors[0], 0.99, spot)
                 XCTAssertLessThanOrEqual(factors[0], PairingScreenView.growth(largest) + 0.01, spot)
@@ -155,6 +166,36 @@ final class PairingTextSizeTests: XCTestCase {
         category = .extraExtraExtraLarge
         show(.unpaired(notice: .saveFailed))
         XCTAssertGreaterThan(labels.map { $0.font.pointSize }.max() ?? 0, usual * 1.2)
+    }
+
+    func testTheTagsDotHasAColumnOfItsOwnWhenTheTextIsGrown() {
+        stage(width: 320, height: 568)
+        show(.starting)
+        XCTAssertNil(labels.first { $0.text == "\u{25CF}" })
+        category = largest
+        show(.starting)
+        guard let dot = labels.first(where: { $0.text == "\u{25CF}" }), let row = dot.superview as? UIStackView,
+              let said = row.arrangedSubviews.last as? UILabel else { return XCTFail("no dot column") }
+        XCTAssertGreaterThanOrEqual(said.frame.minX, dot.frame.maxX)
+        XCTAssertLessThan(said.frame.minY, dot.frame.maxY)
+        XCTAssertTrue(row.isAccessibilityElement)
+        XCTAssertEqual(row.accessibilityLabel, said.text)
+    }
+
+    /// The page is built anew when the text size changes: a screen reader goes back to what it was on.
+    func testAScreenReaderIsTakenBackToItsElementAfterARebuild() {
+        category = largest
+        show(.unpaired(notice: .saveFailed))
+        guard let key = buttons.last else { return XCTFail("no key") }
+        focus = key
+        category = .extraExtraExtraLarge
+        view.shown?.setNeedsLayout()
+        layOut()
+        XCTAssertEqual(told.count, 1)
+        let back = told.first.flatMap { $0 } as? UIButton
+        XCTAssertFalse(back === key)
+        XCTAssertEqual(back?.title(for: .normal), key.title(for: .normal))
+        XCTAssertTrue(back === buttons.last)
     }
 
     /// The setting can change while a screen shows.

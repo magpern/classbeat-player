@@ -8,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -21,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class SwitchingScreenTest {
-    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val activity: Activity = PairingHarness.activity()
     private val screens = ModeScreens(activity)
 
     private val root: View

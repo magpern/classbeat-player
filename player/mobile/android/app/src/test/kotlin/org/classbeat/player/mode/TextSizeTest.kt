@@ -1,9 +1,11 @@
 package org.classbeat.player.mode
 
+import android.os.Looper
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.LinearLayout
 import android.widget.TextView
 import org.classbeat.player.mode.PairingHarness.CODE
 import org.junit.Assert.assertEquals
@@ -11,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -169,25 +173,92 @@ class TextSizeTest {
         }
     }
 
+    /** Runs what the window has waiting, its insets among it, and lays the screen out again. */
+    private fun settle(shown: Shown, w: Int, h: Int): Shown {
+        shadowOf(Looper.getMainLooper()).idle()
+        return layOut(shown, w, h)
+    }
+
+    private fun layOut(shown: Shown, w: Int, h: Int): Shown {
+        shown.root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        shown.root.layout(0, 0, w, h)
+        return shown
+    }
+
+    private fun openWithBars(name: String, fontScale: Float) =
+        settle(PairingHarness.open(390, 844, touch = true, fontScale = fontScale, bars = true, put = screens.getValue(name)), 390, 844)
+
     @Test
     fun `grown text keeps inside the safe area, and at the default size the insets move nothing`() {
-        val insets = WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 40, 0, 30)).build()
-        fun inset(shown: Shown): Shown {
-            shown.scroll.dispatchApplyWindowInsets(insets)
-            val (w, h) = shown.root.width to shown.root.height
-            shown.root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-            shown.root.layout(0, 0, w, h)
-            return shown
-        }
         for (name in listOf("code", "no-lock", "switching-rider")) {
-            val grown = inset(open(name, 390, 844, 2f))
-            assertEquals(name, 40, grown.scroll.paddingTop)
-            assertEquals(name, 30, grown.scroll.paddingBottom)
-            assertTrue(name, grown.top(grown.texts().first()) >= 40)
-            val usual = open(name, 390, 844, 1f)
-            val before = boxes(usual)
-            assertEquals(name, before, boxes(inset(usual)))
+            val grown = openWithBars(name, 2f)
+            val bars = grown.root.rootWindowInsets.getInsets(WindowInsets.Type.systemBars())
+            assertTrue("$name: the display has bars, so this measures something", bars.top > 0 && bars.bottom > 0)
+            assertEquals(name, bars.top, grown.scroll.paddingTop)
+            assertEquals(name, bars.bottom, grown.scroll.paddingBottom)
+            assertTrue(name, grown.top(grown.texts().first()) >= bars.top)
+            val usual = openWithBars(name, 1f)
+            assertEquals(name, 0, usual.scroll.paddingTop)
+            assertEquals(name, boxes(open(name, 390, 844, 1f)), boxes(usual))
         }
+    }
+
+    @Test
+    fun `insets that change only at the sides fit the text again`() {
+        val shown = settle(PairingHarness.open(640, 360, touch = true, fontScale = 2f, bars = true, put = screens.getValue("code")), 640, 360)
+        val before = shown.text(CODE).textSize
+        val top = shown.scroll.paddingTop
+        val bottom = shown.scroll.paddingBottom
+        val sides = WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), android.graphics.Insets.of(30, top, 30, bottom)).build()
+        shown.scroll.dispatchApplyWindowInsets(sides)
+        layOut(shown, 640, 360)
+        assertTrue("${shown.text(CODE).textSize} under $before", shown.text(CODE).textSize < before)
+        for (view in shown.texts()) assertWhole("code with side insets", view)
+        // And back: the text takes the room the sides give up.
+        shown.scroll.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, top, 0, bottom)).build())
+        layOut(shown, 640, 360)
+        assertEquals(before, shown.text(CODE).textSize, 0.01f)
+    }
+
+    @Test
+    fun `held sideways, grown text has a gap between the columns, and at the default size there is none added`() {
+        for (name in listOf("no-lock", "rider-question", "unpair-question")) for ((w, h) in listOf(844 to 390, 640 to 360)) {
+            fun gap(shown: Shown) = shown.page.getChildAt(1).left - shown.page.getChildAt(0).right
+            assertEquals("$name $w x $h", 16, gap(open(name, w, h, 2f)))
+            assertEquals("$name $w x $h", 0, gap(open(name, w, h, 1f)))
+        }
+    }
+
+    @Test
+    fun `where the whole factor does not fit, the switching screen takes less and does not scroll`() {
+        val name = "switching-instructor"
+        val words = "Closing rider mode"
+        val (w, h) = 360 to 300
+        val usual = open(name, w, h, 1f).text(words).textSize
+        val shown = open(name, w, h, 2f)
+        assertTrue("less than the system's factor", shown.text(words).textSize / usual < systemFactor(shown) - 0.05f)
+        assertEquals(shown.root.height, shown.page.height)
+        for (view in shown.texts()) assertTrue("'${view.text}'", shown.bottom(view) <= shown.root.height)
+    }
+
+    @Test
+    fun `a countdown second does not search again, new words do`() {
+        RuntimeEnvironment.setFontScale(2f)
+        val activity = PairingHarness.activity()
+        val said = TextView(activity).apply { text = "The code runs out in 9:41" }
+        val page = LinearLayout(activity).apply { addView(said) }
+        var sized = 0
+        val fitted = FittedPage(activity, page, 1.5f, { sized++ }, scrolls = true)
+        fun measure() = fitted.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+        measure()
+        assertTrue(sized > 0)
+        val first = sized
+        said.text = "The code runs out in 9:40"
+        measure()
+        assertEquals(first, sized)
+        said.text = "The code has run out"
+        measure()
+        assertTrue(sized > first)
     }
 
     @Test

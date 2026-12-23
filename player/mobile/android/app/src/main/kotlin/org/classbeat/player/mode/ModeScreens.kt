@@ -169,7 +169,9 @@ class ModeScreens(private val activity: Activity) : PairingScreens {
         val height = if (pairing) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
         if (landscape) {
             page.addView(leadColumn, LinearLayout.LayoutParams(0, height, 1f))
-            page.addView(actColumn, LinearLayout.LayoutParams(0, height, 1f).apply { if (pairing) leftMargin = size.dp(16f) })
+            // Grown words would run into the keys without the gap the pairing screens have between the columns.
+            val gap = pairing || (keys.isNotEmpty() && size.growth > 1f)
+            page.addView(actColumn, LinearLayout.LayoutParams(0, height, 1f).apply { if (gap) leftMargin = size.dp(16f) })
         } else {
             // The lead takes what it needs; on a screen that is not a pairing page the act column takes the rest.
             page.addView(leadColumn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

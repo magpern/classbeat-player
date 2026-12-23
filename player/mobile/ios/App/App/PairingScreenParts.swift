@@ -91,6 +91,25 @@ extension PairingScreenView {
                 row?.accessibilityLabel = words
             }
             return row
+        case let .tag(words) where size.grown:
+            // Grown, the dot has a column of its own, so it never stands alone on a line.
+            let dot = text("\u{25CF}", size.tag, Self.light2, bold: true)
+            dot.setContentHuggingPriority(.required, for: .horizontal)
+            dot.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let said = text(words, size.tag, Self.light2, bold: true)
+            let row = UIStackView(arrangedSubviews: [dot, said])
+            row.axis = .horizontal
+            row.alignment = .firstBaseline
+            row.spacing = 8
+            [dot, said].forEach { $0.isAccessibilityElement = false }
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = words
+            setters.append { [weak row, weak said] line in
+                guard case let .tag(words) = line else { return }
+                said?.text = words
+                row?.accessibilityLabel = words
+            }
+            return row
         default:
             let label: UILabel
             switch line {
@@ -168,5 +187,42 @@ extension PairingScreenView {
         let action = key.action
         button.addAction(UIAction { [weak self] _ in self?.press(action) }, for: .primaryActionTriggered)
         return button
+    }
+
+    /// Whether every word under `view` fits its line. A line may also break after "/" or "-".
+    static func wordsFit(_ view: UIView) -> Bool {
+        if let label = view as? UILabel {
+            // The code is one line, with its letters spaced out.
+            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= label.bounds.width }
+            var parts = [""]
+            for letter in label.text ?? "" {
+                if letter == " " {
+                    parts.append("")
+                    continue
+                }
+                parts[parts.count - 1].append(letter)
+                if letter == "/" || letter == "-" { parts.append("") }
+            }
+            return parts.allSatisfy { oneLine($0, label) }
+        }
+        return view.subviews.allSatisfy { wordsFit($0) }
+    }
+
+    /// Whether `word` takes one line of `label`'s width, as a label itself breaks it: a measure of the
+    /// string alone can be a fraction of a point short of what the label needs.
+    private static func oneLine(_ word: String, _ label: UILabel) -> Bool {
+        let probe = UILabel()
+        probe.font = label.font
+        probe.numberOfLines = 0
+        probe.text = word
+        let room = CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)
+        return probe.sizeThatFits(room).height < label.font.lineHeight * 1.5
+    }
+
+    /// What a screen reader stops at under `view`, in reading order: a row read as one, a label or a key.
+    static func stops(_ view: UIView?) -> [UIView] {
+        guard let view else { return [] }
+        if view is UILabel || view is UIButton || (view is UIStackView && view.isAccessibilityElement) { return [view] }
+        return view.subviews.flatMap { stops($0) }
     }
 }

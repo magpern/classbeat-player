@@ -9,6 +9,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import org.classbeat.player.R
 import org.classbeat.player.pairing.PairingScreenModel
 import org.classbeat.player.pairing.PairingMachine.Notice
 import org.classbeat.player.pairing.PairingView
@@ -89,13 +91,23 @@ internal object PairingHarness {
     /**
      * Whatever [put] shows, in a window of [w] x [h] dp with [density] px per dp, at the system's [fontScale]. [touch]
      * keeps the window in touch mode, where no key shows focus: the screenshots use it, so they are drawn as a touch
-     * user sees them.
+     * user sees them. [bars] gives the display a status bar and a navigation bar, whose insets reach the window the
+     * system's own way once the main looper has run.
      */
-    fun open(w: Int, h: Int, density: Float = 1f, touch: Boolean = false, fontScale: Float = 1f, put: (ModeScreens) -> Unit): Shown {
+    fun open(
+        w: Int,
+        h: Int,
+        density: Float = 1f,
+        touch: Boolean = false,
+        fontScale: Float = 1f,
+        bars: Boolean = false,
+        put: (ModeScreens) -> Unit,
+    ): Shown {
         val dpi = (density * 160).toInt()
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-${dpi}dpi")
         RuntimeEnvironment.setFontScale(fontScale)
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        if (bars) systemBars()
+        val activity = activity()
         // A key press has left touch mode, as it does for anyone using a D-pad or keyboard: only then does focus show.
         val decor = activity.window.decorView
         val viewRoot = View::class.java.getMethod("getViewRootImpl").invoke(decor)!!
@@ -108,6 +120,25 @@ internal object PairingHarness {
         root.measure(View.MeasureSpec.makeMeasureSpec(px(w), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(px(h), View.MeasureSpec.EXACTLY))
         root.layout(0, 0, px(w), px(h))
         return Shown(activity, screens, root, density)
+    }
+
+    /**
+     * An activity as the app's own is one: an AppCompatActivity with its theme, which, unlike a plain Activity,
+     * does not ask for the window's insets when a view is added.
+     */
+    fun activity(): Activity {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
+        controller.get().setTheme(R.style.AppTheme_NoActionBar)
+        return controller.setup().get()
+    }
+
+    /** A status bar and three-button navigation on the default display (Robolectric keeps the class to itself). */
+    private fun systemBars() {
+        val ui = Class.forName("org.robolectric.shadows.SystemUi")
+        fun value(name: String) = ui.getField(name).apply { isAccessible = true }.get(null)
+        val display = ui.getMethod("systemUiForDefaultDisplay").apply { isAccessible = true }.invoke(null)
+        ui.declaredMethods.first { it.name == "setBehavior" }.apply { isAccessible = true }
+            .invoke(display, value("STANDARD_STATUS_BAR"), value("THREE_BUTTON_NAVIGATION"))
     }
 
     /** Every window the pairing screens are checked at (issue #1014): phones each way up, a small phone, tablets. */

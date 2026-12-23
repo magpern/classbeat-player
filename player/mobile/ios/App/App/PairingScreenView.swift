@@ -9,6 +9,8 @@ final class PairingScreenView: NSObject, PairingScreens {
     private weak var host: UIViewController?
     private let reduceMotion: () -> Bool
     private let textSize: (UIView) -> UIContentSizeCategory
+    private let focused: () -> Any?
+    private let announce: (Any?) -> Void
     private var root: PairingStage?
     private var scroll: UIScrollView?
     private var page: UIView?
@@ -41,11 +43,15 @@ final class PairingScreenView: NSObject, PairingScreens {
         host: UIViewController,
         center: NotificationCenter = .default,
         reduceMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled },
-        textSize: @escaping (UIView) -> UIContentSizeCategory = { $0.traitCollection.preferredContentSizeCategory }
+        textSize: @escaping (UIView) -> UIContentSizeCategory = { $0.traitCollection.preferredContentSizeCategory },
+        focused: @escaping () -> Any? = { UIAccessibility.focusedElement(using: .notificationVoiceOver) },
+        announce: @escaping (Any?) -> Void = { UIAccessibility.post(notification: .layoutChanged, argument: $0) }
     ) {
         self.host = host
         self.reduceMotion = reduceMotion
         self.textSize = textSize
+        self.focused = focused
+        self.announce = announce
         super.init()
         center.addObserver(self, selector: #selector(conceal), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(conceal), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -102,7 +108,14 @@ final class PairingScreenView: NSObject, PairingScreens {
         guard let root, let fitted else { return }
         let growth = Self.growth(textSize(root))
         let moved = root.bounds.size != fitted.size || root.safeAreaInsets != fitted.insets
-        if growth != fitted.growth || (growth > 1 && moved) { fit() }
+        guard growth != fitted.growth || (growth > 1 && moved) else { return }
+        // The page is built anew, so a screen reader is taken back to what it was on.
+        let held = focused().map { $0 as AnyObject }
+        let index = Self.stops(page).firstIndex { $0 === held }
+        fit()
+        guard let index else { return }
+        let stops = Self.stops(page)
+        announce(stops.indices.contains(index) ? stops[index] : initialFocus)
     }
 
     /// Builds the page at the system's text size, or at the largest below it that breaks no word.
@@ -182,36 +195,6 @@ final class PairingScreenView: NSObject, PairingScreens {
         self.page = page
         // Explicit, not "whatever comes first": the screen says which key holds the focus (issue #1020, 5).
         initialFocus = keys.indices.contains(screen.focus) ? keys[screen.focus] : keys.first
-    }
-
-    /// Whether every word under `view` fits its line. A line may also break after "/" or "-".
-    private static func wordsFit(_ view: UIView) -> Bool {
-        if let label = view as? UILabel {
-            // The code is one line, with its letters spaced out.
-            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= label.bounds.width }
-            var parts = [""]
-            for letter in label.text ?? "" {
-                if letter == " " {
-                    parts.append("")
-                    continue
-                }
-                parts[parts.count - 1].append(letter)
-                if letter == "/" || letter == "-" { parts.append("") }
-            }
-            return parts.allSatisfy { oneLine($0, label) }
-        }
-        return view.subviews.allSatisfy { wordsFit($0) }
-    }
-
-    /// Whether `word` takes one line of `label`'s width, as a label itself breaks it: a measure of the
-    /// string alone can be a fraction of a point short of what the label needs.
-    private static func oneLine(_ word: String, _ label: UILabel) -> Bool {
-        let probe = UILabel()
-        probe.font = label.font
-        probe.numberOfLines = 0
-        probe.text = word
-        let room = CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)
-        return probe.sizeThatFits(room).height < label.font.lineHeight * 1.5
     }
 
     func retext(_ screen: PairingScreenModel.Screen) -> Bool {

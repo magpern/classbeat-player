@@ -44,8 +44,12 @@ extension PairingScreenView {
             max(height * (landscape ? floor.1 : floor.0), floor.2) * margin
         }
 
+        /// Whether the text is above its size at the default text size.
+        let grown: Bool
+
         /// `scale` is the one factor every text takes over its size at the default text size.
         init(height: CGFloat, landscape: Bool, scale: CGFloat = 1) {
+            grown = scale > 1
             value = Self.cap(Self.valueFloor, height: height, landscape: landscape) / Self.numberCap * scale
             status = Self.cap(Self.statusFloor, height: height, landscape: landscape) / Self.textCap * scale
             label = Self.cap(Self.labelFloor, height: height, landscape: landscape) / Self.textCap * scale
