@@ -31,7 +31,7 @@ final class ClassAnswersTests: XCTestCase {
         XCTAssertEqual(ClassAnswers.parseChanges(F.page(2, true), after: 2), unexpected)
         XCTAssertEqual(ClassAnswers.parseChanges(F.page(1, false), after: 2), unexpected)
         XCTAssertEqual(ClassAnswers.parseChanges(with(F.page(9, false), "x", 1), after: 0), unexpected)
-        XCTAssertEqual(ClassAnswers.parseChanges(FakeBackend.answered(nil), after: 0), unexpected)
+        for body in [nil, TooLong()] as [Any?] { XCTAssertEqual(ClassAnswers.parseChanges(FakeBackend.answered(body), after: 0), unexpected) }
     }
 
     func testAChangeThatIsNotExactlyOneMakesThePageUnexpected() {
@@ -71,9 +71,11 @@ final class ClassAnswersTests: XCTestCase {
         XCTAssertEqual(ClassAnswers.parseClass(F.answer(id, d, hash: F.hash(F.doc("B"))), id), .unusable)
         XCTAssertEqual(ClassAnswers.parseClass(F.answer(F.id(2), d), id), .unusable)
         XCTAssertEqual(ClassAnswers.parseClass(with(F.answer(id, d), "later", 1), id), .unusable)
-        // Over the transport's limit: no body.
-        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(nil), id), .unusable)
-        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered([1]), id), .refused(.unexpected))
+        XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(TooLong()), id), .unusable)
+        // Empty or not JSON, and JSON that is no object: the class is not decided about.
+        for body in [nil, NSNull(), [1], "text"] as [Any?] {
+            XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.answered(body), id), .refused(.unexpected), "\(String(describing: body))")
+        }
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(404, "not_found"), id), .notFound)
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(404, "other"), id), .refused(.unexpected))
         XCTAssertEqual(ClassAnswers.parseClass(FakeBackend.error(401, "token_revoked"), id), .refused(.gone))

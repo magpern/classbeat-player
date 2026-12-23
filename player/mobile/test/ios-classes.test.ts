@@ -7,6 +7,7 @@ import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
+import { filesElsewhere } from "./ios-files.ts";
 import { hitsWhen, iosText, swiftFiles } from "./ios-sources.ts";
 
 const SCHEMA = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "schema");
@@ -55,12 +56,11 @@ test("the device answers the XCTests read are the contract's own about the accou
 });
 
 const CACHE = "ios/App/App/FileClassCache.swift";
+const ANSWERS = "ios/App/App/PageAnswers.swift";
+const ANSWERS_FIRST = "    func answer(_ call: PageCall, _ data: [String: Any]) {\n";
 const SHELL = "ios/App/App/ShellViewController.swift";
 const SCENE = "ios/App/App/SceneDelegate.swift";
 const flat = (v: string): string => v.replace(/\s+/g, " ");
-const count = (v: string, re: RegExp): number => [...v.matchAll(re)].length;
-/** A file's bytes read or written, or a folder listed, by the system's calls. */
-const FILE_BYTES = /\.\s*write\s*\(\s*to\s*:|\bcreateFile\b|\bcontents\s*\(\s*atPath|\bcontentsOfDirectory\b/;
 /** The one write: the folder is left out of backups first, and the file is whole and readable only while the phone is unlocked. */
 const WRITE =
   "private func write(_ file: URL, _ bytes: [UInt8]) throws { try folder.prepare() try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection]) }";
@@ -68,8 +68,8 @@ const WRITE =
 const code = (v: string): string => flat(v.replace(/^\s*\/\/.*$/gm, ""));
 
 const CHECKS = new Map<string, Check>([
-  ["files elsewhere", hitsWhen((path, v) => posix(path).startsWith("ios/App/App/") && posix(path) !== CACHE && FILE_BYTES.test(v))],
-  ["another write", hitsWhen((path, v) => posix(path) === CACHE && (!code(v).includes(WRITE) || count(v, /\bwrite\s*\(\s*to\s*:/g) !== 1 || /\bcreateFile\b/.test(v)))],
+  ["files elsewhere", filesElsewhere],
+  ["another write", hitsWhen((path, v) => posix(path) === CACHE && !code(v).includes(WRITE))],
   [
     "a screen gone that goes on",
     hitsWhen((path, v) => {
@@ -80,13 +80,48 @@ const CHECKS = new Map<string, Check>([
 ]);
 
 const swap = (check: string, path: string, from: string, to: string): Mutation => [check, at(path), from, to, false];
+/** Every way to a file that is not a listed line, in a file that has none and in the cache's own. */
+const PLANTED = [
+  "try d.write(to: u)",
+  "try text.write(toFile: p, atomically: true, encoding: .utf8)",
+  "try text\n            .write(\n                toFile: p, atomically: true, encoding: .utf8)",
+  "try text . write (toFile: p, atomically: true, encoding: .utf8)",
+  "try text.`write`(toFile: p, atomically: true, encoding: .utf8)",
+  "let kept = text.write",
+  "let a = [\"\\(text.write(toFile: p, atomically: true, encoding: .utf8))\"]",
+  "write(fd, a, n)",
+  "let fd = open(p, 1)",
+  "link(p, q)",
+  "read(fd, a, n)",
+  "rename(p, q)",
+  "let d = try Data(contentsOf: u)",
+  "let t = try String(contentsOfFile: p, encoding: .utf8)",
+  "f.createFile(atPath: p, contents: d)",
+  "let d = f.contents(atPath: p)",
+  "let n = try f.contentsOfDirectory(atPath: p)",
+  "let n = try f.subpathsOfDirectory(atPath: p)",
+  "let e = f.enumerator(atPath: p)",
+  ...["moveItem", "copyItem", "linkItem"].map((m) => `try f.${m}(at: u, to: v)`),
+  "_ = try f.replaceItemAt(u, withItemAt: v)",
+  "try f.createSymbolicLink(at: u, withDestinationURL: v)",
+  "try f.createDirectory(at: u, withIntermediateDirectories: true)",
+  "try f.removeItem(at: u)",
+  "try f.trashItem(at: u, resultingItemURL: nil)",
+  "let h = try FileHandle(forWritingTo: u)",
+  "let s = OutputStream(url: u, append: true)",
+  "let s = InputStream(url: u)",
+  "let f = FileManager.default",
+];
+const plant = (path: string, line: string): Mutation => {
+  const first = path === CACHE ? "    func clear() throws {\n" : ANSWERS_FIRST;
+  return swap("files elsewhere", path, first, `    func planted() throws {\n        ${line}\n    }\n${first}`);
+};
 const MUTATIONS: Mutation[] = [
-  swap("files elsewhere", SHELL, "    func close() {\n", "    func planted(_ d: Data, _ u: URL) throws { try d.write(to: u) }\n    func close() {\n"),
-  swap("files elsewhere", SHELL, "    func close() {\n", "    func planted(_ f: FileManager) { _ = f.contents(atPath: a) }\n    func close() {\n"),
+  ...PLANTED.flatMap((line) => [plant(ANSWERS, line), plant(CACHE, line)]),
   swap("another write", CACHE, ".completeFileProtection", ".noFileProtection"),
   swap("another write", CACHE, "[.atomic, .completeFileProtection]", "[.completeFileProtection]"),
   swap("another write", CACHE, "        try folder.prepare()\n", ""),
-  swap("another write", CACHE, "    func clear() throws {\n", "    func planted(_ u: URL) throws { try Data().write(to: u) }\n    func clear() throws {\n"),
+  swap("files elsewhere", CACHE, "        try? files.removeItem(at: file)\n", ""),
   swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
   swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),
 ];

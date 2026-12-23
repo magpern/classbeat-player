@@ -53,8 +53,12 @@ struct BackendRequest: CustomStringConvertible, CustomDebugStringConvertible, Cu
     var customMirror: Mirror { Mirror(self, children: ["call": description]) }
 }
 
-/// What the transport hands back: a status with its JSON body (nil when none or not JSON), or
-/// nothing at all.
+/// The body of an answer over the limit, which was not read. Only a class's answer is told apart by it
+/// (ClassAnswers.parseClass); to every other reader it is no body.
+struct TooLong {}
+
+/// What the transport hands back: a status with its JSON body (nil when none or not JSON, TooLong when
+/// over the limit), or nothing at all.
 enum HttpAnswer {
     case http(status: Int, body: Any?, retryAfterS: Int?)
     case unreachable

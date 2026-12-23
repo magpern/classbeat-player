@@ -158,7 +158,7 @@ export const BODIES: Readonly<Record<string, readonly string[]>> = {
     "status = http.statusCode",
     'retryAfterS = TransportContract.retryAfter(http.value(forHTTPHeaderField: ""))',
     "if http.expectedContentLength > Int64(cap) {",
-    "finish(.http(status: http.statusCode, body: nil, retryAfterS: retryAfterS))",
+    "finish(.http(status: http.statusCode, body: TooLong(), retryAfterS: retryAfterS))",
     "completionHandler(.cancel)",
     "return",
     "}",
@@ -167,7 +167,7 @@ export const BODIES: Readonly<Record<string, readonly string[]>> = {
   "didReceive data:": [
     "guard answer != nil, let status = status else { return }",
     "if bytes.count + data.count > cap {",
-    "finish(.http(status: status, body: nil, retryAfterS: retryAfterS))",
+    "finish(.http(status: status, body: TooLong(), retryAfterS: retryAfterS))",
     "dataTask.cancel()",
     "return",
     "}",

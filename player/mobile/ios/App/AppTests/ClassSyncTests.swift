@@ -77,23 +77,42 @@ final class ClassSyncTests: XCTestCase {
         XCTAssertEqual(cache.docs.count, 0)
     }
 
-    /// The transport hands over no body for an answer over its limit: that class is one that could not be
-    /// loaded, and the ones after it still are. A page that long is no answer to go on.
+    /// The transport says when an answer was over its limit: that class is one that could not be loaded, and the ones after it still are. A page that long is no answer to go on.
     func testAClassOverTheLimitIsSkippedAndTheRestSynced() {
         cache.hold(F.id(1), a)
         serve(
             [0: F.page(6, false, F.change(F.id(1), 2, b), F.change(F.id(2), 3, b), F.change(F.id(3), 5, a))],
-            [F.id(1): FakeBackend.answered(nil), F.id(2): FakeBackend.answered(nil), F.id(3): F.answer(F.id(3), a)]
+            [F.id(1): FakeBackend.answered(TooLong()), F.id(2): FakeBackend.answered(TooLong()), F.id(3): F.answer(F.id(3), a)]
         )
         XCTAssertEqual(outcome(), .upToDate)
         XCTAssertEqual(cache.skippedIds, [F.id(1), F.id(2)])
         XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a), "the older copy stays")
         XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(3)])
         XCTAssertEqual(cache.position, 6)
-        serve([6: FakeBackend.answered(nil)])
+        serve([6: FakeBackend.answered(TooLong())])
         XCTAssertEqual(outcome(), .unexpected)
         XCTAssertEqual(cache.position, 6)
         XCTAssertEqual(cache.docs.count, 2)
+    }
+
+    /// As on Android: an answer with no body, or none that is JSON, says nothing of the class. The sync stops
+    /// at it, skips nothing, and the next one asks for the same class again.
+    func testAClassAnsweredWithNoBodyIsNotSkippedAndIsAskedForAgain() {
+        cache.hold(F.id(1), a)
+        let changes = [0: F.page(6, false, F.change(F.id(1), 2, b), F.change(F.id(3), 5, a))]
+        serve(changes, [F.id(1): FakeBackend.answered(nil), F.id(3): F.answer(F.id(3), a)])
+        for _ in 0..<2 {
+            XCTAssertEqual(outcome(), .unexpected)
+            XCTAssertEqual(cache.position, 0)
+            XCTAssertEqual(cache.skippedIds, [])
+            XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(a), "the older copy stays")
+            XCTAssertNil(cache.docs[F.id(3)])
+        }
+        serve(changes, [F.id(1): F.answer(F.id(1), b), F.id(3): F.answer(F.id(3), a)])
+        XCTAssertEqual(outcome(), .upToDate)
+        XCTAssertEqual(cache.docs[F.id(1)]?.text, F.text(b))
+        XCTAssertEqual(Set(cache.docs.keys), [F.id(1), F.id(3)])
+        XCTAssertEqual(cache.position, 6)
     }
 
     func testRevokedForgetsThroughThePairingExpiredKeepsTheCache() {

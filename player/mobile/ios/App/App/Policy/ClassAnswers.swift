@@ -122,13 +122,14 @@ enum ClassAnswers {
 
     /// `GET /api/player/classes/{id}`: kept only when the document's own content hash (ADR 0003) is the
     /// one the answer states. Checked here, in native code, so the web view never gets a class whose
-    /// hash was not checked. An answer whose body the transport could not hand over is one over its
-    /// limit: that class could not be loaded, and the ones after it still are.
+    /// hash was not checked. An answer over the transport's limit is a class that could not be
+    /// loaded, and the ones after it still are. One with no body, or a body that is not a JSON object, says
+    /// nothing of the class: the sync stops there and asks again the next time.
     static func parseClass(_ a: HttpAnswer, _ id: String) -> Fetched {
         guard case let .http(status, body, _) = a else { return .refused(.offline) }
         if status == 404, only(body, ["error"])?["error"] as? String == "not_found" { return .notFound }
         if status != 200 { return .refused(why(a)) }
-        guard let body = body else { return .unusable }
+        if body is TooLong { return .unusable }
         guard body is [String: Any] else { return .refused(.unexpected) }
         guard let o = only(body, classKeys), o["class_id"] as? String == id,
               let hash = contentHash(o["content_hash"]), let document = o["document"] as? [String: Any],

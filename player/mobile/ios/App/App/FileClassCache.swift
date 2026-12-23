@@ -7,9 +7,10 @@ import Foundation
 // is unlocked (complete file protection). A document is read back only when it is still canonical JSON;
 // anything else is deleted.
 //
-// Classes are kept only under a state file that names their account, and a wipe deletes the classes
-// before that file: stopped anywhere, what is left still names its old account or none, so the next
-// `claim` wipes it. A file that is there and cannot be read is never taken for a missing one.
+// Classes are kept only under a state file that names their account, and a wipe deletes that file first:
+// stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next `claim`,
+// of the same account too, wipes the rest and the next sync starts from the beginning. When that file
+// cannot go, nothing else does. A file that is there and cannot be read is never taken for a missing one.
 final class FileClassCache: ClassCache {
     private static let suffix = ".json"
 
@@ -18,6 +19,8 @@ final class FileClassCache: ClassCache {
     private let delete: (URL) throws -> Void
     private let documents: URL
     private let stateFile: URL
+    /// A wipe was asked for in this run and has not finished: until it has, nothing here is anyone's.
+    private var wiping = false
 
     private struct Stored {
         let account: String
@@ -51,9 +54,9 @@ final class FileClassCache: ClassCache {
 
     /// The state file: the account id, the cursor, then one skipped class id per line. One file, so one
     /// write commits all three. Nil when there is none, or when it is not exactly this, so that what it
-    /// names is never adopted and the next `claim` wipes it.
+    /// names is never adopted and the next `claim` wipes it; nil too while a wipe has not finished.
     private func stored() throws -> Stored? {
-        guard let bytes = try bytes(stateFile) else { return nil }
+        guard !wiping, let bytes = try bytes(stateFile) else { return nil }
         let parts = String(decoding: bytes, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
         guard parts.count >= 2, PairingProtocol.isAccountId(parts[0]), WholeMatch.matches(parts[1], "[0-9]{1,16}"),
               let cursor = Int(parts[1]) else { return nil }
@@ -132,16 +135,19 @@ final class FileClassCache: ClassCache {
     }
 
     func clear() throws {
+        wiping = true
+        // First what makes the classes someone's, or nothing at all: a class gone while its account and
+        // cursor stay would be missing for good.
+        if exists(stateFile) { try delete(stateFile) }
+        if exists(stateFile) { throw ClassCacheError.notCleared }
         if exists(documents) {
             for name in try files.contentsOfDirectory(atPath: documents.path) { try? delete(documents.appendingPathComponent(name)) }
             guard try files.contentsOfDirectory(atPath: documents.path).isEmpty else { throw ClassCacheError.notCleared }
             try delete(documents)
         }
-        // The account's name goes only after the last of its classes.
         if exists(documents) { throw ClassCacheError.notCleared }
-        if exists(stateFile) { try delete(stateFile) }
-        if exists(stateFile) { throw ClassCacheError.notCleared }
         // Whatever else is there goes too, and the folder is made afresh, still left out of backups.
         try folder.clear()
+        wiping = false
     }
 }

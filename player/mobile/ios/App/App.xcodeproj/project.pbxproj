@@ -29,6 +29,7 @@
 		A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000015 /* InstructorIntentsTests.swift */; };
 		A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000014 /* IncompleteListTests.swift */; };
 		A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000013 /* FileClassCacheTests.swift */; };
+		A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000018 /* ClassWipeTests.swift */; };
 		A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000012 /* ClassSyncTests.swift */; };
 		A5D1133A0000000000000011 /* ClassFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000011 /* ClassFakes.swift */; };
 		A5D1133A0000000000000010 /* ClassExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000010 /* ClassExamples.swift */; };
@@ -173,6 +174,7 @@
 		A5D1133B0000000000000015 /* InstructorIntentsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstructorIntentsTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000014 /* IncompleteListTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncompleteListTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000013 /* FileClassCacheTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileClassCacheTests.swift; sourceTree = "<group>"; };
+		A5D1133B0000000000000018 /* ClassWipeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassWipeTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000012 /* ClassSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassSyncTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000011 /* ClassFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassFakes.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000010 /* ClassExamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassExamples.swift; sourceTree = "<group>"; };
@@ -401,6 +403,7 @@
 				A5D1133B0000000000000015 /* InstructorIntentsTests.swift */,
 				A5D1133B0000000000000014 /* IncompleteListTests.swift */,
 				A5D1133B0000000000000013 /* FileClassCacheTests.swift */,
+				A5D1133B0000000000000018 /* ClassWipeTests.swift */,
 				A5D1133B0000000000000012 /* ClassSyncTests.swift */,
 				A5D1133B0000000000000011 /* ClassFakes.swift */,
 				A5D1133B0000000000000010 /* ClassExamples.swift */,
@@ -683,6 +686,7 @@
 				A5D1133A0000000000000015 /* InstructorIntentsTests.swift in Sources */,
 				A5D1133A0000000000000014 /* IncompleteListTests.swift in Sources */,
 				A5D1133A0000000000000013 /* FileClassCacheTests.swift in Sources */,
+				A5D1133A0000000000000018 /* ClassWipeTests.swift in Sources */,
 				A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */,
 				A5D1133A0000000000000011 /* ClassFakes.swift in Sources */,
 				A5D1133A0000000000000010 /* ClassExamples.swift in Sources */,

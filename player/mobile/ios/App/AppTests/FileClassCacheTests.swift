@@ -165,6 +165,36 @@ final class FileClassCacheTests: XCTestCase {
         XCTAssertTrue(base.holds(F.id(1)), "not deleted")
     }
 
+    /// A wipe that fails at any step leaves nobody's cache: of the same account too, until one has finished.
+    func testAFailedWipeLeavesNobodysCacheUntilItIsDone() throws {
+        for works in 0..<4 {
+            var left = works
+            let c = FileClassCache(folder: base.folder) { file in
+                if left == 0 { throw ClassRig.Stopped() }
+                left -= 1
+                try FileManager.default.removeItem(at: file)
+            }
+            XCTAssertTrue(try c.claim(mine))
+            try c.put(mine, F.id(1), digest, text)
+            try c.put(mine, F.id(2), digest, text)
+            try c.commit(mine, 12, [F.id(3)])
+            left = works
+            let before = base.all()
+            XCTAssertThrowsError(try c.clear())
+            if works == 0 { XCTAssertEqual(base.all(), before) } else { XCTAssertNil(base.all()["cursor"]) }
+            for _ in 0..<2 { XCTAssertThrowsError(try c.claim(self.mine)) }
+            XCTAssertEqual(try c.cursor(), 0)
+            XCTAssertEqual(try c.skipped(), [])
+            assertThrows(.notThisAccount) { try c.put(self.mine, F.id(1), self.digest, self.text) }
+            assertThrows(.notThisAccount) { try c.commit(self.mine, 13, []) }
+            left = 10
+            XCTAssertTrue(try c.claim(mine))
+            XCTAssertEqual(try c.held(), [:])
+            XCTAssertFalse(try c.claim(mine))
+            try c.clear()
+        }
+    }
+
     func testEveryWriteForAnotherAccountIsRefusedAndChangesNothing() throws {
         let c = try claimed()
         try c.put(mine, F.id(1), digest, text)

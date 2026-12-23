@@ -139,7 +139,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
         retryAfterS = TransportContract.retryAfter(http.value(forHTTPHeaderField: "Retry-After"))
         // Announced as too long: not read at all.
         if http.expectedContentLength > Int64(cap) {
-            finish(.http(status: http.statusCode, body: nil, retryAfterS: retryAfterS))
+            finish(.http(status: http.statusCode, body: TooLong(), retryAfterS: retryAfterS))
             completionHandler(.cancel)
             return
         }
@@ -150,7 +150,7 @@ final class BackendExchange: NSObject, URLSessionDataDelegate {
         guard answer != nil, let status = status else { return }
         if bytes.count + data.count > cap {
             // Too long: what came is dropped and the rest is never read.
-            finish(.http(status: status, body: nil, retryAfterS: retryAfterS))
+            finish(.http(status: status, body: TooLong(), retryAfterS: retryAfterS))
             dataTask.cancel()
             return
         }

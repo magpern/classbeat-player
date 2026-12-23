@@ -204,7 +204,7 @@ final class AccountChangeTests: XCTestCase {
             if !stopped { break }
             stops += 1
         }
-        XCTAssertEqual(stops, 3, "the class, its folder and the state file")
+        XCTAssertEqual(stops, 3, "the state file, the class and its folder")
     }
 
     func testAWipeThatFailsServesNothingAsksNothingAndIsTriedAgain() throws {

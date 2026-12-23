@@ -28,7 +28,8 @@ protocol ClassCache: AnyObject {
     /// Stores the cursor and the skipped ids in one write, so a restart never has one without the other.
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws
 
-    /// Deletes every class, the cursor, the skipped ids and the account they belonged to.
+    /// Deletes every class, the cursor, the skipped ids and the account they belonged to. Throws when
+    /// something is left: then the cache is nobody's, and the next `claim`, of any account, wipes it.
     func clear() throws
 }
 

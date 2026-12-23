@@ -136,6 +136,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/ClassExamples.swift": [],
   "ios/App/AppTests/ClassFakes.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/ClassSyncTests.swift": ["XCTest", "@testable App"],
+  "ios/App/AppTests/ClassWipeTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/FileClassCacheTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/IncompleteListTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/InstructorIntentsTests.swift": ["XCTest", "@testable App"],
