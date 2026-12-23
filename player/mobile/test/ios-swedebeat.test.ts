@@ -80,12 +80,14 @@ test("with the setting off a class from Swedebeat never opens: no room, back to 
   assert.equal(await openRoom({ ...other.deps, swedebeatOff: true }), "open");
 });
 
-test("the list answer may name a class's source, and any unknown source is refused whole", () => {
+test("the list answer names a class's source, and only one from Swedebeat is that app's dimmed row", () => {
   const row = { id: ID, title: "Mix class", minutes: 30, songs: 12 };
   const list = parseClassList({ classes: [{ ...row, source: "swedebeat" }, row], status: "synced" });
   assert.deepEqual(list?.classes.map((c) => c.source), ["swedebeat", undefined]);
   assert.equal(list?.classes[0].songs, 12);
-  assert.equal(parseClassList({ classes: [{ ...row, source: "napster" }], status: "synced" }), null);
+  // Another name is a class for a newer player (classes.test.ts), never a Swedebeat one.
+  const other = parseClassList({ classes: [{ ...row, source: "napster" }], status: "synced" })?.classes[0];
+  assert.deepEqual([other?.source, other?.needsNewer, refused(true, other?.source)], [undefined, true, false]);
   assert.equal(swedebeatFacts(12), "Swedebeat, 12 songs");
   assert.equal(swedebeatFacts(1), "Swedebeat, 1 song");
 });

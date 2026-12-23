@@ -42,8 +42,8 @@ const seen = (p: PhonePage) =>
     const line = document.querySelector<HTMLElement>(".status [role=status]")!;
     const detail = document.querySelector<HTMLElement>("p.small[role=status]")!;
     return {
-      line: line.hidden ? null : line.textContent,
-      detail: detail.hidden ? null : detail.textContent,
+      line: line.textContent || null,
+      detail: detail.textContent || null,
       plates: [...document.querySelectorAll<HTMLElement>(".plate")].map((x) => [...x.children].map((c) => c.textContent)),
       rows: [...document.querySelectorAll<HTMLElement>(".key.row")].map((r) => r.innerText.replace(/\n/g, " | ")),
       keys: [...document.querySelectorAll<HTMLElement>("button")].map((b) => b.dataset.action),

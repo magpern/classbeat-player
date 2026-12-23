@@ -47,9 +47,9 @@ async function states(list: unknown, shot?: string): Promise<Seen[]> {
         const line = document.querySelector<HTMLElement>(".status [role=status]")!;
         const detail = document.querySelector<HTMLElement>("p.small[role=status]")!;
         return {
-          line: line.hidden ? "" : line.textContent ?? "",
+          line: line.textContent ?? "",
           lineClass: line.className,
-          detail: detail.hidden ? null : detail.textContent,
+          detail: detail.textContent || null,
           rows: [...document.querySelectorAll<HTMLElement>(".key.row")].map((r) => r.innerText.replace(/\n/g, " | ")),
           plate: document.querySelector(".plate") !== null,
           plateDetail: document.querySelector(".plate .dt")?.textContent ?? null,
@@ -132,10 +132,10 @@ test("offline and waiting keep their own words, with the detail line", async () 
   }
 });
 
-test("syncing with no class shows no cue; with classes the rows words show", async () => {
+test("syncing keeps the cue, with no class and with classes", async () => {
   const none = only(await states({ classes: [], status: "syncing", incomplete: true }));
   assert.equal(none.line, "Syncing");
-  assert.equal(none.detail, null);
+  assert.equal(none.detail, INCOMPLETE_NO_CLASSES);
   const some = only(await states({ classes: [TEMPO], status: "syncing", incomplete: true }));
   assert.equal(some.line, "Syncing");
   assert.equal(some.detail, INCOMPLETE_WITH_CLASSES);

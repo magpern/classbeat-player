@@ -20,19 +20,18 @@
 @media (orientation: landscape) { .key.row { padding: 1vh 1.6vw; } }
 .status { display: flex; align-items: center; gap: 0.6em; font-size: var(--c-label); }
 .status .ok { color: var(--light-1); font-weight: 700; display: inline-flex; align-items: center; gap: 0.5em; }
-.status .ok[hidden] { display: none; }
-/* "Unpair this phone": a small outlined key at the row's end, not a class row and not the strip. */
-.status .key.quiet { margin-left: auto; flex: none; width: auto; white-space: nowrap; min-height: 64px; padding: 0 1em; background: transparent; border-color: var(--stage-line); }
-/* The row wraps in both orientations, so the status words never share a line with a key too wide
-   for them ("Up to date" stays on one line; at 1024x768 the key drops to its own line instead of
-   squeezing the words or overlapping the first class). Upright, the key always has its own line. */
+/* A live region with no words takes no place, and a screen reader still has it (instructor.ts, `say`). */
+.status .unsaid, .page p.unsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* "Unpair this phone": a small outlined key, not a class row and not the strip, on its own full-width line
+   both ways up, so that it does not move with the status words (docs/design/class-list.md, "A sync moves nothing"). */
+.status .key.quiet { width: auto; white-space: nowrap; min-height: 64px; padding: 0 1em; background: transparent; border-color: var(--stage-line); }
+/* The row wraps in both orientations, so the status words never share a line with a key too wide for them. */
 .status { flex-wrap: wrap; }
 .status .ok { white-space: nowrap; }
-@media (orientation: portrait) { .status .key.quiet { flex: 1 0 100%; margin-left: 0; } }
+.status .key.quiet { flex: 1 0 100%; margin-left: 0; }
 .status .key.quiet .kl { font-size: var(--c-minor); font-weight: 700; color: var(--light-2); }
 /* "List incomplete" (docs/design/class-list.md): the hollow square of "away" in place of "Up to date"; the words carry the meaning. */
 .status .away { color: var(--light-1); font-weight: 700; display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap; }
-.status .away[hidden] { display: none; }
 .status .away::before { content: ""; width: 0.7em; height: 0.7em; border: 2px solid currentColor; flex: none; }
 .status .ok::before { content: ""; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--light-1); flex: none; }
 
