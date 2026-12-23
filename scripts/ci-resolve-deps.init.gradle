@@ -3,9 +3,10 @@
 // construction what Gradle resolves lazily later: the compile and runtime classpaths, the unit-test
 // classpaths, Robolectric's Android jar, the Kotlin compiler, build-tools and compiler-plugin
 // classpaths, lint, and anything a plugin adds. There is no list of names to keep up to date.
-// One set of files is in no configuration that can be listed (#1285): the Android plugin makes the one for its lint
-// tool itself, and a library's extract<Variant>Annotations asks for it while it runs. It is read from the tasks that
-// use it, so it is always the version the plugin takes. CI builds the app offline after this, which finds any other gap.
+// Two tools are in no configuration that can be listed (#1285): the Android plugin makes the ones for lint and for
+// aapt2 itself, and the tasks ask for them while they run. They are read from those tasks, so they are always the
+// versions the plugin takes. A library project has tasks of both, for every build type. CI builds the app offline
+// after this, which finds any other gap.
 // It runs no test and builds nothing. Gradle retries an HTTP 429 or 5xx for about a minute (GRADLE_OPTS in the
 // workflows); scripts/gradle-resolve-deps.sh runs this again after an outage of Maven Central that lasts longer.
 //
@@ -34,9 +35,15 @@ def refused = { Throwable t ->
 }
 
 allprojects { p ->
-    def lintTools = []
+    def late = [:]
     p.gradle.projectsEvaluated {
-        if (p.plugins.hasPlugin("com.android.library")) lintTools = p.tasks.toList().findAll { it.hasProperty("lintTool") }.collect { it.lintTool }
+        if (p.plugins.hasPlugin("com.android.library")) {
+            def tasks = p.tasks.toList()
+            late = [
+                lint: tasks.findAll { it.hasProperty("lintTool") }.collect { it.lintTool.classpath },
+                aapt2: tasks.findAll { it.hasProperty("aapt2") }.collect { it.aapt2.binaryDirectory },
+            ]
+        }
     }
     p.tasks.register("ciResolveDependencies") {
         doLast {
@@ -67,8 +74,11 @@ allprojects { p ->
                 if (done) resolved++ else skipped << "${p.path}:${c.name} (${failure?.message?.readLines()?.first()})"
             }
             println "${p.path}: resolved ${resolved} of ${all.size()} configurations"
-            // Any error here fails the task: there is no part of this that may be skipped.
-            lintTools.each { it.classpath.files.size() }
+            // Any error here fails the task, and so does a plugin whose tasks no longer name the tool this way.
+            late.each { tool, files ->
+                if (files.sum(0) { it.files.size() } == 0) throw new GradleException("${p.path}: no task names the files of ${tool}")
+                println "${p.path}: resolved ${tool} for ${files.size()} tasks"
+            }
             skipped.each { println "${p.path}: not resolvable on its own, skipped: ${it}" }
         }
     }

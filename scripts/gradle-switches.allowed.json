@@ -44,7 +44,7 @@
     "for (def e = t; e != null; e = e.cause) if (e.message?.contains(\"Dependency verification failed\")) return true",
     "def all = (p.configurations.toList() + p.buildscript.configurations.toList()).findAll { it.canBeResolved }",
     "p.gradle.projectsEvaluated {",
-    "lintTools.each { it.classpath.files.size() }"
+    "lint: tasks.findAll { it.hasProperty(\"lintTool\") }.collect { it.lintTool.classpath },"
   ],
   "scripts/export-xcresult-screenshots.sh": [
     "find \"$out\" -maxdepth 1 -type f -name '*.png' -delete"

@@ -56,8 +56,9 @@ check_init() {
 check_init "the init script sweeps every resolvable configuration" 'findAll \{ it\.canBeResolved \}' present
 check_init "the init script also sweeps the buildscript classpath" 'p\.buildscript\.configurations' present
 check_init "the init script has no list of configuration names" 'RuntimeClasspath"|\.name in ' absent
-check_init "the init script takes the lint tool's files from the plugin's own tasks (#1285)" 'lintTools\.each \{ it\.classpath\.files' present
-check_init "the init script names no version of it" 'lint-gradle|[0-9]+\.[0-9]+\.[0-9]+' absent
+check_init "the init script takes lint from the plugin's own tasks (#1285)" 'it\.lintTool\.classpath' present
+check_init "and aapt2" 'it\.aapt2\.binaryDirectory' present
+check_init "the init script names no version of them" 'lint-gradle|[0-9]+\.[0-9]+\.[0-9]+' absent
 # The builds after the download step run offline, so a file it misses fails them every time (#1285).
 workflows="$here/../.github/workflows"
 for build in "ci.yml testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease" "release-player.yml assembleRelease"; do
