@@ -3,6 +3,7 @@
 // again only when what it shows has changed, so the key under the thumb survives the state
 // messages. Text is only ever set with textContent. The effort values are white text, never a
 // zone colour (rule 7); hue sits only on the gel and the next chips.
+import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { HINT } from "../core/effort-calc.ts";
@@ -85,6 +86,7 @@ export class RiderRun {
   constructor(myNumbers: () => void, sensors: (() => void) | null = null) {
     this.myNumbers = myNumbers;
     this.sensors = sensors;
+    fitAgainOnFonts(this.root, () => this.fit());
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): void {
@@ -115,7 +117,8 @@ export class RiderRun {
   /**
    * The next rows give way when the readings need the height (docs/design/sensors.md, "Fitting"):
    * three rows, then two, then one; the effort and the readings never do. The page calls it again when
-   * the screen is resized or turned, since the room the readings have changes with it.
+   * the screen is resized or turned, since the room the readings have changes with it, and the view calls
+   * it when fonts arrive (font-refit.ts).
    */
   fit(): void {
     const coming = this.shown.get("coming")?.node;

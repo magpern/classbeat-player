@@ -87,6 +87,15 @@ export interface Fake {
   traps(): Promise<{ kind: string; detail: string }[]>;
 }
 
+/** The font file, no file (404), or bytes that are no font. */
+export type FontAnswer = "serve" | "missing" | "damaged";
+
+/** A font file as `answer` says, with the page's own headers: what both fakes do with a .woff2. */
+export function answerFont(answer: FontAnswer, file: { status: number; body: Buffer | string; contentType: string }, headers: Record<string, string>): { status: number; body: Buffer | string; contentType: string; headers: Record<string, string> } {
+  if (answer === "missing") return { status: 404, body: "", contentType: "text/plain", headers };
+  return { status: file.status, contentType: file.contentType, body: answer === "damaged" ? "not a font" : file.body, headers };
+}
+
 export interface OpenOptions {
   readonly width: number;
   readonly height: number;
@@ -105,6 +114,10 @@ export interface OpenOptions {
   readonly clock?: boolean;
   /** The page's Wake Lock: granted, refused, or absent. */
   readonly wake?: "granted" | "refused" | "absent";
+  /** How each font request is answered, once this resolves; one that never resolves is never answered. Absent: at once, with the file. */
+  readonly font?: () => Promise<FontAnswer>;
+  /** Rules added to the end of the page's stylesheets (font-refit.test.ts: a fallback face of its choosing). */
+  readonly css?: string;
 }
 
 // Runs in the page before its own script; the init script is not subject to the page's CSP.
@@ -199,6 +212,8 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
     const f = serveFile(url.pathname);
     const onControl = url.pathname === "/control" || url.pathname.startsWith("/control/");
     const headers = onControl ? controlHeaders(url.pathname) : { "Content-Security-Policy": SITE_CSP, "Referrer-Policy": "no-referrer" };
+    if (o.css && url.pathname.endsWith(".css")) f.body = `${String(f.body)}\n${o.css}`;
+    if (o.font && url.pathname.endsWith(".woff2")) return route.fulfill(answerFont(await o.font(), f, headers));
     return route.fulfill({ status: f.status, contentType: f.contentType, body: f.body, headers });
   });
   let ws: WebSocketRoute | null = null;
@@ -242,6 +257,7 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
     await page.clock.install({ time: new Date("2026-11-13T10:00:00Z") });
     await page.clock.pauseAt(new Date("2026-11-13T10:00:01Z"));
   }
-  await page.goto(PAGE_URL + (o.hash ?? ""));
+  // The load event waits for fonts under way, and a held one is under way until the test says so.
+  await page.goto(PAGE_URL + (o.hash ?? ""), { waitUntil: o.font ? "domcontentloaded" : "load" });
   return { page, context, live, api, external, traps: () => page.evaluate(() => (globalThis as unknown as { __traps: { kind: string; detail: string }[] }).__traps) };
 }
