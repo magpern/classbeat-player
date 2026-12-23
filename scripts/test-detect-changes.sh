@@ -232,6 +232,9 @@ mkdir "$real"
 cd "$real"
 rm -rf .git
 git init -q -b main .
+git config user.email t@example.com
+git config user.name t
+git config commit.gpgsign false
 git add -A
 git commit -qm "the tree"
 changed() { # changed <path>...: commit a change to each path (a new line, so the file differs)
