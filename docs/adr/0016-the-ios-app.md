@@ -136,8 +136,8 @@ ADR 0011, section 4, carried to WKWebView:
     it.
   - A start with no pairing that finds the word removes the classes, before a new pairing can begin.
     With no stored record, only the word counts: an item that is not found, a locked phone, a removed
-    passcode or any other Keychain error removes nothing. So an app stopped between such a deletion
-    and the word removes nothing at its next start; another account's pairing wipes first.
+    passcode or any other Keychain error removes nothing. So an app stopped after it deleted the
+    item itself and before it added the word removes nothing at its next start; another account's pairing wipes first.
   - One limit is accepted, as on Android (ADR 0011, section 5): that a wipe has not finished is
     remembered only by the cache object, which each new scene makes afresh.
   - The word has not been tried on a real Keychain or device. Its tests use a fake Keychain.

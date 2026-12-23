@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1204; `main` at 3f53f8b).
+Updated 2026-12-23 (after #1255; `main` at 346f167).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -324,11 +324,24 @@ deleted or swapped while the desktop app was closed (#1214, #1224); on iOS, the 
 main thread and flushed to disk (#1185, #1212) and a slow-server test that no longer depends on time
 (#1183, #1211); and the spec for leaving a class (#1207) with the shared rider pages' part (#1225).
 
+**The phone apps, later on 2026-12-23.** Merged: a rider can leave a class on both phones (#1199,
+#1225, #1226, #1230, spec #1236), with presses beside the key, held keys and cancelled fingers
+handled (#1232, #1252); the sensor sheet speaks of the app, not of a browser (#1249, #1252); Android
+reads the classes off the main thread (#1231), an unpairing that was cut short is finished at a later start on iOS too
+(#1240, #1243), and later class lists are faster on both phones (#1215, #1245); an iPhone started
+before its first unlock keeps its pairing (#1244, #1248) and its mark of a mode switch (#1254); a
+start after instructor mode drops the web storage before a page opens, on both phones (#1256); iOS
+tests that open pages through a fake (#1165, #1238); wider Android source guards (#1241, #1257,
+#1258); and the ADRs and specs as built (#1228, #1262). On the browser's rider page, the focus stays
+when a sensor changes state, and a press does what its key said when it began (#1251, #1255).
+
+None of this has run on a real phone or against a real backend; what to try is in owner.md.
+
 Open:
-- Phones: a rider on an iPhone has no way to leave a class, and one on Android has only the Back
-  button (#1199, #1226).
-- iOS: tests that open pages through a fake (#1165).
-- Both phones: reading off the main thread on Android and a faster list (#1215).
+- iOS: the switching screen as its specification has it (#1259, #1261).
+- Both phones: small points from the review of the start after instructor mode (#1260); native
+  screens that follow the system's text size, and a dark launch screen (#1263).
+- The rider page: finished touches in a browser whose `click` names no pointer (#1264).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
@@ -447,7 +460,12 @@ The test runs on `main` failed for 1facabc, 98744eb and 32dc791 on 2026-12-23: t
 that a phone test compares with the app, and docs-only pull requests run no tests. #1221 fixed it; the
 question is in owner.md.
 
-Open: shorter runs, and a pull request judged by its own changes only (#1210); small desktop test leftovers (#1167).
+Shorter runs since: the jobs a pull request needs are chosen by its own changes, and a changed base
+runs CI again (#1210, #1229, #1239). `node-packages` runs in three parts, the slowest about 8.5 minutes
+instead of 17 to 22 (#1239), and the scene's screenshots in five, the slowest about 17 minutes instead
+of 43 to 73 (#1234, #1237, #1246, #1247, #1250), with tests that a failing part fails the run (#1253). The
+scene's pictures are in the artifact `scene-screenshots-pictures`. The desktop test leftovers are
+done (#1167, #1235, #1242).
 
 ## Scene spike
 

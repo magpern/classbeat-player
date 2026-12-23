@@ -158,6 +158,10 @@ by a marker** (filled square: connected; dashed square: lost), **Disconnect** (o
 when lost), **Connect another sensor**, and **Done**. The sheet scrolls down if it must; it is a
 form for the checks. Closing the browser's list without choosing is not a failure and says nothing.
 
+A sensor's key keeps the focus while its words change. When a sensor with the focus is removed, the
+focus goes to the heading "Sensors", and to the class view when it was the last; neither shows a
+ring. A press does what the key said when it began, or nothing; a held Enter or Space presses once.
+
 The page **disconnects every sensor** when the class ends, when the rider is removed and when the
 page closes. It never reconnects by itself: a lost sensor stays lost until the rider presses
 **Reconnect** (a default, reversible; it keeps "connect on a user's tap", ADR 0012 section 3).

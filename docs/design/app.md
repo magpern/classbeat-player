@@ -94,6 +94,14 @@ its floor there.
 | A13. Motion | Native transitions at most 300 ms, a fade or a slide of the whole page; with Android's "Remove animations" (or reduced motion in the web view) none at all; nothing repeats faster than three times a second |
 | A14. No text in a picture | Every word on every screen is live text in the bundled fonts; the app icon and the splash carry no words |
 
+**Text size on native screens, both phones.** A1's shares and pixel floors are the smallest sizes, used
+at the system's default text size and below. A larger system text size scales all text on the screen
+by the same factor, up to the system's largest; words are never broken or cut, the order stays, and
+everything keeps inside the safe area. The switching screen, which is brief and takes no input,
+grows only as far as all of it fits. A screen with keys grows in full and scrolls when it must, with
+every line and key reachable; this is the exception to the one-screen rule. Not built yet on every
+screen: #1263.
+
 ## Motion and reduced motion (all app screens)
 
 - Page to page: the system's default fade, at most 300 ms. A native screen over the web view

@@ -89,7 +89,8 @@ with other work; nothing in the development loop waits for an answer.
 - **One app, two modes (owner, 2026-11-15).** Decided: the Android app has an instructor mode
   and a rider mode. Defaults agents picked (ADR 0011, section 1), which you may change: rider
   mode needs no account and runs the rider page bundled in the app, and the web rider page
-  stays; the app reopens in the last mode used (rider mode until it is paired); entering
+  stays; the app always opens in rider mode and, when it was last in instructor mode, asks for the
+  screen lock at once to go back there; entering
   instructor mode always asks for the phone's screen lock (or starts pairing), and with no screen
   lock set the app stays out of instructor mode; switching to rider mode first ends everything of
   instructor mode; the Spotify music link and notification access are instructor mode only;
@@ -234,6 +235,14 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   access, Android 13+ may first make you allow restricted settings in the app's system page. The
   words on that page differ between phone makers; on your phone, note the exact words and steps
   so the app's help text (docs/design/app-follow.md) can match them.
+- **The phone apps on real phones (2026-12-23).** These cannot be shown by the simulator or in CI.
+  They need a build with a backend address:
+  - iPhone: restart the phone, unlock it, open the app. It is still paired and shows its classes.
+    Restart it again with the app paired and wait a few minutes before the first unlock.
+  - Both: from a class in instructor mode, close the app and open it again. "Switching to rider mode"
+    shows briefly, then the join page, then the screen lock is asked.
+  - Both: unpair, and pair again with another account: only that account's classes show.
+  - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen
   appears on the external display and the screen stays awake for the whole class.
