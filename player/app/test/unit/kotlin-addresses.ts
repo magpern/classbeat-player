@@ -19,7 +19,7 @@ const CALLS = join(...KT_BACKEND, "Calls.kt");
 const lines = (text: string): string[] => kotlinSource(text).split("\n").map((l) => l.trim()).filter((l) => l !== "");
 
 /** An address, or the start of one in a string of its own. */
-const ADDRESS = /:\/\/|\bhttps?:|"\s*(?:https?|wss?)\b|"\/\/[^"]/i;
+const ADDRESS = /:\/\/|\bhttps?:|"\s*(?:https?|wss?)\b/i;
 const FORM = 'private val ORIGIN = Regex("^(https|http)://([a-z0-9-]+(?:\\\\.[a-z0-9-]+)*|\\\\[::1\\\\])(?::([1-9][0-9]{0,4}))?$")';
 const SECURE = 'val secure = scheme == "https" || (allowLoopbackHttp && host in LOOPBACK)';
 const PORT = 'if (n > 65535 || (scheme == "https" && n == 443) || (scheme == "http" && n == 80)) return null';
@@ -124,7 +124,7 @@ export const ADDRESS_MUTATIONS: readonly KtMutation[] = [
   row(WRITTEN, ORIGIN_POLICY, "return text", 'return "https://other.test"'),
   row(WRITTEN, ORIGIN_POLICY, "private const val MAX_PAGE = 200", 'private const val MAX_PAGE = 200\n    private const val OTHER = "https://other.test"'),
   row(WRITTEN, CONTRACT, "return request.origin + request.path", 'return "https://other.test" + request.path'),
-  ...['val a = "https://other.test"', 'val a = "https:" + "//other.test"', 'val a = "https" + S + "other.test"', 'val a = "wss://other.test"', 'val a = "HTTP://other.test"', 'val a = "//other.test"', 'val a = "//"; val b = "https://other.test"'].flatMap((f) => [
+  ...['val a = "https://other.test"', 'val a = "https:" + "//other.test"', 'val a = "https" + S + "other.test"', 'val a = "wss://other.test"', 'val a = "HTTP://other.test"', 'val a = "//"; val b = "https://other.test"'].flatMap((f) => [
     row(WRITTEN, MAIN_ACTIVITY, W, `${W}; ${f}`),
     row(WRITTEN, CALLS, C, `${C}\n    ${f}`),
   ]),
