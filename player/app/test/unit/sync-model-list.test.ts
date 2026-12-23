@@ -54,7 +54,7 @@ function rig(held: [string, string][] = [], published: [string, string][] = []) 
       }
     },
   };
-  r.send({ type: "loaded", account: held.length > 0 ? ACCOUNT : null, cursor: 0, held: new Map(held), published: new Map(published), skipped: new Set(), wipePending: false });
+  r.send({ type: "loaded", account: held.length > 0 ? ACCOUNT : null, cursor: 0, held: new Map(held), published: new Map(published), skipped: new Set(), damaged: new Set(), wipePending: false });
   return r;
 }
 const kept = (hash: string): FetchResult => ({ kind: "class", hash, document: DOC });
@@ -144,7 +144,7 @@ test("a read that works resets the fault count: the first sync fault after it wa
   // Three faults reading the cache, each waiting twice as long as the one before.
   for (let n = 1; n <= 3; n++) assert.deepEqual(send({ type: "unreadable", lasting: false }), [{ do: "wake", at: 1000 + backoffMs(n) }]);
   assert.equal(state.failures, 3);
-  send({ type: "loaded", account: ACCOUNT, cursor: 1, held: new Map([[ID_A, H1]]), published: new Map(), skipped: new Set(), wipePending: false });
+  send({ type: "loaded", account: ACCOUNT, cursor: 1, held: new Map([[ID_A, H1]]), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: false });
   assert.equal(state.failures, 0);
   // The first sync fault after the recovered read: the first step, not the fourth.
   send({ type: "due", credential: PAIRED });
@@ -161,7 +161,7 @@ test("a read fault that retrying cannot cure is told apart from a passing one, u
   assert.equal(syncView(state).unavailable, "passing");
   state = step(state, { type: "unreadable", lasting: true }, 1000).state;
   assert.equal(syncView(state).unavailable, "lasting");
-  state = step(state, { type: "loaded", account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: false }, 1000).state;
+  state = step(state, { type: "loaded", account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: false }, 1000).state;
   assert.equal(syncView(state).unavailable, null);
   assert.equal(state.lasting, false);
 });

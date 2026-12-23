@@ -78,6 +78,17 @@ describe("expiry and leftovers", () => {
     assert.deepEqual(present("m1", "m2", "m3"), ["m1", "m3"]);
   });
 
+  it("deletes none for its age while a class that may name it cannot be listed, by an eviction or after a download", async () => {
+    rig = makeRig(randomBytes(SIZE));
+    await cached("m1");
+    rig.clock.now += 200 * DAY_MS;
+    assert.equal(await rig.cache.evict(ACCT, { keep: null }), 0);
+    assert.equal(await rig.cache.download(ACCT, "m2", { keep: null, fit: true }), "complete");
+    assert.equal(await rig.cache.download(ACCT, "m3", { keep: null }), "complete");
+    assert.deepEqual(present("m1", "m2", "m3"), ["m1", "m2", "m3"]);
+    assert.equal(await rig.cache.evict(ACCT, { keep: ["m2", "m3"] }), 1);
+  });
+
   it("deletes a mix no class names any more", async () => {
     rig = makeRig(randomBytes(SIZE));
     await cached("m1", "m2");

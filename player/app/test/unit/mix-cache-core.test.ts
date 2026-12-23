@@ -159,6 +159,13 @@ describe("the eviction policy, on a fake clock", () => {
     assert.deepEqual(evictionPlan(mixes, { now, capBytes: 100, keep: new Set() }), ["b", "c"]);
     assert.deepEqual(evictionPlan(mixes, { now, capBytes: 100, keep: new Set(["c"]) }), ["b"]);
   });
+  it("while it is not known which are kept, none goes for its age or as unnamed, and above the cap all go by use", () => {
+    const old = [m("a", 1, 89.9), m("b", 1, 90), m("c", 1, 200)];
+    assert.deepEqual(evictionPlan(old, { now, capBytes: 100, keep: null }), []);
+    assert.deepEqual(evictionPlan(old, { now, capBytes: 100, keep: null, named: new Set(["a"]) }), []);
+    assert.deepEqual(evictionPlan(old, { now, capBytes: 2, keep: null }), ["c"]);
+    assert.deepEqual(evictionPlan(old, { now, capBytes: 0, keep: null, pinned: new Set(["c"]) }), ["b", "a"]);
+  });
   it("deletes a mix no class names any more, unless kept", () => {
     const mixes = [m("a", 1, 1), m("b", 1, 1)];
     assert.deepEqual(evictionPlan(mixes, { now, capBytes: 100, keep: new Set(), named: new Set(["a"]) }), ["b"]);

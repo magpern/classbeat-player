@@ -15,8 +15,7 @@ import { createPrefetch } from "./prefetch.ts";
 import type { Prefetch } from "./prefetch.ts";
 import type { SyncService } from "../sync/service.ts";
 
-export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Controller, "watch" | "align" | "openClass">, room: Pick<RoomWindow, "trusted" | "sendMix">, sync: Pick<SyncService, "mixes" | "named" | "watch">): { player: MixPlayer; prefetch: Prefetch } {
-  const listed = (): readonly string[] => sync.mixes();
+export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Controller, "watch" | "align" | "openClass">, room: Pick<RoomWindow, "trusted" | "sendMix">, sync: Pick<SyncService, "mixes" | "spared" | "named" | "watch">): { player: MixPlayer; prefetch: Prefetch } {
   const player = createMixPlayer({
     cache: mix.cache,
     plays,
@@ -26,10 +25,10 @@ export function setupPlayback(mix: MixSetup, plays: Plays, controller: Pick<Cont
     cue: (c) => room.sendMix(c),
     align: (classMs) => controller.align(classMs),
     now: () => Date.now(),
-    listed,
+    spared: () => sync.spared(),
     named: () => sync.named(),
   });
-  const prefetch = createPrefetch({ cache: mix.cache, view: () => mix.service.view(), account: mix.account, listed, named: () => sync.named(), open: () => player.openMix() });
+  const prefetch = createPrefetch({ cache: mix.cache, view: () => mix.service.view(), account: mix.account, listed: () => sync.mixes(), spared: () => sync.spared(), named: () => sync.named(), open: () => player.openMix() });
   handleMixScheme({ live: (id) => plays.live(id), open: (a, m) => mix.cache.open(a, m), onFault: (id, f) => player.fault(id, f) });
   controller.watch((s) => player.snapshot(s));
   // Sign-in has no event of its own: the sign-in handler and each snapshot check it; it acts only when it changed.

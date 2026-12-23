@@ -13,8 +13,8 @@ export interface OpenDownloadDeps {
   readonly view: () => MixView;
   /** The paired account's key, or null. */
   readonly account: () => string | null;
-  /** The mixes the synced classes name: the eviction after the download keeps them; this one it never deletes. */
-  readonly keep: () => readonly string[];
+  /** The mixes the synced classes name: the eviction after the download keeps them (null: not all known); this one it never deletes. */
+  readonly keep: () => readonly string[] | null;
   /** Monotonic ms. */
   readonly now: () => number;
 }

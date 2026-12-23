@@ -7,80 +7,18 @@ import { isClassId, parseChanges, parseClass } from "../../core/sync/answers.ts"
 import { INITIAL, step } from "../../core/sync/sync-model.ts";
 import type { Effect, SyncEvent, SyncState } from "../../core/sync/sync-model.ts";
 import { mixesNamed } from "../../core/mix/keep-policy.ts";
-import { namedMixes } from "../../core/sync/named-policy.ts";
-import type { NamedMixes } from "../../core/sync/named-policy.ts";
+import { namedMixes, sparedMixes } from "../../core/sync/named-policy.ts";
 import { classListView } from "../../core/sync/class-list.ts";
-import type { ClassRow } from "../../core/sync/class-list.ts";
 import { lastingFault } from "../../core/sync/fault-policy.ts";
 import { viewFor } from "../../core/sync/view.ts";
-import type { SyncView } from "../../core/sync/view.ts";
 import type { HttpAnswer } from "../../core/pairing/protocol.ts";
-import type { BackendCall, BackendRequest } from "../pairing/http.ts";
-import type { ClassCache } from "./cache.ts";
-
-/** The pairing as sync needs it. `account` is an opaque key for whose account the token reads, or null while that is not known. */
-export interface SyncCredential {
-  readonly origin: string;
-  readonly token: string;
-  readonly account: string | null;
-  readonly expired: boolean;
-}
-
-export interface SyncDeps {
-  readonly now: () => number;
-  readonly call: BackendCall;
-  readonly cache: ClassCache;
-  readonly credential: () => SyncCredential | null;
-  /** Asks the server whose account the token reads; the pairing then has sync run (main/sync/link.ts). */
-  readonly identify: () => void;
-  /** What the server said about the token, for the pairing to act on. */
-  readonly report: (kind: "gone" | "expired") => void;
-  readonly setTimer: (fn: () => void, ms: number) => unknown;
-  readonly clearTimer: (handle: unknown) => void;
-  /**
-   * Wipes what is kept with the cache (the music files index, ADR 0017 section 2). Called each time
-   * the cache is wiped, whatever the cause, before the cache itself, and at once when that wipe waits
-   * for the class being played, which does not need it. When it throws, the wipe is not done either.
-   */
-  readonly onWipe?: () => void;
-}
+import type { BackendRequest } from "../pairing/http.ts";
+import type { CachedClass } from "./cache.ts";
+import { createListReader } from "./list-reader.ts";
+import type { SyncCredential, SyncDeps, SyncService } from "./service-types.ts";
 
 export type { NamedMixes } from "../../core/sync/named-policy.ts";
-
-export interface SyncService {
-  /** Reads the cache at startup (again later, after a fault reading it), and syncs. */
-  start(): void;
-  /** Syncs now, unless a sync is running (a new pairing, or the user asked). */
-  syncNow(): void;
-  /** The pairing ended (its token is already deleted): the cache is wiped, after any class being played. */
-  forgotten(): void;
-  /** What the window may know, for the account paired now: nothing of another account's (core/sync/view.ts). */
-  view(): SyncView;
-  /** A class is being played, whoever is paired: for the shell's own decisions (the room window, the update gate), never for a window. */
-  playing(): boolean;
-  /** The class list's rows: one per cached class that reads back with its hash, in title order. */
-  list(): readonly ClassRow[];
-  /** The Swedebeat mix ids the class list's classes name (core/mix/keep-policy.ts); nothing else of a document leaves. */
-  mixes(): readonly string[];
-  /**
-   * The same with their account, only when the list is complete: the last sync finished, no sync
-   * runs, no wipe waits, the pairing is the cached account's and every held class reads back. Else
-   * null (core/sync/named-policy.ts). No class at all names no mix (an empty list); classes that
-   * name no mix give null: the cache then deletes nothing for not being named.
-   */
-  named(): NamedMixes | null;
-  /**
-   * Takes the snapshot of a cached class for play, or null when it is not held or does not read
-   * back with its hash. Sync never changes it; a newer version applies after `unpin`.
-   */
-  pin(id: string, hash?: string): Readonly<Record<string, unknown>> | null;
-  unpin(): void;
-  /** A listed class's document, read only, without pinning it: null when the class list would not show it. */
-  document(id: string): Readonly<Record<string, unknown>> | null;
-  /** Calls the listener after a change to what the class list shows (a class, the pin, the status or the wipe). */
-  watch(listener: () => void): void;
-  stop(): void;
-}
+export type { SyncCredential, SyncDeps, SyncService } from "./service-types.ts";
 
 /** Changes asked per page, and the cap on a page's answer (500 changes with long source ids fit). */
 export const PAGE_SIZE = 100;
@@ -99,7 +37,7 @@ const attempt = (fn: () => void): boolean => {
 };
 
 /** What the class list shows depends on these; a new Map or object means a change (the model never edits one in place). */
-const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting];
+const listKey = (s: SyncState): readonly unknown[] => [s.account, s.held, s.published, s.notUpdated, s.pinned, s.status, s.wipePending, s.wipeAfterPin, s.lasting, s.damaged, s.faults, s.unsaved];
 const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean => a.every((x, i) => x === b[i]);
 
 export function createSyncService(d: SyncDeps): SyncService {
@@ -235,16 +173,24 @@ export function createSyncService(d: SyncDeps): SyncService {
    */
   const serves = (): boolean => state.account !== null && !state.wipeAfterPin && !state.wipePending && d.credential()?.account === state.account;
 
-  /** The documents the class list shows, by class id. */
-  const listed = (): Map<string, Readonly<Record<string, unknown>>> => {
-    const documents = new Map<string, Readonly<Record<string, unknown>>>();
-    if (!serves()) return documents;
-    for (const [id, hash] of state.held) {
-      // Only the paired account's document that still has the hash it was kept with is listed.
-      const found = d.cache.read(id);
-      if (found !== null && found.hash === hash && found.account === state.account) documents.set(id, found.document);
-    }
-    return documents;
+  const reader = createListReader({
+    cache: d.cache,
+    state: () => state,
+    serves,
+    found: (damaged, faults) => dispatch({ type: "read", damaged, faults }),
+    setTimer: d.setTimer,
+    clearTimer: d.clearTimer,
+  });
+  /** The held version of a class for the pairing now; one that does not read back has the list read, which finds out why. */
+  const heldClass = (id: string): CachedClass | null => {
+    const hash = state.held.get(id);
+    const account = state.account;
+    // Only the paired account's class, from a file that says it is that account's.
+    if (hash === undefined || !serves()) return null;
+    const found = d.cache.read(id);
+    if (found !== null && found.hash === hash && found.account === account) return found;
+    reader.read();
+    return null;
   };
 
   return {
@@ -258,31 +204,29 @@ export function createSyncService(d: SyncDeps): SyncService {
     },
     view: () => viewFor(state, d.credential()),
     playing: () => state.pinned !== null,
-    list: () => classListView(state, listed()),
-    mixes: () => mixesNamed(listed().values()),
-    named: () => namedMixes(state, d.credential()?.account ?? null, listed),
+    list() {
+      const docs = reader.read();
+      return classListView(state, docs);
+    },
+    mixes: () => mixesNamed(reader.read().values()),
+    spared() {
+      const docs = reader.read();
+      return sparedMixes(state, serves(), docs);
+    },
+    named: () => namedMixes(state, d.credential()?.account ?? null, reader.read),
     pin(id, seen) {
       const hash = state.held.get(id);
       // The version the instructor saw: a class that changed since is refused.
-      if (seen !== undefined && seen !== hash) return null;
-      const account = state.account;
-      // Only the paired account's class, from a file that says it is that account's.
-      if (hash === undefined || !serves()) return null;
-      const found = d.cache.read(id);
-      if (found === null || found.hash !== hash || found.account !== account) return null;
+      if (hash === undefined || (seen !== undefined && seen !== hash)) return null;
+      const found = heldClass(id);
+      if (found === null) return null;
       dispatch({ type: "pin", id, hash });
       return state.pinned?.id === id && state.pinned.hash === hash ? found.document : null;
     },
     unpin() {
       dispatch({ type: "unpin" });
     },
-    document(id) {
-      // The guards of listed(), for one class.
-      const hash = state.held.get(id);
-      if (hash === undefined || !serves()) return null;
-      const found = d.cache.read(id);
-      return found !== null && found.hash === hash && found.account === state.account ? found.document : null;
-    },
+    document: (id) => heldClass(id)?.document ?? null,
     watch(listener) {
       listeners.push(listener);
     },
@@ -290,6 +234,7 @@ export function createSyncService(d: SyncDeps): SyncService {
       stopped = true;
       if (timer !== null) d.clearTimer(timer);
       timer = null;
+      reader.stop();
     },
   };
 }

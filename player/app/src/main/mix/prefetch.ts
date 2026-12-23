@@ -17,6 +17,8 @@ export interface PrefetchDeps {
   readonly account: () => string | null;
   /** The mix ids the account's synced classes name (SyncService `mixes`). */
   readonly listed: () => readonly string[];
+  /** The mixes the eviction after a download spares (SyncService `spared`). */
+  readonly spared: () => readonly string[] | null;
   /** The same with their account, only while that list is complete (SyncService `named`); else null. */
   readonly named: () => NamedMixes | null;
   /** The open class's mix (MixPlayer `openMix`), or null. */
@@ -53,8 +55,7 @@ export function createPrefetch(d: PrefetchDeps): Prefetch {
       skipped = new Set();
       askedFor = a;
     }
-    const listed = d.listed();
-    const mix = listed.find((m) => !asked.has(m) && !skipped.has(m));
+    const mix = d.listed().find((m) => !asked.has(m) && !skipped.has(m));
     if (mix === undefined) return;
     asked.add(mix);
     busy = true;
@@ -65,7 +66,7 @@ export function createPrefetch(d: PrefetchDeps): Prefetch {
       // A lost connection or a sign-out would fail the rest too: they wait for the next sync.
       if (!AGAIN.includes(o)) next();
     };
-    void d.cache.download(a, mix, { keep: listed, pinned: pinned(), fit: true }).then(settle, () => settle("unavailable"));
+    void d.cache.download(a, mix, { keep: d.spared(), pinned: pinned(), fit: true }).then(settle, () => settle("unavailable"));
   };
 
   const sweep = (): void => {

@@ -1,7 +1,7 @@
 // What the class list window gets, and what Start does. The rows come from class sync's `list()`,
 // read again only after sync says something the list shows has changed (never on each paint). The
 // snapshot of the class being played is kept here, in memory only, so that a class whose cached
-// copy is removed under it stays on the list until it ends. Nothing here logs, and nothing but
+// copy is removed, damaged or unreadable under it stays on the list until it ends. Nothing here logs, and nothing but
 // the fields of `ListView` goes to the window.
 import type { Snapshot } from "../../core/snapshot.ts";
 import { listRows, snapshotOf } from "../../core/list/rows.ts";
@@ -52,7 +52,6 @@ export function createListController(d: ListDeps): ListController {
 
   return {
     view() {
-      const sync = d.sync.view();
       const pairing = d.pairing.view();
       // Another pairing or account, another list: read it again. The key is the account's
       // stable id's, never the email's: an account with the same email is another account.
@@ -69,12 +68,14 @@ export function createListController(d: ListDeps): ListController {
         lastKey = key;
         listNo += 1;
       }
-      // It lives only while the class is being played, and not while the cache is being wiped.
-      if (sync.pinned === null || sync.wiping) snapshot = null;
+      // The rows before the view: reading them is what finds a class that cannot be listed.
       if (!fresh) {
         cached = d.sync.list();
         fresh = true;
       }
+      const sync = d.sync.view();
+      // It lives only while the class is being played, and not while the cache is being wiped.
+      if (sync.pinned === null || sync.wiping) snapshot = null;
       return { sync, pairing, listNo, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
     },
     start(id, hash) {

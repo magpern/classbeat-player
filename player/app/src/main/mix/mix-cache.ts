@@ -32,8 +32,8 @@ export interface MixCacheDeps {
 }
 
 export interface EvictOptions {
-  /** Mix ids of classes that may start within 24 hours: deleted only above the cap, after every other. */
-  readonly keep: readonly string[];
+  /** Mix ids of classes that may start within 24 hours: deleted only above the cap, after every other. Null: not known, so any may be one. */
+  readonly keep: readonly string[] | null;
   /** Mix ids never deleted now: the one playing, the open class's. */
   readonly pinned?: readonly string[];
   /** Every mix id some class of the account names; when given, any other cached mix is deleted. */
@@ -42,7 +42,7 @@ export interface EvictOptions {
 
 export interface DownloadOptions {
   /** As in `EvictOptions`, for the eviction after the download. */
-  readonly keep?: readonly string[];
+  readonly keep?: readonly string[] | null;
   readonly pinned?: readonly string[];
   /**
    * A download ahead: refused ("no_room") when the whole mix would take the account's cache past
@@ -130,7 +130,7 @@ export function createMixCache(d: MixCacheDeps): MixCache {
     }
     const tagsOf = (ids: readonly string[]): Set<string> => new Set(ids.filter(validId).map((id) => mixTag(c.cacheKey, id).toString("hex")));
     const named = opts.named === undefined ? {} : { named: tagsOf(opts.named) };
-    const plan = evictionPlan(mixes, { now: d.now(), capBytes: cap, keep: tagsOf(opts.keep), pinned: tagsOf(opts.pinned ?? []), ...named });
+    const plan = evictionPlan(mixes, { now: d.now(), capBytes: cap, keep: opts.keep === null ? null : tagsOf(opts.keep), pinned: tagsOf(opts.pinned ?? []), ...named });
     for (const tag of plan) c.folder.remove(tag);
     return gone + plan.length;
   }
@@ -149,9 +149,9 @@ export function createMixCache(d: MixCacheDeps): MixCache {
         const room = fit ? { roomBytes: cap - usedBy(c, mixTag(c.cacheKey, mixId).toString("hex")) } : {};
         const out = await downloadMix(c, { source: d.source, token, mixId, now: d.now(), capBytes: cap, signal, ...room, ...(d.idleMs === undefined ? {} : { idleMs: d.idleMs }) });
         if (out === "token_invalid") d.onTokenInvalid?.(account);
-        const keep = opts.keep ?? [];
+        const keep = opts.keep === undefined ? [] : opts.keep;
         const pinned = opts.pinned ?? [];
-        if (out === "complete" && !signal.aborted) await evictNow(account, fit ? { keep: [...keep, mixId], pinned } : { keep, pinned: [...pinned, mixId] });
+        if (out === "complete" && !signal.aborted) await evictNow(account, fit ? { keep: keep === null ? null : [...keep, mixId], pinned } : { keep, pinned: [...pinned, mixId] });
         return out;
       });
     },
