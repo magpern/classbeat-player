@@ -17,7 +17,7 @@ import { classCache, CLASSES_DIR } from "../../src/main/sync/cache.ts";
 import { NOW, PAIRED } from "./list-fixtures.ts";
 import { ANN, BOB, diskRig, DOCS, pairedAs } from "./sync-disk-rig.ts";
 import type { DiskRig } from "./sync-disk-rig.ts";
-import { changeOf, document, err, ID_A, ID_B, ID_C, OFFLINE, ok, page, STAMP } from "./sync-fixtures.ts";
+import { changeOf, classBody, document, err, ID_A, ID_B, ID_C, OFFLINE, ok, page, STAMP } from "./sync-fixtures.ts";
 
 let r: DiskRig;
 beforeEach(() => {
@@ -97,6 +97,19 @@ for (const how of ["gone", "another version of the class"]) {
     assert.equal((await r.start()).view().incomplete, true);
   });
 }
+
+test("a mark that could not be written is not written over the class once that is saved again", async () => {
+  const s = await r.start();
+  rmSync(r.file(ID_A));
+  r.failing.add("stand");
+  s.list();
+  r.failing.clear();
+  const v2 = document("Alpha two");
+  r.classes.set(ID_A, ok(classBody(ID_A, v2, 6)));
+  r.changes = (after) => ok(after < 6 ? page([changeOf(ID_A, 6, v2)], 6) : page([], after));
+  await r.fire(SYNC_EVERY_MS);
+  assert.deepEqual([r.onDisk().cursor, titles(s)], [6, ["Alpha two", "Bravo", "Charlie"]]);
+});
 
 test("every class file gone, or the whole folder: the incomplete panel, and all are fetched again", async () => {
   for (const lose of [() => [ID_A, ID_B, ID_C].forEach((id) => rmSync(r.file(id))), () => rmSync(join(r.dir, CLASSES_DIR), { recursive: true })]) {
