@@ -172,7 +172,7 @@ states that need the instructor (the system's only alert form, as on the room sc
 | Offline | `status: offline` | Hollow square, "Offline", detail "Showing the classes saved on this computer. Trying again later." (with no class listed the first sentence changes, see "Saved classes in a status line"). Not a plate: offline is a normal state (plan, "Offline") | List, footer; with none, the panel of the list | [offline](mockups/class-list-offline.html), [no classes](mockups/class-list-offline-empty.html), [no classes, incomplete](mockups/class-list-offline-incomplete-empty.html) |
 | Refused or failing | `status: waiting` (a 429 with its Retry-After, a 5xx, or an answer the player does not understand) | Hollow square, "Sync is waiting", detail "The server is busy or not answering well. Trying again later. Saved classes still play." (with no class listed the last sentence goes, see "Saved classes in a status line"). No number of seconds is shown | List, footer; with none, the panel of the list | [waiting](mockups/class-list-waiting.html), [no classes](mockups/class-list-waiting-empty.html) |
 | A class could not be saved | `status: waiting` because the sync's last write to disk failed ("A class that could not be saved") | Hollow square, "Sync is waiting", detail "The classes could not be saved on this computer. Trying again later." | List, footer; with none, the panel of the list | None: the look of "Refused or failing" |
-| Saved classes cannot be read | `status: unavailable` (a local disk fault reading the cache; the files are kept and the read is retried with the fault backoff, #121); `classes: 0` | **Plate** "The saved classes could not be read", detail "They are still on this computer. Trying again soon. You can still open a class file." | Panel "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works. It never says "no classes" or offers pairing: the classes are there | [unavailable](mockups/class-list-unavailable.html) |
+| Saved classes cannot be read | `status: unavailable` (a local disk fault reading the cache; the files are kept and the read is retried with the fault backoff, #121); `classes: 0`. Also after the load, when the folder or every class file cannot be read ("A class file that cannot be read on the desktop") | **Plate** "The saved classes could not be read", detail "They are still on this computer. Trying again soon. You can still open a class file." | Panel "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works. It never says "no classes" or offers pairing: the classes are there | [unavailable](mockups/class-list-unavailable.html) |
 | Saved classes cannot be reached (lasting) | `status: unavailable` with `SyncView.unavailable: "lasting"`: the read failed with a fault that reading again finds unchanged (`ENOTDIR`, `EISDIR`; `core/sync/fault-policy.ts`), shown from the first failed read; the read is still retried; `classes: 0` | **Plate** "The saved classes cannot be reached", detail "They are still on this computer, but the player cannot reach them. Restart the app; if it keeps happening, reinstall it." | Same panel as above: "Classes not available": "Nothing was deleted. If this stays, restart the player or check the computer's disk." No list, no Start; Open a class file still works | unavailable-lasting (screenshot state) |
 | Pairing ran out | `status: expired`; `PairingView.paired.pairAgain` | **Plate** "The pairing with *email* has run out", detail by whether a class is listed, see "A pairing that ran out" (with a class: "Pair again to get new and changed classes. Saved classes still play."), button "Pair again" | With a class: list, footer (the cache is kept). With none: the panel of the list, see "A pairing that ran out" | [expired](mockups/class-list-expired.html), [no classes](mockups/class-list-expired-empty.html), [no classes, incomplete](mockups/class-list-expired-incomplete-empty.html) |
 | Not paired | `PairingView.unpaired`, no message | Hollow square, "Not paired", detail "Your classes are on the player website. Pair this computer to bring them here." | Panel "No classes on this computer", primary "Pair this computer" | [not paired](mockups/class-list-not-paired.html) |
@@ -186,7 +186,7 @@ states that need the instructor (the system's only alert form, as on the room sc
 | Long titles | 80-character titles, wide capitals, one unbroken word | unchanged | Rows grow to the lines they need; footer clamps to two lines | [long titles](mockups/class-list-long-titles.html) |
 | Class playing | `SyncView.pinned` is set | As the state of the sync | The pinned row, in its own A to Z place, marked "Playing now" and carrying the bar and outline of the selection (it is not moved to the top), with "Newer version after this class" when `after: "newer"` or "Removed: plays to the end" when `after: "removed"`; every other row greyed (light-2) and not startable; the footer button reads "Back to the class" and the line under the title "Other classes can start when this one has ended" | [class playing](mockups/class-list-pinned-newer.html) |
 | Class could not be updated | The server answered `unusable` for the class (#113) and a verified copy of it is cached: it is skipped, the older copy stays and nothing is marked newer. The cue is kept across a restart (see "Data") | Unchanged ("Up to date": sync itself went well) | That row's second line carries the outlined tag "Could not be updated: older copy shown"; the class still starts, as the copy it is. The tag goes when a later sync keeps a verified version of that class, or the server removes it, or the cache is wiped, unpaired or changes account. It does not go on an empty change page, nor on a restart. No ranking, no rider data, no count of failures | [not updated](mockups/class-list-not-updated.html) |
-| List incomplete, with classes | A class the server returned was rejected as `unusable` and **no verified copy of it is cached**, or a saved class is damaged ("A damaged saved class"), and at least one row is listed. Which words show depends on the status, see "A list that is incomplete" | With status "synced": hollow square, **"List incomplete"**, detail "Not every class could be loaded. The classes shown still play.", in place of "Up to date". With any other status the status line keeps its own words and the same line sits under it | The rows, footer and Start exactly as without it. No row, tag, title, id or count stands for the class that failed | [incomplete](mockups/class-list-incomplete.html), [with offline](mockups/class-list-incomplete-offline.html) |
+| List incomplete, with classes | A class the server returned was rejected as `unusable` and **no verified copy of it is cached**, or a saved class is damaged ("A damaged saved class"), or on the desktop its file could not be read after the load ("A class file that cannot be read on the desktop"), and at least one row is listed. Which words show depends on the status, see "A list that is incomplete" | With status "synced": hollow square, **"List incomplete"**, detail "Not every class could be loaded. The classes shown still play.", in place of "Up to date". With any other status the status line keeps its own words and the same line sits under it | The rows, footer and Start exactly as without it. No row, tag, title, id or count stands for the class that failed | [incomplete](mockups/class-list-incomplete.html), [with offline](mockups/class-list-incomplete-offline.html) |
 | List incomplete, no classes | As above, and no row is listed, and the status is not "syncing" | Status "synced": hollow square, **"List incomplete"**, detail "Paired as *email*, “*device*”". Any other status keeps its own words, with no second line | Panel **"The class list is incomplete"**: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly." and "Open a class file…". It takes the place of "No classes yet", which is only for a list that is empty and complete | [incomplete, no classes](mockups/class-list-incomplete-empty.html) |
 | Class needs a newer player | The class has a music source or a format major this player does not know (#917, #931; the same tests that stop the class playing, so the list never offers what Start cannot do) | Unchanged ("Up to date") | That row's meta line (the second line, where the source and song count usually are) reads "This class needs a newer version of the player", in the same 16 px light-2 type, with no tag and no marker. The row stays selectable and keeps its title, length and date. When it is selected, the footer detail reads the same sentence and Start is disabled (see "A class that needs a newer player"). Nothing else on the screen changes | [needs newer](mockups/class-list-needs-newer.html) |
 | Class file not opened | a failed read | A **second plate** under the status: the message (`INVALID_MESSAGE`, `NOT_JSON_MESSAGE`, `TOO_LARGE_MESSAGE` or `NEWER_VERSION_MESSAGE`), the file's name, up to five `details` lines, "Close" (Esc) | The list as it was | [file error](mockups/class-list-file-error.html) |
@@ -240,14 +240,15 @@ No marker: every cell is the existing state ("Up to date", "No classes yet" and 
   the state ends the region says the new status ("Up to date"), once.
 - **It clears** only when the affected class is verified by a later sync, or removed by the server
   (including a completed full resync that no longer lists it), or on wipe, unpairing or an account
-  change. An empty change page does not clear it, and neither does a restart (see "Data").
+  change. An empty change page does not clear it, and neither does a restart (see "Data"). For a class
+  file that could not be read on the desktop it also clears at the first read of the list that reads it.
 
 ### A damaged saved class
 
 A saved class is **damaged** when its file is read and is not the class that was saved: it does not
 parse, or it does not check out (on the desktop, the hash it was kept with). A file that cannot be
 read at all is not damaged: nothing was learned about it ("Classes that could not be read, on the
-phones"; on the desktop, "Saved classes cannot be read").
+phones"; "A class file that cannot be read on the desktop").
 
 **It counts as a class that could not be loaded**, on the desktop, Android and iOS alike:
 
@@ -265,6 +266,34 @@ phones"; on the desktop, "Saved classes cannot be read").
   account. If the server's answer cannot be loaded either, it stays as any class that could not be
   loaded. One such class never holds up the others.
 - **The mark is one account's.** It never survives a change of account.
+
+### A class file that cannot be read on the desktop
+
+**When the list is loaded** (at start-up, or when a failed load is tried again), any file or folder
+that cannot be read fails the whole load: the plate of "States", no list.
+
+**After the list has loaded**, a class file that cannot be read (a disk fault):
+
+| What can be read | Screen |
+|---|---|
+| Other classes can | No row for that class and no plate; the incomplete cue of "A list that is incomplete". The header counts the rows |
+| No class can, or the class folder cannot | The plate "The saved classes could not be read" and its panel, as in "States" ("cannot be reached" when every fault is a lasting one). No cue |
+
+- **Nothing is deleted or marked, and nothing is fetched again** for it. It is not damaged. A damaged
+  file was read, so damaged files beside unreadable ones, with none to list, give the panel "The class
+  list is incomplete" and no plate, as on the phones.
+- **It is listed again when the file can be read.** While a file is unread, the app reads the list again
+  by itself after 30 seconds, doubling to at most 30 minutes, also when the pairing has run out. That
+  keeps the plate's "Trying again soon" true. The cue or plate goes at the first read that works.
+- **A class being played keeps its row**, from what was taken at Start, with "Playing now" and "Back to
+  the class", and is not tagged "Removed". While it plays there is no plate: any other unread class
+  gives the cue.
+
+**What the app does today** (`main`): after the load, `read` in `main/sync/cache.ts` returns nothing
+for a file it cannot read and `listed` in `main/sync/service.ts` leaves the class out, with no cue and
+no plate. With none readable the panel is "No classes yet" (status "waiting", "offline" or "synced").
+A played class loses its row too. The list is read again only after something it shows has changed, so
+after a pairing ran out it may not be read again. All of this is to build.
 
 ### A class that could not be saved
 
@@ -546,7 +575,7 @@ The two detail lines are those of "The phone's class list"; its rows for "offlin
 |---|---|---|
 | Read fails | Keeps "They are still on this computer. Trying again soon. You can still open a class file.", its panel and its "lasting" words ("States") | It does read again by itself, on a backoff, and a failed read deletes and wipes nothing; it can open a class file |
 | Some class files are damaged | The same: not listed, the incomplete cue, asked for at the next sync | No difference |
-| Some class files cannot be read | The whole read fails, so the plate of the row above (`load` in `main/sync/cache.ts`) | It reads the whole cache once and keeps it, decides nothing about a cache it could not read whole, and reads again by itself; the phone reads at each showing and has no retry of its own |
+| Some class files cannot be read | At the load, the plate of the row above. After it, the others are listed with the incomplete cue, and none readable is the plate ("A class file that cannot be read on the desktop") | At the load it decides nothing about a cache it could not read whole (`load` in `main/sync/cache.ts`); it reads again by itself, the phone at each showing |
 | Could not store | "Sync is waiting" and no plate, as the phones, with the detail of "A class that could not be saved" and a retry on a backoff | It has a status line with a detail, and it does try again by itself |
 | Account unknown, between two asks | "Syncing" and "Getting your classes" (`viewFor` in `core/sync/view.ts`) | It asks again by itself, after 30 seconds and then at most every 5 minutes (`sync-model.ts`, `due`); the phone asks only when the page starts a sync (on load, after a new pairing, on coming to the front) |
 
@@ -644,7 +673,7 @@ fields below, no account key. The gaps this spec first listed were closed by #13
 | Row: updated | `published_at` kept with each cached class (an optional field in the cache file), in the row's `updated`, shown through `updatedText` in `core/sync/updated-text.ts` |
 | "Needs a newer player" | The row's meta line and the footer's `aria-describedby` detail, from the same check that disables Start (#917, #931) |
 | "Could not be updated" tag | The row's `notUpdated`, from `SyncView.notUpdated` (the skipped ids that still have a held copy) |
-| "List incomplete" | One boolean in `SyncView` (`incomplete`): true while any skipped id has no held copy. It carries no id, title or count; the renderer never learns which class |
+| "List incomplete" | One boolean in `SyncView` (`incomplete`): true while any skipped or damaged id has no row, and, after the load, while a held class's file could not be read at the last read of the list. It carries no id, title or count; the renderer never learns which class |
 | "Could not be saved" detail | One boolean in `SyncView`, true while the status is "waiting" because a write to disk failed |
 | A damaged saved class | Its file, kept as the mark; `SyncView.incomplete` is true while it has no row |
 | Cache being wiped | `SyncView.wiping` |
