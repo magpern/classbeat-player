@@ -8,6 +8,8 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.nio.file.Files
 import java.security.KeyStore
+import java.security.Provider
+import java.security.Security
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -20,6 +22,9 @@ import javax.net.ssl.TrustManagerFactory
  * A fake backend on the loopback address only, over TLS with a certificate made for this run by the
  * JDK's keytool (never a committed key). It answers each request from [answer] and records what it
  * got, so a test sees exactly what the transport sent. Nothing leaves the machine.
+ *
+ * The server uses the JDK's TLS: Robolectric makes Conscrypt the default for the tests that run after it
+ * in the same JVM, and Conscrypt cannot serve there, so it is taken off the list until [close].
  *
  * With [talk] a connection is handed to the test as its two streams instead: the bytes are the test's.
  */
@@ -42,6 +47,7 @@ class LoopbackHttps(
         val length: Boolean = true,
     )
 
+    private val conscrypt = Security.getProviders().withIndex().filter { it.value.name == "Conscrypt" }.onEach { Security.removeProvider(it.value.name) }
     private val dir: File = Files.createTempDirectory("loopback-tls").toFile()
     private val keys: KeyStore = makeKeys(dir)
     private val server = SSLContext.getInstance("TLS").run {
@@ -55,7 +61,15 @@ class LoopbackHttps(
     val origin = "https://127.0.0.1:${server.localPort}"
 
     /** A client factory that trusts this run's certificate, and only it. */
-    val trusting: SSLSocketFactory = SSLContext.getInstance("TLS").run {
+    val trusting: SSLSocketFactory by lazy { trustingWith(SSLContext.getInstance("TLS")) }
+
+    /** The same on Conscrypt, the TLS library Android has (the build Robolectric brings). */
+    val trustingAsAndroid: SSLSocketFactory by lazy {
+        val provider = Class.forName("org.conscrypt.OpenSSLProvider").getConstructor().newInstance() as Provider
+        trustingWith(SSLContext.getInstance("TLS", provider))
+    }
+
+    private fun trustingWith(context: SSLContext): SSLSocketFactory = context.run {
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         val only = KeyStore.getInstance("PKCS12").apply {
             load(null, null)
@@ -123,6 +137,7 @@ class LoopbackHttps(
     override fun close() {
         server.close()
         acceptor.join(2000)
+        for ((i, provider) in conscrypt) Security.insertProviderAt(provider, i + 1)
         dir.deleteRecursively()
     }
 

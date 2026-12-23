@@ -10,12 +10,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 /**
  * The rider's connection against a server on the loopback address only, over TLS with a certificate
  * made for the run (LoopbackHttps): what goes out, what is refused, and that nothing is left behind.
+ * Each runs on the JDK's TLS and on Conscrypt, the library Android has.
  */
-class RiderSocketTest {
+@RunWith(Parameterized::class)
+class RiderSocketTest(private val asAndroid: Boolean) {
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "as Android: {0}")
+        fun tls() = listOf(false, true)
+    }
+
     private val said = LinkedBlockingQueue<String>()
     private val posted = LinkedBlockingQueue<Runnable>()
 
@@ -70,7 +80,8 @@ class RiderSocketTest {
         Unit
     }
 
-    private fun socket(server: LoopbackHttps, origin: String = server.origin) = RiderSocket(origin, { posted += it }, server.trusting)
+    private fun socket(server: LoopbackHttps, origin: String = server.origin) =
+        RiderSocket(origin, { posted += it }, if (asAndroid) server.trustingAsAndroid else server.trusting)
 
     private fun assertNoThreadLeft() {
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
