@@ -96,7 +96,8 @@ final class InstructorIntents {
         }
     }
 
-    /// The list without its status: every class file is read and parsed once. Throws when it is unavailable.
+    /// The list without its status: every class file is read once, and parsed only when its row is not kept.
+    /// Throws when it is unavailable.
     private static func list(_ cache: ClassCache) throws -> [String: Any] {
         var rows: [ClassRows.Row] = []
         var known: Set<String> = []
@@ -105,7 +106,7 @@ final class InstructorIntents {
             known.insert(id)
             files += 1
             switch saved {
-            case let .whole(_, document): if let row = ClassRows.row(id, document) { rows.append(row) }
+            case let .whole(_, row): if let row = row { rows.append(row) }
             case .damaged: break
             case .unread: unread += 1
             }

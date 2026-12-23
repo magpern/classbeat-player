@@ -8,6 +8,11 @@ import Foundation
 // A class file that is not is damaged: it is never served, and stays as the mark that the class is to be
 // fetched again, until that class is stored anew or removed (issue #1184).
 //
+// Beside each class lies a small file with its row in the list (ClassRowFile, issue #1215). A list hashes each
+// class file, and parses only one whose row file does not say that it was made of those very bytes; then the
+// row file is written again. It is a help and never the word on a class: a class is opened from its own file,
+// read in full, and nothing goes wrong when a row file is missing, old, damaged or could not be written.
+//
 // Classes are kept only under a state file that names their account, and a wipe deletes that file first:
 // stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next `claim`,
 // of the same account too, wipes the rest and the next sync starts from the beginning. When that file
@@ -19,6 +24,7 @@ import Foundation
 // wiped state's end before the first class goes.
 final class FileClassCache: ClassCache {
     private static let suffix = ".json"
+    private static let rowSuffix = ".row"
 
     private let folder: ClassCacheFolder
     private let files: FileManager
@@ -63,8 +69,8 @@ final class FileClassCache: ClassCache {
 
     /// Writes beside `file` and flushes that before it takes the name (issue #1185): what stands under a
     /// file's own name is on the disk, and a flush that fails leaves what was there before. A temporary file
-    /// left when the app stops here is never read: one of a class is deleted by the next `eachSaved`, the
-    /// state's is written over by the next `save`, and a wipe takes both.
+    /// left when the app stops here is never read: one of a class or a row is deleted by the next `eachSaved`,
+    /// the state's is written over by the next `save`, and a wipe takes both.
     private func write(_ file: URL, _ bytes: [UInt8]) throws {
         // Asked every time: nothing is ever stored in a folder that is backed up.
         try folder.prepare()
@@ -119,19 +125,22 @@ final class FileClassCache: ClassCache {
 
     func skipped() throws -> Set<String> { try stored()?.skipped ?? [] }
 
-    private func file(_ id: String) throws -> URL {
+    private func file(_ id: String, _ end: String = FileClassCache.suffix) throws -> URL {
         guard Calls.isClassId(id) else { throw ClassCacheError.notValid }
-        return documents.appendingPathComponent(id + Self.suffix, isDirectory: false)
+        return documents.appendingPathComponent(id + end, isDirectory: false)
     }
 
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
-        for name in try names() {
-            if stop() { throw ClassCacheError.stopped }
-            guard let id = Self.id(name) else {
+        let names = try self.names()
+        let held = Set(names.compactMap { Self.id($0) })
+        for name in names {
+            if let id = Self.id(name) {
+                if stop() { throw ClassCacheError.stopped }
+                visit(id, saved(id))
+            } else if !held.contains(Self.id(name, Self.rowSuffix) ?? "") {
+                // Neither a class nor the row of one that is here.
                 try? files.removeItem(at: documents.appendingPathComponent(name))
-                continue
             }
-            visit(id, saved(id))
         }
     }
 
@@ -143,19 +152,37 @@ final class FileClassCache: ClassCache {
         return try files.contentsOfDirectory(atPath: documents.path)
     }
 
-    /// The class a file is of, by its name; nil for a file that is no class's.
-    private static func id(_ name: String) -> String? {
-        let id = String(name.dropLast(suffix.count))
-        return name.hasSuffix(suffix) && Calls.isClassId(id) ? id : nil
+    /// The class a file is of, or whose row it is, by its name; nil for any other file.
+    private static func id(_ name: String, _ end: String = FileClassCache.suffix) -> String? {
+        let id = String(name.dropLast(end.count))
+        return name.hasSuffix(end) && Calls.isClassId(id) ? id : nil
     }
 
     private func saved(_ id: String) -> SavedClass {
         do {
-            guard let found = try whole(id) else { return .damaged }
-            return .whole(found.text, found.document)
+            guard let text = try bytes(try file(id)) else { return .damaged }
+            let hash = CanonicalJson.hash(text)
+            if let kept = keptRow(id, hash, text.count) { return .whole(hash, kept.row) }
+            guard let document = Self.document(text) else { return .damaged }
+            return .whole(hash, keepRow(id, hash, text.count, document))
         } catch {
             return .unread
         }
+    }
+
+    /// The row file of a class, when it was made of the bytes with this hash and size; nil when there is none
+    /// that counts, for whatever reason.
+    private func keptRow(_ id: String, _ hash: String, _ size: Int) -> ClassRowFile? {
+        guard let file = try? self.file(id, Self.rowSuffix), let found = try? bytes(file) else { return nil }
+        return ClassRowFile(found, id, hash, size)
+    }
+
+    /// Writes the row file of a class and gives the row. One that cannot be written is no failure: what was there
+    /// before says of itself that it is of other bytes, and the class is read in full again.
+    private func keepRow(_ id: String, _ hash: String, _ size: Int, _ document: Any) -> ClassRows.Row? {
+        let row = ClassRows.row(id, document)
+        if let file = try? self.file(id, Self.rowSuffix), let text = ClassRowFile.text(hash, size, row) { try? write(file, text) }
+        return row
     }
 
     func held() throws -> [String: String?] {
@@ -163,7 +190,7 @@ final class FileClassCache: ClassCache {
         try eachSaved { id, saved in
             let hash: String?
             switch saved {
-            case let .whole(text, _): hash = CanonicalJson.hash(text)
+            case let .whole(kept, _): hash = kept
             // Still listed, with no hash.
             case .damaged: hash = nil
             case .unread: return
@@ -174,9 +201,15 @@ final class FileClassCache: ClassCache {
     }
 
     func whole(_ id: String) throws -> (text: [UInt8], document: Any)? {
-        guard let text = try bytes(try file(id)), let value = StrictJson.parse(text) else { return nil }
+        guard let text = try bytes(try file(id)), let document = Self.document(text) else { return nil }
+        return (text: text, document: document)
+    }
+
+    /// The document of a class file whose bytes are still exactly a canonical one; nil when they are damaged.
+    private static func document(_ text: [UInt8]) -> Any? {
+        guard let value = StrictJson.parse(text) else { return nil }
         guard let canonical = try? CanonicalJson.write(value), canonical == text else { return nil }
-        return (text: text, document: value)
+        return value
     }
 
     func put(_ account: String, _ id: String, _ hash: String, _ text: [UInt8]) throws {
@@ -185,12 +218,14 @@ final class FileClassCache: ClassCache {
         try mine(account)
         try files.createDirectory(at: documents, withIntermediateDirectories: true)
         try write(file, text)
+        if let document = Self.document(text) { _ = keepRow(id, hash, text.count, document) }
     }
 
     func drop(_ account: String, _ id: String) throws {
-        let file = try self.file(id)
+        // The row first: none is left without its class.
+        let both = try [file(id, Self.rowSuffix), file(id)]
         try mine(account)
-        if exists(file) { try files.removeItem(at: file) }
+        for file in both where exists(file) { try files.removeItem(at: file) }
     }
 
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws {

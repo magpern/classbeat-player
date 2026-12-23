@@ -2,8 +2,9 @@ import Foundation
 
 // The instructor's class list rows (issue #1133): the Swift twin of Android's ClassRows.kt. One per
 // cached class whose document has the shape, sorted by title A to Z without regard to case or accents,
-// equal titles by id; never by time, use or popularity (plan rules 11 and 13). Pure: Foundation's JSON
-// types and text comparison only.
+// equal titles by id; never by time, use or popularity (plan rules 11 and 13). The rows are kept
+// beside the classes: a change to what `row` makes of a class raises ClassRowFile's version. Pure: Foundation's
+// JSON types and text comparison only.
 enum ClassRows {
     struct Row: Equatable {
         let id: String

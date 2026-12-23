@@ -60,10 +60,11 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     'try write(stateFile, Array(parts.joined(separator: "  ").utf8))',
     "try? files.removeItem(at: documents.appendingPathComponent(name))",
     "return try files.contentsOfDirectory(atPath: documents.path)",
+    "if let file = try? self.file(id, Self.rowSuffix), let text = ClassRowFile.text(hash, size, row) { try? write(file, text) }",
     "guard let canonical = try? CanonicalJson.write(value), canonical == text else { return nil }",
     "try files.createDirectory(at: documents, withIntermediateDirectories: true)",
     "try write(file, text)",
-    "if exists(file) { try files.removeItem(at: file) }",
+    "for file in both where exists(file) { try files.removeItem(at: file) }",
     "for name in try files.contentsOfDirectory(atPath: documents.path) { try? delete(documents.appendingPathComponent(name)) }",
     "guard try files.contentsOfDirectory(atPath: documents.path).isEmpty else { throw ClassCacheError.notCleared }",
   ],
@@ -82,6 +83,9 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "Policy/ClassAnswers.swift": [
     "let text = try? CanonicalJson.write(document), CanonicalJson.hash(text) == hash else { return .unusable }",
+  ],
+  "Policy/ClassRowFile.swift": [
+    "guard let line = try? CanonicalJson.write(shown) else { return nil }",
   ],
   "RiderSocket.swift": [
     "read(task)",

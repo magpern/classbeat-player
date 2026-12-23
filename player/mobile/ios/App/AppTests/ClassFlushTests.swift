@@ -50,11 +50,11 @@ final class ClassFlushTests: XCTestCase {
         for n in 1...2 { try c.put(mine, F.id(n), F.hash(doc), F.text(doc)) }
         try c.drop(mine, F.id(2))
         try c.commit(mine, 7, [])
-        let file = "+documents/" + F.id(1) + ".json.tmp", other = "+documents/" + F.id(2) + ".json.tmp"
-        XCTAssertEqual(steps, [file, other, "+documents", "+the folder", "+cursor.tmp", "+the folder"])
-        // The first state written, the two classes, and the state written over the first.
-        XCTAssertEqual(early, [false, false, false, true])
-        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json"])
+        let files = [F.id(1) + ".json", F.id(1) + ".row", F.id(2) + ".json", F.id(2) + ".row"].map { "+documents/" + $0 + ".tmp" }
+        XCTAssertEqual(steps, files + ["+documents", "+the folder", "+cursor.tmp", "+the folder"])
+        // The first state written, the two classes with their rows, and the state written over the first.
+        XCTAssertEqual(early, [false, false, false, false, false, true])
+        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json", "documents/" + F.id(1) + ".row"])
     }
 
     func testAStateIsNotWrittenWhenTheClassesDidNotReachTheDisk() throws {
@@ -127,7 +127,10 @@ final class ClassFlushTests: XCTestCase {
         XCTAssertThrowsError(try c.claim(mine), "nobody's until it is wiped")
         failing = nil
         try c.clear()
-        XCTAssertEqual(steps, ["-cursor", "+the folder", "-documents/" + F.id(1) + ".json", "-documents"])
+        let row = "-documents/" + F.id(1) + ".row", file = "-documents/" + F.id(1) + ".json"
+        XCTAssertEqual(Array(steps.prefix(2)), ["-cursor", "+the folder"])
+        XCTAssertEqual(Set(steps[2..<4]), [row, file])
+        XCTAssertEqual(Array(steps.dropFirst(4)), ["-documents"])
     }
 
     /// A paired phone whose backend has two classes, whose flush fails for every file or folder named `bad`.

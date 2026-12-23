@@ -27,7 +27,6 @@ export const NAMES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   [RIDER_SOCKET, ["java.net.InetAddress", "java.net.InetSocketAddress", "java.net.Socket", "java.security.SecureRandom", "javax.net.ssl.SSLSocket", "javax.net.ssl.SSLSocketFactory"]],
   [RIDER_HANDSHAKE, ["java.security.MessageDigest"]],
   [join(...MAIN, "backend", "CanonicalJson.kt"), ["java.security.MessageDigest"]],
-  [join(...MAIN, "classes", "FileClassCache.kt"), ["java.security.MessageDigest"]],
   [join(...MAIN, "pairing", "KeystoreSecretStore.kt"), ["java.security.KeyStore"]],
   [join(...MAIN, "policy", "NavigationPolicy.kt"), ["java.net.URI", "java.net.URISyntaxException"]],
   [join(...MAIN, "pairing", "AndroidPairingPorts.kt"), ["android.net.Uri"]],

@@ -103,7 +103,7 @@ class InstructorIntents(
         if (read == null) unavailable(reply) else answer(reply, read + ("status" to word))
     }
 
-    /** The list without its status: every class file is read and parsed once. Throws when it is unavailable. */
+    /** The list without its status: every class file is read once, and parsed only when its row is not kept. Throws when it is unavailable. */
     private fun list(check: () -> Unit): Map<String, Any?> {
         val rows = ArrayList<ClassRows.Row>()
         val files = HashSet<String>()
@@ -112,7 +112,7 @@ class InstructorIntents(
             check()
             files += id
             if (saved is ClassCache.Saved.Unread) unread++
-            if (saved is ClassCache.Saved.Whole) ClassRows.row(id, saved.document)?.let(rows::add)
+            if (saved is ClassCache.Saved.Whole) saved.row?.let(rows::add)
         }
         if (files.isNotEmpty() && unread == files.size) throw IOException("no class can be read")
         val skipped = cache.skipped()

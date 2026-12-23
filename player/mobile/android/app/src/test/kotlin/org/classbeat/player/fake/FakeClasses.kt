@@ -4,6 +4,7 @@ import org.classbeat.player.backend.CanonicalJson
 import org.classbeat.player.backend.HttpAnswer
 import org.classbeat.player.backend.Json
 import org.classbeat.player.classes.ClassCache
+import org.classbeat.player.classes.ClassRows
 
 /** Class documents and the player API's answers about them, as the fake backend sends them. */
 object FakeClasses {
@@ -83,11 +84,11 @@ class MemoryCache : ClassCache {
     override fun cursor() = position
 
     override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
-        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else read(doc.second)) }
+        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else ClassCache.Saved.Whole(doc.first, ClassRows.row(id, read(doc.second).document))) }
         damaged.forEach { visit(it, ClassCache.Saved.Damaged) }
     }
 
-    private fun read(text: String) = ClassCache.Saved.Whole(text, Json.tryParse(text).getOrNull())
+    private fun read(text: String) = ClassCache.Document(text, Json.tryParse(text).getOrNull())
 
     override fun held(going: () -> Unit): Map<String, String?> = (docs - unread).mapValues { it.value.first } + damaged.associateWith { null }
 

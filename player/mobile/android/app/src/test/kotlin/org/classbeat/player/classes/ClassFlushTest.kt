@@ -87,10 +87,10 @@ class ClassFlushTest {
         c.keep(2, d)
         c.remove(mine, id(2))
         c.commit(mine, 7, emptySet())
-        assertEquals(listOf("+classes/${id(1)}.json.tmp", "+classes/${id(2)}.json.tmp", "+classes", "+the folder", "+cursor.tmp", "+the folder"), steps)
-        // The first state written, the two classes, and the state written over the first.
-        assertEquals(listOf(false, false, false, true), early)
-        assertEquals(setOf("cursor", "classes/${id(1)}.json"), files().keys)
+        assertEquals((1..2).flatMap { listOf("+classes/${id(it)}.json.tmp", "+classes/${id(it)}.row.tmp") } + listOf("+classes", "+the folder", "+cursor.tmp", "+the folder"), steps)
+        // The first state written, the two classes with their rows, and the state written over the first.
+        assertEquals(listOf(false, false, false, false, false, true), early)
+        assertEquals(setOf("cursor", "classes/${id(1)}.json", "classes/${id(1)}.row"), files().keys)
     }
 
     @Test
@@ -168,7 +168,9 @@ class ClassFlushTest {
         c.keep(1, d)
         steps.clear()
         c.bind(Accounts.B)
-        assertEquals(listOf("-cursor", "+the folder", "-classes/${id(1)}.json", "-classes", "+the folder", "+cursor.tmp", "+the folder"), steps)
+        val gone = setOf("-classes/${id(1)}.json", "-classes/${id(1)}.row")
+        assertEquals(listOf("-cursor", "+the folder", "-classes", "+the folder", "+cursor.tmp", "+the folder"), steps - gone)
+        assertEquals("both between the state and their folder", gone, steps.subList(2, 4).toSet())
     }
 
     /** A paired phone whose backend has two classes, over the real cache. */

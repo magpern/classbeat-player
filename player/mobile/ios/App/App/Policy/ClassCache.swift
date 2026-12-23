@@ -12,9 +12,9 @@ protocol ClassCache: AnyObject {
     /// The last place synced to; 0 for none.
     func cursor() throws -> Int
 
-    /// Reads every class file once and gives `visit` its id and what it is. Every one is given, so that
-    /// the list can account for each. Throws when the files are there and cannot be listed, and when it was
-    /// told to stop half-way.
+    /// Reads every class file once and gives `visit` its id and what it is. A whole one's row is of the bytes
+    /// that are there now (issue #1215). Every one is given, so that the list can account for each.
+    /// Throws when the files are there and cannot be listed, and when it was told to stop half-way.
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws
 
     /// Every class held, by id, with the content hash of its stored document; nil for one whose file is
@@ -47,8 +47,8 @@ protocol ClassCache: AnyObject {
 
 /// What one class file was when it was read just now.
 enum SavedClass {
-    /// The class as it was stored: canonical JSON, and the document it was parsed into to see that it is.
-    case whole([UInt8], Any)
+    /// The class as it was stored: the content hash of its document, and its row in the list; nil when it has none.
+    case whole(String, ClassRows.Row?)
     /// It was read, and it is not that any more.
     case damaged
     /// It could not be read, so nothing is known about it, stored for it or deleted (issue #1179).

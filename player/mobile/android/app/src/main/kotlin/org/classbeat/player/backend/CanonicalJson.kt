@@ -18,11 +18,16 @@ object CanonicalJson {
     fun write(value: Any?): String = StringBuilder().also { write(value, it) }.toString()
 
     /** `sha256:<64 lowercase hex>` of the canonical form, as the backend sends `content_hash`. */
-    fun contentHash(value: Any?): String {
-        val bytes = write(value).toByteArray(Charsets.UTF_8)
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return "sha256:" + digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    fun contentHash(value: Any?): String = hash(write(value).toByteArray(Charsets.UTF_8))
+
+    /** The same of [bytes] that are a canonical form already. */
+    fun hash(bytes: ByteArray): String {
+        val out = StringBuilder("sha256:")
+        for (b in MessageDigest.getInstance("SHA-256").digest(bytes)) out.append(HEX[(b.toInt() shr 4) and 15]).append(HEX[b.toInt() and 15])
+        return out.toString()
     }
+
+    private const val HEX = "0123456789abcdef"
 
     private fun write(value: Any?, out: StringBuilder) {
         when (value) {

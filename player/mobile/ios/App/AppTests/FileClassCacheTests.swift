@@ -42,7 +42,7 @@ final class FileClassCacheTests: XCTestCase {
         XCTAssertEqual(try again.held(), [F.id(1): digest])
         XCTAssertEqual(try again.whole(F.id(1))?.text, text)
         XCTAssertEqual(try again.cursor(), 42)
-        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json"], "nothing half-written is left")
+        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json", "documents/" + F.id(1) + ".row"], "nothing half-written is left")
         XCTAssertTrue(base.folder.excludedFromBackup())
     }
 

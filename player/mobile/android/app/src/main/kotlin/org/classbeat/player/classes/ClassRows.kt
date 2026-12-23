@@ -7,6 +7,7 @@ import java.util.Locale
  * The instructor's class list rows, as the desktop's `core/sync/class-list.ts` builds them: one per
  * cached class whose document has the shape, sorted by title A to Z without regard to case or
  * accents, equal titles by id; never by time, use or popularity (plan rules 11 and 13). Pure.
+ * The rows are kept beside the classes: a change to what [row] makes of a class raises [ClassRowFile]'s version.
  */
 object ClassRows {
     /**

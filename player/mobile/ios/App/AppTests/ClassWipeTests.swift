@@ -131,12 +131,12 @@ final class ClassWipeTests: XCTestCase {
                     if !stopped { break }
                     stops += 1
                 }
-                XCTAssertEqual(stops, 5, "the state file, three classes and their folder")
+                XCTAssertEqual(stops, 8, "the state file, three classes with their rows and their folder")
             }
         }
     }
 
-    /// The files of the classes, the state among them.
+    /// The files of the classes, their rows and the state among them.
     private var left: [String] { rig.base.all().keys.sorted() }
 
     /// The app stops right after the pairing was ended, or once the wipe has deleted `deletes` things.
@@ -148,7 +148,7 @@ final class ClassWipeTests: XCTestCase {
     }
 
     func testTheNextStartFinishesAnUnpairingStoppedAnywhereTheStateFirst() throws {
-        for deletes in [nil, 0, 1, 2, 3, 4] as [Int?] {
+        for deletes in [nil, 0, 1, 2, 3, 4, 5, 6, 7] as [Int?] {
             let what = "after \(deletes.map { String($0) } ?? "no wipe")"
             try stoppedUnpairing(deletes)
             let state = (deletes ?? 0) == 0
@@ -157,7 +157,7 @@ final class ClassWipeTests: XCTestCase {
             if state {
                 rig.deletesLeft = 1
                 rig.launch()
-                XCTAssertEqual(left.count, 3, what)
+                XCTAssertEqual(left.count, 6, what)
                 XCTAssertFalse(left.contains("cursor"), what)
                 rig.recover()
             }
@@ -215,7 +215,7 @@ final class ClassWipeTests: XCTestCase {
         for account in [Accounts.a, Accounts.b] {
             try synced()
             let before = rig.base.all()
-            XCTAssertEqual(before.count, 4)
+            XCTAssertEqual(before.count, 7)
             wipe(.unpaired, 0)
             XCTAssertEqual(rig.base.all(), before)
             pair(account)

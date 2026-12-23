@@ -13,8 +13,8 @@ interface ClassCache {
 
     /** What one class file was when it was read just now. */
     sealed class Saved {
-        /** The class as it was stored: canonical JSON text, and the document it was read as to see that it is. */
-        class Whole(val text: String, val document: Any?) : Saved()
+        /** The class as it was stored: the content hash of its document, and its row in the list; null when it has none. */
+        class Whole(val hash: String, val row: ClassRows.Row?) : Saved()
 
         /** It was read, and it is not that any more. */
         object Damaged : Saved()
@@ -22,6 +22,9 @@ interface ClassCache {
         /** It could not be read, so nothing is known about it, stored for it or deleted (issue #1179). */
         object Unread : Saved()
     }
+
+    /** A stored class: canonical JSON text, and the document it was read as to see that it is. */
+    class Document(val text: String, val document: Any?)
 
     /**
      * Makes the cache [account]'s. Called with the current pairing's account id before anything is
@@ -34,8 +37,8 @@ interface ClassCache {
     fun cursor(): Long
 
     /**
-     * Reads every class file once and gives [visit] its id and what it is. Every one is given, so that
-     * the list can account for each. Throws when the files are there and cannot be listed, and what [visit]
+     * Reads every class file once and gives [visit] its id and what it is. A whole one's row is of the bytes
+     * that are there now (issue #1215). Every one is given, so that the list can account for each. Throws when the files are there and cannot be listed, and what [visit]
      * throws, which ends the read at that file.
      */
     fun eachSaved(visit: (String, Saved) -> Unit)
@@ -55,7 +58,7 @@ interface ClassCache {
     fun ids(): Set<String>
 
     /** The stored class, read and parsed once, only when it is still what was stored; else null. */
-    fun whole(id: String): Saved.Whole?
+    fun whole(id: String): Document?
 
     fun put(account: String, id: String, hash: String, text: String)
 

@@ -31,6 +31,12 @@ final class ShownListTimeTests: XCTestCase {
         let intents = InstructorIntents(
             pairing: rig.pairing, cache: FileClassCache(folder: rig.base.folder), transport: rig.backend, work: ClassQueue()
         )
+        // The classes lie there as an app version from before the row files leaves them: the first list writes those.
+        for kind in ["the first list", "the second list"] { ask(intents, kind, text.count) }
+        fflush(stdout)
+    }
+
+    private func ask(_ intents: InstructorIntents, _ kind: String, _ size: Int) {
         // A tick every few milliseconds: the longest time between two is how long the main thread stood still.
         var last = Date(), longest = 0.0
         let tick: () -> Void = {
@@ -50,7 +56,6 @@ final class ShownListTimeTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         timer.invalidate()
         XCTAssertEqual(F.rows(list).count, 200)
-        print("class list time: 200 classes of \(text.count) bytes, main thread still for \(Int(longest * 1000)) ms, answered after \(Int(all * 1000)) ms")
-        fflush(stdout)
+        print("class list time, \(kind): 200 classes of \(size) bytes, main thread still for \(Int(longest * 1000)) ms, answered after \(Int(all * 1000)) ms")
     }
 }

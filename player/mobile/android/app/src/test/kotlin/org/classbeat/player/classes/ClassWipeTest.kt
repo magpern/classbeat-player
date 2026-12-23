@@ -214,7 +214,7 @@ class ClassWipeTest {
             throws = kind
             var stops = 0
             while (stops < 20 && comesBack(cause, stops, account, relaunched)) stops++
-            assertEquals("the state file, three classes and their folder", 5, stops)
+            assertEquals("the state file, three classes with their rows and their folder", 8, stops)
         }
     }
 
@@ -223,7 +223,7 @@ class ClassWipeTest {
         for (account in listOf(Accounts.A, Accounts.B)) {
             synced()
             val before = files()
-            assertEquals(4, before.size)
+            assertEquals(7, before.size)
             wipe(Cause.UNPAIRED, 0)
             assertEquals(before, files())
             pair(account)
