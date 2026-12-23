@@ -37,7 +37,7 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     "try files.createDirectory(at: url, withIntermediateDirectories: true)",
     "try marked.setResourceValues(values)",
     "guard try check.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else {",
-    "static func launch(base: () throws -> URL, store: (URL, Presence) -> SecretStore, files: FileManager = .default) -> (store: SecretStore, cache: ClassCache) {",
+    "base: () throws -> URL, first: (URL, Presence) -> Bool, store: () -> SecretStore, files: FileManager = .default",
     "if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }",
     "return (try? check.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true",
   ],

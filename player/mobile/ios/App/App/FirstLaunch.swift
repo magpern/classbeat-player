@@ -9,9 +9,10 @@ import Foundation
 // - The mark is an empty file that an uninstall deletes, with no file protection, so it can be read before
 //   the phone's first unlock too, and a file that is missing is told from one that cannot be read.
 // - Versions before #1244 kept it in UserDefaults alone. Before the first unlock those read as empty, with
-//   no error, and may go on doing so until the app ends. So in an app started while the phone was locked, a
-//   mark missing there counts only when the class folder, which every such version made before its mark, is
-//   missing too. Otherwise nothing is deleted and nothing pairs until the app's next start.
+//   no error, and may go on doing so until the app ends, whenever it is opened. So they are read again, and a
+//   mark missing there too counts only when the class folder is missing as well, which those versions made at
+//   every launch. Otherwise nothing is deleted and nothing pairs at this start. This version makes that folder
+//   only after its mark (ClassCacheFolder.launch), so a first launch that was cut short is simply done again.
 
 /// Whether something is on the disk, as far as the system can say.
 enum Presence {
@@ -35,7 +36,8 @@ enum Presence {
 }
 
 struct FirstLaunch {
-    /// The mark in UserDefaults of the versions before #1244; still made, for a phone that goes back to one.
+    /// The mark in UserDefaults, the only one of the versions before #1244. It is still made, once the file is
+    /// on the disk for certain.
     static let markerKey = "classbeat.firstLaunchDone"
     static let fileName = "opened"
 
@@ -43,10 +45,9 @@ struct FirstLaunch {
     let base: URL
     /// The class folder as it was before this launch made it.
     let classesBefore: Presence
-    /// The phone was locked when the app started: UserDefaults may be empty only because they could not be read.
-    let startedLocked: Bool
     var defaults: UserDefaults = .standard
     var look: (URL) throws -> Void = Presence.reach
+    var flush: (URL) throws -> Void = DiskFlush.flush
     /// Has UserDefaults read from the disk again, as far as the system does so.
     var reread: () -> Void = { _ = CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication) }
 
@@ -56,17 +57,22 @@ struct FirstLaunch {
     /// held. On false nothing is marked, so the next launch tries again.
     func run(wipe: () -> Bool) -> Bool {
         switch Presence.of(mark, look) {
-        case .there: return true
+        case .there:
+            // A file that was made but not flushed can still go when the phone goes down.
+            if defaults.bool(forKey: Self.markerKey) { return true }
+            guard settled() else { return false }
+            defaults.set(true, forKey: Self.markerKey)
+            return true
         case .unknown: return false
         case .missing: break
         }
-        if startedLocked { reread() }
+        reread()
         if defaults.bool(forKey: Self.markerKey) {
             // Of an earlier version. When the file cannot be made now, the next launch does it.
             _ = keep()
             return true
         }
-        if startedLocked && classesBefore != .missing { return false }
+        if classesBefore != .missing { return false }
         guard wipe(), keep() else { return false }
         defaults.set(true, forKey: Self.markerKey)
         return true
@@ -77,18 +83,20 @@ struct FirstLaunch {
     private func keep() -> Bool {
         do {
             try Data().write(to: mark, options: [.noFileProtection])
-            try DiskFlush.flush(mark)
-            try DiskFlush.flush(base)
+        } catch {
+            return false
+        }
+        return settled()
+    }
+
+    /// True once the mark and its name are on the disk.
+    private func settled() -> Bool {
+        do {
+            try flush(mark)
+            try flush(base)
             return true
         } catch {
             return false
         }
-    }
-
-    /// The pairing store for this launch: the Keychain after the first-launch check, or a closed
-    /// store (unpaired, cannot pair) when the check could not tell or the wipe did not hold.
-    func store(_ keychain: KeychainCalls) -> SecretStore {
-        let ready = run { KeychainSecretStore.deleteAll(keychain) }
-        return ready ? KeychainSecretStore(keychain: keychain) : ClosedSecretStore()
     }
 }

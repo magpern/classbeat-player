@@ -41,10 +41,10 @@ final class ClassCacheFolderTests: XCTestCase {
         let file = base.appendingPathComponent("not-a-folder")
         XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: Data([0])))
         var opened = 0
-        let made: (URL, Presence) -> SecretStore = { _, _ in opened += 1; return FakeStore() }
+        let made: () -> SecretStore = { opened += 1; return FakeStore() }
         let roots: [() throws -> URL] = [{ file }, { throw CocoaError(.fileNoSuchFile) }]
         for root in roots {
-            let (store, cache) = ClassCacheFolder.launch(base: root, store: made)
+            let (store, cache) = ClassCacheFolder.launch(base: root, first: { _, _ in true }, store: made)
             XCTAssertTrue(cache is ClosedClassCache)
             XCTAssertTrue(store is ClosedSecretStore)
             XCTAssertFalse(store.available())
@@ -63,11 +63,11 @@ final class ClassCacheFolderTests: XCTestCase {
         let fake = FakeStore()
         var before: [Presence] = []
         let launch = {
-            ClassCacheFolder.launch(base: { self.base }) { root, classes in
+            ClassCacheFolder.launch(base: { self.base }, first: { root, classes in
                 XCTAssertEqual(root, self.base)
                 before.append(classes)
-                return fake
-            }
+                return true
+            }, store: { fake })
         }
         let (store, cache) = launch()
         XCTAssertTrue(store === fake)
@@ -77,6 +77,14 @@ final class ClassCacheFolderTests: XCTestCase {
         let folder = ClassCacheFolder(base: base)
         XCTAssertTrue(folder.excludedFromBackup())
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("cursor").path))
+    }
+
+    // Issue #1244: a folder that is there says that an earlier launch passed the first-launch check.
+    func testALaunchThatMayNotReadTheKeychainMakesNoFolder() {
+        let (store, cache) = ClassCacheFolder.launch(base: { self.base }, first: { _, _ in false }, store: { FakeStore() })
+        XCTAssertTrue(store is ClosedSecretStore)
+        XCTAssertTrue(cache is ClosedClassCache)
+        XCTAssertEqual(Presence.of(ClassCacheFolder(base: base).url), .missing)
     }
 
     // Issue #1165: the pairing page goes to the browser outside, a web address only.

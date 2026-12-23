@@ -42,9 +42,6 @@ final class UnlockWait {
 
 /// The real phone. Without a passcode it is always readable.
 final class SystemPhoneData: PhoneData {
-    /// The phone was locked when this app was started (AppDelegate), whatever it is now.
-    static var startedLocked = false
-
     private let center: NotificationCenter
     private var changed: () -> Void = {}
 

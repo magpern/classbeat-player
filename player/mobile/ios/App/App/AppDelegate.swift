@@ -9,9 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        // Before anything reads what the app keeps (FirstLaunch, issue #1244).
-        SystemPhoneData.startedLocked = !application.isProtectedDataAvailable
-        return true
+        true
     }
 
     func application(

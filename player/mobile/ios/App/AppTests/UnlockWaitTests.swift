@@ -76,20 +76,24 @@ final class UnlockWaitTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let keychain = FakeKeychain()
-        let start = { (locked: Bool) -> PairingRig in
-            let first = FirstLaunch(base: base, classesBefore: .there, startedLocked: locked, defaults: defaults, reread: {})
-            let rig = PairingRig(store: first.store(keychain))
+        let start = { () -> PairingRig in
+            let launched = ClassCacheFolder.launch(
+                base: { base },
+                first: { FirstLaunch(base: $0, classesBefore: $1, defaults: defaults).run { KeychainSecretStore.deleteAll(keychain) } },
+                store: { KeychainSecretStore(keychain: keychain) }
+            )
+            let rig = PairingRig(store: launched.store)
             rig.service.load()
             return rig
         }
         // The app was opened before, by an earlier version, and paired.
         defaults.set(true, forKey: FirstLaunch.markerKey)
-        start(false).pair()
+        start().pair()
         keychain.log = []
 
         var rig: PairingRig?
         let wait = UnlockWait(phone)
-        wait.whenReadable { rig = start(true) }
+        wait.whenReadable { rig = start() }
         XCTAssertNil(rig)
         XCTAssertEqual(keychain.log, [], "nothing asks the Keychain before the unlock")
         phone.unlock()
