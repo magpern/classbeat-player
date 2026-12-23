@@ -90,16 +90,22 @@ function repo({ scripts = APP_SCRIPTS, ci = APP_CI, app = true } = {}) {
   // The fakes log what would run. `node` itself stays real for what the script asks of it.
   const bin = join(root, "bin");
   const fake = (name, body) => (put(root, `bin/${name}`, `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
-  fake("npm", 'echo "$(basename "$PWD"): npm $*" >>"$LOG"');
+  // A fake fails in the package whose folder is named in FAIL_IN.
+  const end = '[ "$(basename "$PWD")" != "${FAIL_IN-}" ]';
+  fake("npm", `echo "$(basename "$PWD"): npm $*" >>"$LOG"; ${end}`);
   fake("xvfb-run", 'shift; exec "$@"');
-  fake("node", `case "$1" in --import) echo "$(basename "$PWD"): node $*" >>"$LOG" ;; *) exec "${process.execPath}" "$@" ;; esac`);
+  fake("node", `case "$1" in --import) echo "$(basename "$PWD"): node $*" >>"$LOG"; ${end} ;; *) exec "${process.execPath}" "$@" ;; esac`);
   return root;
 }
 
 function run(root, ...args) {
+  return runFailing("", root, ...args);
+}
+
+function runFailing(failIn, root, ...args) {
   const log = join(root, "log");
   writeFileSync(log, "");
-  const env = { ...process.env, LOG: log, PATH: join(root, "bin") + delimiter + process.env.PATH };
+  const env = { ...process.env, LOG: log, FAIL_IN: failIn, PATH: join(root, "bin") + delimiter + process.env.PATH };
   const out = spawnSync("bash", [join(HERE, "run-node-packages.sh"), root, "test", ...args], { env, encoding: "utf8" });
   return { status: out.status, output: out.stdout + out.stderr, ran: readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
@@ -125,6 +131,13 @@ describe("run-node-packages.sh in parts", { skip: process.platform === "win32" }
   });
   it("without a part runs every package's own test, as before", () => {
     assert.deepEqual(run(repo()).ran, ["app: npm test", "other: npm test"]);
+  });
+  it("fails a part when a command of one of its packages fails", () => {
+    for (const [failIn, part] of [["app", "rest"], ["other", "rest"], ...SHOT_PARTS.map((shots) => ["app", shots])]) {
+      const r = runFailing(failIn, repo(), part, total);
+      assert.equal(r.status, 1, `${part}, ${failIn}: ${r.output}`);
+      assert.match(r.output, new RegExp(`FAILED: player/${failIn}`));
+    }
   });
   const changed = {
     "another test script": { scripts: { ...APP_SCRIPTS, test: "bash ci.sh && npm run more" } },
@@ -168,7 +181,7 @@ describe("ci.yml", () => {
   it("runs exactly the parts that node-parts.mjs names, each to the end", () => {
     assert.deepEqual(/\n        part: \[(.*)\]\n/.exec(packages)[1].split(", "), PARTS);
     assert.match(packages, /fail-fast: false/);
-    assert.match(packages, /PART: \$\{\{ matrix\.part \}\}\n\s+JOB_TOTAL: \$\{\{ strategy\.job-total \}\}\n\s+run: bash scripts\/run-node-packages\.sh \. test "\$PART" "\$JOB_TOTAL"/);
+    assert.match(packages, /PART: \$\{\{ matrix\.part \}\}\n\s+JOB_TOTAL: \$\{\{ strategy\.job-total \}\}\n\s+run: bash scripts\/run-node-packages\.sh \. test "\$PART" "\$JOB_TOTAL"\n/);
     assert.doesNotMatch(packages, /continue-on-error|exclude:|include:/);
   });
   it("names each part's screenshots after the part", () => {

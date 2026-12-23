@@ -52,17 +52,17 @@ const runOf = (text, step) => new RegExp(`- name: ${step}\\n[\\s\\S]*?\\n {8}run
 const bin = mkdtempSync(join(tmpdir(), "scene-parts-"));
 after(() => rmSync(bin, { recursive: true, force: true }));
 
-const FAKE_NPM = '#!/bin/sh\necho "npm $*" >>"$LOG"\n';
+const FAKE_NPM = '#!/bin/sh\necho "npm $*" >>"$LOG"\nexit "${NPM_STATUS:-0}"\n';
 
 describe("ci.yml", { skip: process.platform === "win32" }, () => {
   const shots = job("scene-shots");
   // The job's own run step, in its working directory, with a fake npm that logs what it is given.
-  const step = (part, total) => {
+  const step = (part, total, npmStatus = "0") => {
     const log = join(bin, "log");
     writeFileSync(log, "");
     writeFileSync(join(bin, "npm"), FAKE_NPM);
     chmodSync(join(bin, "npm"), 0o755);
-    const env = { ...process.env, LOG: log, PART: part, JOB_TOTAL: total, PATH: bin + delimiter + process.env.PATH };
+    const env = { ...process.env, LOG: log, PART: part, JOB_TOTAL: total, NPM_STATUS: npmStatus, PATH: bin + delimiter + process.env.PATH };
     const out = spawnSync("bash", ["-e", "-c", runOf(shots, "Scene shots and frame log")], { cwd: join(REPO, "player/scene/render"), env, encoding: "utf8" });
     return { status: out.status, output: out.stdout + out.stderr, ran: readFileSync(log, "utf8").split("\n").filter(Boolean) };
   };
@@ -84,6 +84,13 @@ describe("ci.yml", { skip: process.platform === "win32" }, () => {
       return r.ran[0].split(" -- ")[1].split(" ");
     });
     assert.deepEqual(ran.sort(), [...STAGES].sort());
+  });
+  it("fails the step when the shots fail", () => {
+    for (const part of NAMES) {
+      const r = step(part, TOTAL, "1");
+      assert.equal(r.status, 1, `${part}: ${r.output}`);
+      assert.equal(r.ran.length, 1);
+    }
   });
   it("runs no shots when the part is not known or the matrix is another size", () => {
     for (const [part, total] of [["other", TOTAL], ["", TOTAL], ["flash", "4"]]) {
