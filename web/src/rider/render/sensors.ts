@@ -92,21 +92,26 @@ export interface SheetHandlers {
   done(): void;
 }
 
-/** A device's key has one id through its states, so a page that is patched in place can keep it, and its focus. */
+/** The device's own key, which is one control through the device's states. */
 function deviceKey(d: SheetRow, h: SheetHandlers): HTMLButtonElement {
   const k = pageKey(d.lost ? "reconnect_sensor" : "disconnect_sensor", d.lost ? "Reconnect" : "Disconnect", { full: false }, () => h.device(d.id));
   k.id = `rider-sensor-${d.id}`;
   return k;
 }
 
-/** The sensors sheet: each device with its state in words, Connect another sensor, Done. */
+/**
+ * The sensors sheet: each device with its state in words, Connect another sensor, Done. A device's row
+ * and key have ids that stay the same, so a page patched in place keeps them, and the focus.
+ */
 export function sensorsSheet(rows: readonly SheetRow[], h: SheetHandlers): HTMLElement {
-  const devs = rows.map((d) =>
-    el("div", { class: d.lost ? "dev lost" : "dev" }, [
+  const devs = rows.map((d) => {
+    const row = el("div", { class: d.lost ? "dev lost" : "dev" }, [
       el("div", { class: "who" }, [el("span", { tier: "minor", lines: 2, clamp: 2, text: d.name }), label(d.words, "st", 3)]),
       deviceKey(d, h),
-    ]),
-  );
+    ]);
+    row.id = `rider-device-${d.id}`;
+    return row;
+  });
   return page(
     [h1("Sensors"), para(SHEET_NOTE, true)],
     [el("div", { class: "devs" }, devs), pageKey("sensors_add", "Connect another sensor", {}, () => h.add()), pageKey("done", "Done", { main: true }, () => h.done())],

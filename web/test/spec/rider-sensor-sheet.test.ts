@@ -82,14 +82,15 @@ it("the caller's own words take the place of all of them, with no second line wh
   }
 });
 
-it("a device's key keeps its id when the device is lost, and does what fits the state it is pressed in", async () => {
+it("a device's row and key keep their ids when the device is lost, and does what fits the state it is pressed in", async () => {
   const page = await open();
   await page.evaluate(() => {
     const g = globalThis as unknown as Globals;
     g.__devices({ type: "connected", id: "a", name: "Strap", gives: ["hr"], at: 0 }, { type: "connected", id: "b", name: "Bike", gives: ["power"], at: 0 });
   });
-  const keys = (): Promise<string[]> => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".dev button")].map((k) => `${k.id} ${k.dataset.action} ${k.textContent}`));
-  assert.deepEqual(await keys(), ["rider-sensor-a disconnect_sensor Disconnect", "rider-sensor-b disconnect_sensor Disconnect"]);
+  const keys = (): Promise<string[]> => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".dev button")].map((k) => `${k.closest(".dev")!.id} ${k.id} ${k.dataset.action} ${k.textContent}`));
+  assert.deepEqual(await keys(), ["rider-device-a rider-sensor-a disconnect_sensor Disconnect", "rider-device-b rider-sensor-b disconnect_sensor Disconnect"]);
+  const LOST = "rider-device-b rider-sensor-b reconnect_sensor Reconnect";
   const asked = await page.evaluate(() => {
     const g = globalThis as unknown as Globals;
     // The key as it was first drawn, pressed before and after the loss: a page may keep it.
@@ -103,7 +104,9 @@ it("a device's key keeps its id when the device is lost, and does what fits the 
     first.click();
     return g.__asked;
   });
+  await page.evaluate(() => (globalThis as unknown as Globals).__say({ type: "connected", id: "b", name: "Bike", gives: ["power"], at: 1 }));
+  await page.evaluate(() => (globalThis as unknown as Globals).__say({ type: "lost", id: "b" }));
+  assert.equal((await keys())[1], LOST);
   assert.deepEqual(asked, ["disconnect b", "reconnect b", "reconnect b", "disconnect a"]);
-  assert.deepEqual(await keys(), ["rider-sensor-a disconnect_sensor Disconnect"]);
   await page.context().close();
 });
