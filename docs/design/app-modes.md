@@ -83,6 +83,12 @@ screen lock is asked again at once; a reopen never skips it, and nothing of inst
 before it passes. Instructor mode then opens on the class list, never on a class that was open
 before; Back on the class screen goes to the class list, never to rider mode.
 
+A start after instructor mode, or after a switch that was cut short, first makes the switch to rider
+mode, paired or not: the switching screen ("Switching to rider mode") shows until everything is
+dropped, then step 1 of the join opens, and the screen lock is asked after that where the paragraph
+above says so. A start after rider mode shows no switching screen and keeps what "Remember on this
+phone" holds.
+
 No question guards the way **into** instructor mode: the screen-lock prompt is that question.
 
 ## Motion and reduced motion

@@ -84,9 +84,11 @@ The same on Android and iOS. **The browser page has no "Leave"**: the rider clos
 - **One rule for every "Leave" that leaves at once** (joining, waiting, Class complete, the one on
   "Leave the class?", and the one in My numbers once the class is complete): it ignores a press in
   the first 500 ms after it appears, appears again or takes another key's place (in My numbers,
-  after the class completes). After that one press works, by touch, keyboard or screen reader.
+  after the class completes). After that one press works, by touch, keyboard or screen reader. A
+  touch or Space counts from when it went down.
 - **A held key presses once.** In the phone apps' rider mode the repeats of a held Enter or Space
-  press no key, "Leave" or any other.
+  press no key, "Leave" or any other. A held Enter in a field presses nothing again either, so it
+  sends one join.
 - **The two "No connection"** never show together. Until the server answers the join there is one
   try of 10 s, and if it fails the page is rider.md's "No connection" with "Try again". The plate
   belongs to the time after the answer and before the welcome: it appears 10 s after the answer,
@@ -94,7 +96,7 @@ The same on Android and iOS. **The browser page has no "Leave"**: the rider clos
 - **Android's Back** closes an open sheet, and on a joined page asks "Leave the class?". **On that
   question, Back is "Keep riding"**, wherever it was asked from. Before the server has answered
   the join, Back does what it did.
-- **The class completes** while the sheet is open: the sheet stays, and its "Leave" now leaves at
+- **The class completes** while My numbers is open: it stays, and its "Leave" now leaves at
   once. While the question is open: it stays until answered.
 - An ending that arrives while the sheet or the question is open wins: step 1 with its plate.
 
@@ -151,7 +153,7 @@ The apps cannot connect to a sensor yet, so the sensor key of the class view ope
 It has no other line: the browser page's second line speaks of a browser or a web page. The
 browser page keeps its words ([sensors.md](sensors.md)). The same on Android and iOS.
 
-Not built yet: #1232 builds it. Until then the apps show the browser page's words.
+Built (#1249, #1252).
 
 ## What "Remember on this phone" keeps
 
@@ -169,7 +171,8 @@ its own.
 They are **cleared** (the fields come up empty and the switch is Off) when:
 
 - the rider leaves the class (any "Leave" of "Leaving" above that leaves);
-- the app changes mode, in either direction (switching ends the rider's session, app-modes.md);
+- the app changes mode, in either direction (switching ends the rider's session, app-modes.md),
+  also in the switch a start makes (app-modes.md, "Where the app starts");
 - the class ends (rider.md's **Ended** screen, "The class has ended");
 - the rider is dropped from the session (rider.md's **Removed** screen, "The instructor removed
   you from this class", or the token dropped).
