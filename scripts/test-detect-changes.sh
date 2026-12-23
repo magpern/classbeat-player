@@ -4,7 +4,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp" "$tmp.out"' EXIT
+trap 'rm -rf "$tmp" "$tmp.out" "$tmp.lanes" "$tmp.shallow"' EXIT
 fail=0
 check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]" >&2; fail=1; fi
@@ -21,30 +21,37 @@ commit() { # commit <path>
   git add -A
   git commit -qm "change $1"
 }
+detect() { # detect <output file> <event> <before> <head>: the pull request's head is the head's second parent
+  GITHUB_OUTPUT="$1" EVENT="$2" BEFORE_SHA="$3" HEAD_SHA="$4" \
+    PR_HEAD_SHA="$(git rev-parse -q --verify "$4^2" || git rev-parse "$4")" bash "$here/detect-changes.sh"
+}
+mergeof() { # mergeof <base> <branch head>: the merge commit GitHub makes for a pull request (base first)
+  git commit-tree -p "$1" -p "$2" -m "merge $2 into $1" "$(git merge-tree --write-tree "$1" "$2")"
+}
 flags() { # flags <event> <base> <head>: the true flags, space separated
   local o="$tmp.out"
   : >"$o"
-  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  detect "$o" "$@"
   { grep '=true' "$o" | grep -v '^code=' | grep -v '^scene_spec=' | grep -v '^scene_shots=' | grep -v '^web_static=' || true; } | sed 's/=true//' | tr '\n' ' ' | sed 's/ $//'
 }
 codeflag() { # codeflag <event> <base> <head>: the `code` output (true or false)
   local o="$tmp.out"
   : >"$o"
-  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  detect "$o" "$@"
   grep '^code=' "$o" | sed 's/^code=//'
 }
 
 staticfn() { # staticfn <event> <base> <head>: the `web_static` output (true or false)
   local o="$tmp.out"
   : >"$o"
-  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  detect "$o" "$@"
   grep '^web_static=' "$o" | sed 's/^web_static=//'
 }
 
 scenefn() { # scenefn <event> <base> <head>: the `scene_spec` output (true or false)
   local o="$tmp.out"
   : >"$o"
-  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  detect "$o" "$@"
   grep '^scene_spec=' "$o" | sed 's/^scene_spec=//'
 }
 
@@ -57,11 +64,11 @@ git checkout -q main
 commit web/b.txt
 main_tip="$(git rev-parse HEAD)"
 
-check "PR uses the merge base (main's own web change is ignored)" "player desktop" "$(flags pull_request "$main_tip" "$feature")"
+check "a pull request behind main runs only what it changes (main's own web change is ignored)" "player desktop" "$(flags pull_request - "$(mergeof "$main_tip" "$feature")")"
 check "push compares the two tips" "player desktop" "$(flags push "$fork" "$feature")"
 check "push of web only" "web desktop" "$(flags push "$fork" "$main_tip")"
 check "all-zero before means everything" "backend schema player android mobile web desktop" "$(flags push 0000000000000000000000000000000000000000 "$feature")"
-check "unknown base means everything" "backend schema player android mobile web desktop" "$(flags pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef "$feature")"
+check "a pull request's head that is no merge commit means everything" "backend schema player android mobile web desktop" "$(flags pull_request - "$feature" 2>/dev/null)"
 commit scripts/other.sh
 check "unrelated file sets no flag" "" "$(flags push "$main_tip" HEAD)"
 commit schema/class-format/v1/x.json
@@ -80,7 +87,7 @@ commit docs/design/package.json
 commit AGENTS.md
 check "docs/, docs/design/ and root *.md together run nothing (even a package.json under docs/)" "" "$(flags push "$before_docs" HEAD)"
 check "several documentation files: the code flag is false" "false" "$(codeflag push "$before_docs" HEAD)"
-check "a pull request of documentation only runs nothing" "" "$(flags pull_request "$before_docs" HEAD)"
+check "a pull request of documentation only runs nothing" "" "$(flags pull_request - "$(mergeof "$before_docs" HEAD)")"
 commit web/src/x.ts
 check "documentation plus one web file runs web, player and desktop" "player web desktop" "$(flags push "$before_docs" HEAD)"
 check "documentation plus one web file: the code flag is true" "true" "$(codeflag push "$before_docs" HEAD)"
@@ -97,7 +104,7 @@ check "an empty diff with a known base: the code flag fails safe (true)" "true" 
 check "an empty diff sets no other flag" "" "$(flags push HEAD HEAD)"
 commit web/notes.md
 check "a *.md below web/ is not documentation: it runs web, player and desktop (the range includes the moved web/src file)" "player web desktop" "$(flags push "$before_sub" HEAD)"
-check "an unknown base still runs everything (the code flag too)" "true" "$(codeflag pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
+check "an unknown base still runs everything (the code flag too)" "true" "$(codeflag push deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
 before_tok="$(git rev-parse HEAD)"
 before_live="$(git rev-parse HEAD)"
 commit schema/live/v1/examples/x.json
@@ -187,7 +194,7 @@ check "another docs/design file does not set scene_spec" "false" "$(scenefn push
 before_scene="$(git rev-parse HEAD)"
 commit docs/design/scene.md.bak
 check "a path that only starts like scene.md does not set scene_spec" "false" "$(scenefn push "$before_scene" HEAD)"
-check "an unknown base sets scene_spec" "true" "$(scenefn pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
+check "an unknown base sets scene_spec" "true" "$(scenefn push deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
 before_scene="$(git rev-parse HEAD)"
 commit web/src/y.ts
 check "a web change alone does not set scene_spec" "false" "$(scenefn push "$before_scene" HEAD)"
@@ -196,7 +203,7 @@ check "a web change alone does not set scene_spec" "false" "$(scenefn push "$bef
 shotsfn() { # shotsfn <event> <base> <head>: the `scene_shots` output (true or false)
   local o="$tmp.out"
   : >"$o"
-  GITHUB_OUTPUT="$o" EVENT="$1" BASE_SHA="$2" BEFORE_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh"
+  detect "$o" "$@"
   grep '^scene_shots=' "$o" | sed 's/^scene_shots=//'
 }
 b="$(git rev-parse HEAD)"; commit player/scene/render/src/x.ts
@@ -215,7 +222,96 @@ b="$(git rev-parse HEAD)"; commit web/src/y2.ts
 check "another web file does not run the shots (#644)" "false" "$(shotsfn push "$b" HEAD)"
 b="$(git rev-parse HEAD)"; commit docs/design/scene.md
 check "docs alone do not run the shots (#644)" "false" "$(shotsfn push "$b" HEAD)"
-check "an unknown base runs the shots (#644)" "true" "$(shotsfn pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
+check "an unknown base runs the shots (#644)" "true" "$(shotsfn push deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
+
+# A pull request is judged by its own changes, also when main has moved (#1210). A repository of its own: one change
+# per lane on a branch, while main gets changes of other lanes after the branch point and after the event's base commit.
+lanes="$tmp.lanes"
+git init -q -b main "$lanes"
+cd "$lanes"
+git config user.email t@example.com
+git config user.name t
+git config commit.gpgsign false
+outputs() { # outputs <event> <before> <head>: every output that is true, `code` and the narrow flags included
+  local o="$tmp.out"
+  : >"$o"
+  detect "$o" "$@"
+  sorted "$o"
+}
+sorted() { { grep '=true' "$1" || true; } | sed 's/=true//' | sort | tr '\n' ' ' | sed 's/ $//'; }
+words() { tr ' ' '\n' <<<"$1" | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'; }
+commit README.md
+old_base="$(git rev-parse HEAD)"
+# What main gained after the branch point: every lane, so a comparison with an older commit would turn on everything.
+for p in backend/m.py schema/m.json player/scene/render/m.ts player/mobile/m.ts web/m.ts .github/workflows/m.yml docs/m.md; do
+  commit "$p"
+done
+main_now="$(git rev-parse HEAD)"
+lane() { # lane <name> <path> <the outputs that are true>
+  local branch merge
+  git checkout -q --detach "$old_base"
+  commit "$2"
+  branch="$(git rev-parse HEAD)"
+  merge="$(mergeof "$main_now" "$branch")"
+  check "$1: a pull request behind main runs its own jobs" "$(words "$3")" "$(outputs pull_request "$old_base" "$merge")"
+  git checkout -q --detach "$main_now"
+  commit "$2"
+  check "$1: the same change pushed to main runs the same jobs" "$(words "$3")" "$(outputs push "$main_now" HEAD)"
+}
+lane "contract lane" schema/x.json "backend schema player desktop code"
+lane "backend lane" backend/src/x.py "backend code"
+lane "player lane" player/app/src/main/x.ts "player desktop code"
+lane "player lane, phone app" player/mobile/src/x.ts "player mobile desktop code"
+lane "screens lane" web/src/x.ts "player web web_static desktop code"
+lane "scene lane" player/scene/render/src/x.ts "player android desktop code scene_shots"
+lane "infra lane, deploy files" docker/x.yml "code"
+lane "infra lane, a script no job runs" scripts/x.sh "code"
+lane "infra lane, a workflow" .github/workflows/ci.yml "backend schema player android mobile desktop code scene_shots"
+lane "docs lane" docs/adr/x.md ""
+lane "docs lane, a root document" AGENTS.md ""
+lane "docs lane, the scene spec with a test" docs/design/scene.md "scene_spec"
+
+# The scene spec is the one document with a test. A pull request behind a main that changed it does not run that test.
+git checkout -q --detach "$main_now"
+commit docs/design/scene.md
+spec_main="$(git rev-parse HEAD)"
+git checkout -q --detach "$old_base"
+commit docs/adr/z.md
+check "a docs pull request behind a main that changed the scene spec runs nothing" "" \
+  "$(outputs pull_request "$old_base" "$(mergeof "$spec_main" "$(git rev-parse HEAD)")")"
+
+# Anything that cannot be worked out runs everything.
+everything="backend schema player android mobile web web_static desktop code scene_spec scene_shots"
+git checkout -q --detach "$old_base"
+commit docs/adr/y.md
+branch="$(git rev-parse HEAD)"
+merge="$(mergeof "$main_now" "$branch")"
+prcheck() { # prcheck <what> <PR_HEAD_SHA> <HEAD_SHA>
+  local o="$tmp.out"
+  : >"$o"
+  GITHUB_OUTPUT="$o" EVENT=pull_request PR_HEAD_SHA="$2" HEAD_SHA="$3" bash "$here/detect-changes.sh" 2>/dev/null
+  check "$1 runs everything" "$(words "$everything")" "$(sorted "$o")"
+}
+prcheck "a head that is one ordinary commit" "$branch" "$branch"
+prcheck "a merge commit of another head" "$old_base" "$merge"
+prcheck "no pull request head in the event" "" "$merge"
+prcheck "a head that is not in the clone" "$branch" deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+prcheck "a merge commit with three parents" "$branch" "$(git commit-tree -p "$main_now" -p "$branch" -p "$old_base" -m octopus "$merge^{tree}")"
+git clone -q --depth 1 "file://$lanes" "$tmp.shallow" 2>/dev/null
+(
+  cd "$tmp.shallow"
+  git fetch -q --depth 1 origin "$(git -C "$lanes" rev-parse main)"
+  prcheck "a shallow clone, where the merge commit has no parents," "$branch" HEAD
+  exit "$fail"
+) || fail=1
+cd "$tmp"
+
+# What the workflow gives the script.
+detect_env="$(awk '/- id: detect/{on=1;next} on&&/run:/{on=0} on' "$here/../.github/workflows/ci.yml" | sed 's/^ *//;s/\r$//')"
+# shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
+check "ci.yml: the detect step names the pull request's head, not the base commit of the event" \
+  "$(printf '%s\n' 'env:' 'EVENT: ${{ github.event_name }}' 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}' 'BEFORE_SHA: ${{ github.event.before }}' 'HEAD_SHA: ${{ github.sha }}')" \
+  "$detect_env"
 
 # No run on main is cancelled or replaced (#1166): a push has a group per commit, only pull requests cancel.
 workflow="$here/../.github/workflows/ci.yml"

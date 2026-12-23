@@ -1,14 +1,29 @@
 #!/usr/bin/env bash
 # Writes per-lane change flags to $GITHUB_OUTPUT (or stdout when unset).
-# Env: EVENT (pull_request|push), BASE_SHA (PR base), BEFORE_SHA (push before), HEAD_SHA.
-# Anything unknown (new branch, all-zero before, missing commit) counts as "everything changed".
+# Env: EVENT (pull_request|push), PR_HEAD_SHA (PR head), BEFORE_SHA (push before), HEAD_SHA.
+# Anything unknown (new branch, all-zero before, missing commit, a pull request's HEAD_SHA that is not the merge
+# of PR_HEAD_SHA) counts as "everything changed".
+#
+# A pull request is judged by its own changes (#1210): HEAD_SHA is GitHub's merge commit of the pull request into
+# its base branch, and its first parent is the tip of that branch the merge was made with. The difference between
+# those two is exactly what the pull request changes in what CI checks out. The base commit named in the event can
+# be older than that tip, and comparing with it counted what other pull requests had merged in between.
+# A push compares the two tips.
 set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 head="${HEAD_SHA:-HEAD}"
 base=""
 case "${EVENT-}" in
-  pull_request) base="${BASE_SHA-}" ;;
+  pull_request)
+    # "<merge> <first parent> <second parent>", and the second parent is the pull request's head.
+    read -r -a commits <<<"$(git rev-list --parents -n 1 "$head" 2>/dev/null || true)"
+    if [ "${#commits[@]}" -eq 3 ] && [ "${commits[2]}" = "${PR_HEAD_SHA-}" ]; then
+      base="${commits[1]}"
+    else
+      echo "detect-changes: $head is not a merge commit of the pull request's head, so everything counts as changed" >&2
+    fi
+    ;;
   push) base="${BEFORE_SHA-}" ;;
   *) ;;
 esac
@@ -18,14 +33,9 @@ files=""
 if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   all=1
 else
-  # Pull requests use the merge base (base...head): only what the branch itself changed,
-  # not what main gained since. Pushes compare the two tips.
-  range="$base $head"
-  [ "${EVENT-}" = pull_request ] && range="$base...$head"
   # --no-renames lists both paths of a rename, so moving web/a.ts to docs/a.ts is not docs-only (#438).
-  # shellcheck disable=SC2086
   # core.quotepath=false: a non-ASCII name is listed as it is, not quoted, or it would look like an unknown path.
-  files="$(git -c core.quotepath=false diff --no-renames --name-only $range 2>/dev/null)" || all=1
+  files="$(git -c core.quotepath=false diff --no-renames --name-only "$base" "$head" 2>/dev/null)" || all=1
 fi
 
 # A change that touches only documentation runs no tests (issue #435, owner 2026-11-14): every
