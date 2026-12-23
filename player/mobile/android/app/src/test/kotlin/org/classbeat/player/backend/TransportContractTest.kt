@@ -17,6 +17,7 @@ class TransportContractTest {
         Calls.revoke(ORIGIN, Secrets.token()),
         Calls.changes(ORIGIN, Secrets.token(), 0),
         Calls.classDocument(ORIGIN, Secrets.token(), id),
+        Calls.liveJoin(ORIGIN, "KXPD-RMTB", "Sam"),
     )
 
     @Test
@@ -46,6 +47,18 @@ class TransportContractTest {
         assertNull(TransportContract.address(BackendRequest(ORIGIN, Method.POST, "/api/pairing/start", token = Secrets.token()), ORIGIN))
         assertNull(TransportContract.address(BackendRequest(ORIGIN, Method.GET, "/api/player/changes?after=0&limit=100&x=1", token = "t"), ORIGIN))
         assertNull(TransportContract.address(Calls.device(ORIGIN, Secrets.token()).let { BackendRequest(it.origin, it.method, it.path, token = it.token, maxBodyBytes = 0) }, ORIGIN))
+    }
+
+    @Test
+    fun `a join is the one live call, and no call names the live address`() {
+        assertNull(TransportContract.address(BackendRequest(ORIGIN, Method.POST, "/api/live/join", token = Secrets.token()), ORIGIN))
+        assertNull(TransportContract.address(BackendRequest(ORIGIN, Method.GET, "/api/live/join"), ORIGIN))
+        for (path in listOf(Calls.LIVE_PATH, "/api/live/sessions", "/api/live/control", "/api/live/controller", "/api/live/join/")) {
+            for (method in Method.entries) assertNull(path, TransportContract.address(BackendRequest(ORIGIN, method, path), ORIGIN))
+        }
+        val join = Calls.liveJoin(ORIGIN, "KXPD-RMTB", "Sam")
+        assertEquals("{\"nickname\":\"Sam\",\"session\":\"KXPD-RMTB\"}", TransportContract.body(join))
+        assertFalse("KXPD" in join.toString() || "Sam" in join.toString())
     }
 
     @Test

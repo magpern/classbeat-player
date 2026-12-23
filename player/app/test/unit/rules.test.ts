@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { REPO } from "./fixtures.ts";
 import {
   BACKEND_TRANSPORT, code, KT_BACKEND, KT_FOLLOW, ktFile, type KtMutation, ktViews, MAIN_ACTIVITY, MOBILE, MOBILE_SKIP, mobileFiles,
-  mobileKt, mobileTs, mutationGaps, SESSION_READER, type Views, withSource,
+  mobileKt, mobileTs, mutationGaps, RIDER_HANDSHAKE, RIDER_SOCKET, SESSION_READER, type Views, withSource,
 } from "./rule-sources.ts";
 import {
   asksFor, AUDIO, AUDIO_EXCEPTIONS, AUDIO_ONCE, callsSocket, checked, connects, coreIo, FORBIDDEN, forbidden, importsSocket, LIVE_SETUP, LIVE_SOCKET,
@@ -138,7 +138,7 @@ test("the phone shell has TypeScript and Kotlin sources to check", () => {
   for (const ts of ["app.ts", "flow.ts", "link.ts", "native.ts", "numbers.ts", "pages.ts", "strip.ts"]) {
     assert.ok(mobileTs.some((s) => s.path === join("src", "rider", ts)), ts);
   }
-  for (const kt of ["RiderSession.kt", "RiderTransport.kt", "RiderBridge.kt"]) {
+  for (const kt of ["RiderSession.kt", "RiderTransport.kt", "RiderBridge.kt", "LiveRiderTransport.kt", "RiderSocket.kt", "RiderHandshake.kt", "RiderFrames.kt"]) {
     assert.ok(mobileKt.some((s) => s.path.endsWith(sep + kt)), kt);
   }
   assert.ok(![...mobileTs, ...mobileKt].some((s) => [...MOBILE_SKIP].some((skip) => s.path.startsWith(skip + sep))));
@@ -209,6 +209,11 @@ const KT_SPOTIFY = "a Spotify interface (rule 3)";
 const SESSION_WORDS =
   /\bandroid\.media\.session\.(?:MediaSessionManager|MediaController|PlaybackState)\b|\bandroid\.media\.MediaMetadata\b|\bMediaSessionManager\b/g;
 const MUSIC_APP = /"com\.spotify\.music"/g;
+// The same owner's decision (2026-11-26) lets one more file open the rider's WebSocket, to the same
+// fixed origin (#1171): rider/RiderSocket.kt may name `java.net.Socket`, for the network check alone.
+// The text of that WebSocket's opening is in rider/RiderHandshake.kt, which has no network: only its
+// header names and the protocol's name, as whole strings, are taken out there.
+const HANDSHAKE_WORDS = /"Sec-WebSocket-(?:Key|Version|Accept|Extensions|Protocol)"|"websocket"/g;
 const KOTLIN_EXCEPTIONS: ReadonlyMap<string, ReadonlyMap<string, RegExp>> = new Map([
   [BACKEND_TRANSPORT, new Map([[KT_NETWORK, /\bHttpsURLConnection\b|\bopenConnection\b/g]])],
   [
@@ -218,6 +223,8 @@ const KOTLIN_EXCEPTIONS: ReadonlyMap<string, ReadonlyMap<string, RegExp>> = new 
       [KT_SPOTIFY, MUSIC_APP],
     ]),
   ],
+  [RIDER_SOCKET, new Map([[KT_NETWORK, /\bjava\.net\.Socket\b/g]])],
+  [RIDER_HANDSHAKE, new Map([[KT_NETWORK, HANDSHAKE_WORDS]])],
 ]);
 const KOTLIN_NETWORK_EXCEPTIONS: ReadonlyMap<string, RegExp> = new Map(
   [...KOTLIN_EXCEPTIONS].flatMap(([path, checks]) => (checks.has(KT_NETWORK) ? [[path, checks.get(KT_NETWORK)!] as const] : [])),
@@ -241,8 +248,8 @@ for (const [what] of KOTLIN_FORBIDDEN) {
 
 test("the backend transport's exception is one file and two words, for the network check only", () => {
   const network = KOTLIN_FORBIDDEN.find(([w]) => w === KT_NETWORK)![1];
-  assert.deepEqual([...KOTLIN_NETWORK_EXCEPTIONS.keys()], [BACKEND_TRANSPORT]);
-  assert.deepEqual([...KOTLIN_NETWORK_EXCEPTIONS.values()].map((r) => r.source), ["\\bHttpsURLConnection\\b|\\bopenConnection\\b"]);
+  assert.deepEqual([...KOTLIN_NETWORK_EXCEPTIONS.keys()], [BACKEND_TRANSPORT, RIDER_SOCKET, RIDER_HANDSHAKE]);
+  assert.equal(KOTLIN_NETWORK_EXCEPTIONS.get(BACKEND_TRANSPORT)!.source, "\\bHttpsURLConnection\\b|\\bopenConnection\\b");
   const file = ktFile(BACKEND_TRANSPORT);
   // The file uses what it is allowed, and without the exception it would be a hit, in both views.
   for (const view of ktViews(file.text)) {
@@ -294,8 +301,33 @@ test("the backend transport's exception is one file and two words, for the netwo
   }
 });
 
-test("the Kotlin exceptions are two files, each for the checks and words the owner allowed", () => {
-  assert.deepEqual([...KOTLIN_EXCEPTIONS.keys()], [BACKEND_TRANSPORT, SESSION_READER]);
+test("the rider's WebSocket is one file and one type, and its handshake five header names and a word", () => {
+  const network = ktRule(KT_NETWORK);
+  assert.equal(KOTLIN_NETWORK_EXCEPTIONS.get(RIDER_SOCKET)!.source, "\\bjava\\.net\\.Socket\\b");
+  assert.equal(KOTLIN_NETWORK_EXCEPTIONS.get(RIDER_HANDSHAKE)!.source, '"Sec-WebSocket-(?:Key|Version|Accept|Extensions|Protocol)"|"websocket"');
+  // Both use what they are allowed, and without the exception would be hits, in both views.
+  for (const path of [RIDER_SOCKET, RIDER_HANDSHAKE]) for (const view of ktViews(ktFile(path).text)) assert.match(view, network, path);
+  const others = ["u.openConnection()", "c as HttpsURLConnection", "URL(u).openStream()", "import java.net.URL", "import java.net.http.HttpClient", "DatagramSocket()", "import okhttp3.OkHttpClient", "client.newWebSocket(r, l)", "import io.ktor.client.HttpClient", "DownloadManager.Request(u)"];
+  for (const bad of others) {
+    assert.match(ktChecked(RIDER_SOCKET, `import java.net.Socket; ${bad}`, KT_NETWORK), network, bad);
+    assert.match(ktChecked(RIDER_HANDSHAKE, `"Sec-WebSocket-Key" "websocket" ${bad}`, KT_NETWORK), network, bad);
+  }
+  for (const bad of ["import java.net.Socket", "WebSocket(u)", '"wss websocket"']) assert.match(ktChecked(RIDER_HANDSHAKE, bad, KT_NETWORK), network, bad);
+  for (const [what, bad] of [[KT_AUDIO, "MediaPlayer()"], [KT_SPOTIFY, "spotify"], ["the camera (rule 12)", "import androidx.camera.core.ImageCapture"], ["equipment control (rule 2)", "trainer.setResistanceLevel(5)"]]) {
+    for (const path of [RIDER_SOCKET, RIDER_HANDSHAKE]) assert.match(ktChecked(path, `java.net.Socket "websocket" ${bad}`, what), ktRule(what), bad);
+  }
+  // Any other file keeps the full check, the rider's others and the backend transport too.
+  const names = ["LiveRiderTransport.kt", "RiderFrames.kt", "RiderSession.kt", "RiderTransport.kt"];
+  const inTests = join("android", "app", "src", "test", "kotlin", "org", "classbeat", "player", "rider", "RiderSocket.kt");
+  for (const path of [...names.map((n) => join(...KT_BACKEND.slice(0, -1), "rider", n)), BACKEND_TRANSPORT, MAIN_ACTIVITY, inTests, "RiderSocket.kt"]) {
+    assert.match(ktChecked(path, "import java.net.Socket", KT_NETWORK), network, path);
+    assert.match(ktChecked(path, 'val a = "websocket"', KT_NETWORK), network, path);
+  }
+});
+
+test("the Kotlin exceptions are four files, each for the checks and words the owner allowed", () => {
+  assert.deepEqual([...KOTLIN_EXCEPTIONS.keys()], [BACKEND_TRANSPORT, SESSION_READER, RIDER_SOCKET, RIDER_HANDSHAKE]);
+  for (const path of [RIDER_SOCKET, RIDER_HANDSHAKE]) assert.deepEqual([...KOTLIN_EXCEPTIONS.get(path)!.keys()], [KT_NETWORK]);
   assert.deepEqual([...KOTLIN_EXCEPTIONS.get(BACKEND_TRANSPORT)!.keys()], [KT_NETWORK]);
   assert.deepEqual([...KOTLIN_EXCEPTIONS.get(SESSION_READER)!.keys()], [KT_AUDIO, KT_SPOTIFY]);
   assert.deepEqual(
@@ -465,6 +497,8 @@ const KT_MUTATIONS: readonly KtMutation[] = [
   [KT_NETWORK, MAIN_ACTIVITY, W, hidden(W, "URL(u).openStream()"), true],
   [KT_NETWORK, MAIN_ACTIVITY, W, `${W}; val s = "/*"; URL(u).openStream() /* */`, true],
   [KT_NETWORK, BACKEND_TRANSPORT, T, hidden(T, "DatagramSocket()"), true],
+  [KT_NETWORK, RIDER_SOCKET, "secured = socket", hidden("secured = socket", "DatagramSocket()"), true],
+  [KT_NETWORK, RIDER_HANDSHAKE, 'require(random.size == KEY_BYTES)', hidden("require(random.size == KEY_BYTES)", "java.net.Socket(h, 1)"), true],
   [KT_NETWORK, SESSION_READER, R, hidden(R, "URL(u).openConnection()"), true],
   ["the music app's package named once", SESSION_READER, R, hidden(R, 'val o = "com.spotify.music"'), true],
   ["a Spotify SDK", MAIN_ACTIVITY, W, hidden(W, "SpotifyAppRemote.connect(c)"), true],

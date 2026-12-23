@@ -31,8 +31,10 @@ import org.classbeat.player.pairing.AndroidPairingPorts
 import org.classbeat.player.pairing.KeystoreSecretStore
 import org.classbeat.player.pairing.PairingService
 import org.classbeat.player.policy.OriginPolicy
+import org.classbeat.player.rider.LiveRiderTransport
 import org.classbeat.player.rider.OfflineRiderTransport
 import org.classbeat.player.rider.RiderSession
+import org.classbeat.player.rider.RiderSocket
 
 /**
  * The app's one activity: Capacitor's bridge with the bundled pages, locked down before its first
@@ -52,6 +54,9 @@ class MainActivity : BridgeActivity(), ModeHost {
     /** The rider's session: the rider token in memory only, dropped when the activity goes. */
     private var rider: RiderSession? = null
 
+    /** Rider mode's way to the live process, told when the app leaves the screen; null in a build with no HTTPS backend. */
+    private var live: LiveRiderTransport? = null
+
     /** The classes and the pairing behind them: closed with the activity, so nothing of it writes later. */
     private var classes: InstructorIntents? = null
 
@@ -70,7 +75,8 @@ class MainActivity : BridgeActivity(), ModeHost {
         // The backend fixed in the build: HTTPS, or loopback in a debug build (ADR 0011 §3). Only an
         // HTTPS origin is called (#649); with none, or loopback HTTP, every call is "offline".
         val origin = OriginPolicy.parseBackendOrigin(BuildConfig.BACKEND_ORIGIN, BuildConfig.DEBUG)
-        val main: (Runnable) -> Unit = { Handler(Looper.getMainLooper()).post(it) }
+        val handler = Handler(Looper.getMainLooper())
+        val main: (Runnable) -> Unit = { handler.post(it) }
         val transport = if (origin?.startsWith("https://") == true) HttpsBackendTransport(origin, main) else OfflineTransport(main)
         // noBackupFilesDir: the classes stay out of backups, as the pairing does.
         val cache = FileClassCache(noBackupFilesDir)
@@ -81,8 +87,11 @@ class MainActivity : BridgeActivity(), ModeHost {
         // The music app's media session (#653), read only while the instructor follows. Built dropped
         // (Follower's init): nothing follows at start-up and the listener stays off.
         val follower = Follower(SessionReader(AndroidSessions(this)), AndroidListenerAccess(this), SystemClock::elapsedRealtime)
-        // Rider mode's live link waits on the same decision (#649): every join and link is "offline".
-        val rider = RiderSession(OfflineRiderTransport { Handler(Looper.getMainLooper()).post(it) })
+        // Rider mode's join and live link (#1171) go to the same origin, under the same rule.
+        if (origin?.startsWith("https://") == true) {
+            live = LiveRiderTransport(origin, transport, { ms, run -> handler.postDelayed(run, ms.toLong()) }) { RiderSocket(origin, main) }
+        }
+        val rider = RiderSession(live ?: OfflineRiderTransport(main))
         this.rider = rider
         val parts = teardownParts(follower, rider) { webView }
         val holder = ModeHolder(PrefsModeStore(this), AndroidDevice(this, Pairing { pairing.paired() }), controller, parts)
@@ -93,6 +102,11 @@ class MainActivity : BridgeActivity(), ModeHost {
         controller.start(holder, locked, webView, InstructorParts(pairing, ports, intents, follower), RiderBridge(rider) { controller.current })
     }
 
+    override fun onStart() {
+        super.onStart()
+        live?.shown()
+    }
+
     override fun onResume() {
         super.onResume()
         modes?.resumed()
@@ -100,6 +114,8 @@ class MainActivity : BridgeActivity(), ModeHost {
 
     override fun onStop() {
         modes?.stopped()
+        // In the background nothing is read: the rider keeps the token, and gets back in on return.
+        live?.hidden()
         super.onStop()
     }
 
@@ -113,6 +129,7 @@ class MainActivity : BridgeActivity(), ModeHost {
         modes?.destroyed()
         rider?.drop()
         rider = null
+        live = null
         super.onDestroy()
     }
 }
