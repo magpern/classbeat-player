@@ -113,6 +113,17 @@ function notPaired(message: string | null): Head {
   return { status: null, plate: plate(message, removed ? "The classes saved here were removed." : null), counted: false, second: null, say: null, panel: panel("revoked", "Pair this computer to get your classes", { text: "You can still open a class file from disk.", buttons: [PAIR] }) };
 }
 
+/** The plate that ran out: the sentence about saved classes only where a class is listed ("A pairing that ran out"). */
+function expiredDetail(shown: boolean, incomplete: boolean): string {
+  if (shown) return "Pair again to get new and changed classes. Saved classes still play.";
+  return incomplete ? "Pair again to get your classes." : "Pair again to get your classes. No classes are saved on this computer.";
+}
+/** Offline: with no class listed the first sentence changes ("Saved classes in a status line"). */
+function offlineDetail(shown: boolean, incomplete: boolean): string {
+  if (shown) return "Showing the classes saved on this computer. Trying again later.";
+  return incomplete ? "Trying again later." : "No classes are saved on this computer. Trying again later.";
+}
+
 /**
  * The status of a paired computer; `held`: classes are cached, so a list can be shown. With the list
  * incomplete (core/sync/view.ts) the words follow "A list that is incomplete" in the design: one
@@ -126,16 +137,16 @@ function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView):
   const body = (status: StatusLine | null, pl: Plate | null = null, said: Say | null = null): Head => ({ status, plate: pl, panel: null, counted: true, second, say: said });
   if (p.pairAgain || v.sync.status === "expired") {
     const headline = `The pairing with ${p.email} has run out`;
-    return body(null, plate(headline, "Pair again to get new and changed classes. Saved classes still play.", { id: "pair-again", label: "Pair again", key: null, primary: false }), say(headline));
+    return body(null, plate(headline, expiredDetail(shown, v.sync.incomplete), { id: "pair-again", label: "Pair again", key: null, primary: false }), say(headline));
   }
   switch (v.sync.status) {
     case "synced":
       if (v.sync.incomplete) return { ...body(shown ? INCOMPLETE_LINE : line("away", INCOMPLETE, paired(p))), second: null, say: { first: INCOMPLETE_SAY, again: "" } };
       return body(line("ok", "Up to date", paired(p)));
     case "offline":
-      return body(line("away", "Offline", "Showing the classes saved on this computer. Trying again later."), null, say("Offline"));
+      return body(line("away", "Offline", offlineDetail(shown, v.sync.incomplete)), null, say("Offline"));
     case "waiting":
-      return body(line("away", "Sync is waiting", "The server is busy or not answering well. Trying again later. Saved classes still play."), null, say("Sync is waiting"));
+      return body(line("away", "Sync is waiting", `The server is busy or not answering well. Trying again later.${shown ? " Saved classes still play." : ""}`), null, say("Sync is waiting"));
     default: {
       // Syncing; also the moment between the pairing and sync's first run.
       const first = !shown;
@@ -144,7 +155,9 @@ function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView):
   }
 }
 
-export const NO_CLASSES = panel("empty", "No classes yet", { text: `Classes you send to the player appear here. The list checks again every ${MINUTES} minutes.`, buttons: [OPEN_FILE] });
+/** The panel "No classes yet"; it says the list checks again only while the status is "synced", the one status that asks every 5 minutes. */
+export const noClasses = (status: ListView["sync"]["status"]): Panel =>
+  panel("empty", "No classes yet", { text: `Classes you send to the player appear here.${status === "synced" ? ` The list checks again every ${MINUTES} minutes.` : ""}`, buttons: [OPEN_FILE] });
 /** The list has no row and a class could not be loaded: not "No classes yet", which is for a list that is complete. */
 export const INCOMPLETE_EMPTY = panel("incomplete", "The class list is incomplete", { text: "Not every class could be loaded, and none is shown yet. A class appears here once it loads correctly.", buttons: [OPEN_FILE] });
 export const FIRST_SYNC = panel("first-sync", "Getting your classes", { text: "They will appear here as they arrive." });

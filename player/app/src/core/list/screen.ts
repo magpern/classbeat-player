@@ -11,7 +11,7 @@ import { updatedText } from "../sync/updated-text.ts";
 import { filterRows, FILTER_FROM } from "./filter.ts";
 import type { ListRow } from "./rows.ts";
 import { keepSelection } from "./selection.ts";
-import { FIRST_SYNC, headOf, INCOMPLETE_EMPTY, NO_CLASSES, NO_MATCH } from "./states.ts";
+import { FIRST_SYNC, headOf, INCOMPLETE_EMPTY, noClasses, NO_MATCH } from "./states.ts";
 import type { Button, Panel, Plate, StatusLine } from "./states.ts";
 import type { ListUi, ListView } from "./view.ts";
 
@@ -148,7 +148,7 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
   } else if (mix.panel !== null) {
     body = { kind: "panel", panel: mix.panel };
   } else if (v.rows.length === 0) {
-    body = { kind: "panel", panel: v.sync.status === "syncing" || v.sync.status === "unpaired" ? FIRST_SYNC : v.sync.incomplete ? INCOMPLETE_EMPTY : NO_CLASSES };
+    body = { kind: "panel", panel: v.sync.status === "syncing" || v.sync.status === "unpaired" ? FIRST_SYNC : v.sync.incomplete ? INCOMPLETE_EMPTY : noClasses(v.sync.status) };
   } else {
     withFilter = allowed;
     const sel = pinned ? playingRow : shown.find((r) => r.id === selectedId);

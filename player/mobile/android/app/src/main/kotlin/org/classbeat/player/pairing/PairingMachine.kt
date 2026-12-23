@@ -47,6 +47,12 @@ object PairingMachine {
             val deviceName: String?,
             val expired: Boolean,
             val notice: Notice? = null,
+            /**
+             * The attempt that made this pairing: kept when a cancelled or failed "pair again" gives the
+             * pairing a newer [attempt] (which only tells late answers apart), so [PairingService.holding]
+             * still names the same pairing.
+             */
+            val since: Int = attempt,
         ) : State()
     }
 

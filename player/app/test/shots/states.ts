@@ -78,6 +78,12 @@ export const STATES: readonly State[] = [
   { name: "offline", view: view({ rows: TWELVE, sync: synced(TWELVE, { status: "offline" }) }) },
   { name: "waiting", view: view({ rows: TWELVE, sync: synced(TWELVE, { status: "waiting" }) }) },
   { name: "expired", view: view({ rows: TWELVE, sync: synced(TWELVE, { status: "expired" }), pairing: { ...PAIRED, pairAgain: true } }) },
+  // No class saved: the words say none is saved only where that is true ("A pairing that ran out", "Saved classes in a status line").
+  { name: "expired-empty", view: view({ sync: synced([], { status: "expired" }), pairing: { ...PAIRED, pairAgain: true } }) },
+  { name: "expired-incomplete-empty", view: view({ sync: synced([], { status: "expired", incomplete: true }), pairing: { ...PAIRED, pairAgain: true } }) },
+  { name: "offline-empty", view: view({ sync: synced([], { status: "offline" }) }) },
+  { name: "offline-incomplete-empty", view: view({ sync: synced([], { status: "offline", incomplete: true }) }) },
+  { name: "waiting-empty", view: view({ sync: synced([], { status: "waiting" }) }) },
   { name: "wiping", view: view({ sync: synced([], { status: "unpaired", wiping: true }), pairing: unpaired(null) }) },
   { name: "revoked", view: view({ sync: synced([], { status: "unpaired" }), pairing: unpaired(NOTICE_TEXT.revoked_on_site) }) },
   { name: "not-paired", view: view({ sync: synced([], { status: "unpaired" }), pairing: unpaired(null) }) },
