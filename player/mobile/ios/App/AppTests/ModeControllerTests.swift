@@ -467,6 +467,25 @@ final class ModeControllerTests: XCTestCase {
         XCTAssertEqual(controller.exposed, "RiderMode")
     }
 
+    /// The scene goes while a start still drops the web storage: the end of the drop loads nothing and asks nothing.
+    func testADropThatEndsAfterTheSceneWentLoadsNoPage() throws {
+        store.value = Mode.instructor.stored
+        var end: ((Error?) -> Void)?
+        let slow = ModePolicy.teardown.map { name in
+            Teardown(name: name) { done in
+                if name == "webStorage" { end = done } else { done(nil) }
+            }
+        }
+        try controller.start(device: device, store: store, parts: slow)
+        XCTAssertEqual(screens.log, ["switching rider"])
+        controller.close()
+        end!(nil)
+        XCTAssertEqual(loader.paths, [])
+        XCTAssertEqual(lock.asks, 0)
+        XCTAssertNil(controller.current)
+        XCTAssertEqual(store.value, Mode.instructor.stored)
+    }
+
     func testTheRiderQuestionStaysOrSwitches() {
         enterInstructor()
         let stay = call(.instructor, "askRiderMode")

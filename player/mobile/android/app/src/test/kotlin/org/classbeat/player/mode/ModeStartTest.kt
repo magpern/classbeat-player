@@ -4,6 +4,7 @@ import org.classbeat.player.policy.Mode
 import org.classbeat.player.policy.ModePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,11 @@ class ModeStartTest {
         val opened = mutableListOf<Mode>()
         var left = Int.MAX_VALUE
 
+        /** The end of the last part's drop, when the test holds it. */
+        var held: ((Throwable?) -> Unit)? = null
+        var holds = false
+        var storeFails = false
+
         fun step(name: String, change: () -> Unit) {
             if (left == 0) return
             left -= 1
@@ -30,7 +36,11 @@ class ModeStartTest {
         }
 
         override fun read() = phone.mode
-        override fun write(value: String) = step("write $value") { phone.mode = value }
+        override fun write(value: String) {
+            if (storeFails) error("disk full")
+            step("write $value") { phone.mode = value }
+        }
+
         override fun wipePending() = phone.marked
         override fun setWipePending(pending: Boolean) = step(if (pending) "mark" else "unmark") { phone.marked = pending }
 
@@ -55,7 +65,7 @@ class ModeStartTest {
                 Teardown(name) { done ->
                     if (name == stuck) error("stuck")
                     step("drop $name") { phone.held -= name }
-                    done(null)
+                    if (holds && name == ModePolicy.TEARDOWN.last()) held = done else done(null)
                 }
             },
         )
@@ -63,13 +73,14 @@ class ModeStartTest {
 
     private val drops = ModePolicy.TEARDOWN.map { "drop $it" }
     private val switch = listOf("mark", "write rider") + drops + listOf("unmark", "open RIDER")
+    private val start = listOf("mark") + drops + listOf("unmark", "write rider", "open RIDER")
 
     @Test
     fun `a start after instructor mode drops every part before rider mode opens, paired or not`() {
         for ((paired, lock) in listOf(true to true, true to false, false to true, false to false)) {
             val run = Run(Phone("instructor"))
             run.holder(paired, lock).start()
-            assertEquals(switch + if (paired && lock) listOf("askLock") else emptyList(), run.log)
+            assertEquals(start + if (paired && lock) listOf("askLock") else emptyList(), run.log)
         }
     }
 
@@ -84,9 +95,9 @@ class ModeStartTest {
     }
 
     /** Wherever [act] is stopped, the start after it opens rider mode with nothing left, and leaves no mark. */
-    private fun stoppedAnywhere(ready: (Run) -> ModeHolder, act: (ModeHolder) -> Unit) {
+    private fun stoppedAnywhere(all: List<String>, ready: (Run) -> ModeHolder, act: (ModeHolder) -> Unit) {
         // Every step of a switch, and the last time all of them but the page's opening.
-        for (steps in switch.indices) {
+        for (steps in all.indices) {
             val phone = Phone("instructor")
             val cut = Run(phone)
             val holder = ready(cut)
@@ -94,7 +105,7 @@ class ModeStartTest {
             cut.log.clear()
             cut.left = steps
             act(holder)
-            assertEquals(switch.take(steps), cut.log)
+            assertEquals(all.take(steps), cut.log)
             val next = Run(phone)
             next.holder(lock = false).start()
             assertEquals("$steps", listOf(Mode.RIDER), next.opened)
@@ -106,10 +117,102 @@ class ModeStartTest {
 
     @Test
     fun `a start after instructor mode that is stopped anywhere leaves nothing at the next one`() =
-        stoppedAnywhere({ it.holder(lock = false) }) { it.start() }
+        stoppedAnywhere(start, { it.holder(lock = false) }) { it.start() }
 
     @Test
-    fun `a switch to rider mode that is stopped anywhere leaves nothing at the next start`() = stoppedAnywhere({ run ->
+    fun `a start stopped before rider mode is stored asks for the lock at the next one`() {
+        for (steps in 0..start.indexOf("write rider")) {
+            val phone = Phone("instructor")
+            Run(phone).apply { left = steps }.holder().start()
+            assertEquals("$steps", "instructor", phone.mode)
+            val next = Run(phone)
+            next.holder().start()
+            assertEquals("$steps", start + "askLock", next.log)
+        }
+    }
+
+    @Test
+    fun `a start that cannot store rider mode opens nothing, and the next one makes it again`() {
+        val phone = Phone("instructor")
+        val run = Run(phone).apply { storeFails = true }
+        run.holder().start()
+        assertEquals("fatal [${ModeHolder.STORE}]", run.log.last())
+        assertTrue(run.opened.isEmpty())
+        val next = Run(phone)
+        next.holder().start()
+        assertEquals(start + "askLock", next.log)
+    }
+
+    /** What the end of a drop does once the activity is gone: nothing, and the next start drops everything again. */
+    private fun goneWhileDropping(stored: String, error: Throwable?, act: (ModeHolder) -> Unit) {
+        val phone = Phone(stored)
+        val run = Run(phone)
+        val holder = run.holder()
+        act(holder.also { run.holds = true })
+        val before = run.log.toList()
+        assertTrue(phone.marked)
+        assertNull(holder.current)
+        holder.close()
+        run.held!!(error)
+        assertEquals(before, run.log)
+        assertNull(holder.current)
+        assertNull(holder.pending)
+        assertTrue(phone.marked)
+        phone.held += ModePolicy.TEARDOWN
+        val next = Run(phone)
+        next.holder(lock = false).start()
+        assertTrue(phone.held.isEmpty())
+        assertEquals(listOf(Mode.RIDER), next.opened)
+        assertFalse(phone.marked)
+    }
+
+    @Test
+    fun `a drop that ends after the activity went opens nothing and keeps the mark, at a start`() {
+        for (error in listOf(null, IllegalStateException())) goneWhileDropping("instructor", error) { it.start() }
+    }
+
+    @Test
+    fun `a drop that ends after the activity went opens nothing and keeps the mark, on the way to instructor mode`() {
+        val phone = Phone("rider")
+        val run = Run(phone)
+        val holder = run.holder().also { it.start(); it.askInstructor() }
+        run.holds = true
+        assertTrue(holder.lockAnswered(true))
+        holder.close()
+        run.held!!(null)
+        assertEquals(listOf(Mode.RIDER), run.opened)
+        assertEquals("rider", phone.mode)
+        assertTrue(phone.marked)
+    }
+
+    @Test
+    fun `an old drop that ends beside the next activity's start leaves its mark alone`() {
+        val phone = Phone("instructor")
+        val old = Run(phone).apply { holds = true }
+        val gone = old.holder().also { it.start(); it.close() }
+        val next = Run(phone).apply { holds = true }
+        val holder = next.holder().also { it.start() }
+        old.held!!(null)
+        assertTrue(phone.marked)
+        assertTrue(next.opened.isEmpty())
+        next.held!!(null)
+        assertEquals(Mode.RIDER, holder.current)
+        assertFalse(phone.marked)
+        assertNull(gone.current)
+        assertTrue(old.opened.isEmpty())
+    }
+
+    @Test
+    fun `nothing switches once the activity is gone`() {
+        val run = Run(Phone("rider"))
+        val holder = run.holder().also { it.start(); it.askInstructor(); it.close() }
+        run.log.clear()
+        assertFalse(holder.lockAnswered(true))
+        assertTrue(run.log.isEmpty())
+    }
+
+    @Test
+    fun `a switch to rider mode that is stopped anywhere leaves nothing at the next start`() = stoppedAnywhere(switch, { run ->
         run.holder().also { it.start(); assertTrue(it.lockAnswered(true)) }
     }) {
         it.askRider()

@@ -68,7 +68,8 @@ final class ModeHolder {
 
     private let store: ModeStore
     private let device: Device
-    private unowned let effects: ModeEffects
+    /// The screen owns this holder, and a drop still running keeps the holder: the screen may be gone when it ends.
+    private weak var effects: ModeEffects?
     private let parts: [Teardown]
 
     /// The mode the app is in; nil while it is between modes, when every intent is refused.
@@ -77,6 +78,9 @@ final class ModeHolder {
 
     /// The app reopened toward instructor mode: the lock is asked once rider mode is open.
     private var reask = false
+
+    /// The scene is gone (`close`).
+    private var closed = false
 
     init(store: ModeStore, device: Device, effects: ModeEffects, parts: [Teardown]) throws {
         guard parts.map({ $0.name }) == ModePolicy.teardown else { throw WrongTeardown() }
@@ -96,22 +100,23 @@ final class ModeHolder {
     /// as for any entry from rider mode: a reopen never skips it, and nothing of instructor mode
     /// shows before it passes. A switch the app was stopped in the middle of is finished first, and an app
     /// that ended in instructor mode switches to rider mode, also when it is no longer paired: every part is
-    /// dropped before any page loads. The pairing and the classes are no part of it. An app that ended in
-    /// rider mode drops nothing: the rider's numbers stay.
+    /// dropped before any page loads. The pairing and the classes are no part of it. The mode kept stays the last
+    /// one until every part is dropped, so a start stopped on the way asks for the lock as this one does. An app
+    /// that ended in rider mode drops nothing: the rider's numbers stay.
     func start() {
         // Asked first: the store reads its defaults from the disk again for it.
         let cutShort = store.wipePending()
         let last = store.read()
         reask = ModePolicy.startMode(last, paired: device.paired, secureLock: device.secureLock) == .instructor
         if cutShort || last == Mode.instructor.stored {
-            _ = switchTo(.rider)
+            _ = switchTo(.rider, starting: true)
             return
         }
         // Written back so a value that did not open instructor mode is gone; the lock writes it again.
         // A failure here only means the next start asks for the lock again.
         try? store.write(Mode.rider.stored)
         current = .rider
-        effects.open(.rider)
+        effects?.open(.rider)
         askAgain()
     }
 
@@ -121,7 +126,13 @@ final class ModeHolder {
         // Lost the pairing or the passcode meanwhile: the app simply stays in rider mode.
         if ModePolicy.entry(paired: device.paired, secureLock: device.secureLock) != .askLock { return }
         pending = .lock
-        effects.askLock()
+        effects?.askLock()
+    }
+
+    /// The scene is gone, and the next one starts a holder of its own. A drop still running goes on, but its end
+    /// opens no page, asks for nothing and stores nothing: the mark stays, and the next start drops everything again.
+    func close() {
+        closed = true
     }
 
     /// The pairing ended: instructor mode closes at once, with no question, as any switch does.
@@ -140,10 +151,10 @@ final class ModeHolder {
             break
         case .noLock:
             pending = .noLock
-            effects.showNoLock()
+            effects?.showNoLock()
         case .askLock:
             pending = .lock
-            effects.askLock()
+            effects?.askLock()
         }
         return entry
     }
@@ -174,7 +185,7 @@ final class ModeHolder {
     func askRider() -> Bool {
         if current != .instructor || pending != nil { return false }
         pending = .riderQuestion
-        effects.askRiderQuestion()
+        effects?.askRiderQuestion()
         return true
     }
 
@@ -187,16 +198,18 @@ final class ModeHolder {
     }
 
     /// The switch is marked first, before anything of it changes, so one cut short from here is finished at the
-    /// next start. Rider mode is written before the first drop, instructor mode only after the last. Every
+    /// next start. Rider mode is written before the first drop, but by a start (`starting`) only at its end;
+    /// instructor mode is written only after the last drop. Every
     /// part is dropped in both directions, and the page opens only once every drop has finished; if any
     /// fails the page is not opened and the app stops. Returns false if the switch stopped; true if it opened or is still dropping.
-    private func switchTo(_ target: Mode) -> Bool {
+    private func switchTo(_ target: Mode, starting: Bool = false) -> Bool {
+        if closed { return false }
         current = nil
-        effects.closeBridge()
-        effects.showSwitching(target)
+        effects?.closeBridge()
+        effects?.showSwitching(target)
         var failed: [String] = []
         do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) }
-        if target == .rider {
+        if target == .rider && !starting {
             do { try store.write(Mode.rider.stored) } catch {
                 if !failed.contains(Self.storeFailure) { failed.append(Self.storeFailure) }
             }
@@ -211,15 +224,17 @@ final class ModeHolder {
                 finished = true
                 if error != nil { failed.append(part.name) }
                 left -= 1
-                if left == 0 { stopped = !finish(target, failed) }
+                if left == 0 { stopped = !finish(target, failed, starting) }
             }
             do { try part.drop(done) } catch { done(error) }
         }
         return !stopped
     }
 
-    /// Every drop has finished: open `target`, or stop. Returns false if the switch stopped.
-    private func finish(_ target: Mode, _ dropped: [String]) -> Bool {
+    /// Every drop has finished: open `target`, or stop. Returns false if the switch stopped. With the scene gone
+    /// nothing more happens, and the mark stays.
+    private func finish(_ target: Mode, _ dropped: [String], _ starting: Bool) -> Bool {
+        guard !closed, let effects = effects else { return false }
         var failed = dropped
         if target == .instructor && failed.isEmpty {
             do { try store.write(Mode.instructor.stored) } catch { failed.append(Self.storeFailure) }
@@ -230,6 +245,13 @@ final class ModeHolder {
         }
         // Every part is dropped: the next start need not wipe. If this write fails, it only wipes again.
         try? store.setWipePending(false)
+        // Stopped before this line, the app ended in the mode it ended in before the start.
+        if starting {
+            do { try store.write(Mode.rider.stored) } catch {
+                effects.fatal([Self.storeFailure])
+                return false
+            }
+        }
         current = target
         effects.open(target)
         if target == .rider { askAgain() }

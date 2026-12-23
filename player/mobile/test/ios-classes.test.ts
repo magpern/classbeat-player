@@ -91,10 +91,11 @@ const SWITCH: Readonly<Record<string, readonly string[]>> = {
     'static let fileName = "switching"',
   ],
   [HOLDER]: [
-    "var failed: [String] = [] do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) } if target == .rider {",
+    "var failed: [String] = [] do { try store.setWipePending(true) } catch { failed.append(Self.storeFailure) } if target == .rider && !starting {",
     "func start() { let cutShort = store.wipePending() let last = store.read() reask = ",
-    "if cutShort || last == Mode.instructor.stored { _ = switchTo(.rider) return }",
-    "if !failed.isEmpty { effects.fatal(failed) return false } try? store.setWipePending(false) current = target effects.open(target)",
+    "if cutShort || last == Mode.instructor.stored { _ = switchTo(.rider, starting: true) return }",
+    "private func finish(_ target: Mode, _ dropped: [String], _ starting: Bool) -> Bool { guard !closed, let effects = effects else { return false } var failed = dropped",
+    "if !failed.isEmpty { effects.fatal(failed) return false } try? store.setWipePending(false) if starting { do { try store.write(Mode.rider.stored) } catch { effects.fatal([Self.storeFailure]) return false } } current = target effects.open(target)",
   ],
   [SHELL]: ["let store = DefaultsModeStore(base: try? ClassCacheFolder.applicationSupport()) try controller.start(device: device, store: store,"],
 };
@@ -164,7 +165,7 @@ const CHECKS = new Map<string, Check>([
     "a screen gone that goes on",
     hitsWhen((path, v) => {
       if (posix(path) === SCENE) return !code(v).includes("func sceneDidDisconnect(_ scene: UIScene) { (window?.rootViewController as? ShellViewController)?.close() window = nil }");
-      return posix(path) === SHELL && !code(v).includes("func close() { classes?.close() riderSession?.drop() }");
+      return posix(path) === SHELL && !code(v).includes("func close() { controller?.close() classes?.close() riderSession?.drop() }");
     }),
   ],
 ]);
@@ -251,6 +252,8 @@ const MUTATIONS: Mutation[] = [
   swap("a shell before the unlock", ANSWERS, ANSWERS_FIRST, `    let planted = ShellViewController()\n${ANSWERS_FIRST}`),
   swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
   swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),
+  swap("a screen gone that goes on", SHELL, "        controller?.close()\n", ""),
+  swap("a switch not marked", HOLDER, "guard !closed, let effects", "guard let effects"),
 ];
 
 test("a class's file is written in one way and in one file, and a screen that goes stops its work", () => {

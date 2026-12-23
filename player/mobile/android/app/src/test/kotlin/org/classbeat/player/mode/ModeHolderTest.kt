@@ -113,7 +113,7 @@ class ModeHolderTest {
         // Rider mode, the safe one, is open under the prompt; instructor mode is not.
         assertEquals(Mode.RIDER, h.current)
         assertEquals(ModeHolder.Pending.LOCK, h.pending)
-        val reopened = listOf("close", "switching RIDER", "write rider") + drops() + listOf("open RIDER", "askLock")
+        val reopened = listOf("close", "switching RIDER") + drops() + listOf("write rider", "open RIDER", "askLock")
         assertEquals(reopened, log)
         assertTrue(h.lockAnswered(true))
         assertEquals(Mode.INSTRUCTOR, h.current)
@@ -146,7 +146,7 @@ class ModeHolderTest {
             h.start()
             assertEquals(Mode.RIDER, h.current)
             assertNull(h.pending)
-            assertEquals(listOf("close", "switching RIDER", "write rider") + drops() + "open RIDER", log)
+            assertEquals(listOf("close", "switching RIDER") + drops() + listOf("write rider", "open RIDER"), log)
         }
     }
 
@@ -169,7 +169,7 @@ class ModeHolderTest {
         assertFalse(log.contains("askLock"))
         unfinished.getValue("webStorage")(null)
         assertEquals(Mode.RIDER, h.current)
-        assertEquals(listOf("dropped webStorage", "open RIDER", "askLock"), log.takeLast(3))
+        assertEquals(listOf("dropped webStorage", "write rider", "open RIDER", "askLock"), log.takeLast(4))
         assertEquals(ModeHolder.Pending.LOCK, h.pending)
         later.clear()
         assertTrue(h.lockAnswered(true))

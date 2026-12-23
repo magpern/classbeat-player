@@ -79,6 +79,7 @@ export const FILE_LINES: Readonly<Record<string, readonly string[]>> = {
     "try? store.write(Mode.rider.stored)",
     "do { try store.write(Mode.rider.stored) } catch {",
     "do { try store.write(Mode.instructor.stored) } catch { failed.append(Self.storeFailure) }",
+    "do { try store.write(Mode.rider.stored) } catch {",
   ],
   "Policy/CanonicalJson.swift": [
     "static func write(_ value: Any) throws -> [UInt8] {",

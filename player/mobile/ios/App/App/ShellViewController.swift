@@ -111,9 +111,10 @@ final class ShellViewController: CAPBridgeViewController {
     }
 
     /// This screen is gone for good, though the app may go on and make another (SceneDelegate): its
-    /// class sync, its reads and its pairing stop, so nothing of them reads, stores or deletes anything beside the
-    /// next one's. What is stored stays.
+    /// class sync, its reads, its pairing and its mode stop, so nothing of them reads, stores or deletes anything beside
+    /// the next one's. What is stored stays.
     func close() {
+        controller?.close()
         classes?.close()
         riderSession?.drop()
     }

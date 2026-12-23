@@ -128,8 +128,6 @@ class ModeController(
     override fun open(mode: Mode) = opener.open(mode)
 
     override fun askLock() {
-        // The activity went while a start dropped its parts: there is no screen to ask on, and no one to answer.
-        if (activity.isDestroyed) return
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
         // Null means the device has no secure lock after all: the holder treats it as not passed.
         @Suppress("DEPRECATION")
@@ -257,8 +255,14 @@ class ModeController(
     /** The room screen on an external display follows the pure decision, as the window flag does (issue #738). */
     private fun syncExternalDisplay() = externalDisplay.update(current, page, foreground)
 
-    /** The activity is going: the room screen comes down and the displays are no longer watched. */
-    fun destroyed() = externalDisplay.stop()
+    /**
+     * The activity is going: a drop still running opens nothing when it ends ([ModeHolder.close]), the room
+     * screen comes down and the displays are no longer watched.
+     */
+    fun destroyed() {
+        if (::holder.isInitialized) holder.close()
+        externalDisplay.stop()
+    }
 
     private fun riderJoined() = ::rider.isInitialized && rider.joined
 

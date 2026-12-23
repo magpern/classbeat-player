@@ -153,7 +153,7 @@ final class ModeHolderTests: XCTestCase {
         // Rider mode, the safe one, is open under the prompt; instructor mode is not.
         XCTAssertEqual(h.current, .rider)
         XCTAssertEqual(h.pending, .lock)
-        let reopened = ["close", "switching RIDER", "write rider"] + drops() + ["open RIDER", "askLock"]
+        let reopened = ["close", "switching RIDER"] + drops() + ["write rider", "open RIDER", "askLock"]
         XCTAssertEqual(lines, reopened)
         XCTAssertTrue(h.lockAnswered(true))
         XCTAssertEqual(h.current, .instructor)
@@ -184,7 +184,7 @@ final class ModeHolderTests: XCTestCase {
             h.start()
             XCTAssertEqual(h.current, .rider)
             XCTAssertNil(h.pending)
-            XCTAssertEqual(lines, ["close", "switching RIDER", "write rider"] + drops() + ["open RIDER"])
+            XCTAssertEqual(lines, ["close", "switching RIDER"] + drops() + ["write rider", "open RIDER"])
         }
     }
 
@@ -206,7 +206,7 @@ final class ModeHolderTests: XCTestCase {
         XCTAssertFalse(lines.contains("askLock"))
         unfinished["webStorage"]!(nil)
         XCTAssertEqual(h.current, .rider)
-        XCTAssertEqual(Array(lines.suffix(3)), ["dropped webStorage", "open RIDER", "askLock"])
+        XCTAssertEqual(Array(lines.suffix(4)), ["dropped webStorage", "write rider", "open RIDER", "askLock"])
         XCTAssertEqual(h.pending, .lock)
         later = []
         XCTAssertTrue(h.lockAnswered(true))
