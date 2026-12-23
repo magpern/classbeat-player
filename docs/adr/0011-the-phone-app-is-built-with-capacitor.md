@@ -69,6 +69,13 @@ defaults the Orchestrator picked; the owner may change them (owner.md).
   does the rider page load, so no host event (for example `rider_joined`, which carries other
   riders' nicknames) can reach a web view in rider mode (rule 13).
 - **Leaving rider mode** closes the rider socket and discards the rider token.
+  *As built (#1199, #1226), leaving a class without leaving the mode:* the rider page, the same on
+  Android and iOS, has "Leave" while joining, while waiting for the instructor, in "My numbers" and
+  on "Class complete". In "My numbers" it asks "Leave the class?" first, until the class is complete.
+  Android's Back asks the same on a joined page; with a sheet open it closes the sheet, and on the
+  question it is "Keep riding". Every "Leave" that leaves deletes the remembered FTP and maximum
+  heart rate from the phone, also before the join is answered
+  ([the specification](../design/app-rider-join.md), "Leaving").
 - The Spotify music link (section 6) and notification access are instructor mode only. Rider mode
   never asks for notification access and never starts the follower.
 - Rider mode keeps rules 13 to 15 (plan, section 3): rider data flows one way, to the instructor;
@@ -146,6 +153,9 @@ intents** with checked arguments and answers, never a general channel. In partic
   backend origin, the app wires `LiveRiderTransport` over the socket of section 8. As committed, no
   build has one: the release origin is empty and the debug origin is loopback over http, so both
   wire `OfflineRiderTransport` and no join reaches a server.
+  *As built (#1199, #1226), "leave":* the page stops its link and calls "leave" without waiting for
+  the answer. An answer or event from before it is ignored, by the page and by native code. A join
+  request already sent is not aborted: native code drops its answer, the rider token included.
 - Every intent has a test that rejects unexpected arguments.
 
 ### 4. The web view is locked down

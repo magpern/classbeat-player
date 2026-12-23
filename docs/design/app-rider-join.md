@@ -84,8 +84,9 @@ The same on Android and iOS. **The browser page has no "Leave"**: the rider clos
 - **One rule for every "Leave" that leaves at once** (joining, waiting, Class complete, the one on
   "Leave the class?", and the one in My numbers once the class is complete): it ignores a press in
   the first 500 ms after it appears, appears again or takes another key's place (in My numbers,
-  after the class completes), and the repeats of a held key never count. After that one press
-  works, by touch, keyboard or screen reader.
+  after the class completes). After that one press works, by touch, keyboard or screen reader.
+- **A held key presses once.** In the phone apps' rider mode the repeats of a held Enter or Space
+  press no key, "Leave" or any other.
 - **The two "No connection"** never show together. Until the server answers the join there is one
   try of 10 s, and if it fails the page is rider.md's "No connection" with "Try again". The plate
   belongs to the time after the answer and before the welcome: it appears 10 s after the answer,
@@ -107,7 +108,8 @@ then "Keep riding".
 Two rules hold on every page. **Drawing the same page again never moves the focus** (a plate coming
 or going, "Reconnecting", a switch, a new interval). **If the focused control goes away**, the focus
 goes to the page's heading unless the table says otherwise. The keyboard comes up only where the
-table puts the focus in a field and says so.
+table puts the focus in a field and says so. A heading or the class view that takes the focus shows
+no focus ring: neither is a control.
 
 | State | Focus when it appears | Order | What is announced |
 |---|---|---|---|
@@ -120,19 +122,36 @@ table puts the focus in a field and says so.
 | Joining | The heading; **not** "Leave" | Mode tag, heading, class code, status, plate, locked fields and switch, "Leave" | "Joining the class", then "Getting you into the class" as a status |
 | Joining, the plate appears | Does not move | As above | "No connection", once, as an alert; not again on each try |
 | Waiting, nothing to show | The heading | Heading, its line, "Reconnecting" when shown, "Joined as ...", "Set your screen to stay on" when shown, "Leave" | The heading; "Reconnecting" as an alert when it comes, nothing when it goes. The focus does not move |
-| Class view, from joining or waiting | The view itself, which is never drawn again: it has no heading, and the next thing read is its first element, the top line | As rider.md: top line, zone, countdown, position, effort, next, "My numbers" | The top line |
+| Class view, from joining or waiting | The view itself, which is never drawn again: it has no heading, and the next thing read is its first element, the top line | As rider.md and sensors.md: top line, zone, countdown, position, effort, next, "My numbers", the sensor key | The top line |
 | Class view, "Waiting for the instructor" or "Reconnecting" comes or goes | Does not move | As above | The plate as a status when it comes, nothing when it goes |
 | Class view, after "Done" or Back on the sheet | "My numbers" | As above | "My numbers, button" |
 | My numbers opens | Its heading; no field, so no keyboard | Heading, note, the two fields, switch, Forget when shown, Done, "Leave" | "My numbers", heading |
 | My numbers, "Done" with a field in error | The first field in error | As above, each error after its field | That error, as an alert |
 | My numbers or step 2, "Forget" (the key goes) | The heading | As above | The heading |
 | Class complete, also when "My numbers" had the focus | The heading "Class complete"; **never** "Leave" | Top line, "Class complete", class length, "Thank you for riding.", "Leave" | "Class complete", heading |
-| "Leave the class?" opens | "Keep riding" | Heading, its line, "Leave", "Keep riding" | "Leave the class?", its line, "Keep riding, button" |
+| "Leave the class?" opens | "Keep riding" | Heading, its line, "Leave", "Keep riding" | An alert dialog (`alertdialog`) named by its heading and described by its line: "Leave the class?", its line, "Keep riding, button" |
 | "Keep riding", asked from My numbers | "Leave", in the sheet as it was, the typed numbers in their fields | As the sheet | "Leave, button" |
 | "Keep riding", asked by Android's Back | "My numbers" in the class view; the heading on joining, waiting and Class complete | As that page | That control or heading |
+| The sensor sheet opens ("The sensor sheet in the apps" below) | Its heading | Heading, its lines, "Done" | The heading |
+| The sensor sheet closes ("Done", Android's Back, or the class completing) | The view itself; when the class has completed, the heading "Class complete" | As that page | The top line, or the heading |
 | Removed, ended or lapsed | Step 1's row | Step 1's row | Step 1's row |
 
 The mode switch, its native screens and "Still in rider mode" are [app-modes.md](app-modes.md)'s.
+
+## The sensor sheet in the apps (issue #1232)
+
+The apps cannot connect to a sensor yet, so the sensor key of the class view opens one sheet:
+
+| Part | Words |
+|---|---|
+| Heading | "This app cannot connect to a sensor yet." (written without the full stop, as every heading) |
+| Line | "Readings stay on this phone. Nothing is sent, saved or compared." |
+| Key | "Done" (main) |
+
+It has no other line: the browser page's second line speaks of a browser or a web page. The
+browser page keeps its words ([sensors.md](sensors.md)). The same on Android and iOS.
+
+Not built yet: #1232 builds it. Until then the apps show the browser page's words.
 
 ## What "Remember on this phone" keeps
 
