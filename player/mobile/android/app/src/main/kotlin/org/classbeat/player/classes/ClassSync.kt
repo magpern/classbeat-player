@@ -20,7 +20,9 @@ import org.classbeat.player.pairing.PairingRecord
  * The cursor moves only after a page's classes are stored, so a sync cut short repeats work and
  * never skips a class. A resync (the backend no longer has the cursor's history) walks the whole
  * list from 0 and only then removes what it did not see. The cursor is past a class whose file is
- * damaged, so each sync ends by asking for those again, by id (issue #1184).
+ * damaged, so each sync ends by asking for those again, by id (issue #1184). A class whose answer cannot
+ * be read holds up no other: the rest are brought up to date, and the cursor stays before its page, so
+ * the next sync asks for it again (issue #1197).
  */
 class ClassSync(
     private val transport: BackendTransport,
@@ -49,6 +51,18 @@ class ClassSync(
 
     /** The skipped ids this sync works on: loaded from the cache at its start, stored with each cursor. */
     private var skipped: MutableSet<String> = HashSet()
+
+    /** Where the page being applied was asked from: with this cursor stored, that page comes again. */
+    private var from = 0L
+
+    /** The cursor to keep, and what to end with, once a class's answer could not be read. */
+    private class Stuck(val cursor: Long, val why: Refusal)
+
+    /** The first such class of this sync; null for none. */
+    private var stuck: Stuck? = null
+
+    /** Whether a sync is running: from when it is asked for until it has answered. */
+    val busy: Boolean get() = waiting != null
 
     /** The pairing the running sync started with; null when none runs. */
     private var running: PairingRecord? = null
@@ -109,6 +123,7 @@ class ClassSync(
     private fun start(record: PairingRecord) {
         cache.bind(record.account())
         skipped = cache.skipped().toMutableSet()
+        stuck = null
         page(record, cache.cursor(), null)
     }
 
@@ -159,6 +174,7 @@ class ClassSync(
 
     /** [seen] is non-null during a resync: every class id the full walk has listed so far. */
     private fun page(record: PairingRecord, after: Long, seen: MutableSet<String>?) {
+        from = after
         transport.send(Calls.changes(record.origin, record.token, after)) { answer ->
             guarded(record) {
                 when (val r = ClassAnswers.parseChanges(answer, after)) {
@@ -196,7 +212,7 @@ class ClassSync(
         }
         when {
             page.more -> {
-                if (seen == null) cache.commit(record.account(), page.cursor, skipped)
+                if (seen == null) cache.commit(record.account(), reached(page), skipped)
                 page(record, page.cursor, seen)
             }
             seen != null -> {
@@ -204,11 +220,14 @@ class ClassSync(
                 // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
                 skipped.retainAll(seen)
                 held.keys.retainAll(seen)
-                settle(record, page.cursor, held)
+                settle(record, reached(page), held)
             }
-            else -> settle(record, page.cursor, held)
+            else -> settle(record, reached(page), held)
         }
     }
+
+    /** The cursor to store once [page] is applied: never past a class that is to be asked for again. */
+    private fun reached(page: ListResult.Page): Long = stuck?.cursor ?: page.cursor
 
     /** The last page is applied: its cursor is stored, then what is damaged in [held] is fetched again. */
     private fun settle(record: PairingRecord, cursor: Long, held: Map<String, String?>) {
@@ -221,12 +240,17 @@ class ClassSync(
      * the marker is stored: stopped anywhere, the class still counts as missing and is asked for again.
      */
     private fun mend(record: PairingRecord, cursor: Long, damaged: Iterator<String>) {
-        if (!damaged.hasNext()) return finish(Outcome.UP_TO_DATE)
+        if (!damaged.hasNext()) return stuck.let { if (it == null) finish(Outcome.UP_TO_DATE) else refuse(it.why) }
         val id = damaged.next()
         transport.send(Calls.classDocument(record.origin, record.token, id)) { answer ->
             guarded(record) {
                 val r = ClassAnswers.parseClass(answer, id)
                 if (r is FetchResult.Refused) return@guarded refuse(r.why)
+                // Nothing is stored: its damaged file is the mark, and the next sync asks for it again.
+                if (r is FetchResult.Unreadable) {
+                    stuck = stuck ?: Stuck(cursor, r.why)
+                    return@guarded mend(record, cursor, damaged)
+                }
                 if (r == FetchResult.Unusable) skipped.add(id) else skipped.remove(id)
                 cache.commit(record.account(), cursor, skipped)
                 if (r is FetchResult.Class) cache.put(record.account(), id, r.hash, r.text) else cache.remove(record.account(), id)
@@ -253,6 +277,12 @@ class ClassSync(
                     // id is noted, and stored with the page's cursor.
                     FetchResult.Unusable -> {
                         skipped.add(id)
+                        next()
+                    }
+                    // Noted as missing too, but the cursor stays before this page: it is asked for again.
+                    is FetchResult.Unreadable -> {
+                        skipped.add(id)
+                        stuck = stuck ?: Stuck(from, r.why)
                         next()
                     }
                     is FetchResult.Refused -> refuse(r.why)

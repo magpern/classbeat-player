@@ -115,8 +115,8 @@ class AccountIdTest {
     fun `a phone paired by an earlier version serves nothing until it knows its account, then fetches again`() {
         oldCache()
         launch(flush = false)
-        // Before any answer: the ordinary first-sync state.
-        nothing(list(), "syncing")
+        // Before any answer: the ordinary state while no sync runs.
+        nothing(list(), "waiting")
         assertEquals(listOf("Alpha"), titles(sync()))
         assertEquals("synced", list()["status"])
         assertEquals(Accounts.A, storedId())
@@ -135,7 +135,7 @@ class AccountIdTest {
         online = false
         repeat(2) {
             launch()
-            nothing(list(), "syncing")
+            nothing(list(), "waiting")
             nothing(sync(), "offline")
             nothing(sync(), "offline")
             assertTrue("only the device is asked for", classCalls().isEmpty())
@@ -155,7 +155,7 @@ class AccountIdTest {
             launch()
             repeat(2) {
                 backend.sent.clear()
-                nothing(sync(), "syncing")
+                nothing(sync(), "waiting")
                 assertEquals("$id", listOf("GET /api/player/device"), backend.paths)
             }
             assertNull("$id", storedId())
@@ -188,7 +188,7 @@ class AccountIdTest {
         launch(flush = false)
         assertEquals(listOf("Alpha"), titles(list()))
         // A sync of the first id is running when the answer comes: it writes nothing more.
-        nothing(sync(), "syncing")
+        nothing(sync(), "waiting")
         assertEquals(Accounts.B, storedId())
         assertFalse(File(tmp.root, "classes/${id(1)}.json").exists())
         backend.sent.clear()
@@ -211,7 +211,7 @@ class AccountIdTest {
             delete = File::delete
             online = false
             launch()
-            nothing(list(), "syncing")
+            nothing(list(), "waiting")
             online = true
         }
     }
@@ -250,7 +250,7 @@ class AccountIdTest {
             delete = File::delete
             online = false
             launch()
-            nothing(list(), "syncing")
+            nothing(list(), "waiting")
             online = true
             assertEquals(listOf("Alpha"), titles(sync()))
             assertTrue(classCalls().first().path.contains("after=0"))
@@ -268,7 +268,7 @@ class AccountIdTest {
         assertEquals("the pairing is not lost", oldRecord, store.text)
         online = false
         launch()
-        nothing(list(), "syncing")
+        nothing(list(), "waiting")
         online = true
         store.saves = true
         assertEquals(listOf("Alpha"), titles(sync()))

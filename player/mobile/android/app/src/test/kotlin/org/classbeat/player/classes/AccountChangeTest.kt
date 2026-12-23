@@ -165,7 +165,7 @@ class AccountChangeTest {
     fun `paired again with another account, nothing of the first is served, offline or online`() {
         expiredA()
         pairAs(B)
-        assertEquals("the last sync's word was A's", "syncing", list()["status"])
+        assertEquals("the last sync's word was A's", "waiting", list()["status"])
         onlyB()
     }
 
@@ -220,7 +220,7 @@ class AccountChangeTest {
             expiredA()
             pairAs(Who(email, Accounts.B))
             assertEquals("the email is for display only", email, (pairing.view() as PairingView.Paired).email)
-            assertEquals("syncing", list()["status"])
+            assertEquals("waiting", list()["status"])
             onlyB()
         }
     }

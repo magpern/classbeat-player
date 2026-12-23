@@ -53,6 +53,9 @@ class MemoryCache : ClassCache {
 
     /** The ids whose file is damaged. */
     val damaged = mutableSetOf<String>()
+
+    /** The ids of [docs] whose file cannot be read now. */
+    val unread = mutableSetOf<String>()
     var position = 0L
     var fails = false
 
@@ -75,9 +78,14 @@ class MemoryCache : ClassCache {
 
     override fun cursor() = position
 
-    override fun held(): Map<String, String?> = docs.mapValues { it.value.first } + damaged.associateWith { null }
+    override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
+        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else ClassCache.Saved.Whole(doc.second)) }
+        damaged.forEach { visit(it, ClassCache.Saved.Damaged) }
+    }
 
-    override fun document(id: String) = docs[id]?.second
+    override fun held(): Map<String, String?> = docs.filterKeys { it !in unread }.mapValues { it.value.first } + damaged.associateWith { null }
+
+    override fun document(id: String) = docs[id]?.second?.takeIf { id !in unread }
 
     override fun put(account: String, id: String, hash: String, text: String) {
         mine(account)

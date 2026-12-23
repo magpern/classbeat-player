@@ -104,7 +104,7 @@ class PairedAgainInFlightTest {
 
         assertFalse("$label: $statuses", "expired" in statuses)
         assertFalse(label, id(1) in cache.held().keys)
-        assertEquals(label, if (newSync) "synced" else "syncing", statuses.last())
+        assertEquals(label, if (newSync) "synced" else "waiting", statuses.last())
         if (newSync) assertEquals(label, setOf(id(3)), cache.held().keys)
         assertTrue(label, cache.held().keys.none { it == id(1) })
     }

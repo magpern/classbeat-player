@@ -24,13 +24,17 @@ class InstructorIntents(
     private val cache: ClassCache,
     private val sync: ClassSync,
 ) {
-    /** The last sync's outcome in the class list's words (docs/design/class-list.md, "Status"). */
-    private var status = "syncing"
+    /**
+     * The last sync's outcome in the class list's words, "waiting" until one has settled anything
+     * (docs/design/class-list.md, "Classes that could not be read, on the phones"). While one runs the
+     * word is "syncing", whatever this is ([shownStatus]).
+     */
+    private var status = "waiting"
 
     /**
      * The pairing [status] came from, by [PairingService.holding]'s number, which holds nothing of the
      * pairing; null for none. The word belongs to that pairing: a new pairing, of the same account too,
-     * starts at "syncing" with the cache kept, so "expired" of the pairing before never shows for a
+     * starts at "waiting" with the cache kept, so "expired" of the pairing before never shows for a
      * valid one (issue #1138), and with no pairing held there is no word at all ([shownStatus]).
      */
     private var statusOf: Int? = null
@@ -46,51 +50,58 @@ class InstructorIntents(
      * does not know its account yet: nothing is served, and the cache is not touched.
      */
     private fun open(): Boolean {
-        if (pairing.holding() != statusOf) say("syncing")
+        if (pairing.holding() != statusOf) say("waiting")
         val account = pairing.holder()?.accountId ?: return false
-        if (cache.bind(account)) say("syncing")
+        if (cache.bind(account)) say("waiting")
         return true
     }
 
     /**
-     * `{classes: [{id, title, minutes, songs, notUpdated?}], status, incomplete?}`: every cached class
-     * with the list's shape. The two optional keys are present only as true (a missing key means false,
-     * for the parser iOS shares) and carry no id, title or count: `notUpdated` on a row whose newer
-     * version was rejected (an older copy is shown), `incomplete` when a rejected class, or one whose saved
-     * file is damaged, has no row (docs/design/class-list.md, "A list that is incomplete").
+     * `{classes: [{id, title, minutes, songs, notUpdated?, needsNewer?}], status, incomplete?}`. The
+     * optional keys are present only as true (a missing key means false, for the parser iOS shares) and
+     * carry no id, title or count: `notUpdated` on a row whose newer version was rejected (an older copy is
+     * shown), `needsNewer` on one of a format this app does not know, `incomplete` when a class has no row
+     * (docs/design/class-list.md, "A list that is incomplete").
+     *
+     * Every class file and every marker is either a row or the reason for `incomplete`, whatever it is that
+     * kept it from being a row (issue #1197): no reason is named here, so none can be forgotten. Only when
+     * there are files and none of them could be read is the whole list "unavailable" (issue #1179).
      */
     fun listClasses(reply: Reply) {
-        val rows: List<ClassRows.Row>
+        val rows = ArrayList<ClassRows.Row>()
+        val files = HashSet<String>()
+        var unread = 0
         val skipped: Set<String>
-        val damaged: Set<String>
         try {
             val mine = open()
-            val held = if (mine) cache.held() else emptyMap()
-            damaged = held.filterValues { it == null }.keys
-            rows = held.keys.mapNotNull { id -> cache.document(id)?.let { ClassRows.row(id, Json.tryParse(it).getOrNull()) } }
+            if (mine) {
+                cache.eachSaved { id, saved ->
+                    files += id
+                    if (saved is ClassCache.Saved.Unread) unread++
+                    if (saved is ClassCache.Saved.Whole) ClassRows.row(id, Json.tryParse(saved.text).getOrNull())?.let(rows::add)
+                }
+            }
             skipped = if (mine) cache.skipped() else emptySet()
         } catch (e: Exception) {
-            return answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
+            return unavailable(reply)
         }
-        val status = shownStatus()
-        // No cue beside the "could not be read" plate. Unpaired, there is no marker to show one for.
-        val cues = status != "unavailable"
+        if (files.isNotEmpty() && unread == files.size) return unavailable(reply)
         val list = ClassRows.sorted(rows).map {
             val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
-            if (cues && it.id in skipped) row + ("notUpdated" to true) else row
+            row + listOf("notUpdated" to (it.id in skipped), "needsNewer" to it.newer).filter { (_, on) -> on }
         }
         val shown = rows.map { it.id }.toSet()
-        val reading = mapOf("classes" to list, "status" to status)
-        val incomplete = cues && (skipped + damaged).any { it !in shown }
-        answer(reply, if (incomplete) reading + ("incomplete" to true) else reading)
+        val reading = mapOf("classes" to list, "status" to shownStatus())
+        answer(reply, if ((files + skipped).any { it !in shown }) reading + ("incomplete" to true) else reading)
     }
+
+    /** What this read found, never kept: the next one that works shows the list again. */
+    private fun unavailable(reply: Reply) = answer(reply, mapOf("classes" to emptyList<Any>(), "status" to "unavailable"))
 
     /** Syncs now, then answers as [listClasses]. A running sync of the same pairing is joined, not doubled. */
     fun syncNow(reply: Reply) {
         sync.run { outcome ->
-            // A sync let go for a newer pairing says nothing about the pairing held: the list shows
-            // that pairing's own state, "syncing" until its own sync settles (issue #1138).
-            say(if (outcome == ClassSync.Outcome.SUPERSEDED) "syncing" else word(outcome))
+            say(word(outcome))
             listClasses(reply)
         }
     }
@@ -110,7 +121,7 @@ class InstructorIntents(
     /** Unpairs this phone: the token and the cache go, and instructor mode closes (the edge's forgotten). */
     fun unpair() {
         pairing.unpair()
-        say("syncing")
+        say("waiting")
     }
 
     /**
@@ -126,7 +137,11 @@ class InstructorIntents(
         // Whatever the last sync said, it said it of a pairing that is gone.
         if (pairing.holding() == null) return "unpaired"
         val view = pairing.view()
-        return if (view is PairingView.Paired && view.expired) "expired" else status
+        return when {
+            view is PairingView.Paired && view.expired -> "expired"
+            sync.busy -> "syncing"
+            else -> status
+        }
     }
 
     private fun answer(reply: Reply, data: Map<String, Any?>) {
@@ -136,11 +151,11 @@ class InstructorIntents(
     private fun word(outcome: ClassSync.Outcome): String = when (outcome) {
         ClassSync.Outcome.UP_TO_DATE -> "synced"
         ClassSync.Outcome.OFFLINE -> "offline"
-        ClassSync.Outcome.RETRY, ClassSync.Outcome.UNEXPECTED -> "waiting"
         ClassSync.Outcome.EXPIRED, ClassSync.Outcome.NOT_PAIRED -> "expired"
         ClassSync.Outcome.GONE -> "unpaired"
-        ClassSync.Outcome.STORAGE -> "unavailable"
-        // Whose classes they are is asked again at the next sync; until then the list is as before a first sync.
-        ClassSync.Outcome.SUPERSEDED, ClassSync.Outcome.ACCOUNT_UNKNOWN -> "syncing"
+        ClassSync.Outcome.RETRY, ClassSync.Outcome.UNEXPECTED, ClassSync.Outcome.STORAGE -> "waiting"
+        // Nothing settled: whose classes they are was not said, or the sync was of a pairing no longer held
+        // (issue #1138), which says nothing of the one that is.
+        ClassSync.Outcome.SUPERSEDED, ClassSync.Outcome.ACCOUNT_UNKNOWN -> "waiting"
     }
 }
