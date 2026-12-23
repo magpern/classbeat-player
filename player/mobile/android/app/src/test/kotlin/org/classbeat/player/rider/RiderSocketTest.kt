@@ -5,7 +5,9 @@ import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import org.classbeat.player.fake.LoopbackAddresses
 import org.classbeat.player.fake.LoopbackHttps
+import org.classbeat.player.fake.Lookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -199,6 +201,145 @@ class RiderSocketTest(private val asAndroid: Boolean) {
             }
         } finally {
             silent.countDown()
+        }
+    }
+
+    /** The close a client answers with, after whatever it sent before. */
+    private fun closeOf(input: InputStream): String {
+        while (true) frame(input).let { (first, payload) -> if (first == 0x88) return payload }
+    }
+
+    private fun pings(count: Int) = ByteArray(count * 3) { byteArrayOf(0x89.toByte(), 1, 0x7a)[it % 3] }
+
+    @Test
+    fun `a close behind more pings than the queue holds is answered, and ends the writing thread`() {
+        val got = LinkedBlockingQueue<String>()
+        val rounds = 60
+        LoopbackHttps(talk = { input, output ->
+            accept(input, output, pings(200) + closing(4403))
+            got.put(closeOf(input))
+        }).use { server ->
+            repeat(rounds) {
+                socket(server).start(events)
+                assertEquals(listOf("up", "over 4403"), List(2) { next() })
+                assertEquals("round $it", "\u0011\u0033", got.poll(20, TimeUnit.SECONDS))
+            }
+            // The server's side is still up: only the client's own end can have ended its threads.
+            assertNoThreadLeft()
+        }
+    }
+
+    /** Where the writing thread is; it is waited for, since it may only be starting. */
+    private fun writer(): Array<StackTraceElement> {
+        repeat(2000) {
+            Thread.sleep(10)
+            val all = Thread.getAllStackTraces().filterKeys { it.name == "classbeat-live" }.values
+            all.singleOrNull { s -> s.any { it.className == RiderSocket::class.java.name && it.methodName == "write" } }?.let { return it }
+        }
+        throw AssertionError("no writing thread")
+    }
+
+    /** Fills the connection until the writing thread is held by the write itself, then its queue. */
+    private fun fill(socket: RiderSocket) {
+        val big = "x".repeat(60_000)
+        // In a write, and not waiting for something to send, for 20 looks on end.
+        fun held() = (1..20).all { writer().none { it.methodName == "take" } }
+        var sent = 0
+        while (!held()) {
+            socket.transmit(big)
+            assertTrue("the server reads nothing", ++sent < 1000)
+        }
+        repeat(8) { socket.transmit("x") }
+    }
+
+    @Test
+    fun `a server that stops reading holds no thread, whether it closes or the rider leaves`() {
+        for (leaves in listOf(false, true)) {
+            val full = CountDownLatch(1)
+            val done = CountDownLatch(1)
+            try {
+                LoopbackHttps(talk = { input, output ->
+                    accept(input, output)
+                    full.await()
+                    if (!leaves) output.write(pings(200) + closing(4403))
+                    output.flush()
+                    done.await()
+                }).use { server ->
+                    val socket = socket(server)
+                    socket.start(events)
+                    assertEquals("up", next())
+                    fill(socket)
+                    full.countDown()
+                    if (leaves) socket.stop() else assertEquals("over 4403", next())
+                    assertNoThreadLeftWhilePosting()
+                    assertEquals(emptyList<String>(), said.toList())
+                }
+            } finally {
+                full.countDown()
+                done.countDown()
+            }
+        }
+    }
+
+    /** One whose host has the addresses of [lookup]; the opening has [withinMs] for all of them. */
+    private fun withAddresses(server: LoopbackHttps, withinMs: Int, origin: String, lookup: Lookup) =
+        RiderSocket(origin, { posted += it }, if (asAndroid) server.trustingAsAndroid else server.trusting, withinMs, lookup)
+
+    @Test
+    fun `each address of the host is tried in turn, past one that refuses and ones that never answer`() {
+        LoopbackHttps(talk = { input, output -> accept(input, output); untilEnd(input) }).use { server ->
+            LoopbackAddresses(server).use { at ->
+                val socket = withAddresses(server, 9_000, server.origin) { arrayOf(at.refuses, at.unreachable, at.silent, at.here) }
+                socket.start(events)
+                assertEquals("up", next())
+                assertEquals(1, server.connections.get())
+                socket.stop()
+                assertNoThreadLeftWhilePosting()
+            }
+        }
+    }
+
+    @Test
+    fun `the opening has one limit for all addresses, and leaving ends it at any of them`() {
+        LoopbackHttps(talk = { input, _ -> untilEnd(input) }).use { server ->
+            LoopbackAddresses(server).use { at ->
+                val silent = listOf(at.unreachable, at.silent)
+                // Eight that would take 8 s one after the other; and one that is reached, and then never answers the request.
+                for (all in listOf(List(4) { silent }.flatten(), listOf(at.here))) {
+                    val before = System.nanoTime()
+                    withAddresses(server, 1_000, server.origin) { all.toTypedArray() }.start(events)
+                    assertEquals("over 0", next())
+                    val took = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - before)
+                    assertTrue("took $took ms", took in 900..5_000)
+                    assertNoThreadLeft()
+                }
+                // The limit of the app's own form is far off: only the stop can end these.
+                for (first in silent) {
+                    val socket = withAddresses(server, 60_000, server.origin) { arrayOf(first, at.here) }
+                    socket.start(events)
+                    Thread.sleep(200)
+                    socket.stop()
+                    assertNoThreadLeftWhilePosting()
+                }
+                assertEquals("no address is tried after the stop", 1, server.connections.get())
+                assertEquals(emptyList<String>(), said.toList())
+            }
+        }
+    }
+
+    @Test
+    fun `the certificate and the name are checked at every address`() {
+        val got = LinkedBlockingQueue<Any>()
+        LoopbackHttps(talk = { input, _ -> got.put(head(input)) }).use { server ->
+            LoopbackAddresses(server).use { at ->
+                val name = server.origin.replace("127.0.0.1", "localhost")
+                withAddresses(server, 10_000, name) { arrayOf(at.refuses, at.here, at.here) }.start(events)
+                assertEquals("over 0", next())
+                RiderSocket(server.origin, { posted += it }, null, 10_000) { arrayOf(at.refuses, at.here, at.here) }.start(events)
+                assertEquals("over 0", next())
+                assertEquals(4, server.connections.get())
+                assertTrue(got.isEmpty())
+            }
         }
     }
 

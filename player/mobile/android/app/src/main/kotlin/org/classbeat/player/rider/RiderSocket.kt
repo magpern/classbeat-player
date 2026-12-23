@@ -1,9 +1,11 @@
 package org.classbeat.player.rider
 
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
 import java.util.concurrent.SynchronousQueue
@@ -23,13 +25,18 @@ import org.classbeat.player.backend.TransportContract
  * system's certificate checks and switches its host name check on; [RiderHandshake] and [RiderFrames]
  * say what may go out and come in. It never throws and never logs. [start], [transmit] and [stop] are
  * called on the main thread and never wait: the connection has a thread that reads and one that
- * writes, and both end with it. Every event goes through [post] (the main thread).
+ * writes, and both end with it, because each way it can end comes to [cut]. Every event goes through
+ * [post] (the main thread).
  */
 class RiderSocket internal constructor(
     private val buildOrigin: String,
     private val post: (Runnable) -> Unit,
     /** Null in the app: the system's trust store. Only the loopback tests pass their own. */
     private val tls: SSLSocketFactory?,
+    /** The time the whole opening has, up to the server's answer. */
+    private val openWithinMs: Int = TransportContract.TIMEOUT_MS,
+    /** The host's addresses, in the system's order. */
+    private val lookup: (String) -> Array<InetAddress> = InetAddress::getAllByName,
 ) : RiderPipe {
     constructor(buildOrigin: String, post: (Runnable) -> Unit) : this(buildOrigin, post, null)
 
@@ -37,11 +44,17 @@ class RiderSocket internal constructor(
     private var events: RiderPipe.Events? = null
     private var started = false
 
-    /** The connection under TLS: closing it ends whatever waits on it, at once. */
-    private val line = Socket()
+    /** The connection under TLS, a new one for each address: closing it ends whatever waits on it, at once. */
+    @Volatile private var line: Socket? = null
 
-    /** The frames to send. Few by nature; a peer that takes none is cut off, not waited for. */
-    private val outbox = ArrayBlockingQueue<Outgoing>(OUTBOX)
+    /** Set by [cut], under this object's lock with [line]: no address is tried after it. */
+    private var gone = false
+
+    /**
+     * The frames to send. Few by nature: [offer] takes at most [OUTBOX], and a peer that takes none is
+     * cut off, not waited for. A close and [LAST] always go in, so the writer always comes to its end.
+     */
+    private val outbox = LinkedBlockingQueue<Outgoing>()
 
     /** Handed back when the main thread has taken an event: one is read only after the last. */
     private val taken = Semaphore(0)
@@ -67,17 +80,27 @@ class RiderSocket internal constructor(
     /** The close goes out if it can; soon after, the connection is gone whatever the other side does. */
     override fun stop() {
         events = null
-        if (open) send(closing(RiderFrames.NORMAL))
+        if (open) outbox.add(closing(RiderFrames.NORMAL))
         timer.schedule(::cut, if (open) CLOSE_WITHIN_MS else 0, TimeUnit.MILLISECONDS)
     }
 
     private fun send(frame: Outgoing) {
-        if (!outbox.offer(frame)) timer.execute(::cut)
+        if (!offer(frame)) timer.execute(::cut)
     }
 
-    /** Ends the connection now. [line] first: closing TLS may wait for a write, and that ends with it. */
+    /** Queues it if there is room: false when not. */
+    private fun offer(frame: Outgoing) = outbox.size < OUTBOX && outbox.add(frame)
+
+    /** Ends the connection now, and with it both threads, whatever they were doing. */
     private fun cut() {
-        for (socket in listOf(line, secured)) {
+        synchronized(this) { gone = true }
+        // [line] first: closing TLS may wait for a write, and that ends with it.
+        shut(line, secured)
+        outbox.add(LAST)
+    }
+
+    private fun shut(vararg which: Socket?) {
+        for (socket in which) {
             try {
                 socket?.close()
             } catch (e: Exception) {
@@ -87,39 +110,62 @@ class RiderSocket internal constructor(
     }
 
     private fun run(opening: RiderHandshake) {
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(openWithinMs.toLong())
+        val limit = timer.schedule(::cut, openWithinMs.toLong(), TimeUnit.MILLISECONDS)
         val code = try {
-            talk(connect(opening), opening)
+            connect(opening, until)?.let { talk(it, opening, limit) } ?: 0
         } catch (e: Exception) {
             0
         }
+        limit.cancel(false)
         // The server closed: its code goes back to it if it can, as the protocol asks.
         if (code != 0) {
-            outbox.offer(closing(if (code == RiderFrames.NO_CODE) RiderFrames.NORMAL else code))
+            outbox.add(closing(if (code == RiderFrames.NO_CODE) RiderFrames.NORMAL else code))
             timer.schedule(::cut, CLOSE_WITHIN_MS, TimeUnit.MILLISECONDS)
         } else {
             cut()
         }
-        // Lets the writer go when nothing is queued; else its next write fails, or was the close.
-        outbox.offer(LAST)
         tell { it.over(code) }
     }
 
+    /**
+     * The first of the host's addresses that answers, as the join does it. Each gets an equal share of
+     * the time still left, so that a silent one leaves some for the next. Null when none does.
+     */
+    private fun connect(opening: RiderHandshake, until: Long): SSLSocket? {
+        val addresses = lookup(opening.host)
+        for ((i, address) in addresses.withIndex()) {
+            val attempt = Socket()
+            synchronized(this) {
+                if (gone) return null
+                line = attempt
+            }
+            val late = timer.schedule(Runnable { shut(attempt) }, (until - System.nanoTime()) / (addresses.size - i), TimeUnit.NANOSECONDS)
+            try {
+                return secure(attempt, InetSocketAddress(address, opening.port), opening)
+            } catch (e: Exception) {
+                shut(attempt, secured)
+            } finally {
+                late.cancel(false)
+            }
+        }
+        return null
+    }
+
     /** TLS with the system's certificate checks, and the host name check a plain TLS socket leaves out. */
-    private fun connect(opening: RiderHandshake): SSLSocket {
-        line.soTimeout = TransportContract.TIMEOUT_MS
-        line.tcpNoDelay = true
-        line.connect(InetSocketAddress(opening.host, opening.port), TransportContract.TIMEOUT_MS)
+    private fun secure(attempt: Socket, address: InetSocketAddress, opening: RiderHandshake): SSLSocket {
+        attempt.tcpNoDelay = true
+        attempt.connect(address)
         val factory = tls ?: SSLSocketFactory.getDefault() as SSLSocketFactory
-        val socket = factory.createSocket(line, opening.host, opening.port, true) as SSLSocket
+        val socket = factory.createSocket(attempt, opening.host, opening.port, true) as SSLSocket
         secured = socket
-        socket.soTimeout = TransportContract.TIMEOUT_MS
         socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
         socket.startHandshake()
         return socket
     }
 
     /** The whole conversation: the code the server closed it with, or 0 for none. */
-    private fun talk(socket: SSLSocket, opening: RiderHandshake): Int {
+    private fun talk(socket: SSLSocket, opening: RiderHandshake, limit: ScheduledFuture<*>): Int {
         val input = socket.inputStream
         val output = socket.outputStream
         output.write(opening.request())
@@ -131,9 +177,8 @@ class RiderSocket internal constructor(
             count = input.read(chunk)
             used = if (count < 0) -1 else opening.answer(chunk, count)
         } while (used == 0)
-        if (used < 0) return 0
         // From here a class may be quiet for long: LiveLink gives up on a connection that should not be.
-        socket.soTimeout = 0
+        if (used < 0 || !limit.cancel(false)) return 0
         open = true
         worker.execute { write(socket) }
         tell { it.up() }
@@ -154,7 +199,7 @@ class RiderSocket internal constructor(
                         taken.acquire()
                     }
                     // A pong too many is dropped: an answer to a later ping will do.
-                    is Inbound.Ping -> outbox.offer(Outgoing(RiderFrames.PONG, what.payload))
+                    is Inbound.Ping -> offer(Outgoing(RiderFrames.PONG, what.payload))
                     is Inbound.Close -> return what.code
                     Inbound.Broken -> return 0
                 }
@@ -209,6 +254,7 @@ class RiderSocket internal constructor(
         val timer = ScheduledThreadPoolExecutor(1, daemon).apply {
             setKeepAliveTime(IDLE_S, TimeUnit.SECONDS)
             allowCoreThreadTimeOut(true)
+            removeOnCancelPolicy = true
         }
     }
 }

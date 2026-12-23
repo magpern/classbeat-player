@@ -10,8 +10,9 @@ package org.classbeat.player.backend
  * never logs: every failure is [HttpAnswer.Unreachable]. It answers on the main thread, later,
  * never from inside [BackendTransport.send].
  *
- * The real one is [HttpsBackendTransport] (BackendTransport.kt, #649), the only Kotlin file the network
- * guard lets reach the network; a build with no HTTPS origin wires [OfflineTransport].
+ * The real one is [HttpsBackendTransport] (BackendTransport.kt, #649), one of the two Kotlin files the
+ * network guard lets reach the network (the other is the rider's live link, RiderSocket.kt, #1171); a
+ * build with no HTTPS origin wires [OfflineTransport].
  */
 interface BackendTransport {
     fun send(request: BackendRequest, answer: (HttpAnswer) -> Unit)

@@ -139,7 +139,7 @@ class LiveLink(
 
     companion object {
         /**
-         * While the instructor is in, a state comes at least every 2 s (ADR 0007, section 7): a link
+         * While the instructor is in, a state comes at least every 2 s (ADR 0007, section 8): a link
          * that brings nothing for this long is lost, though nothing said so. The web page's rule.
          */
         const val QUIET_MS = 10_000
