@@ -96,6 +96,8 @@ export interface RiderOptions {
   readonly font?: () => Promise<FontAnswer>;
   /** Rules added to the end of the page's stylesheets (companion-fake.ts, OpenOptions.css). */
   readonly css?: string;
+  /** A phone's view of the page: only there does Chrome change its text size (test/lib/text-size.ts). */
+  readonly mobile?: boolean;
 }
 
 // Runs in the page before its own script; the init script is not subject to the page's CSP.
@@ -161,7 +163,7 @@ function serveFile(path: string): { status: number; body: Buffer | string; conte
 }
 
 export async function openRider(browser: Browser, o: RiderOptions): Promise<RiderFake> {
-  const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, hasTouch: false, ...(o.userAgent && { userAgent: o.userAgent }) });
+  const context = await browser.newContext({ viewport: { width: o.width, height: o.height }, deviceScaleFactor: 1, hasTouch: false, isMobile: o.mobile ?? false, ...(o.userAgent && { userAgent: o.userAgent }) });
   await context.addInitScript("globalThis.__name = (f) => f;");
   await context.addInitScript(watchFonts);
   await context.addInitScript(instrument, { stored: o.stored ?? null, remembered: o.remembered ?? null, noStorage: o.noStorage ?? false, wake: o.wake ?? "granted", tokenKey: TOKEN_KEY, numbersKey: NUMBERS_KEY });

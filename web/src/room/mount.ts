@@ -13,6 +13,7 @@ import { createGel } from "./render-gel.ts";
 import { clampTitle, fitTitle, renderIntro } from "./render-intro.ts";
 import { allowTwoLines, renderClock, renderCue, renderMetrics, renderNext, renderRail } from "./render-parts.ts";
 import { renderScore } from "./render-score.ts";
+import { fitAgainOnTextSize } from "./text-refit.ts";
 import { LANDSCAPE_SCALE, layoutOf } from "./score-scale.ts";
 import type { ScoreScale } from "./score-scale.ts";
 
@@ -90,6 +91,8 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
   };
   const resize = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
   resize?.observe(root);
+  // A change of the text size alone resizes nothing (text-refit.ts).
+  const offTextSize = fitAgainOnTextSize(root, fit);
   // Measure again once the real fonts are in: fonts load when text first needs them, so `ready` alone
   // can resolve before they are requested, and a measurement taken with the fallback face is wrong.
   const fonts = document.fonts;
@@ -201,6 +204,7 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
     destroy() {
       if (timer !== undefined) clock.cancel(timer);
       resize?.disconnect();
+      offTextSize();
       fonts?.removeEventListener("loadingdone", fit);
       root.remove();
     },
