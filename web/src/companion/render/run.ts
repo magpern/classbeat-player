@@ -4,6 +4,8 @@
 // only ever set with textContent.
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
+import { fitAgainOnTextSize } from "../../room/text-refit.ts";
+import type { TextSizeRefit } from "../../room/text-refit.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
@@ -62,13 +64,19 @@ type Part = "top" | "gel" | "clock" | "cue" | "coming" | "keys";
 export class RunScreen {
   readonly root = el("main", { class: "run" });
   private readonly shown = new Map<Part, { key: string; node: HTMLElement }>();
-  /** Ends the fitting on fonts: for the page, when it replaces this view. */
+  /** Ends the fitting on fonts and on the text size: for the page, when it replaces this view. */
   readonly release: () => void;
   private readonly handlers: KeyHandlers;
+  private readonly textSize: TextSizeRefit;
 
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
-    this.release = fitAgainOnFonts(this.root, () => this.fit());
+    const offFonts = fitAgainOnFonts(this.root, () => this.fit());
+    this.textSize = fitAgainOnTextSize(this.root, () => this.fit());
+    this.release = () => {
+      offFonts();
+      this.textSize.release();
+    };
   }
 
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): boolean {
@@ -107,8 +115,9 @@ export class RunScreen {
     if (layout) this.fit();
   }
 
-  /** The fitting steps (companion.md, "Fitting text"), again after a change of size or of font. */
+  /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
   fit(): void {
+    this.textSize.fitted();
     fitCue(this.root);
   }
 }

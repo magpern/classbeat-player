@@ -7,6 +7,7 @@ import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
+import type { TextSizeRefit } from "../../room/text-refit.ts";
 import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
@@ -91,6 +92,7 @@ export class RiderRun {
   private readonly myNumbers: () => void;
   private readonly sensors: (() => void) | null;
   private readonly leave: (() => void) | null;
+  private readonly textSize: TextSizeRefit;
   /** What the top line shows but its time. */
   private topWords = "";
 
@@ -103,10 +105,10 @@ export class RiderRun {
     this.sensors = sensors;
     this.leave = leave;
     const offFonts = fitAgainOnFonts(this.root, () => this.fit());
-    const offTextSize = fitAgainOnTextSize(this.root, () => this.fit());
+    this.textSize = fitAgainOnTextSize(this.root, () => this.fit());
     this.release = () => {
       offFonts();
-      offTextSize();
+      this.textSize.release();
     };
   }
 
@@ -178,6 +180,7 @@ export class RiderRun {
    * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts).
    */
   fit(): void {
+    this.textSize.fitted();
     const coming = this.shown.get("coming")?.node;
     if (!coming) return;
     coming.classList.remove(...FITS.flat());
