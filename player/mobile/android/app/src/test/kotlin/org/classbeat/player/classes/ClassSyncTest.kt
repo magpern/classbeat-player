@@ -317,6 +317,70 @@ class ClassSyncTest {
         assertEquals(6L, cache.position)
     }
 
+    private val gone = HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null)
+
+    @Test
+    fun `a full sync that starts after a class was not answered keeps no cursor from before it`() {
+        val answered = mapOf(id(1) to classAnswer(id(1), a), id(2) to classAnswer(id(2), b))
+        val before = page(60, true, change(id(1), 55, a))
+        // The new history may have fewer places than the old one, or more.
+        for (last in listOf(6L, 90L)) for ((answer, outcome) in never) {
+            cache.clear()
+            cache.bind(Accounts.A)
+            cache.position = 50
+            val pages = mapOf(50L to before, 60L to gone, 0L to page(3, true, change(id(2), 2, b)), 3L to page(last, false, change(id(1), last, a)))
+            // Not answered before the full sync, answered in it.
+            serve(pages, answered)
+            backend.route = backend.route.let { route -> { r -> if (r.path.endsWith(id(1)) && fetched().count { it == 1 } < 2) answer else route(r) } }
+            backend.sent.clear()
+            assertEquals(Outcome.UP_TO_DATE, run())
+            assertEquals(last, cache.position)
+            assertEquals(setOf(id(1), id(2)), cache.docs.keys)
+            assertEquals(emptySet<String>(), cache.skipped())
+            // Nor answered in the full sync: before the page of the full sync that lists it, and still marked.
+            cache.clear()
+            cache.bind(Accounts.A)
+            cache.position = 50
+            serve(pages, answered + mapOf(id(1) to answer))
+            assertEquals(outcome, run())
+            assertEquals(3L, cache.position)
+            assertEquals(skipped(id(1)), cache.skipped())
+            assertEquals(setOf(id(2)), cache.docs.keys)
+        }
+    }
+
+    @Test
+    fun `a full sync cut short after a class was not answered leaves the cursor before that class`() {
+        cache.position = 50
+        serve(mapOf(50L to page(60, true, change(id(1), 55, a)), 60L to gone, 0L to HttpAnswer.Unreachable), mapOf(id(1) to FakeBackend.status(500)))
+        assertEquals(Outcome.OFFLINE, run())
+        assertEquals(50L, cache.position)
+        assertEquals(skipped(id(1)), cache.skipped())
+    }
+
+    @Test
+    fun `a class the full sync did not list goes also when its file cannot be read, or the cursor stays until it can go`() {
+        for (n in 1..3) cache.put(Accounts.A, id(n), FakeClasses.hash(a), CanonicalJson.write(a))
+        cache.unread += listOf(id(1), id(2))
+        cache.position = 50
+        val pages = mapOf(50L to gone, 0L to page(3, true, change(id(3), 2, a)), 3L to HttpAnswer.Unreachable)
+        // Cut short, it removes nothing.
+        serve(pages)
+        assertEquals(Outcome.OFFLINE, run())
+        assertEquals(setOf(id(1), id(2), id(3)), cache.ids())
+        // One is listed and is fetched; the other's file cannot go now.
+        cache.keeps = id(1)
+        serve(pages + (3L to page(6, false, change(id(2), 5, b))), mapOf(id(2) to classAnswer(id(2), b)))
+        assertEquals(Outcome.STORAGE, run())
+        assertEquals("never past it", 50L, cache.position)
+        // Readable again and still not listed: it goes with the next full sync, which the kept cursor asks for.
+        cache.keeps = null
+        cache.unread.clear()
+        assertEquals(Outcome.UP_TO_DATE, run())
+        assertEquals(setOf(id(2), id(3)), cache.ids())
+        assertEquals(6L, cache.position)
+    }
+
     @Test
     fun `an answer about the token, the rate or the connection stops at that class`() {
         for (answer in listOf(HttpAnswer.Unreachable, FakeBackend.status(429), FakeBackend.status(403), FakeBackend.error(401, "token_expired"))) {

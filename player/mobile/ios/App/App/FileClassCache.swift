@@ -125,16 +125,28 @@ final class FileClassCache: ClassCache {
     }
 
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
-        guard exists(documents) else { return }
-        for name in try files.contentsOfDirectory(atPath: documents.path) {
+        for name in try names() {
             if stop() { throw ClassCacheError.stopped }
-            let id = String(name.dropLast(Self.suffix.count))
-            guard name.hasSuffix(Self.suffix), Calls.isClassId(id) else {
+            guard let id = Self.id(name) else {
                 try? files.removeItem(at: documents.appendingPathComponent(name))
                 continue
             }
             visit(id, saved(id))
         }
+    }
+
+    func ids() throws -> Set<String> { Set(try names().compactMap { Self.id($0) }) }
+
+    /// With no folder nothing was stored yet. One that is there and cannot be listed is not empty.
+    private func names() throws -> [String] {
+        guard exists(documents) else { return [] }
+        return try files.contentsOfDirectory(atPath: documents.path)
+    }
+
+    /// The class a file is of, by its name; nil for a file that is no class's.
+    private static func id(_ name: String) -> String? {
+        let id = String(name.dropLast(suffix.count))
+        return name.hasSuffix(suffix) && Calls.isClassId(id) ? id : nil
     }
 
     private func saved(_ id: String) -> SavedClass {

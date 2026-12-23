@@ -63,14 +63,14 @@ class InstructorIntentsTest {
     }
 
     @Test
-    fun `the list has the rows sorted by title, with minutes and songs, and the status`() {
+    fun `the list has the rows sorted by title, with minutes, songs and source, and the status`() {
         serve()
         syncNow()
         val list = answered()!!
         assertEquals("synced", list["status"])
         val classes = list["classes"] as List<*>
         assertEquals(listOf("Alpha", "bravo"), classes.map { (it as Map<*, *>)["title"] })
-        assertEquals(mapOf("id" to id(1), "title" to "bravo", "minutes" to 46L, "songs" to 3), classes[1])
+        assertEquals(mapOf("id" to id(1), "title" to "bravo", "minutes" to 46L, "songs" to 3, "source" to "none"), classes[1])
     }
 
     @Test

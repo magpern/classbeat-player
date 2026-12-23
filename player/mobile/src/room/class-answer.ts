@@ -6,6 +6,7 @@
 // Anything else counts as no class: nothing is guessed and no fixture stands in. Pure.
 import { checkClassDocument } from "../../../../schema/ts/src/reader.ts";
 import type { Class } from "../../../../schema/generated/ts/class.d.ts";
+import { unknownSource } from "../music-source.ts";
 import type { NoClass } from "./plate-words.ts";
 
 export type ClassAnswer = { readonly ok: true; readonly doc: Class } | { readonly ok: false; readonly why: NoClass };
@@ -20,6 +21,9 @@ export function readClassAnswer(answer: unknown): ClassAnswer {
   if (keys.length !== 1 || keys[0] !== "document") return { ok: false, why: "missing" };
   const doc = answer.document;
   if (!isPlainObject(doc)) return { ok: false, why: "invalid" };
+  // A source that a later version added: the format's check would call it not valid, and the class list says
+  // that it needs a newer version of the player.
+  if (isPlainObject(doc.music) && unknownSource(doc.music.source)) return { ok: false, why: "newer" };
   let violations: readonly (readonly [string, string])[];
   try {
     violations = checkClassDocument(doc);

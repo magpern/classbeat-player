@@ -183,7 +183,11 @@ final class ClassSync {
         ask(run, call) { sync, answer in
             switch ClassAnswers.parseChanges(answer, after: after) {
             // A resync that asks for a resync again is not an answer to trust.
-            case .resync: if seen == nil { sync.page(run, after: 0, seen: []) } else { sync.finish(.unexpected) }
+            case .resync:
+                guard seen == nil else { return sync.finish(.unexpected) }
+                // A cursor kept for a class not answered so far is of the history that is gone.
+                run.stuck = nil
+                sync.page(run, after: 0, seen: [])
             case let .refused(why): sync.refuse(why)
             case let .page(changes, cursor, more):
                 sync.store(run, { try $0.held() }) { sync, held in
@@ -222,7 +226,9 @@ final class ClassSync {
         let reached = run.stuck?.cursor ?? page.cursor
         let account = try self.account(run), skipped = run.skipped
         store(run, { cache in
-            for id in page.unlisted { try cache.drop(account, id) }
+            // After a completed resync. One whose file cannot be read now goes too: the server's word is all it
+            // takes (issue #1209).
+            if let seen = page.seen { for id in try cache.ids() where !seen.contains(id) { try cache.drop(account, id) } }
             try cache.commit(account, reached, skipped)
         }) { sync, _ in
             if page.more { return sync.page(run, after: page.cursor, seen: nil) }

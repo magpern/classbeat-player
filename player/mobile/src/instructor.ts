@@ -29,9 +29,8 @@ line.setAttribute("role", "status");
 const unpairKey = key("key quiet", "unpair", UNPAIR, () => void once(() => native.unpair()));
 const status = el("div", { class: "status" }, [line, unpairKey]);
 // The incomplete-list detail line, under the status row (and under a plate); in the live region too.
-const detailLine = el("p", { class: "small" }, [el("span", { tier: "label", lines: 6 })]);
+const detailLine = el("p", { class: "small unsaid" }, [el("span", { tier: "label", lines: 6 })]);
 detailLine.setAttribute("role", "status");
-detailLine.hidden = true;
 const rows = el("div", { class: "rows" }, []);
 let shownRows: ClassList["classes"] = [];
 let shownPlate: { readonly words: string; readonly box: HTMLElement } | null = null;
@@ -86,12 +85,11 @@ function show(reply: unknown): void {
 
 function render(list: ClassList): void {
   const words = STATUS_WORDS[list.status];
-  const detail = plateDetail(list);
-  const view = statusView(list);
-  say(line, view.line);
+  const detail = plateDetail(list, off);
+  const view = statusView(list, off);
+  // A plate carries the same words as its head, so the line says nothing and the plate stands alone.
   line.className = view.away ? "away" : "ok";
-  // A plate carries the same words as its head, so the line steps aside and the plate stands alone.
-  line.hidden = detail !== null;
+  say(line, line, detail === null ? view.line : "");
   const plateWords = detail === null ? null : `${words.line}\n${detail}`;
   // The same plate stays where it is: put in anew, a screen reader would say it again.
   if (plateWords !== (shownPlate?.words ?? null)) {
@@ -104,8 +102,7 @@ function render(list: ClassList): void {
     }
     (shownPlate?.box ?? status).after(detailLine);
   }
-  detailLine.hidden = view.detail === null;
-  say(detailLine.firstElementChild!, view.detail ?? "");
+  say(detailLine, detailLine.firstElementChild!, view.detail ?? "");
   // The same rows stay too, with the focus and the place they have.
   if (JSON.stringify(list.classes) === JSON.stringify(shownRows)) return;
   shownRows = list.classes;
@@ -120,8 +117,13 @@ function render(list: ClassList): void {
   );
 }
 
-/** Words in a live region, written only when they are others: the same ones are not said again. */
-function say(at: Element, words: string): void {
+/**
+ * Words in a live region, written only when they are others: the same ones are not said again. With none it
+ * takes no place, but a screen reader still has it (never `hidden`), and it has its place again before words
+ * are written: so it says them (issue #1209).
+ */
+function say(region: Element, at: Element, words: string): void {
+  region.classList.toggle("unsaid", words === "");
   if (at.textContent !== words) at.textContent = words;
 }
 

@@ -178,8 +178,13 @@ class ClassSync(
         transport.send(Calls.changes(record.origin, record.token, after)) { answer ->
             guarded(record) {
                 when (val r = ClassAnswers.parseChanges(answer, after)) {
-                    // A resync that asks for a resync again is not an answer to trust.
-                    ListResult.Resync -> if (seen == null) page(record, 0, HashSet()) else finish(Outcome.UNEXPECTED)
+                    ListResult.Resync -> {
+                        // A resync that asks for a resync again is not an answer to trust.
+                        if (seen != null) return@guarded finish(Outcome.UNEXPECTED)
+                        // A cursor kept for a class not answered so far is of the history that is gone.
+                        stuck = null
+                        page(record, 0, HashSet())
+                    }
                     is ListResult.Refused -> refuse(r.why)
                     is ListResult.Page -> apply(record, r, r.changes.iterator(), cache.held().toMutableMap(), seen)
                 }
@@ -216,7 +221,8 @@ class ClassSync(
                 page(record, page.cursor, seen)
             }
             seen != null -> {
-                cache.held().keys.filter { it !in seen }.forEach { cache.remove(record.account(), it) }
+                // One whose file cannot be read now goes too: the server's word is all it takes (issue #1209).
+                cache.ids().filter { it !in seen }.forEach { cache.remove(record.account(), it) }
                 // A completed resync is the server's word that an unlisted class is gone: its marker goes too.
                 skipped.retainAll(seen)
                 held.keys.retainAll(seen)

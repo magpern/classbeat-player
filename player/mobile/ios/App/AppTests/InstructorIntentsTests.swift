@@ -7,7 +7,7 @@ final class InstructorIntentsTests: XCTestCase {
     private typealias F = FakeClasses
 
     private let a = FakeClasses.doc("bravo", lengthMs: 2_730_000, songs: 3)
-    private let b = FakeClasses.doc("Alpha", source: MarkedSource.name)
+    private let b = FakeClasses.doc("Alpha", source: "local")
     private let cache = MemoryCache()
     private var rig: ClassRig!
     /// What a class call is answered instead, when a test says so.
@@ -36,10 +36,9 @@ final class InstructorIntentsTests: XCTestCase {
         super.tearDown()
     }
 
-    func testTheListHasTheRowsSortedByTitleWithMinutesAndSongsAndTheStatus() {
-        // Only the one source the page marks is named; the other row has the four keys Android sends.
-        let alpha = #"{"id":""# + F.id(2) + #"","minutes":45,"songs":2,"source":""# + MarkedSource.name + #"","title":"Alpha"}"#
-        let bravo = #"{"id":""# + F.id(1) + #"","minutes":46,"songs":3,"title":"bravo"}"#
+    func testTheListHasTheRowsSortedByTitleWithMinutesSongsAndSourceAndTheStatus() {
+        let alpha = #"{"id":""# + F.id(2) + #"","minutes":45,"songs":2,"source":"local","title":"Alpha"}"#
+        let bravo = #"{"id":""# + F.id(1) + #"","minutes":46,"songs":3,"source":"none","title":"bravo"}"#
         XCTAssertEqual(RiderFixtures.written(rig.sync()), #"{"classes":["# + alpha + "," + bravo + #"],"status":"synced"}"#)
     }
 

@@ -97,6 +97,10 @@ test("an unreadable class or one of an unknown format goes back to its plate and
     [{ document: "{}" }, "invalid"],
     [{ document: [] }, "invalid"],
     [{ document: newer }, "newer"],
+    // A music source of a later version, as the class list says of it (class-list.md, "Class needs a newer player").
+    [{ document: { ...classDoc(), music: { source: "tomorrow" } } }, "newer"],
+    [{ document: { ...classDoc(), music: { source: "" } } }, "invalid"],
+    [{ document: { ...classDoc(), music: "tomorrow" } }, "invalid"],
   ];
   for (const [answer, why] of cases) {
     const h = harness(() => Promise.resolve(answer));

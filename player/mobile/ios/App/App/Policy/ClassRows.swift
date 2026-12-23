@@ -10,9 +10,10 @@ enum ClassRows {
         let title: String
         let minutes: Int
         let songs: Int
-        /// The one music source the page marks, by its name; nil for every other (MarkedSource).
+        /// Where the class's songs come from, as its document says it. The page knows the names, and says of a
+        /// class with another one that it needs a newer player (modes/classes.ts).
         let source: String?
-        /// Of a format this app does not know, so the row says that it needs a newer player.
+        /// Of a format this app does not know, so the row says that it needs a newer player; its source is not read.
         var newer = false
     }
 
@@ -47,14 +48,14 @@ enum ClassRows {
         return Row(id: id, title: title.isEmpty ? untitled : title, minutes: wholeMinutes(about["length_ms"]) ?? 0, songs: 0, source: nil, newer: true)
     }
 
-    /// The sources' names are the class format's (schema/), not this file's, so any name is enough.
+    /// The sources' names are the class format's (schema/), not this file's: any name is given to the page.
     private static func known(_ id: String, _ d: [String: Any]) -> Row? {
         guard let about = d["class"] as? [String: Any],
               let music = d["music"] as? [String: Any], let songs = d["songs"] as? [Any],
               let title = about["title"] as? String, !title.isEmpty, let sport = about["sport"] as? String, sports.contains(sport),
               let source = music["source"] as? String, !source.isEmpty,
               let minutes = wholeMinutes(about["length_ms"]) else { return nil }
-        return Row(id: id, title: title, minutes: minutes, songs: songs.count, source: source == MarkedSource.name ? source : nil)
+        return Row(id: id, title: title, minutes: minutes, songs: songs.count, source: source)
     }
 
     static func ordered(_ rows: [Row]) -> [Row] {

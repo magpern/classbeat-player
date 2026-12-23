@@ -34,6 +34,8 @@
 .status .away[hidden] { display: none; }
 .status .away::before { content: ""; width: 0.7em; height: 0.7em; border: 2px solid currentColor; flex: none; }
 .status .ok::before { content: ""; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--light-1); flex: none; }
+/* A live region with no words takes no place, and a screen reader still has it (instructor.ts, `say`). */
+.status .unsaid, .page p.unsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* A tablet held sideways (4:3, 16:10): the companion's landscape sizes are capped by the width for
    a 2:1 phone, which leaves them under the landscape floors here. The heights alone set them. */

@@ -75,6 +75,10 @@ final class MemoryCache: ClassCache {
     var docs: [String: (hash: String, text: [UInt8])] = [:]
     /// The ids whose file is damaged.
     var damaged: Set<String> = []
+    /// The ids of `docs` whose file cannot be read now: nothing but `ids` tells of them.
+    var unread: Set<String> = []
+    /// Makes removing this id's file throw: it is there and cannot go.
+    var keeps: String?
     /// Makes the commit that stores this id's marker throw: the app stopping right before it.
     var failsMarking: String?
     var position = 0
@@ -98,14 +102,16 @@ final class MemoryCache: ClassCache {
 
     func cursor() throws -> Int { position }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
-        for (id, doc) in docs { visit(id, .whole(doc.text, StrictJson.parse(doc.text) ?? NSNull())) }
+        for (id, doc) in docs { visit(id, unread.contains(id) ? .unread : .whole(doc.text, StrictJson.parse(doc.text) ?? NSNull())) }
         for id in damaged { visit(id, .damaged) }
     }
     func held() throws -> [String: String?] {
-        var out: [String: String?] = docs.mapValues { $0.hash }
+        var out: [String: String?] = [:]
+        for (id, doc) in docs where !unread.contains(id) { out[id] = doc.hash }
         for id in damaged { out.updateValue(nil, forKey: id) }
         return out
     }
+    func ids() throws -> Set<String> { damaged.union(docs.keys) }
     func whole(_ id: String) throws -> (text: [UInt8], document: Any)? { docs[id].map { (text: $0.text, document: StrictJson.parse($0.text) ?? NSNull()) } }
     func skipped() throws -> Set<String> { skippedIds }
 
@@ -114,13 +120,15 @@ final class MemoryCache: ClassCache {
         if fails { throw Full() }
         docs[id] = (hash, text)
         damaged.remove(id)
+        unread.remove(id)
     }
 
     func drop(_ account: String, _ id: String) throws {
         try mine(account)
-        if fails { throw Full() }
+        if fails || id == keeps { throw Full() }
         docs[id] = nil
         damaged.remove(id)
+        unread.remove(id)
     }
 
     func commit(_ account: String, _ cursor: Int, _ skipped: Set<String>) throws {
@@ -135,6 +143,7 @@ final class MemoryCache: ClassCache {
         account = nil
         docs = [:]
         damaged = []
+        unread = []
         position = 0
         skippedIds = []
     }

@@ -265,4 +265,44 @@ class EveryClassTest {
         assertNull(list()["incomplete"])
         assertEquals(2, rows(list()).size)
     }
+
+    @Test
+    fun `a class the server no longer lists goes also when its file cannot be read then, and never comes back`() {
+        val resync = HttpAnswer.Http(409, mapOf("error" to "resync_required", "cursor" to 0.0), null)
+        val full = page(5, false, change(id(2), 3, bravo))
+        // By a full sync that does not list it, or by its removal; with a marker or without; beside another class or alone.
+        for (bySync in listOf(true, false)) for (marked in listOf(false, true)) for (alone in listOf(false, true)) {
+            cache.clear()
+            cache.bind(Accounts.A)
+            hold(1, this.full)
+            if (!alone) hold(2, bravo)
+            unreadable(1)
+            cache.commit(Accounts.A, 9, if (marked) setOf(id(1)) else emptySet())
+            backend.route = { r: BackendRequest ->
+                when {
+                    r.path.contains("after=9") -> if (bySync) resync else page(10, false, change(id(1), 10))
+                    r.path.contains("after=0") -> if (alone) page(5, false) else full
+                    else -> page(if (bySync) 5 else 10, false)
+                }
+            }
+            val label = "bySync=$bySync marked=$marked alone=$alone"
+            val list = sync()
+            val left = if (alone) emptyList() else listOf(id(2))
+            assertEquals(label, mapOf("status" to "synced"), list - "classes")
+            assertEquals(label, left, ids(list))
+            assertFalse(label, File(folder, "${id(1)}.json").exists())
+            assertEquals(label, left, ids(sync()))
+        }
+    }
+
+    @Test
+    fun `a row names the class's source as its document does, also one this app does not know, and a newer format's none`() {
+        for (source in listOf("none", "local", "tomorrow's source")) {
+            hold(1, doc("Alpha", source = source))
+            assertEquals(source, rows(list()).single()["source"])
+            assertFalse("needsNewer" in rows(list()).single())
+        }
+        hold(1, doc("Alpha", source = "local") + mapOf("format_version" to "2.0"))
+        assertFalse("source" in rows(list()).single())
+    }
 }

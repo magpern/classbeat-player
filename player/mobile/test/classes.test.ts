@@ -1,7 +1,8 @@
 // The instructor's class list as native code answers it (issue #631): read strictly, nothing guessed.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_WITH_CLASSES, parseClassList, plateDetail, STATUS_WORDS, statusView, type ClassList, NEEDS_NEWER } from "../src/modes/classes.ts";
+import { facts, INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_SOME, INCOMPLETE_WITH_CLASSES, parseClassList, plateDetail, STATUS_WORDS, statusView, type ClassList, NEEDS_NEWER } from "../src/modes/classes.ts";
 import { NEEDS_NEWER_PLAYER } from "../../app/src/core/list/screen.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -80,7 +81,8 @@ test("the cue words follow the table: only 'synced' changes the status words", (
   assert.deepEqual(statusView(list("offline", 1)), { line: "Offline", away: false, detail: INCOMPLETE_WITH_CLASSES });
   assert.deepEqual(statusView(list("waiting", 0)), { line: "Sync is waiting", away: false, detail: INCOMPLETE_NO_CLASSES });
   assert.deepEqual(statusView(list("syncing", 2)), { line: "Syncing", away: false, detail: INCOMPLETE_WITH_CLASSES });
-  assert.equal(statusView(list("syncing", 0)).detail, null);
+  // A sync takes nothing away, with no class either (issue #1209).
+  assert.deepEqual(statusView(list("syncing", 0)), { line: "Syncing", away: false, detail: INCOMPLETE_NO_CLASSES });
   assert.equal(statusView(list("expired", 0)).detail, INCOMPLETE_NO_CLASSES);
   for (const s of ["unpaired", "unavailable"] as const) assert.equal(statusView(list(s, 1)).detail, null);
   assert.deepEqual(statusView(list("synced", 0, false)), { line: "Up to date", away: false, detail: null });
@@ -101,4 +103,44 @@ test("the plate that ran out says what is saved only where a class is listed: ea
   // Only the expired status has a saved-classes sentence; unavailable keeps its own words; the rest have no plate.
   assert.equal(plateDetail(parseClassList({ classes: [], status: "unavailable" })!), "Close the app and open it again.");
   for (const s of ["syncing", "synced", "offline", "waiting", "unpaired"]) assert.equal(plateDetail(parseClassList({ classes: [], status: s })!), null, s);
+});
+
+test("a class with a music source this app does not know is one for a newer player, whatever else it says", () => {
+  const list = (source: unknown, more = {}) => parseClassList({ classes: [{ ...row, source, ...more }], status: "synced" });
+  for (const source of ["tomorrow", "Spotify", "toString", " "]) {
+    assert.deepEqual(list(source)?.classes, [{ id: ID, title: "Tempo builder", facts: NEEDS_NEWER, songs: 11, needsNewer: true }], source);
+  }
+  assert.deepEqual(list("tomorrow", { needsNewer: false, notUpdated: true })?.classes.map((c) => [c.needsNewer, c.notUpdated]), [[true, true]]);
+  // The format's own names, each of them.
+  const format = JSON.parse(readFileSync(new URL("../../../schema/class-format/v1/class.schema.json", import.meta.url), "utf8")) as { $defs: { music: { properties: { source: { enum: string[] } } } } };
+  const names = format.$defs.music.properties.source.enum;
+  assert.equal(names.length, 4);
+  for (const source of names) assert.deepEqual(list(source)?.classes, [{ id: ID, title: "Tempo builder", facts: "45 min · 11 songs", songs: 11, source }], source);
+  // What is no name at all is no answer to read.
+  for (const source of ["", 1, null, {}]) assert.equal(list(source), null, JSON.stringify(source));
+});
+
+test("that the classes still play is said only where every listed one can be started", () => {
+  const FEW = "Pair again to get new and changed classes.";
+  const other = { ...row, id: "00000000-0000-4000-8000-000000000002" };
+  const cases: [string, object, boolean, boolean][] = [
+    ["every one plays", {}, false, true],
+    ["one of a newer format", { needsNewer: true }, false, false],
+    ["one with an unknown music source", { source: "tomorrow" }, false, false],
+    ["one from Swedebeat where it is off", { source: "swedebeat" }, true, false],
+    ["one from Swedebeat elsewhere", { source: "swedebeat" }, false, true],
+    ["another source where Swedebeat is off", { source: "spotify" }, true, true],
+    ["an older copy plays", { notUpdated: true }, false, true],
+  ];
+  for (const [label, more, off, plays] of cases) {
+    for (const status of ["synced", "syncing", "offline", "waiting", "expired"]) {
+      const list = parseClassList({ classes: [row, { ...other, ...more }], status, incomplete: true })!;
+      assert.equal(statusView(list, off).detail, plays ? INCOMPLETE_WITH_CLASSES : INCOMPLETE_SOME, `${label}, ${status}`);
+    }
+    for (const incomplete of [false, true]) {
+      const list = parseClassList({ classes: [{ ...other, ...more }, row], status: "expired", incomplete })!;
+      assert.equal(plateDetail(list, off), plays ? `${FEW} Saved classes still play.` : FEW, label);
+    }
+  }
+  assert.equal(INCOMPLETE_WITH_CLASSES, `${INCOMPLETE_SOME} The classes shown still play.`);
 });

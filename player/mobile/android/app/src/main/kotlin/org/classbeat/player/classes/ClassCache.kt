@@ -45,6 +45,12 @@ interface ClassCache {
      */
     fun held(): Map<String, String?>
 
+    /**
+     * The id of every class there is a file of, whether it can be read or not. No file is read. Throws when
+     * they are there and cannot be listed.
+     */
+    fun ids(): Set<String>
+
     /** The stored document, as canonical JSON text, only when it is still that; else null. */
     fun document(id: String): String?
 
