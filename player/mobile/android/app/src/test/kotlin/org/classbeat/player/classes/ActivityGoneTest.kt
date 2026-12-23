@@ -210,4 +210,46 @@ class ActivityGoneTest {
         assertEquals("classes?.close()", destroy.trim().lines().first().trim())
         assertTrue(source.contains("classes = intents\n"))
     }
+
+    /** What closes the mode when the activity goes, and is not there in these sources: a check no JVM test can run. */
+    private fun modeLeftOpen(activity: String, controller: String): List<String> {
+        fun body(source: String, head: String) = source.substringAfter("$head {\n", "").substringBefore("\n    }").lines().map { it.trim() }
+        return listOfNotNull(
+            "MainActivity keeps its controller, before it starts it, and no other".takeUnless {
+                activity.contains("\n        modes = controller\n        controller.start(holder, ") && Regex("\\bmodes\\s*=(?!=)").findAll(activity).count() == 1
+            },
+            "MainActivity.onDestroy ends every part".takeUnless {
+                body(activity, "    override fun onDestroy()") ==
+                    listOf("classes?.close()", "classes = null", "modes?.destroyed()", "rider?.drop()", "rider = null", "live = null", "super.onDestroy()")
+            },
+            "ModeController.start keeps the holder".takeUnless { controller.contains(", rider: RiderBridge) {\n        this.holder = holder\n") },
+            "ModeController.destroyed closes the holder".takeUnless {
+                body(controller, "    fun destroyed()") == listOf("if (::holder.isInitialized) holder.close()", "externalDisplay.stop()")
+            },
+        )
+    }
+
+    @Test
+    fun `the activity closes the mode when it is destroyed, so a drop still running opens nothing`() {
+        // What a closed holder does is in ModeStartTest.
+        val activity = File("src/main/kotlin/org/classbeat/player/MainActivity.kt").readText()
+        val controller = File("src/main/kotlin/org/classbeat/player/mode/ModeController.kt").readText()
+        assertEquals(emptyList<String>(), modeLeftOpen(activity, controller))
+        // Each step taken out, or not certain to run, fails.
+        for ((from, to) in listOf(
+            "        modes?.destroyed()\n" to "", "        modes?.destroyed()\n" to "        // modes?.destroyed()\n",
+            "        modes?.destroyed()\n" to "        if (isFinishing) modes?.destroyed()\n", "        classes = null\n" to "        classes = null\n        if (!isFinishing) return\n",
+            "        modes = controller\n" to "", "        modes?.stopped()\n" to "        modes?.stopped()\n        modes = null\n",
+        )) {
+            assertEquals(from, 2, activity.split(from).size)
+            assertEquals("$from -> $to", 1, modeLeftOpen(activity.replace(from, to), controller).size)
+        }
+        for ((from, to) in listOf(
+            "        if (::holder.isInitialized) holder.close()\n" to "", "        if (::holder.isInitialized) holder.close()\n" to "        // holder.close()\n",
+            "        this.holder = holder\n" to "",
+        )) {
+            assertEquals(from, 2, controller.split(from).size)
+            assertEquals("$from -> $to", 1, modeLeftOpen(activity, controller.replace(from, to)).size)
+        }
+    }
 }
