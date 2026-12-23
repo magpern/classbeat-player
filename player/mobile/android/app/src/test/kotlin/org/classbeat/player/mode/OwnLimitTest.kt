@@ -97,8 +97,71 @@ class OwnLimitTest {
             val where = "$w x $h"
             assertEquals(where, usual.text("Continue").textSize * 1.75f, shown.text("Continue").textSize, usual.text("Continue").textSize * 0.1f)
             assertEquals(where, said(usual).textSize, addressSize(said(shown)), 0.1f)
-            assertEquals(where, "Paired as $email", said(shown).text.toString().replace('\n', ' '))
+            assertEquals(where, "Paired as\n", said(shown).text.substring(0, 10))
+            assertEquals(where, "Paired as$email", said(shown).text.toString().replace("\n", ""))
+            assertEquals(where, "Paired as $email", said(shown).contentDescription.toString())
         }
+    }
+
+    /** The lines the address view takes, as drawn. */
+    private fun drawn(view: TextView): List<String> =
+        (0 until view.layout.lineCount).map { view.text.substring(view.layout.getLineStart(it), view.layout.getLineEnd(it)).trim() }
+
+    private fun spoken(view: TextView): String {
+        val node = view.createAccessibilityNodeInfo()
+        return (node.contentDescription ?: node.text).toString()
+    }
+
+    @Test
+    fun `a short address stays beside its words, and a long one has a line of its own at the default size`() {
+        val long = "anna-lena.svensson@cycling.example"
+        for ((w, h) in listOf(360 to 640, 390 to 844)) {
+            val short = said(paired("coach@example.test", w, h, 1f))
+            assertEquals("$w x $h", listOf("Paired as coach@example.test"), drawn(short))
+            assertEquals("$w x $h", "Paired as coach@example.test", short.text.toString())
+            assertEquals("$w x $h", null, short.contentDescription)
+            val view = said(paired(long, w, h, 1f))
+            assertEquals("$w x $h", listOf("Paired as", long), drawn(view))
+            assertEquals("$w x $h", "Paired as $long", spoken(view))
+        }
+    }
+
+    @Test
+    fun `a very long address breaks before the at sign, and inside a part only if that part does not fit`() {
+        val parts = "the.head.instructor@our-cycling-studio.example"
+        val long = "a.very.long.name.of.an.instructor.somewhere.near.the.river@a-cycling-club-with-a-long-name.example.test"
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            val view = said(paired(parts, 360, 640, scale))
+            assertEquals("at $scale", listOf("Paired as", "the.head.instructor", "@our-cycling-studio.example"), drawn(view))
+            assertEquals("at $scale", "Paired as $parts", spoken(view))
+            val broken = said(paired(long, 360, 640, scale))
+            val lines = drawn(broken)
+            // Each part begins a line of its own, and takes more than one: neither fits.
+            val at = lines.indexOfFirst { it.startsWith("@") }
+            assertTrue("at $scale: $lines", at > 2 && lines.size > at + 1)
+            assertEquals("at $scale", "Paired as", lines.first())
+            assertEquals("at $scale", long, lines.drop(1).joinToString(""))
+            assertEquals("at $scale", "Paired as $long", spoken(broken))
+            // Each line is one the view's width holds: the system breaks none of them again.
+            assertEquals("at $scale", broken.text.toString().split('\n'), lines)
+        }
+    }
+
+    @Test
+    fun `no invisible character is put into the address`() {
+        val long = "a.very.long.name.of.an.instructor.somewhere@a-cycling-club-with-a-long-name.example.test"
+        val view = said(paired(long, 360, 640, 1f))
+        assertTrue(view.text.toString().all { it == '\n' || it == ' ' || it in long || it in "Paired as" })
+        assertTrue(!view.isTextSelectable)
+    }
+
+    @Test
+    fun `a wider window puts the address back beside its words, and it is told as it is`() {
+        val long = "anna-lena.svensson@cycling.example"
+        val view = said(paired(long, 360, 640, 1f))
+        view.measure(View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals("Paired as $long", view.text.toString())
+        assertEquals(null, view.contentDescription)
     }
 
     @Test

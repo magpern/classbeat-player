@@ -25,35 +25,83 @@ extension PairingScreenView {
         }
     }
 
-    /// A grown line that ends in an e-mail address. The address is one of its words while all of them take one
-    /// line. Otherwise it has a line of its own under them, since a label may break one after a "-", and is made
-    /// smaller when that is not enough. A screen reader stops once, as at any other line.
+    /// A line that ends in an e-mail address. It is one label's words while all of them take one line. Otherwise the
+    /// address has a line of its own under them, since a label may break one after a "-", is made smaller when that
+    /// is not enough, never below `usual`, and is then broken (`addressLines`). A screen reader stops once, as at
+    /// any other line, and hears the line as it was.
     func addressLine(_ words: String, _ size: Sizes) -> UIView {
         let said = text(words, size.status, Self.light1, bold: false)
         let own = text("", size.status, Self.light1, bold: false)
         own.isHidden = true
-        let row = UIStackView(arrangedSubviews: [said, own])
+        let row = AddressRow(arrangedSubviews: [said, own])
         row.axis = .vertical
         row.alignment = .fill
         [said, own].forEach { $0.isAccessibilityElement = false }
         row.isAccessibilityElement = true
+        row.accessibilityTraits = said.accessibilityTraits
         row.accessibilityLabel = words
-        setters.append { [weak row] line in row?.accessibilityLabel = line.words }
-        ownSizes.append { [weak row, weak said, weak own] usual in
-            guard let words = row?.accessibilityLabel, let said, let own else { return }
-            let width = said.bounds.width
-            let address = Self.address(words) ?? ""
-            let whole = Self.oneLine(words, said.font, width)
-            own.isHidden = whole
-            said.text = whole ? words : String(words.dropLast(address.count + 1))
-            var points = said.font.pointSize
-            while points > usual.status, !Self.oneLine(address, PairingFonts.text(points, bold: false), width) {
-                points = max(usual.status, points * 0.95)
-            }
-            own.text = address
-            own.font = PairingFonts.text(points, bold: false)
+        row.usual = size.status
+        setters.append { [weak row] line in
+            row?.accessibilityLabel = line.words
+            row?.setNeedsLayout()
+        }
+        row.arrange = { [weak row, weak said, weak own] in
+            guard let row, let words = row.accessibilityLabel, let said, let own, row.bounds.width > 0 else { return }
+            Self.lay(words, said, own, row.usual, row.bounds.width)
+        }
+        ownSizes.append { [weak row] usual in
+            row?.usual = usual.status
+            row?.arrange()
         }
         return row
+    }
+
+    /// Sets the line `words` in its two labels for `width`. Nothing is set that is already so: the row asks again
+    /// whenever it is laid out.
+    private static func lay(_ words: String, _ said: UILabel, _ own: UILabel, _ usual: CGFloat, _ width: CGFloat) {
+        let address = Self.address(words)
+        let whole = address == nil || oneLine(words, said.font, width)
+        let first = whole ? words : String(words.dropLast((address ?? "").count + 1))
+        var points = said.font.pointSize
+        var rest = ""
+        if !whole, let address {
+            let fits = { (part: String) in Self.oneLine(part, PairingFonts.text(points, bold: false), width) }
+            while points > usual, !fits(address) { points = max(usual, points * 0.95) }
+            rest = fits(address) ? address : addressLines(address, fits: fits).joined(separator: "\n")
+        }
+        if said.text != first { said.text = first }
+        if own.text != rest { own.text = rest }
+        if own.font.pointSize != points { own.font = PairingFonts.text(points, bold: false) }
+        if own.isHidden != whole { own.isHidden = whole }
+    }
+
+    /// Where an address too long for one line is broken (issue #1274): before the "@", and inside a part only if
+    /// that part alone does not fit. Android has the same rule (AddressBreaks.kt).
+    static func addressLines(_ address: String, fits: (String) -> Bool) -> [String] {
+        let parts = address.split(separator: "@")
+        guard parts.count == 2 else { return partLines(address, fits) }
+        return partLines(String(parts[0]), fits) + partLines("@" + String(parts[1]), fits)
+    }
+
+    /// `whole` on as few lines as it needs. Each is broken at the last place that still fits before a "." or after a
+    /// "-" or "_", and where there is none, after the last character that fits.
+    private static func partLines(_ whole: String, _ fits: (String) -> Bool) -> [String] {
+        var lines: [String] = []
+        var rest = Array(whole)
+        while rest.count > 1, !fits(String(rest)) {
+            var longest = 1
+            var natural = 0
+            for end in 1..<rest.count {
+                guard fits(String(rest[..<end])) else { break }
+                longest = end
+                if rest[end] == "." || rest[end - 1] == "-" || rest[end - 1] == "_" { natural = end }
+            }
+            let cut = natural > 0 ? natural : longest
+            lines.append(String(rest[..<cut]))
+            rest = Array(rest[cut...])
+        }
+        if !rest.isEmpty { lines.append(String(rest)) }
+        return lines
     }
 
     /// The e-mail address `words` end in, if they do.
@@ -93,6 +141,18 @@ extension PairingScreenView {
         // The page may be hidden while it is fitted (the app is away), but not a label that shows.
         if let label = view as? UILabel { return label.isHidden ? [] : [label] }
         return view.subviews.flatMap { labels($0) }
+    }
+}
+
+/// The row of a line that ends in an e-mail address: it lays the address out again for the width it is given.
+final class AddressRow: UIStackView {
+    var arrange: () -> Void = {}
+    /// The line's points at the default text size.
+    var usual: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        arrange()
     }
 }
 
