@@ -7,18 +7,20 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// A simulator's identifier is a UUID; a device's is 8 and 16 hex digits, or 40 on old ones.
+// A simulator's identifier is a UUID; a device's is 8 and 16 hex digits, or 40 on old ones. No letter or digit
+// stands directly beside one, but a "_" may.
+const alone = (shape) => new RegExp(`(?<![0-9a-z])${shape}(?![0-9a-z])`, "gi");
 const HIDDEN = [
-  [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<id>"],
-  [/\b[0-9a-f]{8}-[0-9a-f]{16}\b/gi, "<id>"],
-  [/\b[0-9a-f]{40}\b/gi, "<id>"],
+  [alone("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<id>"],
+  [alone("[0-9a-f]{8}-[0-9a-f]{16}"), "<id>"],
+  [alone("[0-9a-f]{40}"), "<id>"],
   [/(https?:\/\/[^\s"'?]+)\?[^\s"']+/g, "$1?<query>"],
 ];
 export const redact = (text) => HIDDEN.reduce((out, [what, by]) => out.replace(what, by), text);
 
 // "<file>:<line>: error: ..." from XCTest and the compiler ("<unknown>:0:" for an uncaught exception), a
 // crash's "<file>:<line>: Fatal error: ...", Swift Testing's "recorded an issue at", and the tools' own errors.
-const ASSERTION = /^(?:\/|<unknown>|[\w.-]+\/).*?:\d+(?::\d+)?: (?:error|Fatal error): |recorded an issue at |^(?:xcodebuild: |ld: )?error: /;
+const ASSERTION = /^(?:\/|<unknown>|[\w.-]+\/).*?:\d+(?::\d+)?: (?:error|fatal error|Fatal error): |recorded an issue at |^(?:xcodebuild: |ld: )?error: /;
 // A message can go on over more lines; it ends where the runner's next line starts.
 const NEXT = /^(?:Test Case |Test Suite |Test case |\t Executed |\d{4}-\d\d-\d\d |\*\* |Failing tests:|Restarting after |[◇✔✘] )/;
 const FAILED = /^(?:Test Case '.*' failed |Test case '.*' failed |Restarting after )/;

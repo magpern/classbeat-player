@@ -26,6 +26,7 @@ const LOG = [
   "Test Suite 'BTests' failed at 2026-12-23 00:38:56.004.",
   `App/Shell.swift:7: Fatal error: unexpectedly found nil, device 00008030-001A2B3C4D5E6F70`,
   `${SWIFT}/CTests.swift:3:9: error: cannot find 'x' in scope`,
+  `${SWIFT}/D.m:3:9: fatal error: 'X.h' file not found`,
   "Test Suite 'All tests' failed at 2026-12-23 00:38:56.005.",
   ...Array.from({ length: 300 }, (_, i) => `later line ${i}`),
   "Failing tests:",
@@ -38,7 +39,7 @@ const LOG = [
 describe("failures", () => {
   const found = failures(LOG);
   it("has every failed assertion with its file and line, also far above the end of the log", () => {
-    for (const want of ["ATests.swift:12: error:", "BTests.swift:40: error:", "<unknown>:0: error:", "Shell.swift:7: Fatal error:", "CTests.swift:3:9: error:"]) assert.ok(found.includes(want), want);
+    for (const want of ["ATests.swift:12: error:", "BTests.swift:40: error:", "<unknown>:0: error:", "Shell.swift:7: Fatal error:", "CTests.swift:3:9: error:", "D.m:3:9: fatal error:"]) assert.ok(found.includes(want), want);
   });
   it("has the rest of a message that goes on over more lines, and no other line", () => {
     assert.match(found, /the second line/);
@@ -58,6 +59,9 @@ describe("redact", () => {
   it("hides simulator and device identifiers and signed queries, and leaves the rest", () => {
     assert.equal(redact(`id:${UUID}, OS:18.5`), "id:<id>, OS:18.5");
     assert.equal(redact(`udid ${"a1".repeat(20)}`), "udid <id>");
+    assert.equal(redact(`name_${UUID}_0.png`), "name_<id>_0.png");
+    assert.equal(redact(`udid_00008030-001A2B3C4D5E6F70 old_${"a1".repeat(20)}`), "udid_<id> old_<id>");
+    assert.equal(redact(`${"a1".repeat(21)}`), "a1".repeat(21));
     assert.equal(redact("get https://h.test/f?sig=abc&x=1 now"), "get https://h.test/f?<query> now");
     assert.equal(redact("ATests.swift:12: error: 1234 != 5678"), "ATests.swift:12: error: 1234 != 5678");
   });
