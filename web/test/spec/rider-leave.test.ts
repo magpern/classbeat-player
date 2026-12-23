@@ -47,12 +47,24 @@ const ENTRY = `
     show(null, "23:41"); show(null, "23:40"); show("Reconnecting", "23:39"); show("Reconnecting", "23:38"); show(null, "23:37"); show("Waiting for the instructor", "23:37");
     return seen;
   };
+  // Class complete with the focus on "Leave", then a late change of the sensors: whether the key still has it.
+  globalThis.__late = () => {
+    const r = new RiderRun(nothing, nothing, nothing);
+    document.body.replaceChildren(r.root);
+    const key = (action, label) => ({ block: null, key: { action, label, dis: false } });
+    r.update(DONE, true, key("sensors", "Sensors"));
+    const leave = r.root.querySelector("[data-action=leave]");
+    leave.focus();
+    r.update(DONE, true, key("reconnect_sensor", "Reconnect"));
+    return document.activeElement === leave;
+  };
 `;
 
 type Name = "form" | "joining" | "waiting" | "sheet" | "running" | "complete";
 interface Globals {
   __draw(name: Name, withLeave: boolean): void;
   __top(withLeave: boolean): [string, string | null, boolean][];
+  __late(): boolean;
   __left: number;
 }
 
@@ -106,6 +118,10 @@ describe("a leave handler", () => {
     for (const name of ["form", "running"] as const) assert.equal(await draw(name, true), await draw(name, false), name);
   });
 
+  it("complete: a late change of the sensors leaves the key, and its focus, alone", async () => {
+    assert.equal(await page.evaluate(() => (globalThis as unknown as Globals).__late()), true);
+  });
+
   it("the class view's plate is put in when it comes, not again with each second", async () => {
     assert.deepEqual(await page.evaluate(() => (globalThis as unknown as Globals).__top(true)), [
       ["23:41left", null, false],
@@ -119,6 +135,10 @@ describe("a leave handler", () => {
 });
 
 describe("no leave handler (the browser page)", () => {
+  it("the class view's top line is drawn anew with each second, as before", async () => {
+    assert.deepEqual((await page.evaluate(() => (globalThis as unknown as Globals).__top(false))).map((x) => x[2]), [false, false, true, true, false, true]);
+  });
+
   it("no page has a Leave, and joining keeps its Joining… key", async () => {
     for (const name of ["form", "joining", "waiting", "sheet", "running", "complete"] as const) {
       const html = await draw(name, false);
@@ -132,12 +152,17 @@ describe("no leave handler (the browser page)", () => {
   });
 
   it("the pages differ from the phone's by the Leave key and what holds it, and by nothing else", async () => {
-    const without = async (name: Name, wrap: string): Promise<void> => {
-      const phone = await draw(name, true);
-      assert.ok(phone.includes(wrap), `${name}: ${phone}`);
-      assert.equal(phone.replace(wrap, ""), await draw(name, false), name);
+    const without = async (name: Name, ...changes: readonly (readonly [phone: string, browser: string])[]): Promise<void> => {
+      let html = await draw(name, true);
+      for (const [phone, own] of changes) {
+        assert.ok(html.includes(phone), `${name}: ${html}`);
+        html = html.replace(phone, own);
+      }
+      assert.equal(html, await draw(name, false), name);
     };
-    await without("waiting", `<div class="duo solo">${LEAVE}</div>`);
-    await without("sheet", `<div class="leave-row">${LEAVE}</div>`);
+    await without("waiting", [`<div class="duo solo">${LEAVE}</div>`, ""]);
+    await without("sheet", [`<div class="leave-row">${LEAVE}</div>`, ""]);
+    await without("joining", [LEAVE, '<button class="key full dis" type="button" data-action="join" aria-disabled="true"><span class="kl" data-tier="minor" data-lines="2">Joining…</span></button>']);
+    await without("complete", [`<nav class="keys">${LEAVE}</nav>`, ""], [' role="heading" aria-level="1"', ""]);
   });
 });
