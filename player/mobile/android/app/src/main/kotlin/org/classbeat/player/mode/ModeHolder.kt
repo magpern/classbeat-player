@@ -109,7 +109,8 @@ class ModeHolder(
             switchTo(Mode.RIDER, starting = true)
             return
         }
-        // Written back so a value that did not open instructor mode is gone; the lock writes it again.
+        // Written back so a value that is no mode is gone. Passing the lock writes nothing by itself: instructor
+        // mode is stored at the end of the switch it opens.
         store.write(Mode.RIDER.stored)
         current = Mode.RIDER
         effects.open(Mode.RIDER)
