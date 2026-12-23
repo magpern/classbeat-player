@@ -187,9 +187,8 @@ final class PairingScreenView: NSObject, PairingScreens {
     /// Whether every word under `view` fits its line. A line may also break after "/" or "-".
     private static func wordsFit(_ view: UIView) -> Bool {
         if let label = view as? UILabel {
-            let room = label.bounds.width + 0.5
             // The code is one line, with its letters spaced out.
-            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= room }
+            if label.numberOfLines == 1 { return (label.attributedText?.size().width ?? 0) <= label.bounds.width }
             var parts = [""]
             for letter in label.text ?? "" {
                 if letter == " " {
@@ -199,9 +198,20 @@ final class PairingScreenView: NSObject, PairingScreens {
                 parts[parts.count - 1].append(letter)
                 if letter == "/" || letter == "-" { parts.append("") }
             }
-            return parts.allSatisfy { ($0 as NSString).size(withAttributes: [.font: label.font as Any]).width <= room }
+            return parts.allSatisfy { oneLine($0, label) }
         }
         return view.subviews.allSatisfy { wordsFit($0) }
+    }
+
+    /// Whether `word` takes one line of `label`'s width, as a label itself breaks it: a measure of the
+    /// string alone can be a fraction of a point short of what the label needs.
+    private static func oneLine(_ word: String, _ label: UILabel) -> Bool {
+        let probe = UILabel()
+        probe.font = label.font
+        probe.numberOfLines = 0
+        probe.text = word
+        let room = CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)
+        return probe.sizeThatFits(room).height < label.font.lineHeight * 1.5
     }
 
     func retext(_ screen: PairingScreenModel.Screen) -> Bool {

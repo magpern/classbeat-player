@@ -61,8 +61,14 @@ final class PairingTextSizeTests: XCTestCase {
     private var buttons: [UIButton] { all(view.shown).compactMap { $0 as? UIButton } }
     private var scroll: UIScrollView? { all(view.shown).compactMap { $0 as? UIScrollView }.first }
 
-    private func width(of words: String, in font: UIFont) -> CGFloat {
-        (words as NSString).size(withAttributes: [.font: font]).width
+    /// How many lines a label of this font gives `word` at this width: more than one breaks it.
+    private func lines(of word: String, in label: UILabel) -> CGFloat {
+        let probe = UILabel()
+        probe.font = label.font
+        probe.numberOfLines = 0
+        probe.text = word
+        let room = CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)
+        return (probe.sizeThatFits(room).height / label.font.lineHeight).rounded()
     }
 
     /// No word wider than its line (an address may break after "/"), and no label lower than its lines.
@@ -70,13 +76,12 @@ final class PairingTextSizeTests: XCTestCase {
         XCTAssertFalse(labels.isEmpty, spot)
         for label in labels {
             let words = label.text ?? ""
-            let room = label.bounds.width + 0.5
             if label.numberOfLines == 1 {
-                XCTAssertLessThanOrEqual(label.attributedText?.size().width ?? .infinity, room, "\(spot): \(words)")
+                XCTAssertLessThanOrEqual(label.attributedText?.size().width ?? .infinity, label.bounds.width, "\(spot): \(words)")
                 continue
             }
             for part in words.split(whereSeparator: { $0 == " " || $0 == "/" || $0 == "-" }) {
-                XCTAssertLessThanOrEqual(width(of: String(part), in: label.font), room, "\(spot): \(part)")
+                XCTAssertEqual(lines(of: String(part), in: label), 1, "\(spot): \(part)")
             }
             let need = label.sizeThatFits(CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)).height
             XCTAssertLessThanOrEqual(need, label.bounds.height + 0.5, "\(spot): \(words)")
