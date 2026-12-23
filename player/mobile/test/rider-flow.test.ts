@@ -30,7 +30,7 @@ function inClass(remember: boolean): Flow {
   if (remember) f = { ...f, form: { ...f.form, remember: true, remembered: true } };
   const r = joinPressed(f);
   assert.deepEqual(r.send, { session: "KXPD-RMTB", nickname: "Sam" });
-  f = joinAnswered(r.flow, { kind: "joined" });
+  f = joinAnswered(r.flow, { kind: "joined" }, 0);
   assert.equal(f.screen, "live");
   f = onEvent(f, { kind: "opened" }, 1);
   return onEvent(f, frame("welcome-rider", "host-in.json"), 2);
@@ -156,15 +156,15 @@ test("Join sends only the code and the nickname, and nothing while a field is wr
 
 test("the join's answers: refused pages, plates on step 2, and Try again", () => {
   const joining = joinPressed(type(continueCode(type(start(true, null), "code", "KXPD-RMTB")), "nickname", "Sam")).flow;
-  const notJoined = joinAnswered(joining, { kind: "answer", status: 404, body: { error: "cannot_join" } });
+  const notJoined = joinAnswered(joining, { kind: "answer", status: 404, body: { error: "cannot_join" } }, 0);
   assert.equal(notJoined.screen, "not_joined");
   assert.equal(retry(notJoined).screen, "details");
-  assert.equal(joinAnswered(joining, { kind: "unreachable" }).screen, "no_connection");
-  const tooMany = joinAnswered(joining, { kind: "answer", status: 429, body: null });
+  assert.equal(joinAnswered(joining, { kind: "unreachable" }, 0).screen, "no_connection");
+  const tooMany = joinAnswered(joining, { kind: "answer", status: 429, body: null }, 0);
   assert.deepEqual([tooMany.screen, tooMany.form.plate, tooMany.form.busy], ["details", "too_many", false]);
-  assert.equal(joinAnswered(joining, { kind: "answer", status: 0, body: null }).form.plate, "went_wrong");
+  assert.equal(joinAnswered(joining, { kind: "answer", status: 0, body: null }, 0).form.plate, "went_wrong");
   // A late answer after the page moved on changes nothing.
-  assert.equal(joinAnswered(notJoined, { kind: "joined" }), notJoined);
+  assert.equal(joinAnswered(notJoined, { kind: "joined" }, 0), notJoined);
 });
 
 test("a lost link is not an ending: the class stays, to reconnect", () => {

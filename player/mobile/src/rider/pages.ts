@@ -74,11 +74,13 @@ export const notice = (head: string, detail: string): HTMLElement => plate(head,
 
 /**
  * Step 2: the rider page's join form with the mode tag first and Back beside Join (not while
- * joining). Forget, while something is remembered, stays beside Join as on the web page.
+ * joining, when "Leave" of `h` is the one key). Forget, while something is remembered, stays beside
+ * Join as on the web page. `notice`: the plate while joining, after the status.
  */
-export function detailsPage(f: Form, h: FormHandlers, back: () => void): HTMLElement {
+export function detailsPage(f: Form, h: FormHandlers, back: () => void, notice: string | null = null): HTMLElement {
   const root = joinPage(f, h);
   root.querySelector(".lead")?.prepend(modeTag(RIDER.tag));
+  if (notice !== null) root.querySelector(".lead")?.append(plate(notice));
   const duo = root.querySelector(".duo");
   if (duo && !f.busy) {
     const backKey = key("key", "cancel", "Back", back);
@@ -95,15 +97,33 @@ export function detailsPage(f: Form, h: FormHandlers, back: () => void): HTMLEle
   return root;
 }
 
+/** A screen reader says `line` after what it describes. */
+function describe(what: Element | null, line: Element | null): void {
+  if (!what || !line) return;
+  line.id = "rider-line";
+  what.setAttribute("aria-describedby", line.id);
+}
+
 /** "Could not join" and "No connection", with the mode tag first as on every page outside a class (A9). */
 export function refusedWithTag(kind: "not_joined" | "no_connection", code: string | null, retry: () => void): HTMLElement {
   const root = refusedPage(kind, code, retry);
   root.querySelector(".lead")?.prepend(modeTag(RIDER.tag));
+  describe(root.querySelector("h1"), root.querySelector("h1 + p"));
   return root;
 }
 
-/** "Leave the class?": Leave, and Keep riding as the main key with the focus. */
+/**
+ * "Leave the class?": Leave, and Keep riding as the main key with the focus. A dialog to a screen
+ * reader, so the question and its line are said before the key.
+ */
 export function leavePage(leave: () => void, keep: () => void): HTMLElement {
   const duo = el("div", { class: "duo" }, [key("key", "leave", LEAVE.leave, leave), key("key main", "keep_riding", LEAVE.keep, keep)]);
-  return page([h1(LEAVE.title), para(LEAVE.detail)], [duo]);
+  const title = h1(LEAVE.title);
+  const line = para(LEAVE.detail);
+  const root = page([title, line], [duo]);
+  title.id = "rider-title";
+  root.setAttribute("role", "alertdialog");
+  root.setAttribute("aria-labelledby", title.id);
+  describe(root, line);
+  return root;
 }
