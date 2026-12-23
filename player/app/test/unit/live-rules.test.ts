@@ -49,7 +49,19 @@ function cases(): Case[] {
   return out;
 }
 
-const CASES = cases();
+/** Freezes plain data all the way down, so that a later write to any of it throws (a module is strict code). Anything that
+ * freezing cannot hold still (a Map, a Set, a Date, an instance) fails here. */
+function frozen<T>(value: T, seen: Set<object> = new Set()): T {
+  if (typeof value !== "object" || value === null || seen.has(value)) return value;
+  const kind = Object.getPrototypeOf(value) as unknown;
+  assert.ok(kind === Object.prototype || kind === Array.prototype || kind === null, "a state is plain data");
+  seen.add(value);
+  for (const v of Object.values(value)) frozen(v, seen);
+  return Object.freeze(value);
+}
+
+/** Every state of the table, frozen: whatever takes a tap on one cannot change it. */
+const CASES = cases().map((c) => ({ ...c, s: frozen(c.s) }));
 const TAPS: readonly [CompanionAction, number | undefined][] = [
   ["start", undefined],
   ["pause", undefined],
@@ -93,10 +105,8 @@ test("every companion_state of the table matches the contract (its own rule: no 
 function tapAll(c: Case, allowed: readonly CompanionAction[], t: number, applied: Set<string>, from = "everything published"): void {
   const m = published(c.s, c.canSend, 0, NOW, allowed);
   for (const [action, deltaMs] of TAPS) {
-    const before = structuredClone(c.s);
     const out = intake(m, c.s, forwarded(action, deltaMs === undefined ? {} : { deltaMs }), t, c.canSend);
     const at = `${c.name} at +${t - NOW} ms (${from}): ${action}`;
-    assert.deepEqual(c.s, before, "the intake changes nothing itself");
     assert.ok(out.result !== null, `${at} answered`);
     if (out.result.result !== "applied") {
       assert.equal(out.command, null, `${at} refused, nothing to apply`);
@@ -140,6 +150,14 @@ test("published on one real state, tapped on another: manual or following, with 
     for (const c of CASES) tapAll(c, allowed, NOW + 2000, applied, from);
   }
   assert.ok(applied.size >= 5);
+});
+
+test("the states of the table cannot be changed, so an intake that wrote to one would throw", () => {
+  const s = frozen(loaded(undoable(), "running"));
+  const link = s.loaded!.link as { held: boolean; undo: { clockMs: number } | null };
+  assert.throws(() => (link.held = true), TypeError);
+  assert.throws(() => (link.undo!.clockMs = 0), TypeError);
+  assert.throws(() => frozen({ seen: new Set() }), /plain data/);
 });
 
 test("the one exception: undo_resync, while it can be undone, returns to the manual clock", () => {

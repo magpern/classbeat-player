@@ -29,14 +29,13 @@ test("the list's account key is the credential's, not the pairing email", () => 
 });
 
 // Whose the open class is (core/class-owner.ts): said where it is opened, and asked wherever something of the paired account's is used for it.
-test("a class from the list is its account's, a file is nobody's, and both players use the account only for a class that may", () => {
+// What the mix player is lent is tested by what it downloads (mix-playback-account.test.ts).
+test("a class from the list is its account's, a file is nobody's, and the local player uses the account only for a class that may", () => {
   assert.match(main, /createListController\(\{[^\n]*open: \(name, text, owner\) => controller\.open\(name, text, owner\)/);
   assert.match(main, /openClassFile\(\{[^}]*open: \(name, text\) => controller\.open\(name, text, null\)/);
   assert.equal(main.match(/controller\.open\(/g)?.length, 2);
   assert.match(slashCode(readFileSync(new URL("../../src/main/ipc-handlers.ts", import.meta.url), "utf8")), /controller\.open\(file\.name, file\.text, null\)/);
   assert.match(main, /createLocalPlayer\(\{[^\n]*account: accountForClass\(controller, accountNow\)/);
-  const playback = slashCode(readFileSync(new URL("../../src/main/mix/playback-setup.ts", import.meta.url), "utf8"));
-  assert.match(playback, /createMixPlayer\(\{[^}]*account: accountForClass\(controller, mix\.account\)/);
 });
 
 test("a class that closes with its account goes as End class does, and a class list already shown stays", () => {
