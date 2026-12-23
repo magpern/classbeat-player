@@ -75,12 +75,18 @@ class PairingService(
     @Volatile
     private var closed = false
 
-    /** Reads the stored pairing once, at start. A record that cannot be read or is for another backend is deleted. */
+    /**
+     * Reads the stored pairing once, at start. A record that is not one or is for another backend is deleted.
+     * With no pairing for certain the classes go again: the app may have been stopped after the last one was
+     * deleted and before its classes were (issue #1215). A store that cannot be read says nothing, and nothing goes.
+     */
     fun load() {
         val text = store.load()
         val record = text?.let { PairingRecord.parse(it, allowLoopbackHttp) }?.takeIf { it.origin == origin }
         if (text != null && record == null) {
             store.delete()
+            ports.forgetCache()
+        } else if (text == null && store.unpaired()) {
             ports.forgetCache()
         }
         dispatch(Event.Loaded(record))

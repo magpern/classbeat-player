@@ -297,6 +297,80 @@ class ClassWorkTest {
         assertFalse("${id(1)}.json" in files())
     }
 
+    /** The app stopped once the token was deleted and before the wipe began: its store, and the next start's work. */
+    private fun killedAfterUnpairing(): FakeStore {
+        val store = FakeStore(text = record().text())
+        start()
+        Activity(store).pairing.unpair()
+        // What was asked for and not begun is gone with the process.
+        work = HeldWork().apply { holds = true }
+        assertNull(store.text)
+        assertTrue("${id(1)}.json" in files())
+        return store
+    }
+
+    @Test
+    fun `the app stopped just after unpairing removes the classes at its next start, off the main thread`() {
+        val store = killedAfterUnpairing()
+        val phone = Activity(store)
+        assertTrue("the start does not wait for it", "${id(1)}.json" in files())
+        val lists = mutableListOf<Map<String, Any?>?>()
+        phone.intents.listClasses { lists += it }
+        assertEquals(listOf<Any?>("unpaired"), lists.map { it!!["status"] })
+        work.finish()
+        assertTrue(files().isEmpty())
+    }
+
+    @Test
+    fun `a start that cannot read its pairing removes nothing, and the next one has it all`() {
+        start()
+        val store = FakeStore(text = record().text()).apply { reads = false }
+        val before = files()
+        val phone = Activity(store)
+        work.finish()
+        assertEquals("unpaired", phone.list()["status"])
+        assertEquals(before, files())
+        store.reads = true
+        val next = Activity(store)
+        val lists = mutableListOf<Map<String, Any?>?>()
+        next.intents.listClasses { lists += it }
+        work.finish()
+        assertEquals(listOf(listOf("Alpha of A")), lists.map(::titles))
+        // Nor when it was deleted before, and the store cannot say so now.
+        val ended = killedAfterUnpairing().apply { reads = false }
+        Activity(ended)
+        work.finish()
+        assertEquals(before, files())
+    }
+
+    @Test
+    fun `a pairing made while the start still wipes keeps all of its own, of either account`() {
+        for (account in listOf(Accounts.A, Accounts.B)) for (at in When.entries) {
+            val store = killedAfterUnpairing()
+            approves = account
+            val phone = Activity(store)
+            val lists = mutableListOf<Map<String, Any?>?>()
+            pass(at) {
+                phone.pair()
+                phone.intents.syncNow { lists += it }
+            }
+            repeat(8) {
+                phone.backend.flush()
+                work.finish()
+            }
+            val mine = listOf(if (account == Accounts.A) "Alpha of A" else "Bravo of B")
+            assertEquals("$account $at", listOf(mine), lists.map(::titles))
+            assertEquals("synced", lists.single()!!["status"])
+            assertTrue("it began from nothing", phone.backend.sent.first { "after=" in it.path }.path.contains("after=0"))
+            // The next start has a pairing, and wipes nothing.
+            val next = Activity(store)
+            work.finish()
+            next.intents.listClasses { lists += it }
+            work.finish()
+            assertEquals(mine, titles(lists.last()))
+        }
+    }
+
     @Test
     fun `a list asked for at any point of a sync is not called up to date`() {
         for (steps in 0..3) {
