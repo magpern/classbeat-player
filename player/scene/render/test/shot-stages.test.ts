@@ -17,17 +17,19 @@ const WHOLE_RUN = [
   "shared sway decay cut sweep",
 ];
 
-async function run(names: readonly string[]): Promise<string[]> {
-  const calls: string[] = [];
+function fakes(calls: string[]): Checks {
   const note = (call: string) => async () => { calls.push(call); };
-  const checks: Checks = {
+  return {
     trapSelfTest: note("trapSelfTest"), screenshots: note("screenshots"), zoneShots: note("zoneShots"), worstCase: note("worstCase"),
     pageStylesheet: note("pageStylesheet"), joinQuality: note("joinQuality"), lightMeasurement: note("lightMeasurement"), beamFloor: note("beamFloor"),
     flashGate: note("flashGate"), steadyLight: note("steadyLight"), unmaskedText: note("unmaskedText"), reducedMotion: note("reducedMotion"),
     frameLog: (query, name) => note(`frameLog ${query} ${name}`)(),
     shared: (gates) => note(`shared ${gates.join(" ")}`)(),
   };
-  for (const step of stepsOf(checks, names)) await step.run();
+}
+async function run(names: readonly string[]): Promise<string[]> {
+  const calls: string[] = [];
+  for (const step of stepsOf(fakes(calls), names)) await step.run();
   return calls;
 }
 /** The calls with the shared-1 step written as one call per gate, so that stages run apart compare with stages run together. */
@@ -59,14 +61,39 @@ test("tools/shots.ts fails on an unknown stage before Chrome is launched", () =>
   assert.match(out.stderr, /unknown stage "no-such-stage"/);
 });
 
-test("tools/shots.ts wires each check to its own function, and the shared-1 gates are the ones reportShared plays", () => {
+// What tools/shots.ts hands to the stages, line for line: each check, the function it calls and every argument.
+const WIRING = [
+  "trapSelfTest: () => trapSelfTest(browser),",
+  "screenshots: () => screenshots(browser),",
+  "zoneShots: () => zoneShots(opener, SHOTS),",
+  "worstCase: () => worstCase(opener, SHOTS),",
+  "pageStylesheet: () => pageStylesheetDoesNotReachTheCue(opener),",
+  "joinQuality: () => joinStepsTheQuality(browser),",
+  "lightMeasurement: () => lightMeasurement(opener),",
+  "beamFloor: () => beamFloor(opener),",
+  "flashGate: () => reportS6(opener, ARTIFACTS),",
+  "steadyLight: () => reportSteady(opener, ARTIFACTS),",
+  "unmaskedText: () => unmaskedTextIsCaught(opener),",
+  "reducedMotion: () => reducedMotion(opener, SHOTS),",
+  "frameLog: (query, name) => browserFrameLog(browser, query, name),",
+  "shared: (gates) => reportShared(opener, ARTIFACTS, gates),",
+];
+
+test("tools/shots.ts wires each check to its own function with its arguments", () => {
   const shots = readFileSync(join(RENDER_DIR, "tools", "shots.ts"), "utf8");
-  for (const [check, fn] of [
-    ["trapSelfTest", "trapSelfTest"], ["screenshots", "screenshots"], ["zoneShots", "zoneShots"], ["worstCase", "worstCase"],
-    ["pageStylesheet", "pageStylesheetDoesNotReachTheCue"], ["joinQuality", "joinStepsTheQuality"], ["lightMeasurement", "lightMeasurement"],
-    ["beamFloor", "beamFloor"], ["flashGate", "reportS6"], ["steadyLight", "reportSteady"], ["unmaskedText", "unmaskedTextIsCaught"],
-    ["reducedMotion", "reducedMotion"], ["frameLog", "browserFrameLog"], ["shared", "reportShared"],
-  ]) assert.match(shots, new RegExp(`^  ${check}: \\([^)]*\\) => ${fn}\\(`, "m"), `${check} calls ${fn}`);
+  const block = /stepsOf\(\{\r?\n([\s\S]*?)\r?\n\}, names\);/.exec(shots);
+  assert.ok(block, "the checks handed to stepsOf were not found");
+  assert.deepEqual(block[1]!.split("\n").map((line) => line.trim()), WIRING);
+});
+
+test("a whole run calls every check that tools/shots.ts wires", async () => {
+  const wired = WIRING.map((line) => line.slice(0, line.indexOf(":"))).sort();
+  assert.deepEqual(Object.keys(fakes([])).sort(), wired, "the fakes are the checks tools/shots.ts wires");
+  const called = new Set((await run([])).map((call) => call.split(" ")[0]!));
+  assert.deepEqual([...called].sort(), wired, "a check that no stage calls never runs");
+});
+
+test("the shared-1 gates named by the stages are the ones reportShared plays", () => {
   const gates = [...readFileSync(join(RENDER_DIR, "tools", "shared-shots.ts"), "utf8").matchAll(/await played\("([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(gates, [...SHARED_GATES]);
 });
