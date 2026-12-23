@@ -70,6 +70,8 @@ export interface Say {
 }
 
 export const INCOMPLETE = "List incomplete";
+/** A write to the disk failed: the sync tries again by itself (core/sync/sync-model.ts). The same with and without a class listed. */
+export const UNSAVED_DETAIL = "The classes could not be saved on this computer. Trying again later.";
 const INCOMPLETE_ROWS = "Not every class could be loaded. The classes shown still play.";
 /** The status line and the second line, as they read with at least one row listed. */
 const INCOMPLETE_LINE: StatusLine = { marker: "away", text: INCOMPLETE, detail: INCOMPLETE_ROWS };
@@ -146,7 +148,7 @@ function whilePaired(p: Extract<PairingView, { state: "paired" }>, v: ListView):
     case "offline":
       return body(line("away", "Offline", offlineDetail(shown, v.sync.incomplete)), null, say("Offline"));
     case "waiting":
-      return body(line("away", "Sync is waiting", `The server is busy or not answering well. Trying again later.${shown ? " Saved classes still play." : ""}`), null, say("Sync is waiting"));
+      return body(line("away", "Sync is waiting", v.sync.unsaved ? UNSAVED_DETAIL : `The server is busy or not answering well. Trying again later.${shown ? " Saved classes still play." : ""}`), null, say("Sync is waiting"));
     default: {
       // Syncing; also the moment between the pairing and sync's first run.
       const first = !shown;

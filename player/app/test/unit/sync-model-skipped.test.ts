@@ -52,7 +52,7 @@ function rig(held: [string, string][], skipped: string[], cursor = 1, account: s
     },
     view: () => syncView(state),
   };
-  send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), skipped: new Set(skipped), wipePending: false });
+  send({ type: "loaded", account, cursor, held: new Map(held), published: new Map(), skipped: new Set(skipped), damaged: new Set(), wipePending: false });
   send({ type: "due", credential: PAIRED });
   return r;
 }

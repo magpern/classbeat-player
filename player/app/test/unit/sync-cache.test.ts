@@ -1,6 +1,6 @@
 // The offline class cache (main/sync/cache.ts) in a temporary folder: one file per class written
 // atomically and readable by this user only, the cursor with its account, a file that does not
-// read back is dropped, a document read for play must still have its hash, every class stamped with
+// read back is damaged and kept, a document must still have its hash, every class stamped with
 // its account, and the wipe, which keeps a marker on disk until nothing else is left.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ test("a class kept is read back with its hash, and loads as held, with the curso
   cache.keep(ACCOUNT, ID_A, contentHash(doc), doc, STAMP);
   cache.commit(ACCOUNT, 12);
   assert.deepEqual(cache.read(ID_A), { account: ACCOUNT, hash: contentHash(doc), publishedAt: STAMP, document: doc });
-  assert.deepEqual(classCache(dir).load(), { account: ACCOUNT, cursor: 12, held: new Map([[ID_A, contentHash(doc)]]), published: new Map([[ID_A, STAMP]]), skipped: new Set(), wipePending: false });
+  assert.deepEqual(classCache(dir).load(), { account: ACCOUNT, cursor: 12, held: new Map([[ID_A, contentHash(doc)]]), published: new Map([[ID_A, STAMP]]), skipped: new Set(), damaged: new Set(), wipePending: false });
   if (posix) {
     assert.equal(statSync(join(dir, CLASSES_DIR, `${ID_A}.json`)).mode & 0o777, 0o600);
     assert.equal(statSync(join(dir, SYNC_FILE)).mode & 0o777, 0o600);
@@ -58,16 +58,19 @@ test("a document that no longer has its hash is not read for play", () => {
   assert.equal(cache.read(ID_A), null);
 });
 
-test("at load, a file that does not read back and a leftover temporary file are dropped; others are left", () => {
+test("at load, a class file that does not read back is kept as damaged, a leftover temporary file is dropped, others are left", () => {
   const classes = join(dir, CLASSES_DIR);
   mkdirSync(classes, { recursive: true });
   writeFileSync(join(classes, `${ID_A}.json`), "{not json");
   writeFileSync(join(classes, `${ID_B}.json`), JSON.stringify({ v: 2, hash: `sha256:${"0".repeat(64)}`, document: {} }));
   writeFileSync(join(classes, `${ID_A}.json.tmp`), "partial");
   writeFileSync(join(classes, "notes.txt"), "x");
+  writeFileSync(join(dir, SYNC_FILE), JSON.stringify({ v: 1, account: ACCOUNT, cursor: 3 }));
+  assert.deepEqual(classCache(dir).load(), { account: ACCOUNT, cursor: 3, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set([ID_A, ID_B]), wipePending: false });
+  assert.deepEqual(readdirSync(classes).sort(), [`${ID_A}.json`, `${ID_B}.json`, "notes.txt"]);
+  // With no account on record they are nobody's, so no mark: the cache is to be wiped.
   writeFileSync(join(dir, SYNC_FILE), JSON.stringify({ v: 1, account: "not-a-key", cursor: 3 }));
-  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: false });
-  assert.deepEqual(readdirSync(classes), ["notes.txt"]);
+  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: true });
 });
 
 test("only the contract's class ids name a file", () => {
@@ -101,7 +104,7 @@ test("the wipe deletes every class and the cursor", () => {
   cache.commit(ACCOUNT, 1);
   cache.wipe();
   assert.equal(existsSync(dir), false);
-  assert.deepEqual(cache.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: false });
+  assert.deepEqual(cache.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: false });
   cache.wipe();
 });
 
@@ -110,11 +113,11 @@ test("a cache that is not one account's is never loaded: another account's class
   const a = classCache(dir);
   a.keep("d".repeat(64), ID_A, contentHash(doc), doc, STAMP);
   // Classes with no cursor of their account on record.
-  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: true });
+  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: true });
   // A cursor of one account and a class of another.
   a.commit(ACCOUNT, 4);
   a.keep(ACCOUNT, ID_B, contentHash(doc), doc, STAMP);
-  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: true });
+  assert.deepEqual(classCache(dir).load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: true });
 });
 
 /** A delete that fails for the class files while `locked` is set, as a file held open does on Windows. */
@@ -138,14 +141,14 @@ test("a wipe that fails leaves its marker: nothing loads, keeps, commits or read
   assert.equal(existsSync(join(dir, CLASSES_DIR, `${ID_A}.json`)), true);
   // After a restart too: the marker is on disk.
   const again = classCache(dir, remove);
-  assert.deepEqual(again.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: true });
+  assert.deepEqual(again.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: true });
   assert.equal(again.read(ID_A), null);
   assert.throws(() => again.keep(ACCOUNT, ID_B, contentHash(doc), doc, STAMP));
   assert.throws(() => again.commit(ACCOUNT, 2));
   lock.locked = false;
   again.wipe();
   assert.equal(existsSync(dir), false);
-  assert.deepEqual(again.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), wipePending: false });
+  assert.deepEqual(again.load(), { account: null, cursor: 0, held: new Map(), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: false });
 });
 
 test("an existing cache folder made wider is tightened to this user only", { skip: !posix }, () => {
@@ -182,7 +185,7 @@ test("a class file from before the time was kept still loads: held, with the tim
   // A malformed time leaves the time unknown too; the class is not dropped for it.
   writeFileSync(join(dir, CLASSES_DIR, `${ID_B}.json`), JSON.stringify({ v: 1, account: ACCOUNT, hash: contentHash(doc), document: doc, published_at: 7 }));
   const loaded = classCache(dir).load();
-  assert.deepEqual(loaded, { account: ACCOUNT, cursor: 3, held: new Map([[ID_A, contentHash(doc)], [ID_B, contentHash(doc)]]), published: new Map(), skipped: new Set(), wipePending: false });
+  assert.deepEqual(loaded, { account: ACCOUNT, cursor: 3, held: new Map([[ID_A, contentHash(doc)], [ID_B, contentHash(doc)]]), published: new Map(), skipped: new Set(), damaged: new Set(), wipePending: false });
   assert.equal(classCache(dir).read(ID_A)?.publishedAt, null);
   assert.equal(classCache(dir).read(ID_A)?.document.format_version, doc.format_version);
 });
