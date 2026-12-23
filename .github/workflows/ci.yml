@@ -757,24 +757,6 @@ jobs:
       - name: Export the XCTest screenshots
         if: always()
         run: bash scripts/export-xcresult-screenshots.sh "$RUNNER_TEMP/ios-tests.xcresult" "$RUNNER_TEMP/ios-screenshots"
-      # One picture of the whole screen, with the status bar, in light appearance (#1279): the XCTest pictures above
-      # draw views only. For the Designer; it holds nothing, so it never fails the job.
-      - name: Take one iOS screenshot with the status bar
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          IOS_DERIVED_DATA: ${{ runner.temp }}/ios-derived-data
-        run: |
-          set -euo pipefail
-          udid="$(xcrun simctl list -j devices available | jq -r --arg name "$SIM_NAME" --arg os "${SIM_OS//./-}" \
-            '[.devices["com.apple.CoreSimulator.SimRuntime.iOS-" + $os][] | select(.name == $name) | .udid][0]')"
-          xcrun simctl bootstatus "$udid" -b >/dev/null
-          xcrun simctl ui "$udid" appearance light
-          xcrun simctl uninstall "$udid" org.classbeat.player || true
-          xcrun simctl install "$udid" "$IOS_DERIVED_DATA/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl launch "$udid" org.classbeat.player >/dev/null
-          sleep 10 # the start page paints; a picture, not a test
-          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/ios-screenshots/ios-status-bar-light.png"
       # id + the upload's condition: a failed check (a stale shot) stops the upload, while a red test run with fresh
       # shots still uploads (#1004).
       - name: Check the iOS screenshots are all from this run
