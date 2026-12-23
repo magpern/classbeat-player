@@ -84,8 +84,13 @@ final class ShellTests: XCTestCase {
     }
 
     func testANavigationAwayFromTheBundleIsCancelled() throws {
-        let webView = try XCTUnwrap(try riderShell().webView)
-        let navigation = try XCTUnwrap(webView.navigationDelegate as? LockedNavigation)
+        let shell = try riderShell()
+        let webView = try XCTUnwrap(shell.webView)
+        // The shell's own delegate would open a tapped link for real: one over its gate, with a fake browser.
+        let gate = try XCTUnwrap((webView.navigationDelegate as? LockedNavigation)?.gate)
+        let inner = try XCTUnwrap(shell.bridge as? CapacitorBridge).webViewDelegationHandler
+        let browser = FakeBrowser()
+        let navigation = LockedNavigation(wrapping: inner, gate: gate, browser: browser)
         let cases: [(String, Bool?, WKNavigationType, WKNavigationActionPolicy)] = [
             // In rider mode only rider mode's page may show; neither the blank page nor instructor mode's.
             ("capacitor://localhost/rider.html", true, .other, .allow),
@@ -100,6 +105,9 @@ final class ShellTests: XCTestCase {
             ("https://example.com/", false, .linkActivated, .cancel),
             ("http://example.com/", true, .linkActivated, .cancel),
             ("tel:123", true, .linkActivated, .cancel),
+            // A tapped https link goes outside, from the page or towards a new window.
+            ("https://example.com/", true, .linkActivated, .cancel),
+            ("https://example.org/a", nil, .linkActivated, .cancel),
         ]
         for (url, mainFrame, type, expected) in cases {
             var decided: WKNavigationActionPolicy?
@@ -107,6 +115,7 @@ final class ShellTests: XCTestCase {
             navigation.webView(webView, decidePolicyFor: action) { decided = $0 }
             XCTAssertEqual(decided, expected, url)
         }
+        XCTAssertEqual(browser.opened, ["https://example.com/", "https://example.org/a"])
     }
 
     func testThePageGetsNoNewWindow() throws {

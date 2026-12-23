@@ -57,6 +57,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/PairingScreenView.swift": ["UIKit"],
   "ios/App/App/PairingService.swift": [],
   "ios/App/App/PairingUi.swift": [],
+  "ios/App/App/OutsideBrowser.swift": ["UIKit"],
   "ios/App/App/PhonePairingPorts.swift": ["UIKit"],
   "ios/App/App/Policy/AnswerPolicy.swift": ["Foundation"],
   "ios/App/App/Policy/BackendSetting.swift": [],
