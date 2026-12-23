@@ -67,7 +67,8 @@ protocol SecretStore: AnyObject {
     /// no pairing.
     func available() -> Bool
 
-    /// Keeps the text; false when it could not be kept: what was kept before is then still there.
+    /// Keeps the text; false when it could not be kept: what was kept before is then still there, unless the new
+    /// text could not be read back and putting the old one back failed too.
     func save(_ text: String) -> Bool
 
     /// The text, or nil when there is none or it cannot be read.

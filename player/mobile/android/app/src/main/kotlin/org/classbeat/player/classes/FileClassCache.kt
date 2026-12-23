@@ -7,7 +7,6 @@ import org.classbeat.player.pairing.PairingProtocol
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
 
 /**
  * [ClassCache] in files under [dir]: one canonical JSON document per class, named by its id, and one
@@ -17,6 +16,11 @@ import java.security.MessageDigest
  * the old file or none. A document is read back only when it is still canonical JSON, byte for byte. A
  * class file that is not is damaged: it is never served, and stays as the mark that the class is to be
  * fetched again, until that class is stored anew or removed (issue #1184).
+ *
+ * Beside each class lies a small file with its row in the list ([ClassRowFile], issue #1215). A list hashes each
+ * class file, and parses only one whose row file does not say that it was made of those very bytes; then the row
+ * file is written again. It is a help and never the word on a class: a class is opened from its own file, read in
+ * full, and nothing goes wrong when a row file is missing, old, damaged or could not be written.
  *
  * Classes are kept only under a state file that names their account, and a wipe deletes that file first:
  * stopped anywhere after it, what is left is nobody's, with no cursor to go on from, so the next [bind],
@@ -81,23 +85,43 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
     override fun skipped(): Set<String> = stored()?.skipped ?: emptySet()
 
     override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
-        for (f in files()) {
+        val files = files()
+        val ids = files.mapNotNull { idOf(it) }.toSet()
+        for (f in files) {
             val id = idOf(f)
-            if (id == null) f.delete() else visit(id, saved(f))
+            // What is neither a class nor the row of one that is here goes.
+            if (id != null) visit(id, saved(id, f)) else if (idOf(f, ROW) !in ids) f.delete()
         }
     }
 
-    override fun ids(): Set<String> = files().mapNotNull(::idOf).toSet()
+    override fun ids(): Set<String> = files().mapNotNull { idOf(it) }.toSet()
 
     /** With no folder nothing was stored yet. One that is there and cannot be listed is not empty. */
     private fun files(): Array<File> = classes.listFiles() ?: if (classes.exists()) throw IOException("the classes cannot be listed") else emptyArray()
 
-    /** The class a file is of; null for a file that is no class's. */
-    private fun idOf(f: File): String? = f.name.removeSuffix(SUFFIX).takeIf { f.name.endsWith(SUFFIX) && Calls.isClassId(it) }
+    /** The class a file is of, or whose row it is; null for any other file. */
+    private fun idOf(f: File, end: String = SUFFIX): String? = f.name.removeSuffix(end).takeIf { f.name.endsWith(end) && Calls.isClassId(it) }
 
-    private fun saved(f: File): ClassCache.Saved {
+    private fun rowFile(id: String) = File(classes, id + ROW)
+
+    private fun saved(id: String, f: File): ClassCache.Saved {
         val bytes = read(f) ?: return ClassCache.Saved.Unread
-        return canonical(bytes) ?: ClassCache.Saved.Damaged
+        val hash = CanonicalJson.hash(bytes)
+        val kept = read(rowFile(id))?.let { ClassRowFile.read(String(it, Charsets.UTF_8), id, hash, bytes.size) }
+        if (kept != null) return ClassCache.Saved.Whole(hash, kept.row)
+        val whole = canonical(bytes) ?: return ClassCache.Saved.Damaged
+        return ClassCache.Saved.Whole(hash, keepRow(id, hash, bytes.size, whole))
+    }
+
+    /** Writes the row file of a class and gives the row. One that cannot be written is no failure: the class is read in full again. */
+    private fun keepRow(id: String, hash: String, size: Int, whole: ClassCache.Document): ClassRows.Row? {
+        val row = ClassRows.row(id, whole.document)
+        try {
+            write(rowFile(id), ClassRowFile.text(hash, size, row))
+        } catch (e: IOException) {
+            // What was there before says of itself that it is of other bytes.
+        }
+        return row
     }
 
     override fun held(going: () -> Unit): Map<String, String?> {
@@ -105,7 +129,7 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
         eachSaved { id, saved ->
             going()
             when (saved) {
-                is ClassCache.Saved.Whole -> out[id] = hashOf(saved.text)
+                is ClassCache.Saved.Whole -> out[id] = saved.hash
                 ClassCache.Saved.Damaged -> out[id] = null
                 ClassCache.Saved.Unread -> Unit
             }
@@ -113,22 +137,24 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
         return out
     }
 
-    override fun whole(id: String): ClassCache.Saved.Whole? {
+    override fun whole(id: String): ClassCache.Document? {
         if (!Calls.isClassId(id)) return null
         return read(File(classes, id + SUFFIX))?.let(::canonical)
     }
 
     override fun put(account: String, id: String, hash: String, text: String) {
         require(Calls.isClassId(id)) { "not a class id" }
-        check(hashOf(text) == hash) { "the text is not the class" }
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        check(CanonicalJson.hash(bytes) == hash) { "the text is not the class" }
         mine(account)
         write(File(classes, id + SUFFIX), text)
+        canonical(bytes)?.let { keepRow(id, hash, bytes.size, it) }
     }
 
     override fun remove(account: String, id: String) {
         mine(account)
-        val f = File(classes, id + SUFFIX)
-        if (f.exists() && !f.delete()) throw IOException("a class was not removed")
+        // The row first: none is left without its class.
+        for (f in listOf(rowFile(id), File(classes, id + SUFFIX))) if (f.exists() && !f.delete()) throw IOException("a class was not removed")
     }
 
     override fun commit(account: String, cursor: Long, skipped: Set<String>) {
@@ -159,13 +185,13 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
     }
 
     /** The stored class when [bytes] are still exactly a canonical document; null when they are damaged. */
-    private fun canonical(bytes: ByteArray): ClassCache.Saved.Whole? {
+    private fun canonical(bytes: ByteArray): ClassCache.Document? {
         val text = String(bytes, Charsets.UTF_8)
         // Bytes that are not UTF-8 read as other characters, so the bytes are compared too.
         if (!text.toByteArray(Charsets.UTF_8).contentEquals(bytes)) return null
         val document = Json.tryParse(text).getOrNull() ?: return null
         val written = runCatching { CanonicalJson.write(document) }.getOrNull()
-        return if (written == text) ClassCache.Saved.Whole(text, document) else null
+        return if (written == text) ClassCache.Document(text, document) else null
     }
 
     /** Where a file is written before it takes its name. */
@@ -174,7 +200,7 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
     /**
      * Writes beside [f] and flushes that before it takes the name: what stands under a file's own name is on
      * the disk, and a failure leaves what was there before. A temporary file left when the app stops here is
-     * never read: one of a class is deleted by the next [eachSaved], the state's is written over by the next
+     * never read: one of a class or a row is deleted by the next [eachSaved], the state's is written over by the next
      * [save], and a wipe takes both.
      */
     private fun write(f: File, text: String) {
@@ -195,11 +221,6 @@ class FileClassCache(private val dir: File, private val disk: Disk, private val 
 
     private companion object {
         const val SUFFIX = ".json"
-
-        /** The content hash of canonical text: sha256 over its UTF-8 bytes, as [CanonicalJson.contentHash]. */
-        fun hashOf(text: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            return "sha256:" + digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        }
+        const val ROW = ".row"
     }
 }

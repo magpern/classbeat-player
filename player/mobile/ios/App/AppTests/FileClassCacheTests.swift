@@ -42,7 +42,7 @@ final class FileClassCacheTests: XCTestCase {
         XCTAssertEqual(try again.held(), [F.id(1): digest])
         XCTAssertEqual(try again.whole(F.id(1))?.text, text)
         XCTAssertEqual(try again.cursor(), 42)
-        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json"], "nothing half-written is left")
+        XCTAssertEqual(Set(base.all().keys), ["cursor", "documents/" + F.id(1) + ".json", "documents/" + F.id(1) + ".row"], "nothing half-written is left")
         XCTAssertTrue(base.folder.excludedFromBackup())
     }
 
@@ -190,8 +190,9 @@ final class FileClassCacheTests: XCTestCase {
     }
 
     /// A wipe that fails at any step leaves nobody's cache: of the same account too, until one has finished.
+    /// The steps: the state, two classes with their rows, and their folder.
     func testAFailedWipeLeavesNobodysCacheUntilItIsDone() throws {
-        for works in 0..<4 {
+        for works in 0..<6 {
             var left = works
             let c = FileClassCache(folder: base.folder, delete: { file in
                 if left == 0 { throw ClassRig.Stopped() }

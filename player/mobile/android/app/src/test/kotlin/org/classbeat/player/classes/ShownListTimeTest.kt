@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +40,8 @@ class ShownListTimeTest {
         val cache = FileClassCache(tmp.root, TestDisk())
         cache.bind(Accounts.A)
         for (n in 1..200) cache.put(Accounts.A, id(n), hash(large()), text)
+        // As an app version from before the row files leaves the folder: the first list below writes them.
+        File(tmp.root, "classes").listFiles()!!.filter { it.name.endsWith(".row") }.forEach { it.delete() }
         val backend = FakeBackend()
         val store = FakeStore(text = PairingRecord(FakeBackend.ORIGIN, Secrets.token(), null, Accounts.A).text())
         val pairing = PairingService(FakeBackend.ORIGIN, false, "1.0.0", backend, store, FakePorts()).also { it.load() }
@@ -46,8 +49,8 @@ class ShownListTimeTest {
         val work = ClassQueue(main::add)
         val intents = InstructorIntents(pairing, cache, work, ClassSync(backend, cache, work, pairing::credential, pairing::refused, pairing::checked))
 
-        // The first is slower, as the JVM has not compiled the code yet; the last is the one to read.
-        repeat(3) {
+        // The first reads every class in full. The JVM has not compiled the code yet, so the last is the one to read.
+        for (kind in listOf("the first list", "the second list", "the third list")) {
             var list: Map<String, Any?>? = null
             val asked = System.nanoTime()
             intents.listClasses { list = it }
@@ -58,7 +61,7 @@ class ShownListTimeTest {
             val end = System.nanoTime()
             assertEquals(200, (list!!["classes"] as List<*>).size)
             val still = maxOf(left - asked, end - back) / 1000
-            println("class list time: 200 classes of ${text.length} bytes, main thread still for $still us, answered after ${(end - asked) / 1_000_000} ms")
+            println("class list time, $kind: 200 classes of ${text.length} bytes, main thread still for $still us, answered after ${(end - asked) / 1_000_000} ms")
         }
     }
 }

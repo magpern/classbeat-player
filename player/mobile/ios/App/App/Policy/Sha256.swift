@@ -27,11 +27,12 @@ enum Sha256 {
         let bits = bytes.count * 8
         for shift in (0..<8).reversed() { padded.append(UInt8(truncatingIfNeeded: bits >> (shift * 8))) }
 
+        let rounds = Self.rounds
         var hash = start
         var words = [UInt32](repeating: 0, count: 64)
         var block = 0
         while block < padded.count {
-            mix(padded, block, &words, &hash)
+            mix(padded, block, &words, &hash, rounds)
             block += 64
         }
 
@@ -42,31 +43,49 @@ enum Sha256 {
         return String(decoding: out, as: UTF8.self)
     }
 
-    private static func turn(_ x: UInt32, _ n: UInt32) -> UInt32 { (x >> n) | (x << (32 - n)) }
+    private static func turn(_ x: UInt32, _ n: UInt32) -> UInt32 { (x &>> n) | (x &<< (32 &- n)) }
 
-    /// One 64-byte block, from `at`, into the hash.
-    private static func mix(_ bytes: [UInt8], _ at: Int, _ w: inout [UInt32], _ hash: inout [UInt32]) {
-        for i in 0..<16 {
-            let j = at + i * 4
-            let high = UInt32(bytes[j]) << 24 | UInt32(bytes[j + 1]) << 16
-            w[i] = high | UInt32(bytes[j + 2]) << 8 | UInt32(bytes[j + 3])
-        }
-        for i in 16..<64 {
-            let s0 = turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ (w[i - 15] >> 3)
-            let s1 = turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ (w[i - 2] >> 10)
-            w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
-        }
+    /// One 64-byte block, from `at`, into the hash. A list hashes every class file (issue #1215), so this is the
+    /// app's most repeated code: plain counting loops, and each word is taken from its list no more than it must be.
+    private static func mix(_ bytes: [UInt8], _ at: Int, _ w: inout [UInt32], _ hash: inout [UInt32], _ rounds: [UInt32]) {
         var (a, b, c, d) = (hash[0], hash[1], hash[2], hash[3])
         var (e, f, g, h) = (hash[4], hash[5], hash[6], hash[7])
-        for i in 0..<64 {
+        var i = 0
+        while i < 64 {
+            let word: UInt32
+            if i < 16 {
+                let j = at &+ i &* 4
+                let high = UInt32(bytes[j]) &<< 24 | UInt32(bytes[j &+ 1]) &<< 16
+                word = high | UInt32(bytes[j &+ 2]) &<< 8 | UInt32(bytes[j &+ 3])
+            } else {
+                let early = w[i &- 15], late = w[i &- 2]
+                let s0 = turn(early, 7) ^ turn(early, 18) ^ (early &>> 3)
+                let s1 = turn(late, 17) ^ turn(late, 19) ^ (late &>> 10)
+                word = w[i &- 16] &+ s0 &+ w[i &- 7] &+ s1
+            }
+            w[i] = word
             let s1 = turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)
             let choice = (e & f) ^ (~e & g)
-            let t1 = h &+ s1 &+ choice &+ rounds[i] &+ w[i]
+            let t1 = h &+ s1 &+ choice &+ rounds[i] &+ word
             let s0 = turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)
             let most = (a & b) ^ (a & c) ^ (b & c)
-            (h, g, f, e) = (g, f, e, d &+ t1)
-            (d, c, b, a) = (c, b, a, t1 &+ s0 &+ most)
+            h = g
+            g = f
+            f = e
+            e = d &+ t1
+            d = c
+            c = b
+            b = a
+            a = t1 &+ s0 &+ most
+            i = i &+ 1
         }
-        for (i, v) in [a, b, c, d, e, f, g, h].enumerated() { hash[i] = hash[i] &+ v }
+        hash[0] = hash[0] &+ a
+        hash[1] = hash[1] &+ b
+        hash[2] = hash[2] &+ c
+        hash[3] = hash[3] &+ d
+        hash[4] = hash[4] &+ e
+        hash[5] = hash[5] &+ f
+        hash[6] = hash[6] &+ g
+        hash[7] = hash[7] &+ h
     }
 }

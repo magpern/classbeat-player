@@ -23,6 +23,7 @@
 		A5D1133A000000000000000A /* Sha256.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B000000000000000A /* Sha256.swift */; };
 		A5D1133A0000000000000009 /* ClassRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000009 /* ClassRows.swift */; };
 		A5D1185A0000000000000004 /* ClassPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000004 /* ClassPage.swift */; };
+		A5D1215A0000000000000001 /* ClassRowFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1215B0000000000000001 /* ClassRowFile.swift */; };
 		A5D1133A0000000000000008 /* ClassCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000008 /* ClassCache.swift */; };
 		A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000007 /* ClassAnswers.swift */; };
 		A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000006 /* CanonicalJson.swift */; };
@@ -39,6 +40,7 @@
 		A5D1185A0000000000000007 /* ClassWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000007 /* ClassWorkTests.swift */; };
 		A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000012 /* ClassSyncTests.swift */; };
 		A5D1185A0000000000000006 /* ClassQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000006 /* ClassQueueTests.swift */; };
+		A5D1215A0000000000000002 /* ClassRowFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1215B0000000000000002 /* ClassRowFileTests.swift */; };
 		A5D1133A0000000000000011 /* ClassFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000011 /* ClassFakes.swift */; };
 		A5D1185A0000000000000005 /* WorkFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1185B0000000000000005 /* WorkFakes.swift */; };
 		A5D1133A0000000000000010 /* ClassExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1133B0000000000000010 /* ClassExamples.swift */; };
@@ -179,6 +181,7 @@
 		A5D1133B000000000000000A /* Sha256.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sha256.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000009 /* ClassRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassRows.swift; sourceTree = "<group>"; };
 		A5D1185B0000000000000004 /* ClassPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassPage.swift; sourceTree = "<group>"; };
+		A5D1215B0000000000000001 /* ClassRowFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassRowFile.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000008 /* ClassCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassCache.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000007 /* ClassAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassAnswers.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000006 /* CanonicalJson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalJson.swift; sourceTree = "<group>"; };
@@ -195,6 +198,7 @@
 		A5D1185B0000000000000007 /* ClassWorkTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassWorkTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000012 /* ClassSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassSyncTests.swift; sourceTree = "<group>"; };
 		A5D1185B0000000000000006 /* ClassQueueTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassQueueTests.swift; sourceTree = "<group>"; };
+		A5D1215B0000000000000002 /* ClassRowFileTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassRowFileTests.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000011 /* ClassFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassFakes.swift; sourceTree = "<group>"; };
 		A5D1185B0000000000000005 /* WorkFakes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkFakes.swift; sourceTree = "<group>"; };
 		A5D1133B0000000000000010 /* ClassExamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClassExamples.swift; sourceTree = "<group>"; };
@@ -435,6 +439,7 @@
 				A5D1185B0000000000000007 /* ClassWorkTests.swift */,
 				A5D1133B0000000000000012 /* ClassSyncTests.swift */,
 				A5D1185B0000000000000006 /* ClassQueueTests.swift */,
+				A5D1215B0000000000000002 /* ClassRowFileTests.swift */,
 				A5D1133B0000000000000011 /* ClassFakes.swift */,
 				A5D1185B0000000000000005 /* WorkFakes.swift */,
 				A5D1133B0000000000000010 /* ClassExamples.swift */,
@@ -504,6 +509,7 @@
 				A5D1133B000000000000000A /* Sha256.swift */,
 				A5D1133B0000000000000009 /* ClassRows.swift */,
 				A5D1185B0000000000000004 /* ClassPage.swift */,
+				A5D1215B0000000000000001 /* ClassRowFile.swift */,
 				A5D1133B0000000000000008 /* ClassCache.swift */,
 				A5D1133B0000000000000007 /* ClassAnswers.swift */,
 				A5D1133B0000000000000006 /* CanonicalJson.swift */,
@@ -726,6 +732,7 @@
 				A5D1185A0000000000000007 /* ClassWorkTests.swift in Sources */,
 				A5D1133A0000000000000012 /* ClassSyncTests.swift in Sources */,
 				A5D1185A0000000000000006 /* ClassQueueTests.swift in Sources */,
+				A5D1215A0000000000000002 /* ClassRowFileTests.swift in Sources */,
 				A5D1133A0000000000000011 /* ClassFakes.swift in Sources */,
 				A5D1185A0000000000000005 /* WorkFakes.swift in Sources */,
 				A5D1133A0000000000000010 /* ClassExamples.swift in Sources */,
@@ -792,6 +799,7 @@
 				A5D1133A000000000000000A /* Sha256.swift in Sources */,
 				A5D1133A0000000000000009 /* ClassRows.swift in Sources */,
 				A5D1185A0000000000000004 /* ClassPage.swift in Sources */,
+				A5D1215A0000000000000001 /* ClassRowFile.swift in Sources */,
 				A5D1133A0000000000000008 /* ClassCache.swift in Sources */,
 				A5D1133A0000000000000007 /* ClassAnswers.swift in Sources */,
 				A5D1133A0000000000000006 /* CanonicalJson.swift in Sources */,

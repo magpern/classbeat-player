@@ -95,7 +95,7 @@ class FileClassCacheTest {
     @Test
     fun `a wipe that fails at any step leaves nobody's cache, of the same account too, until it is done`() {
         val names = { tmp.root.walkTopDown().filter(File::isFile).map { it.name }.toSet() }
-        for (works in 0..3) {
+        for (works in 0..5) {
             var left = Int.MAX_VALUE
             val c = FileClassCache(tmp.root, TestDisk()) { if (left == 0) false else it.delete().also { left-- } }
             assertTrue(c.bind(mine))

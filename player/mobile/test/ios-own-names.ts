@@ -57,6 +57,7 @@ export const OWN: Readonly<Record<string, string>> = {
   "AppTests/ClassFakes.swift": "CacheBase ClassRig FakeClasses Full MemoryCache Stopped",
   "AppTests/ClassFlushTests.swift": "F Full Phone",
   "AppTests/ClassQueueTests.swift": "F Fault Log NotedFiles",
+  "AppTests/ClassRowFileTests.swift": "F",
   "AppTests/ClassSyncTests.swift": "F Outcome",
   "AppTests/DisplayTests.swift": "DisplayAction DisplayFrame IgnoredMessages",
   "AppTests/EveryClassTests.swift": "F",

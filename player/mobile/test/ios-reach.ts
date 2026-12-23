@@ -47,7 +47,7 @@ export const LINES: Readonly<Record<string, readonly string[]>> = {
     "private func exists(_ file: URL) -> Bool { files.fileExists(atPath: file.path) }",
     "private func bytes(_ file: URL) throws -> [UInt8]? {",
     "private func write(_ file: URL, _ bytes: [UInt8]) throws {",
-    "private func file(_ id: String) throws -> URL {",
+    "private func file(_ id: String, _ end: String = FileClassCache.suffix) throws -> URL {",
   ],
   "LockedNavigation.swift": [
     "browser.open(link)",

@@ -102,7 +102,7 @@ final class MemoryCache: ClassCache {
 
     func cursor() throws -> Int { position }
     func eachSaved(_ visit: (String, SavedClass) -> Void) throws {
-        for (id, doc) in docs { visit(id, unread.contains(id) ? .unread : .whole(doc.text, StrictJson.parse(doc.text) ?? NSNull())) }
+        for (id, doc) in docs { visit(id, unread.contains(id) ? .unread : .whole(doc.hash, ClassRows.row(id, StrictJson.parse(doc.text)))) }
         for id in damaged { visit(id, .damaged) }
     }
     func held() throws -> [String: String?] {
