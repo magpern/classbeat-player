@@ -309,16 +309,53 @@ cd "$tmp"
 # What the workflow gives the script.
 detect_env="$(awk '/- id: detect/{on=1;next} on&&/run:/{on=0} on' "$here/../.github/workflows/ci.yml" | sed 's/^ *//;s/\r$//')"
 # shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
-check "ci.yml: the detect step names the pull request's head, not the base commit of the event" \
-  "$(printf '%s\n' 'env:' 'EVENT: ${{ github.event_name }}' 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}' 'BEFORE_SHA: ${{ github.event.before }}' 'HEAD_SHA: ${{ github.sha }}')" \
+cd "$lanes"
+# A failed diff runs everything: the head of a push is not in the clone.
+o="$tmp.out"
+: >"$o"
+GITHUB_OUTPUT="$o" EVENT=push BEFORE_SHA="$main_now" HEAD_SHA=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef bash "$here/detect-changes.sh" 2>/dev/null
+check "a diff that fails runs everything" "$(words "$everything")" "$(sorted "$o")"
+
+# After a changed base, a merge commit that is not one with the new base fails the run.
+git update-ref refs/remotes/origin/main "$main_now"
+git checkout -q --detach "$old_base"
+commit docs/adr/w.md
+other_head="$(git rev-parse HEAD)"
+git update-ref refs/remotes/origin/other "$other_head"
+based() { # based <what> <expected: ok|fails> <merge> <BASE_SHA> <BASE_REF>
+  local got=ok
+  GITHUB_OUTPUT="$tmp.out" EVENT=pull_request BASE_CHANGED=true BASE_SHA="$4" BASE_REF="$5" PR_HEAD_SHA="$branch" HEAD_SHA="$3" \
+    bash "$here/detect-changes.sh" >/dev/null 2>&1 || got=fails
+  check "a changed base: $1" "$2" "$got"
+}
+based "the merge with the new base" ok "$merge" "$main_now" main
+based "the merge with a base that has moved on since the event" ok "$merge" "$old_base" main
+based "the merge with the old base" fails "$(mergeof "$old_base" "$branch")" "$main_now" main
+based "a merge with a commit that is not on the new base" fails "$merge" "$old_base" other
+based "no merge commit" fails "$branch" "$main_now" main
+based "no base commit in the event" fails "$merge" "" main
+
+cd "$tmp"
+
+# A changed base runs CI again; an edit of the title or text leaves the result of `ci` alone.
+workflow="$here/../.github/workflows/ci.yml"
+text="(github.event.action == 'edited' && !github.event.changes.base)"
+check "ci.yml: an edit is among the events" "1" "$(grep -cxF '    types: [opened, synchronize, reopened, edited]' "$workflow")"
+check "ci.yml: an edit of the title or text starts no job but pr-title and the renamed gate" "1" \
+  "$(grep -cxF "    if: github.event.action != 'edited' || github.event.changes.base" "$workflow")"
+check "ci.yml: the gate is called ci except for an edit of the title or text" "1" \
+  "$(grep -cxF "    name: \${{ $text && 'text edit, nothing tested' || 'ci' }}" "$workflow")"
+
+check "ci.yml: what the detect step gets" \
+  "$(printf '%s\n' 'env:' 'EVENT: ${{ github.event_name }}' 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}' 'BEFORE_SHA: ${{ github.event.before }}' 'HEAD_SHA: ${{ github.sha }}' 'BASE_CHANGED: ${{ github.event.changes.base != null }}' 'BASE_SHA: ${{ github.event.pull_request.base.sha }}' 'BASE_REF: ${{ github.event.pull_request.base.ref }}')" \
   "$detect_env"
 
 # No run on main is cancelled or replaced (#1166): a push has a group per commit, only pull requests cancel.
 workflow="$here/../.github/workflows/ci.yml"
 concurrency="$(awk '/^concurrency:/{on=1;next} on&&/^[^ ]/{on=0} on' "$workflow" | sed 's/^ *//;s/\r$//')"
 # shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
-check "ci.yml: each push to main has its own concurrency group, and only a pull request's run is cancelled" \
-  "$(printf '%s\n' 'group: ci-${{ github.event.pull_request.number || github.sha }}' "cancel-in-progress: \${{ github.event_name == 'pull_request' }}")" \
+check "ci.yml: each push to main and each title or text edit has its own concurrency group, and only a pull request's run is cancelled" \
+  "$(printf '%s\n' "group: ci-\${{ github.event.pull_request.number || github.sha }}\${{ (github.event.action == 'edited' && !github.event.changes.base) && format('-text-{0}', github.run_id) || '' }}" "cancel-in-progress: \${{ github.event_name == 'pull_request' }}")" \
   "$concurrency"
 check "ci.yml: no job has a concurrency group of its own" "0" "$(grep -cE '^ +concurrency:' "$workflow" || true)"
 

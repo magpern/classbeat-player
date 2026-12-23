@@ -1,7 +1,10 @@
 name: ci
 
+# A changed base runs CI again. An edit of only the title or the text runs no jobs but `pr-title`, in a group of
+# its own, and its gate job has another name, so the result of `ci` stays.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -12,7 +15,7 @@ permissions:
 # group keeps only the newest waiting run, and a run compares only with the commit before it, so a replaced run is a
 # merge that is never tested (#1166).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}${{ (github.event.action == 'edited' && !github.event.changes.base) && format('-text-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
@@ -45,6 +48,7 @@ jobs:
   # and are then added to `needs:` of the `ci` job below. A job skipped by its
   # filter counts as fine there; a failed or cancelled one fails `ci`.
   changes:
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -73,6 +77,9 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          BASE_CHANGED: ${{ github.event.changes.base != null }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: bash scripts/detect-changes.sh
 
   repo-checks:
@@ -757,6 +764,7 @@ jobs:
 
   # The single required check. Add lane jobs to `needs` as they appear.
   ci:
+    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'text edit, nothing tested' || 'ci' }}
     needs: [changes, repo-checks, node-packages, scene-shots, desktop-app, web, web-specs, schema, backend, android, mobile, ios-check, ios]
     if: always()
     runs-on: ubuntu-latest

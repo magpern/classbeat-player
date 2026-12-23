@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes per-lane change flags to $GITHUB_OUTPUT (or stdout when unset).
-# Env: EVENT (pull_request|push), PR_HEAD_SHA (PR head), BEFORE_SHA (push before), HEAD_SHA.
+# Env: EVENT (pull_request|push), PR_HEAD_SHA (PR head), BEFORE_SHA (push before), HEAD_SHA; after a changed base
+# also BASE_CHANGED=true, BASE_SHA and BASE_REF (the new base).
 # Anything unknown (new branch, all-zero before, missing commit, a pull request's HEAD_SHA that is not the merge
 # of PR_HEAD_SHA) counts as "everything changed".
 #
@@ -27,6 +28,16 @@ case "${EVENT-}" in
   push) base="${BEFORE_SHA-}" ;;
   *) ;;
 esac
+
+# After a changed base the merge commit must be one with the new base: its first parent holds the base commit of
+# the event and is on the new base branch. Otherwise the jobs would test the old merge, so the run fails.
+if [ "${EVENT-}" = pull_request ] && [ "${BASE_CHANGED-}" = true ]; then
+  if [ -z "$base" ] || ! git merge-base --is-ancestor "${BASE_SHA-}" "$base" 2>/dev/null ||
+    ! git merge-base --is-ancestor "$base" "refs/remotes/origin/${BASE_REF-}" 2>/dev/null; then
+    echo "detect-changes: $head is not the merge with the new base; push a commit to run CI again" >&2
+    exit 1
+  fi
+fi
 
 all=0
 files=""
