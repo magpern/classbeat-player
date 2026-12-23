@@ -217,6 +217,15 @@ b="$(git rev-parse HEAD)"; commit docs/design/scene.md
 check "docs alone do not run the shots (#644)" "false" "$(shotsfn push "$b" HEAD)"
 check "an unknown base runs the shots (#644)" "true" "$(shotsfn pull_request deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD)"
 
+# No run on main is cancelled or replaced (#1166): a push has a group per commit, only pull requests cancel.
+workflow="$here/../.github/workflows/ci.yml"
+concurrency="$(awk '/^concurrency:/{on=1;next} on&&/^[^ ]/{on=0} on' "$workflow" | sed 's/^ *//;s/\r$//')"
+# shellcheck disable=SC2016 # the workflow's ${{ }} expressions, as text
+check "ci.yml: each push to main has its own concurrency group, and only a pull request's run is cancelled" \
+  "$(printf '%s\n' 'group: ci-${{ github.event.pull_request.number || github.sha }}' "cancel-in-progress: \${{ github.event_name == 'pull_request' }}")" \
+  "$concurrency"
+check "ci.yml: no job has a concurrency group of its own" "0" "$(grep -cE '^ +concurrency:' "$workflow" || true)"
+
 # Shared code (#1166): the real tree, copied into a temporary repository, so the scan reads the real imports.
 if node --test "$here/test-shared-imports.mjs" >"$tmp.node" 2>&1; then
   echo "ok   shared-imports.mjs tests"

@@ -8,8 +8,11 @@ on:
 permissions:
   contents: read
 
+# A pull request has one group, so a newer push replaces the older run. Each commit pushed to main has its own: a
+# group keeps only the newest waiting run, and a run compares only with the commit before it, so a replaced run is a
+# merge that is never tested (#1166).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # A short outage of a package host is retried by the tool that downloads (#1182). npm checks every
