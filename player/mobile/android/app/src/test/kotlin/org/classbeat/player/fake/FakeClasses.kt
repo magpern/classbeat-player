@@ -53,6 +53,12 @@ class MemoryCache : ClassCache {
 
     /** The ids whose file is damaged. */
     val damaged = mutableSetOf<String>()
+
+    /** The ids of [docs] whose file cannot be read now: nothing but [ids] tells of them. */
+    val unread = mutableSetOf<String>()
+
+    /** Makes removing this id's file throw: it is there and cannot go. */
+    var keeps: String? = null
     var position = 0L
     var fails = false
 
@@ -76,26 +82,30 @@ class MemoryCache : ClassCache {
     override fun cursor() = position
 
     override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
-        docs.forEach { (id, doc) -> visit(id, ClassCache.Saved.Whole(doc.second)) }
+        docs.forEach { (id, doc) -> visit(id, if (id in unread) ClassCache.Saved.Unread else ClassCache.Saved.Whole(doc.second)) }
         damaged.forEach { visit(it, ClassCache.Saved.Damaged) }
     }
 
-    override fun held(): Map<String, String?> = docs.mapValues { it.value.first } + damaged.associateWith { null }
+    override fun held(): Map<String, String?> = (docs - unread).mapValues { it.value.first } + damaged.associateWith { null }
 
-    override fun document(id: String) = docs[id]?.second
+    override fun ids(): Set<String> = docs.keys + damaged
+
+    override fun document(id: String) = docs[id]?.second?.takeIf { id !in unread }
 
     override fun put(account: String, id: String, hash: String, text: String) {
         mine(account)
         if (fails) error("disk full")
         docs[id] = hash to text
         damaged.remove(id)
+        unread.remove(id)
     }
 
     override fun remove(account: String, id: String) {
         mine(account)
-        if (fails) error("disk full")
+        if (fails || id == keeps) error("disk full")
         docs.remove(id)
         damaged.remove(id)
+        unread.remove(id)
     }
 
     override fun skipped() = skippedIds
@@ -111,6 +121,7 @@ class MemoryCache : ClassCache {
         account = null
         docs.clear()
         damaged.clear()
+        unread.clear()
         position = 0
         skippedIds = emptySet()
     }

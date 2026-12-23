@@ -67,17 +67,19 @@ class FileClassCache(private val dir: File, private val delete: (File) -> Boolea
     override fun skipped(): Set<String> = stored()?.skipped ?: emptySet()
 
     override fun eachSaved(visit: (String, ClassCache.Saved) -> Unit) {
-        // With no folder nothing was stored yet. One that is there and cannot be listed is not empty.
-        val files = classes.listFiles() ?: if (classes.exists()) throw IOException("the classes cannot be listed") else return
-        for (f in files) {
-            val id = f.name.removeSuffix(SUFFIX)
-            if (!f.name.endsWith(SUFFIX) || !Calls.isClassId(id)) {
-                f.delete()
-                continue
-            }
-            visit(id, saved(f))
+        for (f in files()) {
+            val id = idOf(f)
+            if (id == null) f.delete() else visit(id, saved(f))
         }
     }
+
+    override fun ids(): Set<String> = files().mapNotNull(::idOf).toSet()
+
+    /** With no folder nothing was stored yet. One that is there and cannot be listed is not empty. */
+    private fun files(): Array<File> = classes.listFiles() ?: if (classes.exists()) throw IOException("the classes cannot be listed") else emptyArray()
+
+    /** The class a file is of; null for a file that is no class's. */
+    private fun idOf(f: File): String? = f.name.removeSuffix(SUFFIX).takeIf { f.name.endsWith(SUFFIX) && Calls.isClassId(it) }
 
     private fun saved(f: File): ClassCache.Saved {
         val bytes = read(f) ?: return ClassCache.Saved.Unread

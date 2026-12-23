@@ -9,8 +9,12 @@ import java.util.Locale
  * accents, equal titles by id; never by time, use or popularity (plan rules 11 and 13). Pure.
  */
 object ClassRows {
-    /** [newer]: of a format this app does not know, so the row says that it needs a newer player. */
-    data class Row(val id: String, val title: String, val lengthMs: Double, val songs: Int, val newer: Boolean = false)
+    /**
+     * [source]: where the class's songs come from, as its document says it; the page knows the names, and says
+     * of a class with another one that it needs a newer player (modes/classes.ts). [newer]: of a format this
+     * app does not know, so the row says the same; its source is not read.
+     */
+    data class Row(val id: String, val title: String, val lengthMs: Double, val songs: Int, val source: String?, val newer: Boolean = false)
 
     private val SPORTS = setOf("cycling", "running")
     private val VERSION = Regex("^([0-9]+)\\.[0-9]+$")
@@ -40,7 +44,7 @@ object ClassRows {
         if (major.trimStart('0') == KNOWN_MAJOR) return null
         val cls = d["class"] as? Map<*, *> ?: emptyMap<Any, Any>()
         val title = (cls["title"] as? String)?.takeIf(String::isNotEmpty) ?: UNTITLED
-        return Row(id, title, length(cls["length_ms"]) ?: 0.0, 0, newer = true)
+        return Row(id, title, length(cls["length_ms"]) ?: 0.0, 0, source = null, newer = true)
     }
 
     private fun known(id: String, d: Map<*, *>): Row? {
@@ -51,10 +55,10 @@ object ClassRows {
         val length = length(cls["length_ms"]) ?: return null
         val sport = cls["sport"] as? String ?: return null
         // The music source's names are the class format's (schema/), not this file's: the phone shell's
-        // Kotlin names no music provider (rules.test.ts). The list shows no source, so a name is enough.
+        // Kotlin names no music provider (rules.test.ts). Any name is given to the page, which knows them.
         val source = music["source"] as? String ?: return null
         if (sport !in SPORTS || source.isEmpty()) return null
-        return Row(id, title, length, songs.size)
+        return Row(id, title, length, songs.size, source)
     }
 
     fun sorted(rows: List<Row>): List<Row> {

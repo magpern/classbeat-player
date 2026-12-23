@@ -57,11 +57,12 @@ class InstructorIntents(
     }
 
     /**
-     * `{classes: [{id, title, minutes, songs, notUpdated?, needsNewer?}], status, incomplete?}`. The
-     * optional keys are present only as true (a missing key means false, for the parser iOS shares) and
-     * carry no id, title or count: `notUpdated` on a row whose newer version was rejected (an older copy is
-     * shown), `needsNewer` on one of a format this app does not know, `incomplete` when a class has no row
-     * (docs/design/class-list.md, "A list that is incomplete").
+     * `{classes: [{id, title, minutes, songs, source?, notUpdated?, needsNewer?}], status, incomplete?}`.
+     * `source` is the document's own word for where its songs come from, also one this app does not know;
+     * a class of a format this app does not know has none. The other optional keys are present only as true
+     * (a missing key means false) and carry no id, title or count: `notUpdated` on a row whose newer version
+     * was rejected (an older copy is shown), `needsNewer` on one of a format this app does not know,
+     * `incomplete` when a class has no row (docs/design/class-list.md, "A list that is incomplete").
      *
      * Every class file and every marker is either a row or the reason for `incomplete`, whatever it is that
      * kept it from being a row (issue #1197): no reason is named here, so none can be forgotten. Only when
@@ -88,7 +89,8 @@ class InstructorIntents(
         if (files.isNotEmpty() && unread == files.size) return unavailable(reply)
         val list = ClassRows.sorted(rows).map {
             val row = mapOf("id" to it.id, "title" to it.title, "minutes" to (it.lengthMs / 60_000).roundToLong(), "songs" to it.songs)
-            row + listOf("notUpdated" to (it.id in skipped), "needsNewer" to it.newer).filter { (_, on) -> on }
+            val source = it.source?.let { name -> mapOf("source" to name) } ?: emptyMap()
+            row + source + listOf("notUpdated" to (it.id in skipped), "needsNewer" to it.newer).filter { (_, on) -> on }
         }
         val shown = rows.map { it.id }.toSet()
         val reading = mapOf("classes" to list, "status" to shownStatus())
