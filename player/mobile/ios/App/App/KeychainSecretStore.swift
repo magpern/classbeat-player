@@ -5,6 +5,10 @@ import Security
 // readable while the phone is unlocked, only while it has a passcode, never synced and never in a
 // backup restored to another phone (`WhenPasscodeSetThisDeviceOnly`). If the Keychain refuses it,
 // the phone does not pair: there is no other place the token is ever kept.
+//
+// When the app ends a pairing it writes a fixed word in the item's place, in the one change that takes the
+// token out (issue #1240). Only that word says for certain that the phone is unpaired: an item that is not
+// found or cannot be read says nothing, as a locked phone or a removed passcode gives those too.
 
 /// The four Keychain calls, behind a protocol so a test can refuse or record each one.
 protocol KeychainCalls: AnyObject {
@@ -39,6 +43,8 @@ final class KeychainSecretStore: SecretStore {
     static let service = "org.classbeat.player.pairing"
     static let account = "device"
     private static let probe = "probe"
+    /// In the item's place once its pairing was ended: it says nothing of the pairing, and is no record.
+    private static let ended = "unpaired"
 
     private let keychain: KeychainCalls
 
@@ -75,28 +81,55 @@ final class KeychainSecretStore: SecretStore {
     }
 
     func save(_ text: String) -> Bool {
-        let data = Data(text.utf8)
+        let before = held()
+        // Neither there nor missing, but unreadable now: what it holds is not known, so it is not replaced.
+        guard before.status == errSecSuccess || before.status == errSecItemNotFound else { return false }
         // An item already there is changed in place, whole or not at all: a save that fails leaves the
         // pairing kept before (issue #1133). Its access class stays the one it was added with.
-        let status = keychain.update(Self.item(Self.account), [kSecValueData as String: data])
-        if status == errSecSuccess { return load() == text }
-        if status != errSecItemNotFound { return false }
+        let status = change(text)
         // Read back, so a save that did not land is a failure, not a token lost later.
-        if keychain.add(Self.addQuery(Self.account, data)) == errSecSuccess, load() == text { return true }
-        delete()
+        if status == errSecSuccess {
+            if load() == text { return true }
+            // What was there is put back. A new token never stays where there was no pairing.
+            let back = before.text.map { change($0) == errSecSuccess } ?? false
+            if !back, before.text == nil || before.text == Self.ended { takeOut() }
+            return false
+        }
+        if status != errSecItemNotFound { return false }
+        if keychain.add(Self.addQuery(Self.account, Data(text.utf8))) == errSecSuccess, load() == text { return true }
+        takeOut()
         return false
     }
 
     func load() -> String? {
+        let text = held().text
+        return text == Self.ended ? nil : text
+    }
+
+    func unpaired() -> Bool { held().text == Self.ended }
+
+    func delete() {
+        if change(Self.ended) == errSecSuccess { return }
+        // It is not there, or cannot be changed: the token goes in any case, and the word is written after it.
+        takeOut()
+        _ = keychain.add(Self.addQuery(Self.account, Data(Self.ended.utf8)))
+    }
+
+    /// What the item holds; no text when it is not there or could not be read, which only `status` tells apart.
+    private func held() -> (status: OSStatus, text: String?) {
         var q = Self.item(Self.account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         let (status, data) = keychain.copy(q)
-        guard status == errSecSuccess, let data = data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard status == errSecSuccess, let data = data else { return (status, nil) }
+        return (status, String(data: data, encoding: .utf8))
     }
 
-    func delete() {
+    private func change(_ text: String) -> OSStatus {
+        keychain.update(Self.item(Self.account), [kSecValueData as String: Data(text.utf8)])
+    }
+
+    private func takeOut() {
         _ = keychain.delete(Self.item(Self.account))
     }
 

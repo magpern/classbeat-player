@@ -102,6 +102,11 @@ final class BackendPairingTests: XCTestCase {
         }
     }
 
+    /// Only the fixed word is left, the same after every pairing: no token, no account.
+    private func assertNothingIsKept(line: UInt = #line) {
+        XCTAssertEqual(keychain.items, [KeychainSecretStore.account: Data("unpaired".utf8)], line: line)
+    }
+
     func testPairingKeepsTheTokenInTheKeychainOnlyAndTheNextLaunchChecksIt() {
         let service = launch()
         pair(service)
@@ -147,7 +152,7 @@ final class BackendPairingTests: XCTestCase {
         let before = FakeHttp.seen.count
         service.unpair()
         XCTAssertFalse(service.paired)
-        XCTAssertTrue(keychain.items.isEmpty)
+        assertNothingIsKept()
         calls(before + 1)
         XCTAssertEqual(FakeHttp.seen.last?.method, "DELETE")
         until("the backend dropped it") { self.backend.gone == [Secrets.token()] }
@@ -162,7 +167,7 @@ final class BackendPairingTests: XCTestCase {
         let next = launch()
         next.load()
         until("unpaired") { next.view() == .unpaired(notice: .revokedOnSite) }
-        XCTAssertTrue(keychain.items.isEmpty)
+        assertNothingIsKept()
     }
 
     func testARedirectOrNoConnectionPairsNothingAndSaysSo() {

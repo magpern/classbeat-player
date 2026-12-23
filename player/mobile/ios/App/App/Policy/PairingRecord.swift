@@ -73,7 +73,11 @@ protocol SecretStore: AnyObject {
     /// The text, or nil when there is none or it cannot be read.
     func load() -> String?
 
-    /// Deletes the item.
+    /// True only when it is certain that no pairing is held: `delete` ended the last one, and that can be read.
+    /// Nothing found, and an item that cannot be read, are not that.
+    func unpaired() -> Bool
+
+    /// Deletes the text, and keeps in the same change that the pairing was ended.
     func delete()
 }
 
@@ -83,5 +87,6 @@ final class ClosedSecretStore: SecretStore {
     func available() -> Bool { false }
     func save(_ text: String) -> Bool { false }
     func load() -> String? { nil }
+    func unpaired() -> Bool { false }
     func delete() {}
 }

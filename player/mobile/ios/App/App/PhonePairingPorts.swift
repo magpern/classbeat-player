@@ -32,8 +32,8 @@ final class PhonePairingPorts: PairingPorts {
 
     func forgetCache() {
         // A wipe that fails is no failure here: the cache serves nobody until a wipe has finished, and the
-        // wipe is tried again before anything is read, for the same account too (ClassCache.claim). If the app
-        // stops before any of it went, the cache is whole and still names its account, the only one it serves.
+        // wipe is tried again before anything is read, for the same account too (ClassCache.claim), and at the
+        // next start with no pairing (PairingService.load), also when the app stops before any of it went.
         // Done when this returns: nothing asked for before it is still under way, and what is asked for after it
         // finds the cache wiped.
         work.now { try? cache.clear() }
