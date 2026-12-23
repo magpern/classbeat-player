@@ -72,7 +72,7 @@ defaults the Orchestrator picked; the owner may change them (owner.md).
     switch to instructor mode goes: mark, drop, store instructor mode, remove the mark, open the
     page.
   - A part that cannot be dropped, or a mode or mark that cannot be stored during a switch, stops
-    the app. The next start drops everything again when the mark is there or instructor mode is
+    the app. (On iOS, a switch file that cannot be made does not: a flag marks the switch.) The next start drops everything again when the mark is there or instructor mode is
     still the stored one.
   - If only the last write of a start fails, the app stops with the mark already removed. Everything
     was dropped just before.
