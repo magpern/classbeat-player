@@ -1,6 +1,7 @@
 // What an ending does outside flow.ts (docs/design/app-rider-join.md, issue #633): when the class goes
-// away for this page (left, removed, ended or lapsed), or the rider leaves before the join is answered, the remembered FTP and maximum heart rate are
-// deleted from the phone, so the next rider on step 1 finds none. A lost link is not an ending.
+// away for this page (left, removed, ended or lapsed), or the rider leaves before the join is
+// answered, the remembered FTP and maximum heart rate are deleted from the phone, so the next rider
+// on step 1 finds none. A lost link is not an ending.
 import type { Flow } from "./flow.ts";
 
 /** The one thing of the numbers' store an ending uses (numbers.ts). */

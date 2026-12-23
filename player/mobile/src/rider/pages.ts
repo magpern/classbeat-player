@@ -8,6 +8,7 @@ import { joinPage } from "../../../../web/src/rider/render/form.ts";
 import type { FormHandlers } from "../../../../web/src/rider/render/form.ts";
 import { refusedPage } from "../../../../web/src/rider/render/pages.ts";
 import { plate } from "../../../../web/src/rider/render/parts.ts";
+import type { UnsupportedWords } from "../../../../web/src/rider/render/sensors.ts";
 import { el } from "../../../../web/src/room/dom.ts";
 import { h1, key, modeTag, page, para } from "../modes/view.ts";
 import { RIDER } from "../modes/words.ts";
@@ -18,6 +19,9 @@ export const LEAVE = {
   leave: "Leave",
   keep: "Keep riding",
 } as const;
+
+/** The sensor sheet: the apps connect to no sensor yet (app-rider-join.md, "The sensor sheet in the apps"). */
+export const NO_SENSORS: UnsupportedWords = { head: "This app cannot connect to a sensor yet", line: null };
 
 /** What a form page shows, but for what is typed in its fields: while it is the same, nothing is drawn. */
 export const formKey = (f: Form): string => JSON.stringify([f.code, f.errors, f.remember, f.remembered, f.storage, f.plate]);
@@ -45,10 +49,9 @@ function codeField(f: Form, h: CodeHandlers): HTMLElement {
     h.typed(input.value);
   });
   input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      h.continue();
-    }
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    if (!ev.repeat) h.continue();
   });
   const lab = el("label", { class: "lab", tier: "label", lines: 2, text: "Class code" });
   lab.htmlFor = input.id;
@@ -117,16 +120,17 @@ export function refusedWithTag(kind: "not_joined" | "no_connection", code: strin
 
 /**
  * "Leave the class?": Leave, and Keep riding as the main key with the focus. A dialog to a screen
- * reader, so the question and its line are said before the key.
+ * reader, so the question and its line are said before the key; it is inside `main`, which can have
+ * no other role.
  */
 export function leavePage(leave: () => void, keep: () => void): HTMLElement {
   const duo = el("div", { class: "duo" }, [key("key", "leave", LEAVE.leave, leave), key("key main", "keep_riding", LEAVE.keep, keep)]);
   const title = h1(LEAVE.title);
   const line = para(LEAVE.detail);
-  const root = page([title, line], [duo]);
   title.id = "rider-title";
-  root.setAttribute("role", "alertdialog");
-  root.setAttribute("aria-labelledby", title.id);
-  describe(root, line);
-  return root;
+  const dialog = el("div", { class: "page" }, [el("div", { class: "lead" }, [title, line]), el("div", { class: "act" }, [duo])]);
+  dialog.setAttribute("role", "alertdialog");
+  dialog.setAttribute("aria-labelledby", title.id);
+  describe(dialog, line);
+  return el("main", {}, [dialog]);
 }

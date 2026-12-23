@@ -204,6 +204,81 @@ for (const [name, platform] of PLATFORMS) {
     }
   });
 
+  test(`${name}: a finger or Space held on My numbers' "Leave" since before the class completed is no press`, async () => {
+    for (const [way, down, up] of [
+      ["finger", (r: Rider) => r.page.mouse.down(), (r: Rider) => r.page.mouse.up()],
+      ["Space", (r: Rider) => r.page.keyboard.down("Space"), (r: Rider) => r.page.keyboard.up("Space")],
+    ] as const) {
+      const r = await Rider.open(browser, site.dir, platform);
+      await r.inClass(RUNNING);
+      await r.tap("My numbers");
+      await r.run(LEAVE_WAIT_MS);
+      const box = (await r.key("Leave").boundingBox())!;
+      await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await r.key("Leave").focus();
+      await down(r);
+      await r.frame(DONE);
+      await r.run(1000);
+      // What the keyboard repeats while Space is held changes nothing.
+      if (way === "Space") for (let i = 0; i < 3; i++) await down(r);
+      await up(r);
+      await r.settle();
+      assert.deepEqual([(await r.calls()).includes("leave"), await r.page.locator("h1").textContent()], [false, "My numbers"], way);
+      // The next press is one of its own.
+      await down(r);
+      await up(r);
+      await r.settle();
+      await assertLeft(r);
+      await r.close();
+    }
+  });
+
+  test(`${name}: a press that is cancelled leaves nothing behind`, async () => {
+    const pointer = (r: Rider, type: string, x: number, y: number, isPrimary = true): Promise<void> =>
+      r.page.evaluate(([t, cx, cy, p]) => void document.elementFromPoint(cx, cy)!.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, isPrimary: p, clientX: cx, clientY: cy })), [type, x, y, isPrimary] as const);
+    /** A click with no pointer's events before it that still counts one press, as some assistive software sends. */
+    const counted = (r: Rider): Promise<void> => r.key("Leave").evaluate((k) => void k.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    const cases: Readonly<Record<string, (r: Rider, x: number, y: number) => Promise<void>>> = {
+      "a finger the system cancels": (r, x, y) => pointer(r, "pointerdown", x, y).then(() => pointer(r, "pointercancel", x, y)),
+      "a finger that goes up beside the key": (r, x, y) => pointer(r, "pointerdown", x, y).then(() => pointer(r, "pointerup", x, 40)),
+      "Space, the focus gone before it goes up": async (r) => {
+        await r.key("Leave").focus();
+        await r.page.keyboard.down("Space");
+        await r.page.keyboard.press("Shift+Tab");
+        await r.page.keyboard.up("Space");
+      },
+    };
+    for (const [what, cancelled] of Object.entries(cases)) {
+      const r = await Rider.open(browser, site.dir, platform);
+      await r.inClass(RUNNING);
+      await r.tap("My numbers");
+      const box = (await r.key("Leave").boundingBox())!;
+      await cancelled(r, box.x + box.width / 2, box.y + box.height / 2);
+      await r.settle();
+      assert.equal(await r.page.locator("h1").textContent(), "My numbers", what);
+      await r.frame(DONE);
+      await r.run(LEAVE_WAIT_MS);
+      if (what.startsWith("Space")) await WAYS["a screen reader"]!(r);
+      else await counted(r);
+      await r.settle();
+      await assertLeft(r);
+      await r.close();
+    }
+    // A second finger's end is not the first one's.
+    const r = await Rider.open(browser, site.dir, platform);
+    await STATES.waiting!(r);
+    const box = (await r.key("Leave").boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await pointer(r, "pointerdown", x, y);
+    await r.run(LEAVE_WAIT_MS);
+    for (const type of ["pointerdown", "pointercancel", "pointerup"]) await pointer(r, type, x, 40, false);
+    await pointer(r, "pointerup", x, y);
+    await counted(r);
+    await r.settle();
+    assert.equal((await r.calls()).includes("leave"), false, "it came down too soon");
+    await r.close();
+  });
+
   test(`${name}: "Leave" is new again each time it appears, and in My numbers once the class completes`, async () => {
     const r = await Rider.open(browser, site.dir, platform);
     await r.inClass(RUNNING);
