@@ -146,7 +146,7 @@ where it can run:
   refused or late `hello` (the lost-connection check below, after more than 5 minutes, may give it),
   and 4409 needs a second connection with the same rider token, which the app does not open (a new
   join gets a new token), so report it as not tried. The server may also close with the standard codes
-  1008 (too many messages) or 1009 (a message that is too large); report those as faults.
+  1008 and 1009; the page does not name them and treats them as a lost connection.
 - [ ] **Device only. A lost connection (#1144).** While joined, turn the network off and on, change
   from Wi-Fi to mobile data, lock the screen, and leave the app and come back, once within 5 minutes
   and once after more. Say whether the page reconnects.

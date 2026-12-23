@@ -133,8 +133,9 @@ markers, and every read and write is checked against the paired account. When th
 the pairing ends, the state file is deleted first and the classes after it, so a wipe that is cut
 short leaves nothing that can be served, and the next sync starts from the beginning. Class files are
 readable only while the phone is unlocked, and the folder is left out of backups (section 3). A class
-over 64 KiB is skipped and the list says that it is incomplete; an answer that cannot be read makes
-the sync wait and try again. Only `FileClassCache.swift` may read or write class files, and an
+over 64 KiB is skipped and the list says that it is incomplete; an answer that cannot be read ends
+the sync there, the list says "Sync is waiting", and the next sync asks again (when the page loads or
+after a new pairing). Only `FileClassCache.swift` may read or write class files, and an
 allowlist of exact lines guards it (`player/mobile/test/ios-files.ts`). Open: reading off the main
 thread and an explicit flush to disk (#1185).
 

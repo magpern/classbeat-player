@@ -313,8 +313,8 @@ could not read their classes (#1178, #1180). With no backend address, as committ
 still pairs nothing. Nothing of this has run on a device or against a real backend.
 
 Open:
-- Android: rider mode's live connection (#1171); an interrupted wipe and damaged class files, on iOS
-  too (#1184); one class over the size limit stops the sync (#1177).
+- Android: rider mode's live connection (#1171); an interrupted wipe (#1184); one class over the size limit stops the sync (#1177).
+- Android and iOS: a damaged class file disappears without a cue (#1184).
 - iOS: reading the list off the main thread and flushing to disk (#1185); a slow-server test that
   depends on time (#1183); tests that open pages through a fake (#1165).
 - Words: the phones when classes could not be read (#1179); the desktop when a class could not be
