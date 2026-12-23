@@ -1,7 +1,7 @@
 // The class view (docs/design/companion.md, "Layout"): top line, gel, clock, cue, the next rows and
 // the keys, in one grid that never scrolls. Each part is drawn again only when what it shows has
-// changed, so a key under the thumb survives the state messages that come every second. Text is
-// only ever set with textContent.
+// changed, so a key under the thumb survives the state messages that come every second. Words a
+// screen reader has been told keep their node (said.ts). Text is only ever set with textContent.
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
@@ -11,6 +11,7 @@ import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
 import { renderKeys } from "./keys.ts";
 import type { KeyHandlers } from "./keys.ts";
+import { announce, keepSaid } from "./said.ts";
 
 const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });
 
@@ -18,7 +19,7 @@ function renderTop(t: TopView): HTMLElement {
   const first = t.note
     ? el("span", { class: "note" }, [el("span", { class: "h", tier: "label", clamp: 1, text: t.note })])
     : el("span", { class: `link ${t.link?.kind ?? ""}`.trim(), tier: "label", lines: 2, text: t.link?.text ?? "" });
-  if (t.note) first.setAttribute("role", "status");
+  if (t.note) announce(first, "status", `note:${t.noteId}:${t.note}`);
   const time = el("span", { class: "ct" }, [el("span", { class: "val", tier: "minor" }, digits(t.time)), label(t.timeLabel, "")]);
   return el("header", { class: "top" }, [first, time]);
 }
@@ -81,17 +82,19 @@ export class RunScreen {
 
   /**
    * Draws a part again when what it shows has changed. The new node takes the old one's place, since
-   * a screen reader and the Tab key follow the order in the document, not the grid.
+   * a screen reader and the Tab key follow the order in the document, not the grid; a part with an
+   * announcement already made is drawn around it.
    */
   private put(part: Part, value: unknown, draw: () => HTMLElement | null): boolean {
     const key = JSON.stringify(value ?? null);
     const old = this.shown.get(part);
     if (old?.key === key) return false;
-    const node = draw();
+    let node = draw();
     if (node) {
       node.classList.add(part);
-      if (old) old.node.replaceWith(node);
-      else this.root.insertBefore(node, this.place(part));
+      if (!old) this.root.insertBefore(node, this.place(part));
+      else if (keepSaid(old.node, node)) node = old.node;
+      else old.node.replaceWith(node);
       this.shown.set(part, { key, node });
     } else {
       old?.node.remove();

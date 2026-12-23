@@ -13,6 +13,8 @@ export interface TopView {
   /** The link words, a plate, or the note after a press (which takes the link's place for 3 s). */
   readonly link: LinkWords | null;
   readonly note: string | null;
+  /** Which press the note answers, so the same words for another are told again. */
+  readonly noteId: string | null;
   readonly time: string;
   readonly timeLabel: string;
 }
@@ -65,10 +67,12 @@ function top(l: Live, s: CompanionState, live: boolean, classRemainingMs: number
   else if (!l.hostIn) link = { text: "Computer not connected", kind: "alert" };
   else if (s.status === "not_started") link = { text: "Not started", kind: "manual" };
   else if (s.status === "ended") link = { text: "Ended", kind: "manual" };
-  const note = live && l.note?.kind === "done" ? doneWords(l.note.press, s) : null;
-  if (s.status === "not_started") return { link, note, time: clockText(s.lengthMs), timeLabel: "class" };
-  if (s.status === "ended") return { link, note: null, time: clockText(s.lengthMs), timeLabel: "ridden" };
-  return { link, note, time: clockText(classRemainingMs), timeLabel: "left" };
+  const done = live && l.note?.kind === "done" ? l.note.press : null;
+  const note = done ? doneWords(done, s) : null;
+  const noteId = done ? done.id : null;
+  if (s.status === "not_started") return { link, note, noteId, time: clockText(s.lengthMs), timeLabel: "class" };
+  if (s.status === "ended") return { link, note: null, noteId: null, time: clockText(s.lengthMs), timeLabel: "ridden" };
+  return { link, note, noteId, time: clockText(classRemainingMs), timeLabel: "left" };
 }
 
 function clockLabel(s: CompanionState, live: boolean): string {

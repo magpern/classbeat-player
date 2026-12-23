@@ -93,6 +93,8 @@ product sets them in `dvh` (the height without the browser's bars) and adds
 connected. Where the browser has none, the code page says "Set your screen to stay on" (not in
 the mock-ups).
 
+The reading order (what a screen reader and the Tab key follow) is the order on the screen.
+
 **Supported sizes**: portrait from 360 × 640 to 430 × 932 and landscape from 640 × 360 to
 932 × 430, in CSS pixels of the visible page. Every state is checked at four sizes. Screenshots
 are kept at 390 × 844 and 844 × 390, the reference phone. The two smallest sizes, 360 × 640 and
