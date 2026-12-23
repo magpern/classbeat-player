@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
 import { LEAVE_WAIT_MS } from "../../src/rider/leave-guard.ts";
 import { buildSite, launchChrome } from "./phone-page.ts";
-import { DONE, ENDED, LOST, PLATFORMS, type Platform, RUNNING, Rider, WELCOME, WELCOME_AWAY } from "./rider-page.ts";
+import { DONE, ENDED, LOST, PLATFORMS, RUNNING, Rider, WELCOME, WELCOME_AWAY } from "./rider-page.ts";
 
 let browser: Browser;
 let site: Awaited<ReturnType<typeof buildSite>>;
@@ -157,14 +157,6 @@ for (const [name, platform] of PLATFORMS) {
         await r.key("Leave").focus();
         await r.page.keyboard.press("Enter");
         await r.page.keyboard.press("Space");
-        // A finger or a key that came down too soon is no press when it goes up later.
-        const box = (await r.key("Leave").boundingBox())!;
-        await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await r.page.mouse.down();
-        await r.page.keyboard.down("Space");
-        await r.page.clock.runFor(200);
-        await r.page.mouse.up();
-        await r.page.keyboard.up("Space");
         await r.settle();
         assert.equal(await left(r), false, state);
       }
@@ -187,6 +179,28 @@ for (const [name, platform] of PLATFORMS) {
       await r.settle();
       assert.equal(await left(r), true, `${state}: then one press works`);
       await r.close();
+    }
+  });
+
+  test(`${name}: a finger or a key that came down too soon is no press when it goes up later`, async () => {
+    for (const [way, down, up] of [
+      ["finger", (r: Rider) => r.page.mouse.down(), (r: Rider) => r.page.mouse.up()],
+      ["Space", (r: Rider) => r.page.keyboard.down("Space"), (r: Rider) => r.page.keyboard.up("Space")],
+    ] as const) {
+      for (const [at, leaves] of [[LEAVE_WAIT_MS - 1, false], [LEAVE_WAIT_MS, true]] as const) {
+        const r = await Rider.open(browser, site.dir, platform);
+        await STATES.waiting!(r);
+        const box = (await r.key("Leave").boundingBox())!;
+        await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await r.key("Leave").focus();
+        await r.run(at);
+        await down(r);
+        await r.run(200);
+        await up(r);
+        await r.settle();
+        assert.equal((await r.calls()).includes("leave"), leaves, `${way} at ${at} ms`);
+        await r.close();
+      }
     }
   });
 
@@ -230,10 +244,9 @@ for (const [name, platform] of PLATFORMS) {
   });
 }
 
-const EXTRA: Platform = "web";
 test("an ending that comes over My numbers or the question wins: step 1 with its plate, and no numbers", async () => {
   for (const ask of [false, true]) {
-    const r = await Rider.open(browser, site.dir, EXTRA);
+    const r = await Rider.open(browser, site.dir, "web");
     await r.inClass(RUNNING);
     await r.tap("My numbers");
     if (ask) await r.tap("Leave");
@@ -246,7 +259,7 @@ test("an ending that comes over My numbers or the question wins: step 1 with its
 });
 
 test("a class view is let go of when another page takes its place", async () => {
-  const r = await Rider.open(browser, site.dir, EXTRA);
+  const r = await Rider.open(browser, site.dir, "web");
   await r.inClass(RUNNING);
   assert.equal(await r.fontsHeard(), 1);
   await r.tap("My numbers");

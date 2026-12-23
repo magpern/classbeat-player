@@ -139,7 +139,6 @@ export class RiderModeApp {
   /** The rider leaves, at once: native code closes the link and drops what it holds; the page opens step 1. */
   private leave(): void {
     this.attempt++;
-    this.link?.stop();
     this.native.leave().catch(() => undefined);
     this.set(ended(this.flow, "left"));
   }
