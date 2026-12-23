@@ -11,12 +11,14 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The native switching screen of docs/design/app-modes.md (issue #1259): its words and their order, and
  * the title a screen reader is told when it appears.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class SwitchingScreenTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()

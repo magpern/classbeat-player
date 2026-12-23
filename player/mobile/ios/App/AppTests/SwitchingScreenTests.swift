@@ -92,12 +92,27 @@ final class SwitchingScreenTests: XCTestCase {
         XCTAssertEqual(screen.said.font.fontName, PairingFonts.textName)
     }
 
-    func testAScreenReaderIsGivenTheTitleOnce() {
+    func testAScreenReaderIsGivenTheTitleOnceAsTheScreenAppears() {
+        let window = UIWindow(frame: host.view.bounds)
+        window.addSubview(host.view)
         guard let screen = show(rider: false) else { return XCTFail("no screen") }
         screen.setNeedsLayout()
         screen.layoutIfNeeded()
         XCTAssertEqual(announced.count, 1)
         XCTAssertTrue(announced.first === screen.title)
+    }
+
+    /// A start that finishes a switch shows the screen before the app's view is in the window.
+    func testAScreenShownBeforeTheViewIsOnScreenGivesTheTitleOnceItIs() {
+        guard let screen = show(rider: true) else { return XCTFail("no screen") }
+        XCTAssertTrue(announced.isEmpty)
+        let window = UIWindow(frame: host.view.bounds)
+        window.addSubview(host.view)
+        XCTAssertEqual(announced.count, 1)
+        XCTAssertTrue(announced.first === screen.title)
+        host.view.removeFromSuperview()
+        window.addSubview(host.view)
+        XCTAssertEqual(announced.count, 1)
     }
 
     func testTheScreenCoversThePageIsModalAndGoesWhenHidden() {

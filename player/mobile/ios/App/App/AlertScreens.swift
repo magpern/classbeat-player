@@ -62,12 +62,10 @@ final class AlertScreens: ModeScreens {
     func switching(rider: Bool) {
         hide()
         guard let view = host?.view else { return }
-        let screen = SwitchingScreen(rider: rider, frame: view.bounds, textSize: textSize)
+        // A screen reader goes to the title and says it, once.
+        let screen = SwitchingScreen(rider: rider, frame: view.bounds, textSize: textSize, appeared: announce)
         view.addSubview(screen)
         cover = screen
-        screen.layoutIfNeeded()
-        // A screen reader goes to the title and says it, once.
-        announce(screen.title)
     }
 
     func hide() {

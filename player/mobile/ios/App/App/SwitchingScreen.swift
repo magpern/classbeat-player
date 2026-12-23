@@ -25,9 +25,13 @@ final class SwitchingScreen: UIView {
     let marker = UILabel()
     let said = UILabel()
     private let textSize: (UIView) -> UIContentSizeCategory
+    private let appeared: (UIView) -> Void
+    private var told = false
 
-    init(rider: Bool, frame: CGRect, textSize: @escaping (UIView) -> UIContentSizeCategory) {
+    /// `appeared` hears the title once, when the screen is first on screen.
+    init(rider: Bool, frame: CGRect, textSize: @escaping (UIView) -> UIContentSizeCategory, appeared: @escaping (UIView) -> Void) {
         self.textSize = textSize
+        self.appeared = appeared
         super.init(frame: frame)
         self.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.backgroundColor = PairingScreenView.stage
@@ -59,6 +63,18 @@ final class SwitchingScreen: UIView {
         label.numberOfLines = 0
         label.lineBreakMode = .byWordWrapping
         self.addSubview(label)
+    }
+
+    // A start that finishes a switch shows this before the app's view is in the window (ModeHolder.start),
+    // where a screen reader would not hear of it: it is told when the screen gets there.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard self.window != nil, !told else { return }
+        told = true
+        // The window's text size and safe area are known only now.
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+        appeared(title)
     }
 
     override func layoutSubviews() {
