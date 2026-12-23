@@ -8,9 +8,9 @@ const MAIN = ["android", "app", "src", "main", "kotlin", "org", "classbeat", "pl
 const TESTS = ["android", "app", "src", "test", "kotlin", "org", "classbeat", "player"];
 const FAKES = [...TESTS, "fake"];
 
-/** The packages that hold a way onto the network or to a system call, with everything below them. */
+/** The packages that hold a way onto the network, to its security or to a system call, with everything below them. */
 const WATCHED = [
-  "java.net", "javax.net", "java.nio.channels", "java.rmi", "javax.rmi", "javax.naming", "javax.management",
+  "java.net", "javax.net", "java.nio.channels", "java.security", "java.rmi", "javax.rmi", "javax.naming", "javax.management",
   "android.net", "android.system", "libcore", "dalvik", "jdk", "sun", "com.sun", "com.android", "org.conscrypt",
   "org.apache.http", "org.eclipse.jetty", "io.netty",
 ];
@@ -24,18 +24,35 @@ export const NAMES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   [join("android", "build.gradle.kts"), BUILD_PLUGINS],
   [join("android", "app", "build.gradle.kts"), ["com.android.application", "com.android.build.api.artifact.SingleArtifact"]],
   [BACKEND_TRANSPORT, ["java.net.URI", "javax.net.ssl.HttpsURLConnection", "javax.net.ssl.SSLSocketFactory"]],
-  [RIDER_SOCKET, ["java.net.InetSocketAddress", "java.net.Socket", "javax.net.ssl.SSLSocket", "javax.net.ssl.SSLSocketFactory"]],
+  [RIDER_SOCKET, ["java.net.InetAddress", "java.net.InetSocketAddress", "java.net.Socket", "java.security.SecureRandom", "javax.net.ssl.SSLSocket", "javax.net.ssl.SSLSocketFactory"]],
+  [RIDER_HANDSHAKE, ["java.security.MessageDigest"]],
+  [join(...MAIN, "backend", "CanonicalJson.kt"), ["java.security.MessageDigest"]],
+  [join(...MAIN, "classes", "FileClassCache.kt"), ["java.security.MessageDigest"]],
+  [join(...MAIN, "pairing", "KeystoreSecretStore.kt"), ["java.security.KeyStore"]],
   [join(...MAIN, "policy", "NavigationPolicy.kt"), ["java.net.URI", "java.net.URISyntaxException"]],
   [join(...MAIN, "pairing", "AndroidPairingPorts.kt"), ["android.net.Uri"]],
   [join(...MAIN, "LockedChromeClient.kt"), ["android.net.Uri"]],
   [join(...MAIN, "LockedWebViewClient.kt"), ["android.net.Uri", "android.net.http.SslError"]],
   [join(...MAIN, "BridgeLockdown.kt"), ["java.net.CookieHandler"]],
   [join(...MAIN, "mode", "RoomPresentation.kt"), ["android.net.http.SslError"]],
+  // The test of the key store stands in for Android's.
+  [
+    join(...TESTS, "pairing", "KeystoreSecretStoreTest.kt"),
+    [
+      "java.security.Key", "java.security.KeyStoreSpi", "java.security.Provider", "java.security.SecureRandom", "java.security.Security",
+      "java.security.cert.Certificate", "java.security.spec.AlgorithmParameterSpec",
+    ],
+  ],
+  // Loopback addresses that refuse or never answer: they send nothing.
+  [
+    join(...FAKES, "LoopbackAddresses.kt"),
+    ["java.net.InetAddress", "java.net.InetSocketAddress", "java.net.SocketTimeoutException", "javax.net.ServerSocketFactory", "javax.net.SocketFactory"],
+  ],
   // The tests' one server, on the loopback address.
   [
     join(...FAKES, "LoopbackHttps.kt"),
     [
-      "java.net.InetAddress", "javax.net.ssl.KeyManagerFactory", "javax.net.ssl.SSLContext", "javax.net.ssl.SSLSocketFactory", "javax.net.ssl.TrustManager",
+      "java.net.InetAddress", "java.security.KeyStore", "java.security.Provider", "java.security.Security", "javax.net.ssl.KeyManagerFactory", "javax.net.ssl.SSLContext", "javax.net.ssl.SSLSocketFactory", "javax.net.ssl.TrustManager",
       "javax.net.ssl.TrustManagerFactory", "org.conscrypt.OpenSSLProvider", "org.conscrypt.TrustManagerImpl",
     ],
   ],
@@ -65,6 +82,7 @@ export const SOCKETS_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
   [RIDER_HANDSHAKE, ["WebSocket", "websocket"]],
   [MAIN_ACTIVITY, ["RiderSocket"]],
   [join(...TESTS, "rider", "RiderSocketTest.kt"), ["RiderSocketTest", "RiderSocket", "socket"]],
+  [join(...FAKES, "LoopbackAddresses.kt"), ["InetSocketAddress", "SocketTimeoutException", "ServerSocketFactory", "SocketFactory", "createSocket", "createServerSocket", "RiderSocket"]],
   [join(...FAKES, "LoopbackHttps.kt"), ["SSLSocketFactory", "serverSocketFactory", "createServerSocket", "socketFactory"]],
 ]);
 export const namesSocket: Check = (path, text, views = ktViews) =>
@@ -96,6 +114,11 @@ export const NETWORK_MUTATIONS: readonly KtMutation[] = [
   [NAMED, NAVIGATION, I, `${I}\nimport android.net.http.HttpEngine`, false],
   [NAMED, NAVIGATION, I, `${I}\nimport android.net.LocalSocket`, false],
   [NAMED, NAVIGATION, I, `${I}\nimport android.system.Os`, false],
+  [NAMED, NAVIGATION, I, `${I}\nimport java.security.Security`, false],
+  [NAMED, NAVIGATION, I, `${I}\nimport java.security.Security as S`, false],
+  [NAMED, NAVIGATION, I, `${I}\nimport java.security.*`, false],
+  [NAMED, RIDER_SOCKET, "import java.security.SecureRandom", "import java.security.SecureRandom\nimport java.security.Security", false],
+  [NAMED, MAIN_ACTIVITY, W, after("java.security.Security.insertProviderAt(p, 1)"), false],
   [NAMED, NAVIGATION, I, `${I}\nimport \`java\`.\`net\`.InetAddress`, false],
   [NAMED, MAIN_ACTIVITY, W, after("val a = java . net\n  . InetAddress.getByName(h)"), false],
   [NAMED, MAIN_ACTIVITY, W, after("val a = java./* */net.InetAddress.getByName(h)"), false],

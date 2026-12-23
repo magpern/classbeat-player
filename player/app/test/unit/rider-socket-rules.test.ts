@@ -19,7 +19,7 @@ const SOCKET_TEST = join("android", "app", "src", "test", "kotlin", "org", "clas
 const lines = (text: string, re: RegExp): string[] => kotlinSource(text).split("\n").map((l) => l.trim()).filter((l) => re.test(l));
 
 /** Every line of the socket's file that touches the connection, its address, its bytes or its TLS, in order. */
-const TOUCHES = /socket|\bline\b|\btls\b|secured|sslParameters|buildOrigin|opening|\b(?:in|out)put\b|RiderFrames\.write/i;
+const TOUCHES = /socket|\bline\b|\bgone\b|\battempt\b|\baddress(?:es)?\b|\blookup\b|\blimit\b|\blate\b|\btls\b|secured|sslParameters|buildOrigin|opening|\b(?:in|out)put\b|RiderFrames\.write/i;
 const CONNECTION = [
   "import java.net.InetSocketAddress",
   "import java.net.Socket",
@@ -28,35 +28,50 @@ const CONNECTION = [
   "class RiderSocket internal constructor(",
   "private val buildOrigin: String,",
   "private val tls: SSLSocketFactory?,",
+  "private val lookup: (String) -> Array<InetAddress> = InetAddress::getAllByName,",
   "constructor(buildOrigin: String, post: (Runnable) -> Unit) : this(buildOrigin, post, null)",
-  "private val line = Socket()",
+  "@Volatile private var line: Socket? = null",
+  "private var gone = false",
   "@Volatile private var secured: SSLSocket? = null",
   "val opening = RiderHandshake.of(buildOrigin, random(RiderHandshake.KEY_BYTES))",
   "if (started || opening == null) return false",
   "worker.execute { run(opening) }",
-  "for (socket in listOf(line, secured)) {",
+  "synchronized(this) { gone = true }",
+  "shut(line, secured)",
+  "private fun shut(vararg which: Socket?) {",
+  "for (socket in which) {",
   "socket?.close()",
   "private fun run(opening: RiderHandshake) {",
-  "talk(connect(opening), opening)",
-  "private fun connect(opening: RiderHandshake): SSLSocket {",
-  "line.soTimeout = TransportContract.TIMEOUT_MS",
-  "line.tcpNoDelay = true",
-  "line.connect(InetSocketAddress(opening.host, opening.port), TransportContract.TIMEOUT_MS)",
+  "val limit = timer.schedule(::cut, openWithinMs.toLong(), TimeUnit.MILLISECONDS)",
+  "connect(opening, until)?.let { talk(it, opening, limit) } ?: 0",
+  "limit.cancel(false)",
+  "private fun connect(opening: RiderHandshake, until: Long): SSLSocket? {",
+  "val addresses = lookup(opening.host)",
+  "for ((i, address) in addresses.withIndex()) {",
+  "val attempt = Socket()",
+  "if (gone) return null",
+  "line = attempt",
+  "val late = timer.schedule(Runnable { shut(attempt) }, (until - System.nanoTime()) / (addresses.size - i), TimeUnit.NANOSECONDS)",
+  "return secure(attempt, InetSocketAddress(address, opening.port), opening)",
+  "shut(attempt, secured)",
+  "late.cancel(false)",
+  "private fun secure(attempt: Socket, address: InetSocketAddress, opening: RiderHandshake): SSLSocket {",
+  "attempt.tcpNoDelay = true",
+  "attempt.connect(address)",
   "val factory = tls ?: SSLSocketFactory.getDefault() as SSLSocketFactory",
-  "val socket = factory.createSocket(line, opening.host, opening.port, true) as SSLSocket",
+  "val socket = factory.createSocket(attempt, opening.host, opening.port, true) as SSLSocket",
   "secured = socket",
-  "socket.soTimeout = TransportContract.TIMEOUT_MS",
   'socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }',
   "socket.startHandshake()",
   "return socket",
-  "private fun talk(socket: SSLSocket, opening: RiderHandshake): Int {",
+  "private fun talk(socket: SSLSocket, opening: RiderHandshake, limit: ScheduledFuture<*>): Int {",
   "val input = socket.inputStream",
   "val output = socket.outputStream",
   "output.write(opening.request())",
   "output.flush()",
   "count = input.read(chunk)",
   "used = if (count < 0) -1 else opening.answer(chunk, count)",
-  "socket.soTimeout = 0",
+  "if (used < 0 || !limit.cancel(false)) return 0",
   "worker.execute { write(socket) }",
   "return follow(socket, chunk.copyOfRange(used, count))",
   "private fun follow(socket: SSLSocket, first: ByteArray): Int {",
@@ -107,7 +122,7 @@ const madeOtherwise: Check = (path, text) => {
 };
 
 /** Every line of the app that puts something out on the live link: `hello`, and what the protocol itself asks for. */
-const PUTS_OUT = /\btransmit\b|\bsend\b|\bOutgoing\b|\boutbox\b/;
+const PUTS_OUT = /\btransmit\b|\bsend\b|\boffer\b|\bOutgoing\b|\boutbox\b/;
 const OUT: ReadonlyMap<string, readonly string[]> = new Map([
   [SESSION, ["opened?.send(hello(t))"]],
   [LIVE, ["calls.send(Calls.liveJoin(origin, session, nickname), answer)", "fun transmit(text: String)", "override fun send(text: String) {", "if (isUp && listener != null) pipe.transmit(text)"]],
@@ -115,15 +130,16 @@ const OUT: ReadonlyMap<string, readonly string[]> = new Map([
   [
     RIDER_SOCKET,
     [
-      "private val outbox = ArrayBlockingQueue<Outgoing>(OUTBOX)",
+      "private val outbox = LinkedBlockingQueue<Outgoing>()",
       "private class Outgoing(val opcode: Int, val payload: ByteArray)",
       "override fun transmit(text: String) = send(Outgoing(RiderFrames.TEXT, text.toByteArray(Charsets.UTF_8)))",
-      "if (open) send(closing(RiderFrames.NORMAL))",
+      "if (open) outbox.add(closing(RiderFrames.NORMAL))",
       "private fun send(frame: Outgoing) {",
-      "if (!outbox.offer(frame)) timer.execute(::cut)",
-      "outbox.offer(closing(if (code == RiderFrames.NO_CODE) RiderFrames.NORMAL else code))",
-      "outbox.offer(LAST)",
-      "is Inbound.Ping -> outbox.offer(Outgoing(RiderFrames.PONG, what.payload))",
+      "if (!offer(frame)) timer.execute(::cut)",
+      "private fun offer(frame: Outgoing) = outbox.size < OUTBOX && outbox.add(frame)",
+      "outbox.add(LAST)",
+      "outbox.add(closing(if (code == RiderFrames.NO_CODE) RiderFrames.NORMAL else code))",
+      "is Inbound.Ping -> offer(Outgoing(RiderFrames.PONG, what.payload))",
       "val next = outbox.take()",
       "val LAST = Outgoing(RiderFrames.CLOSE, ByteArray(0))",
       "fun closing(code: Int) = Outgoing(RiderFrames.CLOSE, RiderFrames.closePayload(code))",
@@ -134,7 +150,31 @@ const isRider = (path: string): boolean => path.startsWith(join(...KT_RIDER) + s
 const sendsOtherwise: Check = (path, text) => isRider(path) && JSON.stringify(lines(text, PUTS_OUT)) !== JSON.stringify(OUT.get(path) ?? []);
 
 const KEEPS = /\bLog\b|\bprintln?\b|printStackTrace|Logger|\bandroid\b|SharedPreferences|java\.io|java\.nio|\bFile\b|toString\(\)\s*=|\bStrictMode\b/;
-const keepsOrLogs: Check = (path, text, views = ktViews) => isRider(path) && !path.endsWith("RiderBridge.kt") && views(text).some((v) => KEEPS.test(v));
+const keepsOrLogs: Check = (path, text, views = ktViews) => isRider(path) && views(text).some((v) => KEEPS.test(v));
+/** What each file of rider mode uses besides Kotlin itself and the app's own classes, in full. */
+const BRIDGE = join(...KT_BACKEND.slice(0, -1), "mode", "RiderBridge.kt");
+const USES: ReadonlyMap<string, readonly string[]> = new Map([
+  [BRIDGE, ["androidx.activity.OnBackPressedCallback", "com.getcapacitor.JSObject", "com.getcapacitor.PluginCall"]],
+  [RIDER_HANDSHAKE, ["java.security.MessageDigest", "java.util.Base64"]],
+  [
+    RIDER_SOCKET,
+    [
+      "java.net.InetAddress", "java.net.InetSocketAddress", "java.net.Socket", "java.security.SecureRandom", "java.util.concurrent.LinkedBlockingQueue", "java.util.concurrent.ScheduledFuture",
+      "java.util.concurrent.ScheduledThreadPoolExecutor", "java.util.concurrent.Semaphore", "java.util.concurrent.SynchronousQueue", "java.util.concurrent.ThreadFactory",
+      "java.util.concurrent.ThreadPoolExecutor", "java.util.concurrent.TimeUnit", "javax.net.ssl.SSLSocket", "javax.net.ssl.SSLSocketFactory",
+    ],
+  ],
+]);
+const OWN = /^import org\.classbeat\.player\.(?:backend|policy|rider)\.\w+$/;
+const QUALIFIED = /\b(?:javax?|androidx?|kotlinx?|dalvik|com|org)\s*\.\s*\w/;
+const usesOtherwise: Check = (path, text, views = ktViews) =>
+  isRider(path) &&
+  views(text).some((v) => {
+    const all = v.replaceAll("`", "").split("\n").map((l) => l.trim());
+    const imports = all.filter((l) => /^import\b/.test(l) && !OWN.test(l));
+    const rest = all.filter((l) => !/^(?:import|package)\b/.test(l)).join("\n");
+    return JSON.stringify(imports) !== JSON.stringify((USES.get(path) ?? []).map((n) => `import ${n}`)) || QUALIFIED.test(rest);
+  });
 /** The token is in the session alone: the link and the socket carry a text they know nothing of. */
 const namesToken: Check = (path, text, views = ktViews) => isRider(path) && path !== SESSION && views(text).some((v) => /token/i.test(v));
 
@@ -144,6 +184,7 @@ const CHECKS: ReadonlyMap<string, Check> = new Map([
   ["who makes it", madeOtherwise],
   ["what goes out", sendsOtherwise],
   ["what is kept or logged", keepsOrLogs],
+  ["what it uses", usesOtherwise],
   ["the token elsewhere", namesToken],
 ]);
 const S = "secured = socket";
@@ -152,10 +193,13 @@ const row = (check: string, path: string, from: string, to: string): KtMutation 
 const MUTATIONS: readonly KtMutation[] = [
   row("the connection", RIDER_SOCKET, ALG, "socket.sslParameters = socket.sslParameters"),
   row("the connection", RIDER_SOCKET, `        ${ALG}\n        socket.startHandshake()`, `        socket.startHandshake()\n        ${ALG}`),
-  row("the connection", RIDER_SOCKET, "InetSocketAddress(opening.host,", 'InetSocketAddress("other.test",'),
-  row("the connection", RIDER_SOCKET, "(line, opening.host,", '(line, "other.test",'),
-  row("the connection", RIDER_SOCKET, S, `${S}; line.getOutputStream().write(1)`),
-  row("the connection", RIDER_SOCKET, "return follow(socket, ", "if (used == 1) return talk(connect(opening), opening)\n        return follow(socket, "),
+  row("the connection", RIDER_SOCKET, "lookup(opening.host)", 'lookup("other.test")'),
+  row("the connection", RIDER_SOCKET, "= InetAddress::getAllByName", "= { arrayOf(InetAddress.getLoopbackAddress()) }"),
+  row("the connection", RIDER_SOCKET, "InetSocketAddress(address, opening.port)", "InetSocketAddress(address, 1)"),
+  row("the connection", RIDER_SOCKET, "if (gone) return null", ""),
+  row("the connection", RIDER_SOCKET, "(attempt, opening.host,", '(attempt, "other.test",'),
+  row("the connection", RIDER_SOCKET, S, `${S}; attempt.getOutputStream().write(1)`),
+  row("the connection", RIDER_SOCKET, "return follow(socket, ", "if (used == 1) return talk(socket, opening, limit)\n        return follow(socket, "),
   row("the request", RIDER_HANDSHAKE, '"Origin: $origin",', '"Origin: $origin", "Cookie: a",'),
   row("the request", RIDER_HANDSHAKE, "Calls.LIVE_PATH}", "Calls.LIVE_PATH}?a=1"),
   row("the request", RIDER_HANDSHAKE, "parseBackendOrigin(origin, false)", "parseBackendOrigin(origin, true)"),
@@ -165,10 +209,17 @@ const MUTATIONS: readonly KtMutation[] = [
   row("who makes it", LIVE, "private var away = false", "private var away = false\n    val f = ::RiderSocket"),
   row("what goes out", SESSION, "opened?.send(hello(t))", 'opened?.send(hello(t))\n                opened?.send("{}")'),
   row("what goes out", LIVE, "isUp = true", 'isUp = true\n        pipe.transmit("x")'),
-  row("what goes out", RIDER_SOCKET, S, `${S}\n        outbox.offer(Outgoing(RiderFrames.BINARY, ByteArray(1)))`),
+  row("what goes out", RIDER_SOCKET, S, `${S}\n        offer(Outgoing(RiderFrames.BINARY, ByteArray(1)))`),
   row("what is kept or logged", RIDER_SOCKET, S, `${S}; println(next)`),
   row("what is kept or logged", LIVE, "heard++", 'heard++; android.util.Log.d("x", text)'),
   row("what is kept or logged", SESSION, "token = t", 'token = t; java.io.File("x").writeText(t)'),
+  row("what is kept or logged", BRIDGE, "joinedChanged()", 'joinedChanged(); android.util.Log.d("x", "y")'),
+  row("what is kept or logged", BRIDGE, "joinedChanged()", 'joinedChanged(); java.io.File("x").writeText("y")'),
+  row("what it uses", SESSION, "token = t", "token = t; java.nio.file.Files.write(p, t.toByteArray())"),
+  row("what it uses", SESSION, "import org.classbeat.player.backend.Json\n", "import org.classbeat.player.backend.Json\nimport android.content.Context\n"),
+  row("what it uses", LIVE, "heard++", "heard++; org.classbeat.player.classes.FileClassCache(d)"),
+  row("what it uses", BRIDGE, "import androidx.activity.OnBackPressedCallback", "import androidx.activity.OnBackPressedCallback\nimport androidx.core.app.NotificationCompat"),
+  row("what it uses", RIDER_SOCKET, "import java.security.SecureRandom", "import java.security.SecureRandom\nimport java.util.*"),
   row("the token elsewhere", LIVE, "heard++", "heard++; val token = text"),
 ];
 
