@@ -3,11 +3,13 @@
 // the room the text takes, so the views fit again (companion/render/font-refit.ts). Each case holds,
 // refuses or breaks the font requests on a fake site, with no network. The fallback face is set to a
 // monospace one, wider than the product's faces, so the two decisions differ on any computer.
+// Every wait is for a condition: the fonts' own events (test/lib/font-watch.ts).
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { launchOffline, openCompanion } from "../lib/companion-fake.ts";
 import type { FontAnswer } from "../lib/companion-fake.ts";
+import type { FontWatch } from "../lib/font-watch.ts";
 import { examples, SECRET43 } from "../lib/live-examples.ts";
 import { openRider } from "../lib/rider-fake.ts";
 import { IN, RUN, inClass } from "../lib/rider-stages.ts";
@@ -34,6 +36,10 @@ interface Open {
 }
 interface View {
   readonly page: Page;
+  readonly errors: readonly string[];
+  /** Another page takes the class view's place (and, on the rider page, the class view comes back). */
+  replace(): Promise<void>;
+  back?(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -50,7 +56,11 @@ const companion = async (o: Open): Promise<View> => {
   for (let i = 0; i < 300 && !f.live.sent.length; i++) await f.page.waitForTimeout(20);
   f.live.send(PAUSED);
   await f.page.waitForSelector(".run .coming");
-  return { page: f.page, close: () => f.context.close() };
+  const replace = async (): Promise<void> => {
+    f.live.send({ v: 1, type: "ended", reason: "host_ended" });
+    await f.page.waitForSelector(".run", { state: "detached" });
+  };
+  return { page: f.page, errors: f.errors, replace, close: () => f.context.close() };
 };
 
 /** A lost sensor's plate over the class: it stays as it is until the rider acts. */
@@ -61,7 +71,16 @@ const rider = async (o: Open): Promise<View> => {
   await drop(f.page, STRAP.id);
   await f.page.clock.runFor(300);
   await f.page.waitForSelector(".splate");
-  return { page: f.page, close: () => f.context.close() };
+  // "My numbers" opens a sheet over the class; saving or leaving it builds a new class view.
+  const replace = async (): Promise<void> => {
+    await f.page.click("[data-action=my_numbers]");
+    await f.page.waitForSelector(".run", { state: "detached" });
+  };
+  const back = async (): Promise<void> => {
+    await f.page.click("[data-action=done]");
+    await f.page.waitForSelector(".run");
+  };
+  return { page: f.page, errors: f.errors, replace, back, close: () => f.context.close() };
 };
 
 /** What the fitting decided: the rows given way. */
@@ -73,10 +92,34 @@ const afresh = async (page: Page): Promise<string> => {
   return decision(page);
 };
 const faces = (page: Page): Promise<string[]> => page.evaluate(() => [...document.fonts].map((f) => f.status));
-/** Every font request has ended, one way or the other, and the page has had time to fit (real time: the rider's clock is paused). */
-const fontsDone = async (page: Page): Promise<void> => {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForTimeout(150);
+const watch = (page: Page): Promise<{ begun: number; ended: number; listening: number; status: string }> =>
+  page.evaluate(() => {
+    const w = (globalThis as unknown as { __fonts: FontWatch }).__fonts;
+    return { begun: w.begun, ended: w.ended, listening: w.listeners.size, status: document.fonts.status };
+  });
+/**
+ * At least `batches` batches of font loads have ended, one way or the other, and none is under way.
+ * The page's listeners run while the event is dispatched, so whoever sees this sees their work. It
+ * asks from here, in real time: the rider page's own clock is paused.
+ */
+const fontsDone = async (page: Page, batches = 1): Promise<void> => {
+  for (let i = 0; i < 500; i++) {
+    const w = await watch(page);
+    if (w.ended >= batches && w.ended === w.begun && w.status === "loaded") return;
+    await page.waitForTimeout(20);
+  }
+  assert.fail(`the fonts did not finish: ${JSON.stringify(await watch(page))}`);
+};
+/** One more face is loaded, as a face the view first needs later would be. */
+const loadAnother = async (page: Page): Promise<void> => {
+  const { ended } = await watch(page);
+  await page.evaluate(async () => {
+    // A file the page serves; the path is the page's own folder (/control, /j).
+    const face = new FontFace("Another", `url(${location.pathname}/fonts/atkinson-hyperlegible-latin-400-normal.woff2)`);
+    document.fonts.add(face);
+    await face.load();
+  });
+  await fontsDone(page, ended + 1);
 };
 /** The zone and the clock are on the page. */
 const atOnce = async (page: Page): Promise<void> => {
@@ -89,6 +132,8 @@ function gate(): { wait: () => Promise<FontAnswer>; release: () => void } {
   const open = new Promise<FontAnswer>((r) => (release = () => r("serve")));
   return { wait: () => open, release };
 }
+
+const never = (): Promise<FontAnswer> => new Promise(() => undefined);
 
 for (const [name, open] of [["companion", companion], ["rider", rider]] as const) {
   describe(`the ${name} page and its fonts`, () => {
@@ -111,10 +156,48 @@ for (const [name, open] of [["companion", companion], ["rider", rider]] as const
       await v.close();
     });
 
+    it("a later font load fits the view again", async () => {
+      const v = await open({});
+      await fontsDone(v.page);
+      const right = await decision(v.page);
+      // Less room, with no event that fits the view: what it decided is out of date until a font loads.
+      await v.page.evaluate(() => void (document.querySelector<HTMLElement>(".run")!.style.height = "470px"));
+      assert.equal(await decision(v.page), right);
+      await loadAnother(v.page);
+      const fitted = await decision(v.page);
+      assert.notEqual(fitted, right, "the smaller view gave the same decision: the case shows nothing");
+      assert.equal(await afresh(v.page), fitted);
+      await v.close();
+    });
+
+    it("a replaced view is let go of at once", async () => {
+      // No font is ever answered, so no load ends: only the page itself can let go.
+      const v = await open({ font: never });
+      assert.equal((await watch(v.page)).listening, 1);
+      await v.replace();
+      assert.equal((await watch(v.page)).listening, 0);
+      if (v.back) {
+        await v.back();
+        assert.equal((await watch(v.page)).listening, 1);
+      }
+      assert.equal((await watch(v.page)).ended, 0);
+      await v.close();
+    });
+
+    it("a view taken off the page any other way is let go of at the next load", async () => {
+      const v = await open({});
+      await fontsDone(v.page);
+      await v.page.evaluate(() => document.querySelector(".run")?.remove());
+      assert.equal((await watch(v.page)).listening, 1);
+      await loadAnother(v.page);
+      assert.equal((await watch(v.page)).listening, 0);
+      await v.close();
+    });
+
     for (const [how, font] of [
       ["missing", async (): Promise<FontAnswer> => "missing"],
       ["damaged", async (): Promise<FontAnswer> => "damaged"],
-      ["never answered", (): Promise<FontAnswer> => new Promise(() => undefined)],
+      ["never answered", never],
     ] as const) {
       it(`fonts ${how}: the view is there, fitted to the face on the screen`, async () => {
         const v = await open({ font });
@@ -125,6 +208,7 @@ for (const [name, open] of [["companion", companion], ["rider", rider]] as const
         assert.ok(statuses.includes(how === "never answered" ? "loading" : "error"), statuses.join());
         const shown = await decision(v.page);
         assert.equal(await afresh(v.page), shown);
+        assert.deepEqual(v.errors, []);
         await v.close();
       });
     }
