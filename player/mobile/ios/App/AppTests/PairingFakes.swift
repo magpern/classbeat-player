@@ -6,8 +6,15 @@ import Security
 // clock and timer by hand, and a Keychain that records every query. No test reaches a network or a
 // real backend.
 
+/// Two accounts' stable ids (schema/pairing-api/v1).
+enum Accounts {
+    static let a = "aaaaaaaa-1111-4111-8111-111111111111"
+    static let b = "bbbbbbbb-2222-4222-9222-222222222222"
+}
+
 /// Holds each call until the test answers it, and fails a test on any call the transport contract
-/// refuses.
+/// refuses. With a `route` every answer is decided when the call is made and given on `flush`, as the
+/// real transport answers on a later turn of the main thread.
 final class FakeBackend: BackendTransport {
     static let origin = "https://classbeat.test"
 
@@ -16,13 +23,21 @@ final class FakeBackend: BackendTransport {
     /// Tokens the backend holds as expired. As its `device_token` dependency does, every call made
     /// with one is answered 401 token_expired at once, before any route runs.
     var expired: Set<String> = []
+    /// The answer to each call; nil when the test answers each by hand.
+    var route: ((BackendRequest) -> HttpAnswer)?
 
     static let tokenExpired = HttpAnswer.http(status: 401, body: ["error": "token_expired"], retryAfterS: nil)
 
     func call(_ request: BackendRequest, answer: @escaping (HttpAnswer) -> Void) {
         XCTAssertNotNil(TransportContract.address(request, buildOrigin: Self.origin), "\(request)")
         requests.append(request)
-        if let token = request.token, expired.contains(token) { return answer(Self.tokenExpired) }
+        let isExpired = request.token.map { expired.contains($0) } ?? false
+        if let route = route {
+            let decided = isExpired ? Self.tokenExpired : route(request)
+            waiting.append { _ in answer(decided) }
+            return
+        }
+        if isExpired { return answer(Self.tokenExpired) }
         waiting.append(answer)
     }
 
@@ -32,6 +47,15 @@ final class FakeBackend: BackendTransport {
         guard !waiting.isEmpty else { return XCTFail("no call is waiting") }
         waiting.removeFirst()(a)
     }
+
+    /// Gives every answer due, including those of calls made while giving them.
+    func flush() {
+        while !waiting.isEmpty { waiting.removeFirst()(.unreachable) }
+    }
+
+    static func answered(_ body: Any?) -> HttpAnswer { .http(status: 200, body: body, retryAfterS: nil) }
+
+    static func error(_ status: Int, _ word: String) -> HttpAnswer { .http(status: status, body: ["error": word], retryAfterS: nil) }
 
     func ok(_ body: [String: Any]) { answerNext(.http(status: 200, body: body, retryAfterS: nil)) }
 
@@ -45,8 +69,19 @@ final class FakeBackend: BackendTransport {
         ]
     }
 
-    static func tokenBody(_ token: String = Secrets.token(), email: Any = "rider@classbeat.test") -> [String: Any] {
-        ["device_token": token, "email": email]
+    /// `accountId` nil is an older server's answer, with no account_id.
+    static func tokenBody(
+        _ token: String = Secrets.token(), email: Any = "rider@classbeat.test", accountId: Any? = Accounts.a
+    ) -> [String: Any] {
+        var out: [String: Any] = ["device_token": token, "email": email]
+        if let id = accountId { out["account_id"] = id }
+        return out
+    }
+
+    static func deviceBody(_ accountId: Any? = Accounts.a) -> [String: Any] {
+        var out: [String: Any] = ["device": ["name": "Phone"]]
+        if let id = accountId { out["account_id"] = id }
+        return out
     }
 }
 
@@ -55,10 +90,15 @@ final class FakeStore: SecretStore {
     var isAvailable = true
     var saves = true
     var deletes = 0
+    /// Every text a save was asked to keep, kept or not.
+    var saved: [String] = []
+
+    init(_ record: PairingRecord? = nil) { text = record?.text() }
 
     func available() -> Bool { isAvailable }
 
     func save(_ text: String) -> Bool {
+        saved.append(text)
         if saves { self.text = text }
         return saves
     }
@@ -76,6 +116,8 @@ final class FakePorts: PairingPorts {
     var timers: [(at: Int, run: () -> Void)] = []
     var pages: [String] = []
     var cacheForgets = 0
+    /// What forgetting does to a test's cache.
+    var forgets: () -> Void = {}
 
     func now() -> Int { time }
 
@@ -86,7 +128,10 @@ final class FakePorts: PairingPorts {
         return true
     }
 
-    func forgetCache() { cacheForgets += 1 }
+    func forgetCache() {
+        cacheForgets += 1
+        forgets()
+    }
 
     /// Moves the clock to the first timer and runs it.
     func fireNext() {
@@ -105,6 +150,7 @@ final class FakeKeychain: KeychainCalls {
     var deleted: [[String: Any]] = []
     var addStatus: OSStatus = errSecSuccess
     var deleteStatus: OSStatus?
+    var updateStatus: OSStatus = errSecSuccess
 
     func add(_ query: [String: Any]) -> OSStatus {
         log.append("add")
@@ -112,6 +158,15 @@ final class FakeKeychain: KeychainCalls {
         guard addStatus == errSecSuccess, let account = query[kSecAttrAccount as String] as? String,
               let data = query[kSecValueData as String] as? Data else { return addStatus == errSecSuccess ? errSecParam : addStatus }
         if items[account] != nil { return errSecDuplicateItem }
+        items[account] = data
+        return errSecSuccess
+    }
+
+    /// As the system's: an item there is changed whole or not at all, and one not there is not found.
+    func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus {
+        log.append("update")
+        guard let account = query[kSecAttrAccount as String] as? String, items[account] != nil else { return errSecItemNotFound }
+        guard updateStatus == errSecSuccess, let data = attributes[kSecValueData as String] as? Data else { return updateStatus }
         items[account] = data
         return errSecSuccess
     }

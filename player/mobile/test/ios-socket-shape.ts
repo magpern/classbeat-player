@@ -7,6 +7,7 @@ import type { Check } from "../../app/test/unit/rule-sources.ts";
 import { hitsWhen } from "./ios-sources.ts";
 import { RIDER_SOCKET, SHELL } from "./ios-transport-rules.ts";
 import { bodyOf, shape } from "./ios-transport-shape.ts";
+import { swiftSource } from "./swift-lex.ts";
 
 const posix = (path: string): string => path.split(sep).join("/");
 const isSocket = (path: string): boolean => posix(path) === RIDER_SOCKET;
@@ -110,11 +111,14 @@ export const SOCKET_BODIES: Readonly<Record<string, readonly string[]>> = {
   didCompleteWithError: ["if let own = self.task, own === task { events?.over(own.closeCode.rawValue) }"],
 };
 
+/** The one header set, with its name; read with the comments out, as a line of its own. */
+const ORIGIN = 'out.setValue(buildOrigin, forHTTPHeaderField: "Origin")';
+
 export const anotherSocketShape: Check = (path, text) => isSocket(path) && !same(shape(text), SOCKET_SHAPE);
 /** The bodies, and the header's name, which the bodies are read without. */
 export const anotherSocketBody: Check = (path, text) =>
   isSocket(path) &&
-  (Object.entries(SOCKET_BODIES).some(([head, body]) => !same(bodyOf(text, head), body)) || !text.includes('out.setValue(buildOrigin, forHTTPHeaderField: "Origin")'));
+  (Object.entries(SOCKET_BODIES).some(([head, body]) => !same(bodyOf(text, head), body)) || !lines(swiftSource(text)).includes(ORIGIN));
 
 /** What the shell makes: the socket once, for the build's own origin, inside the one function that makes rider mode's transport. */
 const MADE = "return LiveRiderTransport(origin: origin, calls: calls, later: later) { RiderSocket(buildOrigin: origin, allowLoopbackHttp: debug) }";

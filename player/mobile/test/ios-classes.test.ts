@@ -1,0 +1,132 @@
+// The iOS app's class cache and sync (issue #1133, ADR 0016 sections 3 and 4), what its XCTests cannot
+// hold by themselves: the examples they replay are the schema's own, a class's file is written in one place
+// and in one way, and a screen that goes stops its sync and its pairing.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { mutationGaps, type Check, type Mutation } from "../../app/test/unit/rule-sources.ts";
+import { filesElsewhere } from "./ios-files.ts";
+import { hitsWhen, iosText, swiftFiles } from "./ios-sources.ts";
+
+const SCHEMA = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "schema");
+const posix = (path: string): string => path.split(sep).join("/");
+const at = (path: string): string => join(...path.split("/"));
+const json = (...path: string[]): unknown => JSON.parse(readFileSync(join(SCHEMA, ...path), "utf8"));
+const files = (...path: string[]): string[] => readdirSync(join(SCHEMA, ...path)).filter((f) => f.endsWith(".json")).sort();
+
+/** The rows of one table of ClassExamples.swift, each read whole. */
+function rows(table: string, row: RegExp): string[][] {
+  const text = iosText(at("ios/App/AppTests/ClassExamples.swift"));
+  const from = text.indexOf(`static let ${table}:`);
+  assert.ok(from >= 0, table);
+  return text
+    .slice(from, text.indexOf("\n    ]\n", from))
+    .split("\n")
+    .slice(1)
+    .map((l) => {
+      const m = row.exec(l);
+      assert.ok(m, `not a row: ${l.slice(0, 60)}`);
+      return m.slice(1);
+    });
+}
+
+test("the documents the XCTests hash are the schema's published examples, with their own hashes", () => {
+  const dir = ["class-format", "v1", "examples", "publications", "valid"];
+  const expected = files(...dir)
+    .map((f) => ({ name: f, ...(json(...dir, f) as { content_hash?: string; document?: unknown }) }))
+    .filter((p) => p.document !== undefined)
+    .map((p) => ({ name: p.name, hash: p.content_hash, document: p.document }));
+  assert.ok(expected.length > 1);
+  const swift = rows("documents", /^ {8}\("([^"]+)", "([^"]+)", #"(.*)"#\),$/).map(([name, hash, text]) => ({ name, hash, document: JSON.parse(text!) as unknown }));
+  assert.deepEqual(swift, expected);
+});
+
+test("the device answers the XCTests read are the contract's own about the account's id", () => {
+  const dir = ["pairing-api", "v1", "examples", "device"];
+  const expected = ["invalid", "valid"].flatMap((kind) =>
+    files(...dir, kind)
+      .filter((f) => kind === "valid" || f.startsWith("account-id-"))
+      .map((f) => ({ name: `${kind}/${f}`, answer: json(...dir, kind, f) })),
+  );
+  assert.ok(expected.some((e) => e.name.startsWith("valid/")) && expected.some((e) => e.name.startsWith("invalid/")));
+  const swift = rows("devices", /^ {8}\("([^"]+)", #"(.*)"#\),$/).map(([name, text]) => ({ name, answer: JSON.parse(text!) as unknown }));
+  assert.deepEqual(swift, expected);
+});
+
+const CACHE = "ios/App/App/FileClassCache.swift";
+const ANSWERS = "ios/App/App/PageAnswers.swift";
+const ANSWERS_FIRST = "    func answer(_ call: PageCall, _ data: [String: Any]) {\n";
+const SHELL = "ios/App/App/ShellViewController.swift";
+const SCENE = "ios/App/App/SceneDelegate.swift";
+const flat = (v: string): string => v.replace(/\s+/g, " ");
+/** The one write: the folder is left out of backups first, and the file is whole and readable only while the phone is unlocked. */
+const WRITE =
+  "private func write(_ file: URL, _ bytes: [UInt8]) throws { try folder.prepare() try Data(bytes).write(to: file, options: [.atomic, .completeFileProtection]) }";
+/** Without its comments, which stand between a function's lines. */
+const code = (v: string): string => flat(v.replace(/^\s*\/\/.*$/gm, ""));
+
+const CHECKS = new Map<string, Check>([
+  ["files elsewhere", filesElsewhere],
+  ["another write", hitsWhen((path, v) => posix(path) === CACHE && !code(v).includes(WRITE))],
+  [
+    "a screen gone that goes on",
+    hitsWhen((path, v) => {
+      if (posix(path) === SCENE) return !code(v).includes("func sceneDidDisconnect(_ scene: UIScene) { (window?.rootViewController as? ShellViewController)?.close() window = nil }");
+      return posix(path) === SHELL && !code(v).includes("func close() { classes?.close() riderSession?.drop() }");
+    }),
+  ],
+]);
+
+const swap = (check: string, path: string, from: string, to: string): Mutation => [check, at(path), from, to, false];
+/** Every way to a file that is not a listed line, in a file that has none and in the cache's own. */
+const PLANTED = [
+  "try d.write(to: u)",
+  "try text.write(toFile: p, atomically: true, encoding: .utf8)",
+  "try text\n            .write(\n                toFile: p, atomically: true, encoding: .utf8)",
+  "try text . write (toFile: p, atomically: true, encoding: .utf8)",
+  "try text.`write`(toFile: p, atomically: true, encoding: .utf8)",
+  "let kept = text.write",
+  "let a = [\"\\(text.write(toFile: p, atomically: true, encoding: .utf8))\"]",
+  "write(fd, a, n)",
+  "let fd = open(p, 1)",
+  "link(p, q)",
+  "read(fd, a, n)",
+  "rename(p, q)",
+  "let d = try Data(contentsOf: u)",
+  "let t = try String(contentsOfFile: p, encoding: .utf8)",
+  "f.createFile(atPath: p, contents: d)",
+  "let d = f.contents(atPath: p)",
+  "let n = try f.contentsOfDirectory(atPath: p)",
+  "let n = try f.subpathsOfDirectory(atPath: p)",
+  "let e = f.enumerator(atPath: p)",
+  ...["moveItem", "copyItem", "linkItem"].map((m) => `try f.${m}(at: u, to: v)`),
+  "_ = try f.replaceItemAt(u, withItemAt: v)",
+  "try f.createSymbolicLink(at: u, withDestinationURL: v)",
+  "try f.createDirectory(at: u, withIntermediateDirectories: true)",
+  "try f.removeItem(at: u)",
+  "try f.trashItem(at: u, resultingItemURL: nil)",
+  "let h = try FileHandle(forWritingTo: u)",
+  "let s = OutputStream(url: u, append: true)",
+  "let s = InputStream(url: u)",
+  "let f = FileManager.default",
+];
+const plant = (path: string, line: string): Mutation => {
+  const first = path === CACHE ? "    func clear() throws {\n" : ANSWERS_FIRST;
+  return swap("files elsewhere", path, first, `    func planted() throws {\n        ${line}\n    }\n${first}`);
+};
+const MUTATIONS: Mutation[] = [
+  ...PLANTED.flatMap((line) => [plant(ANSWERS, line), plant(CACHE, line)]),
+  swap("another write", CACHE, ".completeFileProtection", ".noFileProtection"),
+  swap("another write", CACHE, "[.atomic, .completeFileProtection]", "[.completeFileProtection]"),
+  swap("another write", CACHE, "        try folder.prepare()\n", ""),
+  swap("files elsewhere", CACHE, "        try? files.removeItem(at: file)\n", ""),
+  swap("a screen gone that goes on", SCENE, "(window?.rootViewController as? ShellViewController)?.close()", "_ = scene"),
+  swap("a screen gone that goes on", SHELL, "        classes?.close()\n", ""),
+];
+
+test("a class's file is written in one way and in one file, and a screen that goes stops its work", () => {
+  assert.deepEqual(swiftFiles.flatMap((f) => [...CHECKS].filter(([, hit]) => hit(f.path, f.text)).map(([name]) => `${f.path}: ${name}`)), []);
+  assert.deepEqual(mutationGaps(MUTATIONS, CHECKS, iosText), []);
+});

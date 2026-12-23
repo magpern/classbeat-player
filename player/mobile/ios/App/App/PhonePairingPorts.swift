@@ -5,11 +5,9 @@ import UIKit
 // Safari, never in the app's web view: the page holds the site's own sign-in, which the app must
 // never see.
 final class PhonePairingPorts: PairingPorts {
-    /// Nil when the folder could not be kept out of backup: the phone then never pairs, so there
-    /// is nothing to forget.
-    private let cache: ClassCacheFolder?
+    private let cache: ClassCache
 
-    init(cache: ClassCacheFolder?) {
+    init(cache: ClassCache) {
         self.cache = cache
     }
 
@@ -29,6 +27,9 @@ final class PhonePairingPorts: PairingPorts {
     }
 
     func forgetCache() {
-        try? cache?.clear()
+        // A wipe that fails is no failure here: the cache serves nobody until a wipe has finished, and the
+        // wipe is tried again before anything is read, for the same account too (ClassCache.claim). If the app
+        // stops before any of it went, the cache is whole and still names its account, the only one it serves.
+        try? cache.clear()
     }
 }

@@ -5,7 +5,7 @@ import Security
 // The Keychain store (issue #896): a generic password bound to the passcode, on this device only,
 // never synced; a Keychain that refuses means no pairing and nothing kept anywhere else.
 final class KeychainSecretStoreTests: XCTestCase {
-    private let text = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil).text()!
+    private let text = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil, accountId: Accounts.a).text()!
 
     func testTheTokenIsAGenericPasswordOnlyWhilePasscodeSetOnThisDevice() {
         let keychain = FakeKeychain()
@@ -30,6 +30,23 @@ final class KeychainSecretStoreTests: XCTestCase {
         store.delete()
         XCTAssertNil(store.load())
         XCTAssertTrue(keychain.items.isEmpty)
+    }
+
+    /// Keeping the account's id on a pairing already stored (issue #1133) changes the one item in place: a
+    /// refusal leaves the pairing as it was, and the item keeps the access class it was added with.
+    func testASaveThatFailsLeavesTheRecordKeptBefore() {
+        let keychain = FakeKeychain()
+        let store = KeychainSecretStore(keychain: keychain)
+        XCTAssertTrue(store.save(text))
+        let other = PairingRecord(origin: FakeBackend.origin, token: Secrets.token(), email: nil, accountId: Accounts.b).text()!
+        keychain.updateStatus = errSecInteractionNotAllowed
+        XCTAssertFalse(store.save(other))
+        XCTAssertEqual(store.load(), text)
+        keychain.updateStatus = errSecSuccess
+        XCTAssertTrue(store.save(other))
+        XCTAssertEqual(store.load(), other)
+        XCTAssertEqual(keychain.added.count, 1)
+        XCTAssertFalse(keychain.log.contains("delete"))
     }
 
     func testARefusingKeychainMeansNoPairingAndNothingKept() {

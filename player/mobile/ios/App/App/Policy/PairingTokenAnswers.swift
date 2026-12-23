@@ -14,11 +14,24 @@ extension PairingProtocol {
         }
     }
 
-    enum Device: Equatable {
-        case ok(name: String)
+    enum Device: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+        /// `accountId` is nil when the answer holds none, or none of the right form.
+        case ok(name: String, accountId: String?)
         case gone
         case expired
         case unknown
+
+        var description: String {
+            switch self {
+            case .ok(let name, _): return "Ok(\(name))"
+            case .gone: return "Gone"
+            case .expired: return "Expired"
+            case .unknown: return "Unknown"
+            }
+        }
+
+        var debugDescription: String { description }
+        var customMirror: Mirror { Mirror(self, children: ["device": description]) }
     }
 
     static func parseDevice(_ a: HttpAnswer) -> Device {
@@ -29,6 +42,6 @@ extension PairingProtocol {
         }
         guard case let .http(status, body, _) = a, status == 200 else { return .unknown }
         guard let name = shownText(field(field(body, "device"), "name"), maxLabel) else { return .unknown }
-        return .ok(name: name)
+        return .ok(name: name, accountId: accountId(body))
     }
 }

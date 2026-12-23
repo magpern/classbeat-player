@@ -11,11 +11,11 @@ export const APP_NAMES = new Set(
     "CAPPluginReturnPromise CFBooleanGetTypeID CFDictionary CFGetTypeID CFString CFTypeRef CGFloat CGRect CLOCK_MONOTONIC CapacitorBridge " +
     "CapacitorRouter CaseIterable CloseCode CocoaError ConnectionOptions CustomDebugStringConvertible CustomReflectable CustomStringConvertible DEBUG Data " +
     "DispatchQueue Double Element Equatable Error FileManager HTTPCookieStorage HTTPURLResponse InstanceConfiguration InstanceDescriptor Int " +
-    "Int64 JSONSerialization LAContext LaunchOptionsKey Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
+    "Int64 JSONSerialization LAContext LaunchOptionsKey Locale Mirror NSAttributedString NSDirectionalEdgeInsets NSLayoutConstraint NSNotFound NSNull " +
     "NSNumber NSObject NSRange NSRegularExpression NSString NotificationCenter OSStatus OperationQueue ResponseDisposition Router Scalar " +
-    "SecItemAdd SecItemCopyMatching SecItemDelete Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
+    "SecItemAdd SecItemCopyMatching SecItemDelete SecItemUpdate Self Sequence Set String Swift Timer UIAccessibility UIAction UIAlertAction UIAlertController " +
     "UIApplication UIApplicationDelegate UIButton UIColor UIEdgeInsets UIFont UILabel UIResponder UIScene UISceneConfiguration UISceneSession " +
-    "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt8 URL URLComponents " +
+    "UIScreenEdgePanGestureRecognizer UIStackView UIView UIViewController UIWindow UIWindowScene UIWindowSceneDelegate UInt32 UInt8 URL URLComponents " +
     "URLError URLRequest URLResourceValues URLResponse URLSession URLSessionConfiguration URLSessionDataDelegate URLSessionDataTask " +
     `URLSessionTask URLSession${SOCKET}Delegate URLSession${SOCKET}Task ` +
     "UTF8 Unicode UserDefaults Void WKFrameInfo WKMediaCaptureType WKNavigation WKNavigationAction WKNavigationActionPolicy " +
@@ -52,21 +52,21 @@ export const APP_MEMBERS = new Set(
     "accessibilityViewIsModal activate addAction addArrangedSubview addGestureRecognizer addObserver addSubview adjustsFontForContentSizeCategory " +
     "adjustsFontSizeToFitWidth alignment all allCases allWebsiteDataTypes allow allowLinkPreviews allowedNavigationHostnames " +
     "allowsAirPlayForMediaPlayback allowsInlineMediaPlayback allowsLinkPreview allowsPictureInPictureMediaPlayback alpha animate appLocation " +
-    "appStartPath append appendingPathComponent applicationSupportDirectory async asyncAfter attributedText autoresizingMask axis backgroundColor " +
-    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy centerYAnchor cgColor children closeCode " +
-    "compactMap constraint contains contentEdgeInsets cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
-    "default defaultLow delegateClass deny destructive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
-    "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst edges elementsEqual enumerated ephemeral " +
+    "appStartPath append appendingPathComponent applicationSupportDirectory async asyncAfter atomic attributedText autoresizingMask axis backgroundColor " +
+    "black boldSystemFont bool borderColor borderWidth bottomAnchor bounds byWordWrapping canEvaluatePolicy caseInsensitive centerYAnchor cgColor children closeCode " +
+    "compactMap compare completeFileProtection constraint contains contentEdgeInsets contents contentsOfDirectory cookieAcceptPolicy cornerRadius count createDirectory custom dataDetectorTypes dataTask " +
+    "default defaultLow delegateClass deny destructive diacriticInsensitive deviceOwnerAuthentication didBecomeActiveNotification didEnterBackgroundNotification " +
+    "didFailWithError directionalLayoutMargins distantPast distribution doubleValue down dropFirst dropLast edges elementsEqual enumerated ephemeral " +
     "errorPath evaluatePolicy expectedContentLength failure fileExists fileWriteUnknown fill fillEqually filter finishTasksAndInvalidate first " +
     "firstBaseline firstIndex firstMatch flatMap flexibleHeight flexibleWidth font forEach foregroundColor formResubmitted formSubmitted " +
-    "fragmentsAllowed getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header height heightAnchor horizontal " +
-    "httpBody httpCookieAcceptPolicy httpCookieStorage httpMethod httpShouldHandleCookies httpShouldSetCookies id indices init invalidate invalidateAndCancel " +
-    "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey " +
+    "getBoolean getPluginConfig handleApplicationNotifications hasPrefix hasSuffix header height heightAnchor horizontal " +
+    "httpBody httpCookieAcceptPolicy httpCookieStorage httpMethod httpShouldHandleCookies httpShouldSetCookies indices init insert invalidate invalidateAndCancel " +
+    "isAccessibilityElement isActive isBeingDismissed isElementFullscreenEnabled isEmpty isExcludedFromBackup isExcludedFromBackupKey isFinite " +
     "isFraudulentWebsiteWarningEnabled isHidden isIdleTimerDisabled isInspectable isLayoutMarginsRelativeArrangement isMainFrame isOpaque " +
     "isReduceMotionEnabled isSubset isUserInteractionEnabled isValidJSONObject isWebDebuggable javaScriptCanOpenWindowsAutomatically jsonObject " +
-    "kern layer layoutMarginsGuide leadingAnchor length limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
+    "kern layer layoutMarginsGuide leadingAnchor length lexicographicallyPrecedes limitsNavigationsToAppBoundDomains lineBreakMode linkActivated location lowercased " +
     "makeKeyAndVisible max maxConcurrentOperationCount maximumMessageSize mediaTypesRequiringUserActionForPlayback milliseconds navigationDelegate navigationType " +
-    "never nonPersistent normal normalClosure numberOfLines options percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
+    "never nonPersistent normal normalClosure numberOfLines options orderedAscending orderedDescending percentEncodedHost percentEncodedPassword percentEncodedPath percentEncodedUser pointSize " +
     "preferences preferredAction preferredFont presentingViewController primaryActionTriggered protocolClasses range rawValue recognized " +
     "registerPluginInstance regularExpression reject reloadIgnoringLocalCacheData remove removeAll removeAllCachedResourceValues removeData " +
     "removeFirst removeFromSuperview removeItem removeLast removeScriptMessageHandler replacingOccurrences request required resourceValues resume " +

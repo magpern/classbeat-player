@@ -45,26 +45,28 @@ final class ClassCacheFolderTests: XCTestCase {
         let roots: [() throws -> URL] = [{ file }, { throw CocoaError(.fileNoSuchFile) }]
         for root in roots {
             let (store, cache) = ClassCacheFolder.launch(base: root, store: open)
-            XCTAssertNil(cache)
+            XCTAssertTrue(cache is ClosedClassCache)
             XCTAssertTrue(store is ClosedSecretStore)
             XCTAssertFalse(store.available())
         }
         XCTAssertEqual(opened, 0, "the Keychain store is not opened")
 
-        // Such a launch is unpaired and cannot pair; the ports have nothing to clear.
+        // Such a launch is unpaired and cannot pair; the ports clear nothing.
         let rig = PairingRig(store: ClosedSecretStore())
         rig.service.begin()
         XCTAssertFalse(rig.service.paired)
         XCTAssertEqual(rig.backend.requests.count, 0)
-        PhonePairingPorts(cache: nil).forgetCache()
+        PhonePairingPorts(cache: ClosedClassCache()).forgetCache()
     }
 
     func testALaunchWithAReadyCacheOpensTheStore() throws {
         let fake = FakeStore()
         let (store, cache) = ClassCacheFolder.launch(base: { self.base }) { fake }
         XCTAssertTrue(store === fake)
-        XCTAssertEqual(cache?.url, ClassCacheFolder(base: base).url)
-        XCTAssertEqual(cache?.excludedFromBackup(), true)
+        _ = try cache.claim(Accounts.a)
+        let folder = ClassCacheFolder(base: base)
+        XCTAssertTrue(folder.excludedFromBackup())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("cursor").path))
     }
 
     func testClearDeletesEveryClassAndTheFolderStaysExcluded() throws {
@@ -83,7 +85,7 @@ final class ClassCacheFolderTests: XCTestCase {
         try folder.prepare()
         let file = folder.url.appendingPathComponent("class.json")
         try Data("{}".utf8).write(to: file)
-        PhonePairingPorts(cache: folder).forgetCache()
+        PhonePairingPorts(cache: FileClassCache(folder: folder)).forgetCache()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertTrue(folder.excludedFromBackup())
     }

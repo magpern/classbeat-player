@@ -19,10 +19,9 @@ extension TransportContract {
         return min(n, maxRetryAfterS)
     }
 
-    /// The answer's body read as JSON, or nil when it is empty, too long or not JSON in UTF-8. A
-    /// zero byte is never in JSON as UTF-8: with one, Foundation would guess at another encoding.
+    /// The answer's body read as JSON (StrictJson), or nil when it is empty, too long or not JSON in UTF-8.
     static func readBody(_ bytes: Data, max: Int) -> Any? {
-        guard !bytes.isEmpty, bytes.count <= max, !bytes.contains(0), String(data: bytes, encoding: .utf8) != nil else { return nil }
-        return try? JSONSerialization.jsonObject(with: bytes, options: [.fragmentsAllowed])
+        guard !bytes.isEmpty, bytes.count <= max else { return nil }
+        return StrictJson.parse(Array(bytes))
     }
 }

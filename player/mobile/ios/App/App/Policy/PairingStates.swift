@@ -14,6 +14,20 @@ extension PairingMachine {
         var deviceName: String?
         var expired: Bool
         var notice: Notice?
+        /// The attempt that made this pairing: kept when a cancelled or failed "pair again" gives the
+        /// pairing a newer `attempt` (which only tells late answers apart), so PairingService.holding
+        /// still names the same pairing.
+        let since: Int
+
+        /// A pairing just made or just loaded, by `attempt`.
+        init(attempt: Int, record: PairingRecord) {
+            self.attempt = attempt
+            self.record = record
+            deviceName = nil
+            expired = false
+            notice = nil
+            since = attempt
+        }
     }
 
     struct Waiting: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
@@ -58,6 +72,11 @@ extension PairingMachine {
         case pollCall(attempt: Int, origin: String, deviceCode: String)
         case save(attempt: Int, record: PairingRecord)
         case check(attempt: Int, record: PairingRecord)
+        /// Keeps the record of the pairing held, now that its account is known. A save that fails ends
+        /// nothing: the store still holds the pairing without this id, and the next start learns it again.
+        case keep(PairingRecord)
+        /// Deletes the cached classes only: the pairing stays.
+        case forgetCache
         case forget
         case revoke(PairingRecord)
 
@@ -68,6 +87,8 @@ extension PairingMachine {
             case let .pollCall(a, _, _): return "PollCall(\(a))"
             case let .save(a, r): return "Save(\(a), \(r))"
             case let .check(a, r): return "Check(\(a), \(r))"
+            case let .keep(r): return "Keep(\(r))"
+            case .forgetCache: return "ForgetCache"
             case .forget: return "Forget"
             case let .revoke(r): return "Revoke(\(r))"
             }

@@ -17,16 +17,16 @@ final class PageQuestion<Call: AnyObject> {
     /// A question is open and its call not yet answered.
     var open: Bool { waiting != nil }
 
-    /// Holds `call` and runs `show`, the question's own checks and its screen. `show` returns false
+    /// Holds `call` and runs `put`, the question's own checks and its screen. `put` returns false
     /// when it refused, and the call is then refused and nothing held. The call is held before
-    /// `show` runs, so an answer that comes back at once still reaches it.
-    func ask(_ call: Call, _ show: () -> Bool) {
+    /// `put` runs, so an answer that comes back at once still reaches it.
+    func ask(_ call: Call, _ put: () -> Bool) {
         if waiting != nil {
             refuse(call)
             return
         }
         waiting = call
-        if show() { return }
+        if put() { return }
         if waiting === call {
             waiting = nil
             refuse(call)

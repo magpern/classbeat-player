@@ -103,6 +103,15 @@ const CASES: ReadonlyArray<[says: RegExp, swift: string]> = [
   [/open: .*split/, "func planted(_ a: UIApplication) { a.open(\n        link, options: [:]\n    ) }"],
   [/open: .*split/, "func planted(_ a: UIApplication) { a.open(link, options: [:], completionHandler: { _ in\n    }) }"],
   [/load: .*split/, "func planted(_ w: WKWebView) { w.load(\n        r) }"],
+  [/openPage: .*kept/, "func planted(_ p: PairingPorts?) { _ = p?.openPage?(a) }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { let f = s.show; _ = f }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { let f = s.show(_:_:gone:crashed:); _ = f }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { [s.show].forEach { _ = $0 } }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { later((s.show)) }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { s.show?(1, page, gone: a, crashed: b) }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { s.show!(1, page, gone: a, crashed: b) }"],
+  [/show: .*kept/, "func planted(_ s: RoomSurface) { s.show (1, page, gone: a, crashed: b) }"],
+  [/show: .*split/, "func planted(_ s: RoomSurface) { s.show(1,\n        page, gone: a, crashed: b) }"],
   [/init: .*kept/, "let make = String.init"],
   [/init: .*split/, 'let u = String.init(\n        "x")'],
   // Made without a type's name beside it.
@@ -127,7 +136,7 @@ test("what the guards can read is let through", () => {
   const fine = [
     "let a = b / c // a /b/ comment", 'let s = "https://a.test/b/c"', 'let s = #"^\\d\\. "#', 'let s = #"{"a":"\\#(b)"}"#', 'let s = "\\(f("a)", b: (1)))"',
     'let s = """\n  a "b" \\(c)\n  """', 'let s = "\u25cf \\u{25CF} \u2013"', "let r = 0...3", "let k: [Way] = [.open, a ? .load : .refuse]", "case .load where a:",
-    "func load(\n        _ path: String\n    ) {}", "store.load()", "a.open(b) { _ in\n    }", "if #available(iOS 16.4, *) {}", "@objc func a() {}", "init(\n        a: Int\n    ) {}", "self.init(a: 1)", "super.init(frame: a)", "let a = String.init(b)",
+    "func load(\n        _ path: String\n    ) {}", "store.load()", "a.open(b) { _ in\n    }", "if #available(iOS 16.4, *) {}", "@objc func a() {}", "init(\n        a: Int\n    ) {}", "self.init(a: 1)", "func show(_ a: Int, _ page: String) {}", "view.show(a) { b in\n    }", "let k: Way = .show", "super.init(frame: a)", "let a = String.init(b)",
     "a\n        .b()",
   ];
   for (const swift of fine) assert.deepEqual(unreadable("a.swift", `${swift}\n`), [], swift);
