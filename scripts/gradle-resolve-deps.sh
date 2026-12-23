@@ -5,9 +5,9 @@
 # An outage of Maven Central that lasts longer (429, 5xx, timeout, reset) is retried here with a growing wait, up
 # to 5 attempts. The Gradle distribution the wrapper downloads is covered too. Any other failure (a build or
 # resolution error) fails at once, with Gradle's output above it. No test runs here.
-# Every download is shown while Gradle runs (it holds its lines back for up to a minute). An attempt that has not ended after 8 minutes is ended and counts as a
-# failed download; all attempts together get 18 minutes, less than the jobs' limits, and the message names the
-# last address (#1194).
+# Every download is shown while Gradle runs (it holds its lines back for up to a minute). An attempt that has not
+# ended after 8 minutes is ended and counts as a failed download; all attempts together get 18 minutes, less than
+# the jobs' limits, and the message names the last address (#1194).
 # A library that does not match the project's gradle/verification-metadata.xml fails at once (#1194). The step output
 # "refused" then keeps the workflow from saving the cache with that file in it.
 # GRADLE_RESOLVE_WAIT_UNIT, GRADLE_RESOLVE_LIMIT and GRADLE_RESOLVE_TOTAL (seconds; default 30, 480, 1080) are for

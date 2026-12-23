@@ -19,7 +19,10 @@ concurrency:
 # package against the lockfile, uv against uv.lock. Gradle retries each request (6 attempts, waits from
 # 2 s doubling, 62 s in all), also for what it downloads late, during a build step. No test is retried.
 # A download that hangs is ended too (#1194): npm after 60 s for one package, uv and Gradle after their own
-# default of 30 s with no data, everything else by scripts/retry-download.sh.
+# default of 30 s with no data, the backend image's build by scripts/test-backend-deploy.sh, the rest by
+# scripts/retry-download.sh. Only the job's own limit ends these: what the actions and the runner download
+# themselves (checkout, Node, uv, caches, artifacts, the postgres image), and in the release workflow the two
+# plain `gh api` reads of site-releases and the writes to GitHub, which are never tried twice.
 # UV_SHA256 is the checksum of uv-x86_64-unknown-linux-gnu.tar.gz of the version in .github/uv/requirements.txt,
 # from the .sha256 file beside it in uv's GitHub release; setup-uv refuses other bytes. A new uv version (Dependabot
 # opens that pull request) stays red until the new checksum is here. uv checks PYTHON_VERSION's archive against
@@ -438,7 +441,9 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 35 (app/build.gradle.kts); build tools 34.0.0 is the default of AGP 8.7.3.
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
           bash scripts/retry-download.sh "dl.google.com, Android SDK platform 35 and build tools 34.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job
@@ -514,7 +519,9 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >>"$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >>"$GITHUB_PATH"
           # compileSdk 36 and AGP 8.13.0's default build tools (app/build.gradle.kts, build.gradle.kts).
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          # Reads the package list too. "yes" inside, as the command gets no input; the licence texts are not shown.
+          bash scripts/retry-download.sh --data "dl.google.com, the Android SDK licences" \
+            bash -c 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses' >/dev/null
           bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" \
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       # Restore here; save right after the dependency download (below), before any test runs, so a job

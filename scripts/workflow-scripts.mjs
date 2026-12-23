@@ -9,7 +9,8 @@
 // script, by its place beside the script ("$here/x.sh", "./x.mjs"). A folder counts as all of its files, and so does
 // a name made at run time (scripts/$name.sh, scripts/*.sh). Whole-line comments do not count.
 //
-// The flag is the first `needs.changes.outputs.<flag>` in the job's `if:`. A job without one always runs.
+// The flag is the first `needs.changes.outputs.<flag> == 'true'` in the job's `if:`. A job whose `if:` names no output
+// of `changes` always runs. One that names it in any other way is an error, so that everything runs.
 //
 // Limit: nothing is run. A script reached only after `cd scripts`, or by a name held in a variable, is not seen.
 import { execFileSync } from "node:child_process";
@@ -20,6 +21,9 @@ import { fileURLToPath } from "node:url";
 const FOLDERS = /^(scripts|docker|\.github)\//;
 const WORKFLOWS = ".github/workflows/";
 export const CI = `${WORKFLOWS}ci.yml`;
+
+const FLAG = /\bneeds\.changes\.outputs\.(\w+) == 'true'/g;
+const OTHER = /\bneeds\.(?!changes\b)[\w-]+\.(?:result\b|outputs\.\w)/gi;
 
 const uncommented = (text) => text.replace(/\r/g, "").replace(/^[ \t]*(#|\/\/).*$/gm, "");
 
@@ -34,7 +38,11 @@ export function jobs(workflow) {
     const name = /^ {2}["']?([\w-]+)["']?:\s*(#.*)?$/m.exec(part);
     if (!name || name.index !== 0) throw new Error(`cannot read the job at: ${part.split("\n")[0]}`);
     const key = (k) => new RegExp(`^ {4}${k}:(.*(?:\\n(?: {5,}.*|[ \\t]*(?=\\n)))*)`, "m").exec(part)?.[1] ?? "";
-    const flags = [...key("if").matchAll(/needs\.changes\.outputs\.(\w+)/g)].map((m) => m[1]);
+    const odd = part.split("\n").slice(1).find((l) => /^ {4}\S/.test(l) && !/^ {4}[\w-]+:(\s|$)/.test(l));
+    if (odd) throw new Error(`cannot read a key of the job ${name[1]}: ${odd.trim()}`);
+    const flags = [...key("if").matchAll(FLAG)].map((m) => m[1]);
+    // What is left may ask for another job by name, and nothing else of `needs`.
+    if (/\bneeds\b/i.test(key("if").replace(FLAG, "").replace(OTHER, ""))) throw new Error(`cannot read the condition of the job ${name[1]}`);
     found.set(name[1], { flag: flags[0] ?? "", needs: key("needs").match(/[\w-]+/g) ?? [], condition: key("if").trim(), text: part });
   }
   if (found.size === 0) throw new Error("no job found in the workflow");

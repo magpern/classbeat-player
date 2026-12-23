@@ -321,12 +321,24 @@ else
   ok "a directory COPY in place of flash-marks.ts is rejected"
 fi
 # The built image holds the schemas where the backend reads them, and the backend loads them.
-# Needs a Docker daemon and the network an image build already uses (base images, PyPI, npm).
+# Needs a Docker daemon and the network an image build already uses (base images, PyPI, npm). A build is tried once,
+# is ended after 150 seconds, and shows its steps while it runs, so one that hangs names what it waited for (#1194).
+# shellcheck source=scripts/watched-run.sh
+. "$here/watched-run.sh"
+image_build() { # image_build <log> <docker build arguments...>
+  local log="$1" status=0
+  shift
+  watched_run 150 "$log" "$log" docker build --progress=plain "$@" || status=$?
+  if [ "$status" -eq 124 ]; then
+    echo "::error::docker build did not end in 150 s (Docker Hub, PyPI or npm); its last step: $(grep -E '^#[0-9]+ ' "$log" | tail -n 1 | redact)" >&2
+  fi
+  return "$status"
+}
 if docker info >/dev/null 2>&1; then
   image="player-backend-test:$$"
   # The build context holds exactly the four named files of player/: another file of the same
   # directories (apply.ts) is not in it. The web stage is built alone and its /player listed.
-  if docker build -q -f "$root/docker/backend.Dockerfile" --target web -t "$image-web" "$root" >"$tmp/web.log" 2>&1; then
+  if image_build "$tmp/web.log" -f "$root/docker/backend.Dockerfile" --target web -t "$image-web" "$root"; then
     got_player="$(docker run --rm --entrypoint sh "$image-web" -c 'find /player -type f | sort' 2>&1 || true)"
     want_player='/player/app/src/core/clock/clock.ts
 /player/app/src/core/clock/plan.ts
@@ -341,7 +353,7 @@ if docker info >/dev/null 2>&1; then
   else
     bad "the web stage did not build: $(tail -c 400 "$tmp/web.log")"
   fi
-  if docker build -q -f "$root/docker/backend.Dockerfile" -t "$image" "$root" >"$tmp/build.log" 2>&1; then
+  if image_build "$tmp/build.log" -f "$root/docker/backend.Dockerfile" -t "$image" "$root"; then
     if docker run --rm --entrypoint python "$image" -I -c '
 from player_backend.live import schemas
 assert (schemas.SCHEMA_DIR / "routing.json").is_file(), schemas.SCHEMA_DIR
