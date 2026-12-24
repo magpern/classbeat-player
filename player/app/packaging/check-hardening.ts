@@ -12,6 +12,9 @@ import type { Report } from "./report.ts";
 
 export type Start = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<Report>;
 
+/** What check-package.ts says when the framework ended the app because of its files. */
+export const CHANGED_FILES = "its files were changed";
+
 /** The settings, and the archive's hash where the framework looks for it, read from the files as they are. */
 export async function checkSettings(p: Package): Promise<void> {
   const wrong = await wrongFuses(p.target);
@@ -71,8 +74,9 @@ export async function withFrameworkSettings(p: Package, work: string, start: Sta
     const changed = Buffer.from(was);
     changed.write("r", changed.indexOf("Runs the packaged app"));
     writeFileSync(archive, changed);
-    const started = await start([], {}).then(() => true, (e: unknown) => void console.log("must fail, with a changed file:", String(e)));
-    if (started) throw new Error("the package started with a changed file");
+    const said = await start([], {}).then(() => "it started", String);
+    console.log("must fail, with a changed file:", said);
+    if (!said.includes(CHANGED_FILES)) throw new Error("the framework did not refuse a changed file");
     writeFileSync(archive, was);
   }
   const file = join(work, "as-node.cjs");

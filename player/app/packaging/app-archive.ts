@@ -1,7 +1,7 @@
 // The app's files in a package: one archive (app.asar) instead of a folder, and its hash where the
 // framework looks for it (the macOS property list, a resource of the Windows executable; it has no such
 // check on Linux). harden-package.ts makes both; check-package.ts makes them again for its own copy.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,7 +73,8 @@ export const takeApp = (p: Package, folder: string): void => extractAll(archiveO
 
 /**
  * macOS: signs the framework again without an identity, as its own build is. The settings are in that
- * one file, and an arm64 Mac runs no file that was changed after it was signed. The executable itself is
+ * one file, and an arm64 Mac runs no file that was changed after it was signed. The framework's build for
+ * Intel has no signature and needs none, so it stays without. The executable itself is
  * unchanged and keeps its signature: the keychain knows the app by it, and would ask the person again
  * after each update if it were a new one. Signing with an identity replaces all of these, and goes last
  * too: after the names, the archive's hash and the framework's settings.
@@ -81,6 +82,7 @@ export const takeApp = (p: Package, folder: string): void => extractAll(archiveO
 export function signAdHoc(p: Package): void {
   if (p.system !== "darwin" || process.platform !== "darwin") return;
   const framework = join(p.target, "Contents", "Frameworks", "Electron Framework.framework");
+  if (spawnSync("codesign", ["--display", framework]).status !== 0) return;
   execFileSync("codesign", ["--sign", "-", "--force", "--preserve-metadata=entitlements,flags,runtime", framework], { stdio: "inherit" });
   execFileSync("codesign", ["--verify", "--strict", framework], { stdio: "inherit" });
 }

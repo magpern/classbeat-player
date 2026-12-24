@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { takesVariable } from "../src/core/clean-start.ts";
 import { packageAt } from "./app-archive.ts";
-import { checkSettings, givenNothingCounts, probedCopy, withFrameworkSettings } from "./check-hardening.ts";
+import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
@@ -112,7 +112,7 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   try {
     // The report can come from a process that the first one started in its place.
     await until("the app's report", () => {
-      if (!alive(child) && child.exitCode !== 0) throw new Error(`the app ended with no report: ${child.exitCode ?? child.signalCode}`);
+      if (!alive(child) && child.exitCode !== 0) throw new Error(`the app ended with no report: ${/integrity violation/i.test(said()) ? CHANGED_FILES : (child.exitCode ?? child.signalCode)}`);
       return existsSync(file);
     });
     // Every process of it, those that carry no data folder too.

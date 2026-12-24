@@ -214,8 +214,8 @@ An installed build has one identity (above) and from now on one behaviour, whate
    fetch. The app's calls are made by Node, as before. They have never used the system's proxy setting, and
    still do not; a studio that needs a proxy sets `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY` (and `NO_PROXY`),
    which are on the list. Certificates are checked through a proxy as without one.
-6. **Signing.** On macOS the framework's file changes, so it gets a new signature without an identity;
-   the executable's own is left alone. Signing with an identity goes last, after the names, the hash and
+6. **Signing.** On macOS the framework's file changes, so it gets a new signature without an identity
+   where it had one (arm64); the executable's own is left alone, because the keychain knows the app by it. Signing with an identity goes last, after the names, the hash and
    the settings, and replaces them.
 7. **Tools.** `@electron/fuses` and `@electron/asar`, the framework's own, are development dependencies
    pinned in the lockfile. They run only while packaging and checking, and nothing of them is in a package.
