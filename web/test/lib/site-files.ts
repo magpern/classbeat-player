@@ -24,7 +24,7 @@ export function withCsp(csp: string, headers: Readonly<Record<string, string>> =
  * As the backend serves them (site_page_policy.py): no browser is to keep a page, and the files it
  * loads may be stored. `kept`: a page without that header, for a test of a page that a browser keeps all the same.
  */
-const cacheOf = (file: string, kept: boolean): Record<string, string> => ({ "Cache-Control": file === "index.html" && !kept ? "no-store" : "no-cache" });
+export const cacheOf = (file: string, kept: boolean): Record<string, string> => ({ "Cache-Control": file === "index.html" && !kept ? "no-store" : "no-cache" });
 
 /** A file of the site, the companion's stand-in or the play page, with the page headers. */
 export function serveFile(route: Route, pathname: string, csp: string, kept = false): Promise<void> {
