@@ -1,6 +1,6 @@
 // A clamped name's box is a little taller than its lines, so that its lowest letters are whole
 // (issue #1359). Chrome draws the lines past a clamp, so their tops would show in that room: they
-// are drawn in no colour. The words stay in the page, where they were, for a screen reader.
+// are not painted (opacity 0). The words stay in the page, where they were, for a screen reader.
 import { el } from "./dom.ts";
 
 /** Where the text's first line past `lines` begins, as an index in it; -1: there is none. */
@@ -23,13 +23,13 @@ function startOfLine(text: Text, lines: number): number {
 /** Call after the names have their final size: each fit of a view. */
 export function blankPastLines(view: ParentNode): void {
   for (const name of view.querySelectorAll<HTMLElement>(".gel-name, .intro h1")) {
-    if (name.querySelector(".past")) name.textContent = name.textContent;
+    if (name.querySelector(".unshown")) name.replaceChildren(name.textContent ?? "");
     const lines = parseInt(getComputedStyle(name).getPropertyValue("-webkit-line-clamp"), 10);
     const text = name.firstChild;
     if (!lines || !(text instanceof Text)) continue;
     const at = startOfLine(text, lines);
     if (at < 0) continue;
     const rest = text.splitText(at);
-    name.append(el("span", { class: "past", style: { color: "transparent" } }, [rest]));
+    name.append(el("span", { class: "unshown", style: { opacity: "0" } }, [rest]));
   }
 }

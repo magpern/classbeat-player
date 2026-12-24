@@ -187,7 +187,7 @@ way round; both are first-class.
   more steps down to `--c-minor` (the mock-ups do this over 24 characters): two lines, then an
   ellipsis. The presenter shows it whole. Its letters are whole, the lowest and the accents of
   capitals: the name's box takes more room than its lines, a margin takes it back so that nothing
-  moves, and the lines past the clamp are drawn in no colour. The next rows' names likewise, and
+  moves, and the lines past the clamp are not painted. The next rows' names likewise, and
   the zone names and the class title on the room screen.
 - **Next rows**: chip and length always show; the name takes the rest and ends in an ellipsis.
 - **Song** (`title`, `artist`, up to 200 each): one line each, ending in an ellipsis.

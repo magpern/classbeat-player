@@ -54,8 +54,10 @@ body {
   --tier: minor; /* read by measure.js: the type tier follows the step-down */
   font-size: var(--t-minor); line-height: 1.05;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-  /* Room for the lowest and highest letters where the box cuts, taken back by the margin. */
-  padding: calc(0.13em + 3px) 0 calc(0.1em + 3px); margin-bottom: calc(-0.1em - 3px); margin-top: auto;
+  /* Room for the lowest and highest letters where the box cuts. The margin takes all of it back, and
+     the box is set up by the room above, so the lines stand where they would without it. */
+  --up: calc(0.13em + 3px); --down: calc(0.08em + 2px);
+  padding: var(--up) 0 var(--down); margin-bottom: calc(-1 * var(--up) - var(--down)); position: relative; top: calc(-1 * var(--up));
 }
 .gel-targets span { white-space: nowrap; }
 .gel-targets { display: flex; flex-wrap: wrap; column-gap: 2.4vw; margin-top: 1vh; font-size: var(--t-minor); font-family: var(--face-number); font-weight: 600; line-height: 1; flex: none; }
@@ -161,7 +163,7 @@ body:has(.cue.four) .ncue { display: none; }
 /* Chip, length, cadence and position always show; the zone name takes the rest of the row and
    ends in an ellipsis when it is longer (the whole name is on the gel when that zone plays). */
 .next .nline > * { flex: none; }
-.next .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: calc(0.16em + 3px) 0 calc(0.11em + 2px); margin: calc(-0.16em - 3px) 0 calc(-0.11em - 2px); }
+.next .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: calc(0.15em + 1px) 0 calc(0.11em + 2px); margin: calc(-0.15em - 1px) 0 calc(-0.11em - 2px); }
 /* The next cue, as written, on one line ending in an ellipsis: the whole cue is on the screen when that interval plays. */
 .next .ncue {
   display: block; margin-top: 0.95vh; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -223,6 +225,9 @@ body:has(.cue.four) .ncue { display: none; }
   body:has(.cue.four) .metrics { top: 42.7vh; }
   body:has(.cue.four) .next { left: 34vw; top: 58vh; }
   body:has(.cue.four) .next .more { display: none; }
+  /* Here the next row stands over the cue, and a name's lowest letters would take the 1 vh of clear
+     space between them (room-2d.md, "Measured"): its box stays that of its line. */
+  body:has(.cue.four) .next .nm { padding: 0; margin: 0; }
   .score { top: 83vh; height: 12vh; }
   .track.iv { height: 4.4vh; }
   .block .n { font-size: 4vh; }

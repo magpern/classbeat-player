@@ -130,7 +130,9 @@ body[data-band="hidden"], body[data-band="fading"] { cursor: none; }
   .play .ask .q { font-size: var(--l-text); }
   /* Before the start and "Class Complete". */
   .play .intro { left: 30vw; right: 4vw; top: calc(9 * var(--dh)); }
-  .play .intro h1, .play .intro h1.long { font-size: var(--l-value); line-height: 0.95; -webkit-line-clamp: 1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  /* The title's box holds its lowest and highest letters and the margins take the room back
+     (past-lines.ts draws a line past the clamp unpainted). */
+  .play .intro h1, .play .intro h1.long { font-size: var(--l-value); line-height: 0.95; -webkit-line-clamp: 1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; --up: calc(0.17em + 3px); --down: calc(0.13em + 3px); padding: var(--up) 0 var(--down); margin: calc(-1 * var(--up)) 0 calc(-1 * var(--down)); }
   .play .facts { gap: 3vw; margin-top: calc(2 * var(--dh)); }
   .play .facts .v { font-size: var(--l-value); }
   .play .ztitle { margin-top: calc(2.2 * var(--dh)); }
@@ -223,7 +225,7 @@ body[data-band="hidden"], body[data-band="fading"] { cursor: none; }
   /* Before the start and "Class Complete": the facts beside the gel, the title and the zones under. */
   .play .intro { display: contents; }
   /* The title on one line, then an ellipsis (the picker shows it whole). */
-  .play .intro h1, .play .intro h1.long { grid-area: clock; font-size: var(--p-value); line-height: 0.95; padding: calc(2 * var(--dh)) 4vw 0; -webkit-line-clamp: 1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .play .intro h1, .play .intro h1.long { grid-area: clock; font-size: var(--p-value); line-height: 0.95; -webkit-line-clamp: 1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; --up: calc(0.17em + 3px); --down: calc(0.13em + 3px); padding: calc(2 * var(--dh) + var(--up)) 4vw var(--down); margin: calc(-1 * var(--up)) 0 calc(-1 * var(--down)); }
   .play .facts { grid-area: side; flex-direction: column; gap: calc(1.2 * var(--dh)); margin: 0; padding: calc(1.4 * var(--dh)) 4vw calc(1 * var(--dh)); }
   .play .facts .v { font-size: var(--p-value); margin-top: calc(0.3 * var(--dh)); }
   .play .intro .zwrap { display: block; grid-area: cue; padding: calc(1.6 * var(--dh)) 4vw 0; }
