@@ -67,6 +67,8 @@ export function zoneWordsBroken(page: Page): Promise<string[]> {
 
 /** Clear space (share of the screen height) between the ink of two pieces of text one above the other: the next row under the cue, and the cue under the metrics (room-2d.md, "Measured"; scene.md S16 keeps 1 vh). */
 export const MIN_PAIR_GAP = 0.01;
+/** At 3:2 and narrower under a four-line cue, the next row over it (room-2d.md, "Next row"). */
+export const MIN_PAIR_GAP_OVER_FOUR = 0.0085;
 
 /** The indexes (data-mi) of the text elements of the cue, of the metrics and of the next row's lines. */
 export function regionItems(page: Page): Promise<{ readonly cue: number[]; readonly metrics: number[]; readonly next: number[] }> {

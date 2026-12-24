@@ -6,7 +6,7 @@ import type { Page } from "playwright-core";
 
 export const NAMES = ".gel-name, .next .nm, .intro h1";
 
-/** What is wrong with the letters of each name on the page, in px. */
+/** What is wrong with the letters of each name on the page, in px, and words of a shown line that are not painted. */
 export const cutLetters = (page: Page, names = NAMES): Promise<string[]> =>
   page.evaluate(async (selector) => {
     await document.fonts.ready;
@@ -14,8 +14,7 @@ export const cutLetters = (page: Page, names = NAMES): Promise<string[]> =>
     const out: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>(selector)) {
       const s = getComputedStyle(e);
-      // Only what clips at its box.
-      if (s.overflowY === "visible" || !e.textContent?.trim() || !e.getClientRects().length) continue;
+      if (!e.textContent?.trim() || !e.getClientRects().length) continue;
       canvas.font = `${s.fontWeight} 1000px ${s.fontFamily}`;
       const size = parseFloat(s.fontSize) / 1000;
       const [low, high, cap] = [canvas.measureText("gjpqy").actualBoundingBoxDescent, canvas.measureText("ÅÉ").actualBoundingBoxAscent, canvas.measureText("H").actualBoundingBoxAscent];
@@ -25,20 +24,23 @@ export const cutLetters = (page: Page, names = NAMES): Promise<string[]> =>
       const box = e.getBoundingClientRect();
       // The lines the text is laid out in, but not those that are not painted.
       const rects: DOMRect[] = [];
+      const name = `${e.className || e.tagName} "${e.textContent.slice(0, 24)}"`;
       const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (getComputedStyle(node.parentElement!).getPropertyValue("-webkit-text-fill-color") === "rgba(0, 0, 0, 0)") continue;
         range.selectNodeContents(node);
-        rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (getComputedStyle(node.parentElement!).getPropertyValue("-webkit-text-fill-color") !== "rgba(0, 0, 0, 0)") rects.push(...lines);
+        else if (lines.some((r) => (r.top + r.bottom) / 2 < box.bottom)) out.push(`${name}: "${node.textContent}" is on a line that shows and is not painted`);
       }
+      // The rest is about what clips at its box.
+      if (s.overflowY === "visible") continue;
       // A line shows when its middle is inside the box; its baseline is the face's ascent under its top.
       const baseline = (r: DOMRect): number => r.top + face;
       const shown = rects.filter((r) => (r.top + r.bottom) / 2 < box.bottom);
       const below = Math.max(...shown.map(baseline)) + low * size - box.bottom;
       const above = box.top - (Math.min(...shown.map(baseline)) - high * size);
       const peek = Math.max(0, ...rects.filter((r) => !shown.includes(r)).map((r) => box.bottom - (baseline(r) - cap * size)));
-      const name = `${e.className || e.tagName} "${e.textContent.slice(0, 24)}"`;
       if (below > 0.5) out.push(`${name}: ${below.toFixed(1)} px of the lowest letters are cut`);
       if (above > 0.5) out.push(`${name}: ${above.toFixed(1)} px of the highest letters are cut`);
       if (peek > 0.5) out.push(`${name}: ${peek.toFixed(1)} px of a line it does not show are seen`);
