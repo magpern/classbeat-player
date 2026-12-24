@@ -30,6 +30,8 @@ HEADERS: Final = {
     "referrer-policy": "no-referrer",
     "cache-control": "no-cache",
 }
+# A page shows one person's things, so no browser keeps it; the files it loads are anyone's.
+PAGE_HEADERS: Final = {**HEADERS, "cache-control": "no-store"}
 TYPES: Final = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -70,11 +72,12 @@ def references(address: str, media_type: str, body: bytes) -> set[str]:
 
 def _file_faults(address: str, answer: Answer, want_type: str) -> list[str]:
     status, headers, body = answer
+    want = PAGE_HEADERS if want_type == TYPES[".html"] else HEADERS
     if status != 200:
         return [f"{address}: {status}"]
     wrong = [
         f"{address}: {name} is {headers.get(name)!r}"
-        for name, value in {**HEADERS, "content-type": want_type}.items()
+        for name, value in {**want, "content-type": want_type}.items()
         if headers.get(name) != value
     ]
     return wrong if body else [*wrong, f"{address}: empty"]
