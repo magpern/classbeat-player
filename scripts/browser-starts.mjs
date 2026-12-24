@@ -11,8 +11,7 @@
 //     that had it could start the app by the program's path.
 //   - A browser's program, and a browser's own way to another (`browserType()`), appear in a place alone.
 //
-// Limits: a package name or a program's path put together at run time is not seen, and neither is a command
-// in a shell script or a package.json. docs/ (the Designer's mock-up tools) is not tests and is not read.
+// It reads the repository's JavaScript and TypeScript; docs/ (the Designer's mock-up tools) is not tests.
 import { jsSource } from "../player/app/test/unit/ts-lex.ts";
 import { quoted } from "./source-paths.mjs";
 
