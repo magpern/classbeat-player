@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-24 (after #1290; `main` at 863b277).
+Updated 2026-12-24 (after #1323; `main` at e9b9ef5).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -84,9 +84,8 @@ live-session and sign-in notes from the reviews (#407, #409) and the specs as bu
 Verifier ran sign-in and the way back (also from a new tab), the picker and a direct open, a whole
 class on the manual clock with its keys, keep-awake and End, no request and no storage during a
 class, the page headers, the class details link, the phone, small-landscape, tablet and room
-layouts, and rules 1 to 4, 6 and 7, with no gaps. Not served yet: nothing in the repository serves
-`dist/site/`, which ADR 0008 leaves to the deploy work; whoever serves it sends the site's page
-headers and its path fallback (`/play` to `play/index.html`).
+layouts, and rules 1 to 4, 6 and 7, with no gaps. The backend
+serves the website and `/play` since #1306, with the site's page headers and addresses.
 
 ## PL2: backend and sign-in (done on fakes)
 
@@ -349,8 +348,35 @@ and of the home indicator (#1287, #1290); small points from earlier reviews (#12
 pointer (#1264, #1266); in such a browser one tap may do nothing in a rare case, which is accepted.
 
 **The companion page with a screen reader (2026-12-23 and 24).** Merged: a part that is drawn again keeps
-its place in the reading order (#1283, #1284), and each status is announced once (#1286, #1289). Open:
-the changes of the class are said too (#1291).
+its place in the reading order (#1283, #1284), and each status is announced once (#1286, #1289), and
+the changes of the class are said too (#1291, #1292).
+
+**A Verifier run on `main` at 863b277 (2026-12-24)** built the player and ran it on fakes. It found gaps,
+all closed since: the deploy files passed no settings for signing in with classbeat, so nobody could sign
+in on a deployed server (#1297, #1301), with a check of those settings before a deploy (#1305, #1317);
+nothing in the deployment served the website (#1298, #1306); rules 9, 10 and 12 had no rule guard in most
+of the web and player code (#1299; web #1304, player #1326); and the packaged desktop app named itself
+after its framework and did not know that it was packaged (#1300, #1303). A new run on today's `main`
+comes next.
+
+**The desktop app as a package (2026-12-24).** Merged: a release knows its own version, and a
+pre-release follows the user's setting (ADR 0014; #1309, #1312); the app opens its pages from any install folder
+(#1310, #1320); and it is hardened with the framework's build settings, restarting itself once on Linux when a
+variable it does not list is set (#1308, #1313). Open: a released app does not know its
+server's address (#1335, needed before the first release) and, not urgent, the app's pages from a scheme of its
+own (#1329).
+
+**The website and the spoken messages (2026-12-24).** Merged: the site greets a first visitor as one (#1314,
+#1316); the browser keeps none of the site's pages, so Back shows no list from before a sign-out (#1318, #1327,
+#1323), and a page added later is not kept either unless it says so (#1328, #1330); the companion page says a
+change of the class, its last pages and that Try again tries (#1291, #1292; #1302, #1307); the rider page, the
+website and `/play` say each event once (#1295, #1319). Open: the same in the desktop and phone apps
+(#1295), and the companion's "Sending…" (#1311).
+
+**What a source publishes (2026-12-24).** Merged: a class key has no control characters (#1315, #1321, #1322),
+and every JSON text from outside is read by one careful reader (#1324, #1325).
+
+**The iPhone's native screens after a turn (2026-12-24).** They take the layout of the new shape (#1294, #1296).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
