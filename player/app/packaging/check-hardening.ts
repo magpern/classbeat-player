@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { FuseV1Options } from "@electron/fuses";
 import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive.ts";
 import type { Package } from "./app-archive.ts";
+import { mustEnd, thenClean } from "./ended.ts";
 import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
 import { MARKER, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, OTHER_PAGE, problems, UNKNOWN_VARIABLE } from "./report.ts";
@@ -85,16 +86,14 @@ export async function givenNothingCounts(p: Package, work: string, start: Start)
   mkdirSync(beside);
   writeFileSync(join(beside, "package.json"), manifest(askedFor(undefined), null, "main.cjs"));
   writeFileSync(join(beside, "main.cjs"), other.text);
-  try {
+  await thenClean(async () => {
     const report = await start([join(work, "plain.cjs"), ...NOT_TAKEN_SWITCHES], { ...NOT_TAKEN_VARIABLES, ELECTRON_RUN_AS_NODE: "1" });
     console.log("the app says, started with what a package does not take", JSON.stringify(report));
     const found = problems(report, process.platform);
     if (plain.ran()) found.push("executable");
     if (other.ran()) throw new Error("the package ran an app that is not its own");
     if (found.length > 0) throw new Error(`a package took what it must not: ${found.join(", ")}`);
-  } finally {
-    rmSync(beside, { recursive: true });
-  }
+  }, () => rmSync(beside, { recursive: true }));
 }
 
 /** Must fail: the same package with a file of the app changed (its script, then a page's), and with settings that are not a package's. */
@@ -110,9 +109,7 @@ export async function withFrameworkSettings(p: Package, work: string, start: Sta
       if (at < 0) throw new Error(`no ${what} to change in the archive`);
       changed.writeUInt8(changed.readUInt8(at) ^ 1, at);
       writeFileSync(archive, changed);
-      const said = await start([], {}).then(() => "it started", String);
-      console.log(`must fail, with a changed ${what}:`, said);
-      if (!said.includes(CHANGED_FILES)) throw new Error(`the framework did not refuse a changed ${what}`);
+      await mustEnd(`with a changed ${what}`, start([], {}), CHANGED_FILES);
     }
     writeFileSync(archive, was);
   }
@@ -127,7 +124,8 @@ export async function withFrameworkSettings(p: Package, work: string, start: Sta
   await writeFuses(p.target, { ...FUSES, 0: true });
   signAdHoc(p);
   const wrong = await wrongFuses(p.target);
-  await start([file], { ELECTRON_RUN_AS_NODE: "1" }).catch(() => undefined);
+  // The script's own exit code: it ran as a plain Node.
+  await mustEnd("that runs as a plain Node", start([file], { ELECTRON_RUN_AS_NODE: "1" }), 3);
   if (wrong.join() !== "RunAsNode" || !plain.ran()) throw new Error("the check cannot tell a setting that is not a package's");
   console.log("must fail, with another setting:", wrong.join());
   await writeFuses(p.target);
