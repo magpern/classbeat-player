@@ -376,9 +376,16 @@ default: no source can be linked.
   `no-cache` on the files they load. An HTML answer of any route that states no caching is
   `no-store` too (`response_header_policy.unstated_cache`). GET only: any other method, HEAD
   included, is a 405.
+- Every HTTP answer of the app, errors included, says `X-Content-Type-Options: nosniff` once, from
+  `response_header_policy.headers_for`; a route need not set it. So a browser refuses a script,
+  style sheet or font without its right content type: a new kind of file needs one in
+  `control_page_policy.ASSET_TYPES` or `site_page_policy.DATA_TYPES`, and in `tests/sitewalk.py`.
+  Outside the app, and without its headers: a WebSocket handshake and uvicorn's own 400 to what is
+  no HTTP request.
 - `tests/sitewalk.py` reads what the served pages load and asks for each file. The tests run it on
   a small build; `scripts/test-backend-deploy.sh` runs it inside the backend image, with the
   site's own addresses (`web/src/site/core/routes.ts`) and the files the image's web stage built.
+  It asks for every built file of `/control` and `/j` too, and holds each file's content type.
 
 ## No SQL built from strings (ADR 0002, section 9, item 1)
 

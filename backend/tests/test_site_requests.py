@@ -36,6 +36,7 @@ def _calls(site: Site) -> list[tuple[str, str]]:
 
 
 def _assert_headers(response: Response, path: str) -> None:
+    assert response.headers.get_list("x-content-type-options") == ["nosniff"], path
     if is_control_path(path):
         # The companion page's own (ADR 0005, section 8), each one: tests/test_control_page.py.
         for name, value in control_headers(path, ORIGIN).items():
