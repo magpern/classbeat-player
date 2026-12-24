@@ -226,7 +226,7 @@ const MAIN = readFileSync(join(import.meta.dirname, "..", "..", "src", "main", "
 
 test("the shell's will-quit ends the phone remote through the bounded wait, and exits without a second will-quit", () => {
   const main = MAIN;
-  assert.match(main, /const quit = quitAfterLive\(\{\s+live: \(\) => phoneRemote,\s+exit: \(\) => app\.exit\(0\),\s+relaunch: \(\) => app\.relaunch\(\),/);
+  assert.match(main, /const quit = quitAfterLive\(\{\s+live: \(\) => phoneRemote,\s+exit: \(\) => app\.exit\(0\),\s+relaunch: startAgainLater,/);
   assert.match(main, /app\.on\("will-quit", quit\.willQuit\);/);
   // A second launch asks the quit first.
   assert.match(main, /app\.on\("second-instance", \(\) => \{\s+(?:\/\/.*\s+)*if \(quit\.launchedAgain\(\)\) return;/);

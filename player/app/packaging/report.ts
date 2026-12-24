@@ -1,11 +1,44 @@
 // What a started package must say of itself (packaging/probe.cjs writes it, check-package.ts asks),
-// as pure rules. The check gives the app everything that is meant for development and tests; a package
-// that lets any of it have an effect, or does not know that it is one, is refused.
+// as pure rules. The check gives the app everything that is meant for development and tests, and
+// switches and variables that a package does not take; a package that lets any of it have an effect,
+// or does not know that it is one, is refused.
+import { takesArgument } from "../src/core/clean-start.ts";
 import { NOTICE_TEXT } from "../src/core/pairing/view.ts";
 import { APP_NAME } from "./names.ts";
 
 /** What the check gives the app: none of it may have an effect in a package. */
 export const DEVELOPMENT_ONLY = ["--no-sandbox", "--test-memory-keychain", "--test-fake-mix"] as const;
+
+/** Switches of the framework, and one of nobody's, that a package does not take. */
+export const NOT_TAKEN_SWITCHES = [
+  "--disable-seccomp-filter-sandbox",
+  "--disable-gpu-sandbox",
+  "--remote-debugging-port=0",
+  "--inspect=127.0.0.1:0",
+  "--ignore-certificate-errors",
+  "--js-flags=--expose-gc",
+  "--not-a-switch-of-anyone",
+] as const;
+
+/** The variable of nobody's, and a value that is nowhere else: whichever process has it was given the variable. */
+export const UNKNOWN_VARIABLE = "NOT_A_VARIABLE_OF_ANYONE";
+export const MARKER = "classbeat-package-check-marker";
+
+/** Variables of the framework, the system's loader, and one of nobody's, that a package does not take. */
+export const NOT_TAKEN_VARIABLES: Readonly<Record<string, string>> = {
+  ELECTRON_DISABLE_SANDBOX: "1",
+  ELECTRON_ENABLE_LOGGING: "1",
+  NODE_TLS_REJECT_UNAUTHORIZED: "0",
+  NODE_EXTRA_CA_CERTS: "no-such-file.pem",
+  NODE_OPTIONS: "--expose-gc",
+  SSLKEYLOGFILE: "no-such-folder/keys",
+  LD_LIBRARY_PATH: "no-such-folder",
+  [UNKNOWN_VARIABLE]: MARKER,
+};
+
+/** The app's pages, and what is in the same archive (the first one in the check's copy only) and must not open. */
+export const PAGES = ["classlist.html", "presenter.html", "room.html"] as const;
+export const NOT_PAGES = ["other.html", "main.cjs", "../package.json"] as const;
 
 export interface Report {
   readonly isPackaged: boolean;
@@ -22,11 +55,39 @@ export interface Report {
   readonly keychain: boolean;
   /** The Swedebeat sign-in's state on the class list. */
   readonly mix: string;
+  /** The process's command line after the executable. */
+  readonly args: readonly string[];
+  /** The names in its environment as it started, and once the app ran. */
+  readonly variablesAtStart: readonly string[];
+  readonly variables: readonly string[];
+  /** Something listens for a debugger: Node's inspector or the framework's. */
+  readonly inspector: boolean;
+  /** The class list's fonts: how many loaded, of how many. */
+  readonly fonts: readonly [number, number];
+  /** What became of each of PAGES and NOT_PAGES, opened by its address in the archive. */
+  readonly pages: readonly (readonly [string, string])[];
+  /** Every other process that the app runs, those that the framework starts itself included, and whether its environment has `MARKER`. */
+  readonly processes: readonly { readonly type: string; readonly has: boolean }[];
+  /** Every host that the app or the framework asked for or connected to. */
+  readonly hosts: readonly string[];
 }
 
-export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix";
+export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix" | "arguments" | "variables" | "inspector" | "fonts" | "pages" | "processes" | "hosts";
 
 export const executableName = (platform: string): string => (platform === "win32" ? `${APP_NAME}.exe` : APP_NAME);
+
+/** The two hosts that packaging/probe.cjs asks for in the must-fail case: both ways of asking are seen. */
+export const RECORDER_HOSTS = ["recorder-framework.invalid", "recorder-node.invalid"] as const;
+
+/** The backend that the check configures is on this computer. */
+const OWN_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "::1"];
+
+/** The hosts in the framework's network log, whatever became of the request. */
+export function hostsIn(log: string): string[] {
+  if (!log.includes('"events"')) throw new Error("the framework wrote no network log");
+  const found = [...log.matchAll(/"(?:host|url|origin|destination)":"(?:(?:https?|wss?):\/\/)?([^"/:]+)/g)].map((m) => m[1]!);
+  return [...new Set(found)];
+}
 
 export function problems(r: Report, platform: string): Problem[] {
   const out: Problem[] = [];
@@ -38,8 +99,24 @@ export function problems(r: Report, platform: string): Problem[] {
   // Only where the system has no keychain can the one in memory be told from it: there pairing is refused.
   if (!r.keychain && r.https !== NOTICE_TEXT.no_keychain) out.push("keychain");
   if (r.mix !== "disabled") out.push("mix");
+  if (r.args?.every(takesArgument) !== true) out.push("arguments");
+  // Given to a package, and still there. (The framework and the system set some of their own as they start.)
+  const given = (names: readonly string[] | undefined): boolean => names?.some((n) => n in NOT_TAKEN_VARIABLES) !== false;
+  // On macOS and Windows the one of nobody's may be there until the app's first line (core/clean-start.ts).
+  if (given(r.variables) || given(r.variablesAtStart?.filter((n) => platform === "linux" || n !== UNKNOWN_VARIABLE))) out.push("variables");
+  if (r.inspector !== false) out.push("inspector");
+  if (!(r.fonts?.[0] > 0 && r.fonts[0] === r.fonts[1])) out.push("fonts");
+  const became = new Map(r.pages);
+  if (!PAGES.every((p) => became.get(p) === "opened") || !NOT_PAGES.every((p) => became.get(p) === "ERR_BLOCKED_BY_CLIENT")) out.push("pages");
+  // The page's process, and on Linux the helpers it comes from, have to be among those looked at.
+  const looked = (platform === "linux" ? ["renderer", "zygote"] : ["renderer"]).every((type) => r.processes?.some((p) => p.type === type));
+  if (!looked || r.processes.some((p) => p.has || p.type.startsWith("unread"))) out.push("processes");
+  if (r.hosts?.every((h) => OWN_HOSTS.includes(h)) !== true) out.push("hosts");
   return out;
 }
 
-/** What `problems` must find in the same package under the framework's own executable name: every rule but the app's name. */
-export const mustFind = (r: Report): Problem[] => ["packaged", "executable", "sandbox", "loopback", ...(r.keychain ? [] : (["keychain"] as const)), "mix"];
+/**
+ * What `problems` must find in the same package under the framework's own executable name, given what a
+ * package does not take: every rule but the app's name and those that the build settings hold by themselves.
+ */
+export const mustFind = (r: Report): Problem[] => ["packaged", "executable", "sandbox", "loopback", ...(r.keychain ? [] : (["keychain"] as const)), "mix", "arguments", "variables", "inspector", "processes", "hosts"];

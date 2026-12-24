@@ -7,6 +7,7 @@
 //   - What the browser never writes (a space, a control character, a backslash, a letter outside ASCII)
 //     and what does not parse is refused, and so is every scheme but file:.
 //   - "." and ".." are resolved first, in any spelling, as the browser does before it opens the file.
+//   - A doubled slash in the path is refused: it is one more, empty name, so the address is no file of the app's.
 //   - An encoded slash (%2F) is refused. An encoded backslash (%5C) is a character of a name, never a
 //     separator, so it can match only a Linux or macOS folder that has one in its name.
 //   - A percent sign that starts no valid UTF-8 sequence is refused. "%2541" is the name "%41", not "A".
