@@ -88,7 +88,7 @@ def _port(raw: str, tls: TlsMode) -> int:
     text = raw.strip()
     if not text:
         return _DEFAULT_PORTS[tls]
-    if not text.isdigit() or not 1 <= int(text) <= 65535:
+    if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= 65535:
         raise SettingsError("PLAYER_SMTP_PORT must be a port number")
     return int(text)
 

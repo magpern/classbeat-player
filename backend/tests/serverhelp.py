@@ -31,6 +31,9 @@ UPGRADE = (
 FAULTS = """
 import asyncio
 import os
+import socket
+import threading
+import warnings
 
 import player_backend.app as app
 import player_backend.live.ws as ws
@@ -48,6 +51,10 @@ async def faulty_serve(hub, websocket, settings):
         fail(address)
     if "callback=1" in address:
         asyncio.get_running_loop().call_soon(fail, address)
+    if "warning=1" in address:
+        warnings.warn("careful with " + address)
+    if "thread=1" in address:
+        threading.Thread(target=fail, args=(address,)).start()
     if "after=1" in address:
         await websocket.accept()
         try:
@@ -65,11 +72,26 @@ def faulty_headers_for(path, *rest):
 
 
 def no_pool(*_):
-    raise RuntimeError("no pool today")
+    raise RuntimeError("no pool with " + os.environ["PLAYER_DATABASE_URL"])
+
+
+def no_app(*_, **__):
+    try:
+        raise KeyError(os.environ["PLAYER_DATABASE_URL"])
+    except KeyError as error:
+        raise TypeError("no app with " + os.environ["PLAYER_DATABASE_URL"]) from error
+
+
+def no_name(host, *_, **__):
+    raise socket.gaierror(-2, "Name or service not known: " + str(host))
 
 
 if "FAULTY_START" in os.environ:
     app.open_pool = no_pool
+if "FAULTY_MAKE" in os.environ:
+    app.create_app = no_app
+if "NO_NAMES" in os.environ:
+    socket.getaddrinfo = no_name  # no lookup leaves the machine
 ws.serve, app.headers_for = faulty_serve, faulty_headers_for
 """
 
@@ -80,6 +102,7 @@ class Server:
         self._output = output
         self.port = 0
         self._seen = 0
+        self.password = ""
 
     def output(self) -> str:
         """What was written since the last `forget`."""
@@ -148,15 +171,23 @@ def handshake(target: str, *, headers: str = UPGRADE) -> str:
 
 
 @contextmanager
-def started(tmp_path: Path, **env: str) -> Generator[Server]:
-    """The entrypoint's `app` mode, on a free port unless `PORT` names one."""
+def started(tmp_path: Path, *flags: str, **env: str) -> Generator[Server]:
+    """The entrypoint's `app` mode with `flags` after its own, on a free port unless `PORT` names
+    one. With `DIRECT_URL` uvicorn is run without the entrypoint, with that database address.
+    `PASSWORD_HEX` gives the password file's bytes."""
     mounted = tmp_path / "secrets"
     mounted.mkdir(exist_ok=True)
-    (mounted / "player_app_password").write_text(secrets.token_hex(8), encoding="utf-8")
+    password = secrets.token_hex(8)
+    raw = bytes.fromhex(env.pop("PASSWORD_HEX", "")) or password.encode()
+    (mounted / "player_app_password").write_bytes(raw)
     faults = tmp_path / "faults"
     faults.mkdir(exist_ok=True)
     (faults / "sitecustomize.py").write_text(FAULTS, encoding="utf-8")
     port = env.pop("PORT", "0")
+    command = ["sh", str(ENTRYPOINT), "app"]
+    if (url := env.pop("DIRECT_URL", None)) is not None:
+        env["PLAYER_DATABASE_URL"] = url
+        command = ["uvicorn", "--factory", "player_backend.app:app_from_env", "--no-access-log"]
     output = tmp_path / "output"
     settings = {
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
@@ -169,7 +200,7 @@ def started(tmp_path: Path, **env: str) -> Generator[Server]:
     with output.open("wb") as sink:
         # The later --host and --port win over the entrypoint's own; every other flag is its own.
         process = subprocess.Popen(
-            ["sh", str(ENTRYPOINT), "app", "--host", "127.0.0.1", "--port", port],
+            [*command, "--host", "127.0.0.1", "--port", port, *flags],
             cwd=BACKEND,
             env=settings | env,
             stdin=subprocess.DEVNULL,
@@ -177,6 +208,7 @@ def started(tmp_path: Path, **env: str) -> Generator[Server]:
             stderr=subprocess.STDOUT,
         )
     server = Server(process, output)
+    server.password = password
     try:
         yield server
     finally:
@@ -184,9 +216,9 @@ def started(tmp_path: Path, **env: str) -> Generator[Server]:
 
 
 @contextmanager
-def running(tmp_path: Path, **env: str) -> Generator[Server]:
+def running(tmp_path: Path, *flags: str, **env: str) -> Generator[Server]:
     """The server, once it takes connections."""
-    with started(tmp_path, **env) as server:
+    with started(tmp_path, *flags, **env) as server:
         at = re.compile(r"Uvicorn running on http://127\.0\.0\.1:(\d+)")
         assert server.wait_for(lambda text: at.search(text) is not None), server.output()
         found = at.search(server.output())

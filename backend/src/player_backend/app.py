@@ -24,7 +24,7 @@ from player_backend.control_page import (
     load_files,
     rider_router,
 )
-from player_backend.db.executor import open_pool
+from player_backend.db.executor import address_can_be_read, open_pool
 from player_backend.health import router as health_router
 from player_backend.http_errors import error_response, install_error_handlers
 from player_backend.live import router as live_router
@@ -32,14 +32,15 @@ from player_backend.live.hub import Hub
 from player_backend.live.recheck import RecheckLoop, RecheckTiming
 from player_backend.live.registry import Registry
 from player_backend.live.service import LiveService
-from player_backend.log_line_policy import path_only
+from player_backend.log_path_policy import method_word, path_only
 from player_backend.logging_setup import configure_logging
 from player_backend.mail import Mailer
 from player_backend.no_mailer import NoMailer
 from player_backend.path_check import install_path_check
 from player_backend.player_api import router as player_router
+from player_backend.process_reports import take_process_reports
 from player_backend.response_header_policy import headers_for, unstated_cache
-from player_backend.settings import Settings
+from player_backend.settings import Settings, SettingsError
 from player_backend.site import router as site_router
 from player_backend.site.state import SiteState
 from player_backend.site_pages import SITE_DIR, install_site
@@ -152,7 +153,7 @@ def create_app(
             "request",
             extra={
                 "fields": {
-                    "method": request.method,
+                    "method": method_word(request.method),
                     "path": path_only(request.url.path),
                     "status": response.status_code,
                     "duration_ms": round((time.monotonic() - started) * 1000, 1),
@@ -170,7 +171,25 @@ def app_from_env() -> FastAPI:
     The SMTP mailer when `PLAYER_SMTP_HOST` is set (smtp_settings.py), else `NoMailer`. Sign-in
     with classbeat when `PLAYER_CLASSBEAT_ISSUER` is set (classbeat_settings.py).
     """
+    configure_logging("INFO")  # until the settings say otherwise
+    take_process_reports()
+    try:
+        return _made_from_env()
+    except SettingsError:
+        raise  # its words are fixed: they name the setting and never its value
+    except Exception:
+        # Not left to Python or the server: they would write the error's message.
+        _log.exception("the app could not be made")
+        raise SystemExit(1) from None
+
+
+def _made_from_env() -> FastAPI:
     settings = Settings.from_env()
+    if not address_can_be_read(settings.database_url):
+        raise SettingsError(
+            "PLAYER_DATABASE_URL cannot be read as a database address (the image makes it from "
+            "PLAYER_DB_HOST, PLAYER_DB_NAME and the password file)"
+        )
     classbeat = ClassbeatSettings.from_env(settings.site_origin)
     return create_app(
         settings,

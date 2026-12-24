@@ -20,17 +20,23 @@ from tests.serverhelp import (
     handshake,
     request,
     running,
-    started,
 )
 
 MARK = "markedquery"
+# A query's start, and what stands for it once, twice or three times encoded.
+CUTS = ("%3F", "%3f", "%253F", "%25253F", "%23", "%2523", "%26", ";", "&")
 
 
-@pytest.fixture(scope="module", params=["INFO", "DEBUG"])
+# The second run has the debug lines of uvicorn and websockets too: they hold whole requests.
+RUNS = {"info": ("INFO", ()), "trace": ("DEBUG", ("--log-level", "trace"))}
+
+
+@pytest.fixture(scope="module", params=RUNS)
 def server(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[Server]:
-    with running(tmp_path_factory.mktemp("server"), PLAYER_LOG_LEVEL=request.param) as started:
+    level, flags = RUNS[request.param]
+    with running(tmp_path_factory.mktemp("server"), *flags, PLAYER_LOG_LEVEL=level) as started:
         yield started
 
 
@@ -90,6 +96,12 @@ def test_a_handshake_refused_by_the_limits(server: Server) -> None:
     _wrote(server, WS, "403")
 
 
+@pytest.mark.parametrize("cut", CUTS)
+def test_a_handshake_with_an_encoded_query(server: Server, cut: str) -> None:
+    assert " 403 " in server.ask(handshake(f"{WS}{cut}q={MARK}"))
+    _wrote(server, f'{WS}\\" 403')
+
+
 def test_a_handshake_to_a_path_no_route_has(server: Server) -> None:
     for path in ("/api/live/other", "/api/live/%01", "/api/live/other%3Fq=" + MARK):
         assert " 403 " in server.ask(handshake(f"{path}?q={MARK}"))
@@ -139,7 +151,8 @@ def test_a_handshake_broken_off(server: Server) -> None:
         request(f"/healthz?q={MARK}", method="POST", extra="Transfer-Encoding: chunked\r\n")
         + f"{MARK}\r\n",
         *(closing(f"/healthz?q={MARK}", host=host) for host in ("[", "x?", "x#", "x/y", "")),
-        closing(f"/healthz%3Fq={MARK}"),
+        *(closing(f"/healthz{cut}q={MARK}") for cut in CUTS),
+        closing(f"/healthz?q={MARK}", method=MARK),
         closing(f"/healthz?q={MARK}#{MARK}"),
     ],
 )
@@ -164,37 +177,31 @@ def test_an_error_of_a_request_names_its_cause(server: Server) -> None:
     _wrote(server, "Exception in ASGI application", "ValueError", "faulty_headers_for", "ERROR")
 
 
+@pytest.mark.parametrize(
+    ("query", "wanted"),
+    [
+        ("warning=1", ("UserWarning at faults/sitecustomize.py", "WARNING")),
+        ("thread=1", ("thread", "ValueError", "in fail", "ERROR")),
+    ],
+)
+def test_a_warning_and_a_thread_that_ends(
+    server: Server, query: str, wanted: tuple[str, ...]
+) -> None:
+    server.ask(handshake(f"{WS}?{query}&q={MARK}"))
+    _wrote(server, "player_backend.process", *wanted)
+
+
+def test_the_debug_lines_of_the_server_are_reduced(tmp_path: Path) -> None:
+    level, flags = RUNS["trace"]
+    with running(tmp_path, *flags, PLAYER_LOG_LEVEL=level) as server:
+        extra = UPGRADE + f"X-Other: {MARK}\r\n"
+        with server.open(handshake(f"{WS}?q={MARK}", headers=extra)) as conn:
+            assert " 101 " in first_line(conn)
+        assert " 200 " in server.ask(closing(f"/healthz?q={MARK}"))
+        for source in ("server.py", "protocol.py", "message_logger.py", "h11_impl.py"):
+            _wrote(server, '"level":"', "line not shown, from " + source)
+
+
 def test_an_error_of_the_event_loop_names_its_cause(server: Server) -> None:
     server.ask(handshake(f"{WS}?callback=1&q={MARK}"))
     _wrote(server, "asyncio", "ValueError", "in fail", "ERROR")
-
-
-def test_the_start_and_the_end_are_written(tmp_path: Path) -> None:
-    with running(tmp_path) as server:
-        # Nothing answers at the database's address: the pool says so, with the reason.
-        _wrote(server, "psycopg.pool", "error connecting", "refused")
-        output = server.stop()
-    for line in (
-        "Started server process",
-        "Application startup complete.",
-        "Uvicorn running on",
-        "Shutting down",
-        "Application shutdown complete.",
-        "Finished server process",
-    ):
-        assert line in output
-
-
-def test_a_failed_start_says_why(tmp_path: Path) -> None:
-    with socket.create_server(("127.0.0.1", 0)) as taken:
-        port = str(taken.getsockname()[1])
-        with started(tmp_path, PORT=port) as server:
-            assert server.wait_end() != 0
-            assert "address already in use" in server.output()
-    with started(tmp_path, FAULTY_START="1") as server:
-        assert server.wait_end() != 0
-        assert "RuntimeError: no pool today" in server.output()
-        assert "Application startup failed. Exiting." in server.output()
-    with started(tmp_path, PLAYER_LOG_LEVEL="LOUD") as server:
-        assert server.wait_end() != 0
-        assert "PLAYER_LOG_LEVEL must be one of" in server.output().splitlines()[-1]

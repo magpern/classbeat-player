@@ -19,7 +19,7 @@ section 9 (tenant isolation) is what `db/` and `src/player_backend/db/` implemen
 | `src/player_backend/mail.py`, `mail_delivery.py`, `no_mailer.py` | The mail interface. `send` takes a time limit; `deliver` is its one caller and logs a failed `send` by the error's type alone. Without an SMTP host every mail is dropped (`NoMailer`); tests use fakes |
 | `src/player_backend/smtp_mailer.py`, `smtp_deadline.py`, `smtp_settings.py` | The SMTP mailer (see "Mail"): TLS always and verified, one time limit for the whole conversation, the password from a file |
 | `src/player_backend/admin.py`, `db/operator.py` | The operator's commands, as `player_owner` (see "Operator commands") |
-| `src/player_backend/logging_setup.py`, `log_line_policy.py`, `error_outline.py`, `log_redaction.py` | JSON logs, the server's own lines included (see "Logs"); query strings, tokens, hashes, codes and credential headers never reach a line |
+| `src/player_backend/logging_setup.py`, `log_line_policy.py`, `log_path_policy.py`, `pool_line_policy.py`, `error_outline.py`, `process_reports.py`, `log_redaction.py` | JSON logs, the server's own lines included (see "Logs"); query strings, values of settings, tokens, hashes, codes and credential headers never reach a line |
 | `src/player_backend/db/` | Data access: the data-access modules, the migration runner and the operator's commands. The only place that may call a handle |
 | `src/player_backend/db/executor/` | The executor: the only holder of the database driver. Makes every connection and the pool, hands out handles, owns `Query` and its registry |
 | `src/player_backend/db/queries/` | Query modules: every SQL statement, as `Final[Query]` constants (one string literal, or a committed `.sql` file of the fixed list) |
@@ -54,19 +54,23 @@ fixed list (`executor/_sources.py`), its constant in `queries/migrations.py` and
 The running server writes one JSON object per line to standard output, uvicorn's lines too:
 `logging_setup.py` gives the process one handler, and its filter decides what a line may say.
 
-- No line holds a query string. The access log has the path only, and so has the line of a
-  live connection's handshake, accepted or refused.
+- No line holds a query string or a value of a setting. The access log and the line of a live
+  connection's handshake have the path only, up to the first character that no address of the app
+  has (`log_path_policy.py`), so an encoded query is left out too.
 - `log_line_policy.py` lists the lines that are written as they are: the backend's own, the
-  database pool's and uvicorn's known ones. Any other line keeps its level, its logger and its
-  error, but says only where in the code it came from (`line not shown, from ...`). A useful line
-  of a new uvicorn is added to the list.
+  known ones of uvicorn and, in `pool_line_policy.py`, of the database pool, each with values that
+  are harmless. Any other line keeps its level, its logger and its error, but says only where in the
+  code it came from (`line not shown, from ...`). A useful line of a new version is added there.
+- The pool says why it cannot connect in fixed words: `connection refused`, `host name not
+  resolved`, `sign-in refused` or `other` with the error's type. Never the driver's own text,
+  which quotes the address. A port that cannot be opened is told by the system's reason.
 - An error is written as its type and `trace`: the places in the code, and the same for what
-  caused it. Never its message, which can quote a request. The exceptions are the reasons the
-  server could not start or stop: they are written whole, as no request is part of them.
-- What is wrong before the log is set up (a refused setting) ends the process with Python's own
-  message, which names the setting.
-- `tests/test_server_log.py` starts the server with the image's entrypoint, sends every kind of
-  request with a marked query and searches everything it writes.
+  caused it. Never its message, which can quote a request or a setting. That holds for an app that
+  cannot be made or started, and for what Python itself would print (`process_reports.py`).
+- A refused setting ends the start with a message in fixed words, the last line, that names the
+  setting and never its value. The database's address is checked then too.
+- `tests/test_server_log.py` and `test_server_start_log.py` start the server with the image's
+  entrypoint, make every kind of request and failure, and search everything it writes.
 
 ## Mail
 

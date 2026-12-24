@@ -1,21 +1,26 @@
 """Pure rules for which log lines are written as they are (ADR 0002, section 11).
 
-No line holds a query string. The backend's own lines and the database pool's are written so that
-they hold none. The server's (uvicorn, and websockets under it) are known one by one: a line in
-this list is written, a handshake's with its path alone. Every other line, of these or of any other
-library, could quote a request: it is still written, but as where it came from. Its level and its
-error (error_outline.py) stay with it, so nothing is silenced.
+No line holds a query string or a value of a setting. The backend's own lines are written so that
+they hold neither. The server's (uvicorn, and websockets under it) and the database pool's
+(pool_line_policy.py) are known one by one, with values known to be harmless: a line in the list
+is written, a handshake's with its path alone. Every other line, of these or of any other library,
+could quote a request or a setting: it is still written, but as where it came from. Its level and
+its error (error_outline.py) stay with it, so nothing is silenced.
 """
 
 from __future__ import annotations
 
 import logging
-import re
+import os
 from pathlib import PurePath
 from typing import Final
 
-# Loggers whose lines are written as they are, with everything under them.
-OWN_LOGGERS: Final = ("player_backend", "psycopg.pool")
+from player_backend.log_path_policy import path_only
+from player_backend.pool_line_policy import POOL_LOGGER, pool_line
+
+# The backend's own loggers: this one, with everything under it.
+OWN_LOGGER: Final = "player_backend"
+NOT_SHOWN: Final = "line not shown"
 SERVER_LOGGER: Final = "uvicorn.error"
 
 # A handshake's line: the client, the path with its query, and for one of them the status.
@@ -62,12 +67,10 @@ SERVER_LINES: Final = frozenset(
         "keepalive ping failed",
     }
 )
-# Where a path ends: at its query or its fragment, percent-encoded ones included.
-_PATH_END = re.compile(r"\?|#|%3F|%23", re.IGNORECASE)
 
 
-def path_only(address: str) -> str:
-    return _PATH_END.split(address, maxsplit=1)[0]
+def is_own(name: str) -> bool:
+    return name == OWN_LOGGER or name.startswith(OWN_LOGGER + ".")
 
 
 def line_of(record: logging.LogRecord) -> str:
@@ -79,12 +82,14 @@ def line_of(record: logging.LogRecord) -> str:
 
 
 def _known(record: logging.LogRecord) -> str | None:
-    if any(record.name == own or record.name.startswith(own + ".") for own in OWN_LOGGERS):
+    if is_own(record.name):
         return record.getMessage()
+    if record.name == POOL_LOGGER:
+        return pool_line(record.msg, record.args if isinstance(record.args, tuple) else ())
     if record.name != SERVER_LOGGER:
         return None
-    if _is_start_or_end_error(record):
-        return str(record.msg)
+    if not record.args and (reason := _start_or_end_error(record)) is not None:
+        return reason
     if record.msg in SERVER_LINES:
         return record.getMessage().rstrip("\n")
     if record.msg in HANDSHAKE_LINES and isinstance(record.args, tuple):
@@ -93,16 +98,18 @@ def _known(record: logging.LogRecord) -> str | None:
     return None
 
 
-def _is_start_or_end_error(record: logging.LogRecord) -> bool:
-    """The reason the server could not start or end: the port it could not open (an `OSError`),
-    or the text of the app's own start or end. Neither is about a request."""
-    if record.args:
-        return False
+def _start_or_end_error(record: logging.LogRecord) -> str | None:
+    """Why the server could not start or end: the port it could not open, or an error of the app's
+    own start or end, whose text the server hands on whole."""
     source = PurePath(record.pathname).parts[-3:]
     if isinstance(record.msg, OSError):
-        return source[-2:] == ("uvicorn", "server.py")
-    return source == ("uvicorn", "lifespan", "on.py")
+        if source[-2:] != ("uvicorn", "server.py"):
+            return None
+        return f"port not opened: {os.strerror(record.msg.errno or 0)}"
+    if source == ("uvicorn", "lifespan", "on.py") and record.msg not in SERVER_LINES:
+        return "the app's own start or end failed"
+    return None
 
 
 def _place(record: logging.LogRecord) -> str:
-    return f"line not shown, from {record.filename}:{record.lineno} in {record.funcName}"
+    return f"{NOT_SHOWN}, from {record.filename}:{record.lineno} in {record.funcName}"

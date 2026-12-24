@@ -27,7 +27,7 @@ def error_outline(error: BaseException) -> list[str]:
             waiting += [("holding ", inner) for inner in group]
         if current.__cause__ is not None:
             waiting.append(("caused by ", current.__cause__))
-        elif current.__context__ is not None and not current.__suppress_context__:
+        elif current.__context__ is not None:  # `from None` too: a type and a place hide nothing
             waiting.append(("while handling ", current.__context__))
     return lines
 

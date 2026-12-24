@@ -1,7 +1,7 @@
 """Structured logging: one JSON object per line, passed through the redaction rules.
 
 One handler writes every line of the process, the server's (uvicorn) too, and its filter holds the
-rule on what a line may say (log_line_policy.py): no line holds a query string.
+rule on what a line may say (log_line_policy.py): no query string and no value of a setting.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, TextIO, cast
 
 from player_backend.error_outline import error_outline
-from player_backend.log_line_policy import line_of
+from player_backend.log_line_policy import NOT_SHOWN, is_own, line_of
 from player_backend.log_redaction import redact
 
 # Extra fields a log call may attach (`logger.info("...", extra={"fields": {...}})`). Only these
@@ -56,6 +56,10 @@ def edge_filter(record: logging.LogRecord) -> logging.LogRecord:
     """A copy of `record` with its message as it may be written, and without the values of it."""
     shown = copy.copy(record)
     shown.msg, shown.args = line_of(record), None
+    from_level = logging.WARNING if shown.msg.startswith(NOT_SHOWN) else logging.ERROR
+    if record.levelno >= from_level and not record.exc_info and not is_own(record.name):
+        # A library that logs an error as text does it while it handles it: its type and place.
+        shown.exc_info = sys.exc_info()
     return shown
 
 

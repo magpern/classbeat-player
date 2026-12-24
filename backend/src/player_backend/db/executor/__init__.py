@@ -8,6 +8,7 @@ there by identity. Everything public is named below; the `_` modules are the exe
 
 from importlib import import_module as _import_module
 
+from player_backend.db.executor._address import address_can_be_read
 from player_backend.db.executor._errors import (
     DatabaseError,
     ExecutorError,
@@ -41,6 +42,7 @@ __all__ = [
     "RegistryFrozen",
     "RegistryNotFrozen",
     "Row",
+    "address_can_be_read",
     "connect",
     "listen",
     "open_pool",
