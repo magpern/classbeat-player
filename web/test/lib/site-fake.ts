@@ -25,12 +25,19 @@ export interface Reply {
   readonly headers?: Readonly<Record<string, string>>;
   /** No answer: the request fails as it does offline. */
   readonly fail?: boolean;
-  /** Held until the test calls release(): a request still waiting. */
+  /** Held until the test calls release(), then answered with `status` and `body` (or `{}`): a request still waiting. */
   readonly hold?: boolean;
 }
 
 /** "POST sign-in/link" → the answer, or answers in turn (the last one repeats). */
 export type Script = Readonly<Record<string, Reply | readonly Reply[]>>;
+
+/** A request that waits, and the body it is answered with. */
+export interface Held {
+  readonly route: Route;
+  readonly status: number;
+  readonly body: unknown;
+}
 
 export interface Seen {
   readonly method: string;
@@ -94,6 +101,8 @@ export interface OpenOptions {
    * date and is measured with real animation frames.
    */
   readonly clock?: boolean | "day";
+  /** Pages are served without the backend's `no-store`: a browser that keeps pages (`launchOffline`) then keeps this one. */
+  readonly kept?: boolean;
   /** The system asks for reduced motion (prefers-reduced-motion: reduce). */
   readonly reducedMotion?: boolean;
 }
@@ -123,7 +132,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   });
   await cdp.send("Page.enable");
   const site: FakeSite = { page, context, api: [], urls: [], external: [], left: [], toClassbeat: [], unscripted: [], crossSite: [], console: [], realms, release: async () => undefined };
-  const held: Route[] = [];
+  const held: Held[] = [];
   const turns = new Map<string, number>();
   page.on("console", (m) => site.console.push(`${m.type()} ${m.text()}`));
   page.on("pageerror", (e) => site.console.push(`pageerror ${e.message}`));
@@ -131,7 +140,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   page.on("worker", (w) => site.realms.push(`worker ${w.url()}`));
   context.on("page", (p) => site.realms.push(`page ${p.url()}`));
   site.release = async () => {
-    for (const r of held.splice(0)) await r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    for (const h of held.splice(0)) await h.route.fulfill({ status: h.status, contentType: "application/json", body: JSON.stringify(h.body) });
   };
   // On the context, not the page: a popup the page opens is answered too.
   await context.route("**/*", async (route: Route, request: Request) => {
@@ -153,7 +162,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
     // The download page's one file (site-releases.ts): scripted, or the built file.
     const releases = url.pathname === "/releases.json" ? scriptedReleases(o.script) : null;
     if (releases) return answerReleases(route, releases, CSP, held);
-    return serveFile(route, url.pathname, CSP);
+    return serveFile(route, url.pathname, CSP, o.kept);
   });
   if (o.clock) {
     await page.clock.install({ time: new Date("2026-11-13T10:00:00Z") });
@@ -164,7 +173,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   return site;
 }
 
-async function answer(site: FakeSite, script: Script, turns: Map<string, number>, held: Route[], route: Route, request: Request, url: URL, mailbox?: string[]): Promise<void> {
+async function answer(site: FakeSite, script: Script, turns: Map<string, number>, held: Held[], route: Route, request: Request, url: URL, mailbox?: string[]): Promise<void> {
   const key = `${request.method()} ${url.pathname.slice("/api/site/".length)}`;
   const headers = await request.allHeaders();
   site.api.push({ method: request.method(), route: key, url: request.url(), body: request.postData(), headers, at: Date.now() });
@@ -184,7 +193,7 @@ async function answer(site: FakeSite, script: Script, turns: Map<string, number>
   const reply = list[Math.min(n, list.length - 1)];
   if (reply.fail) return route.abort("internetdisconnected");
   if (reply.hold) {
-    held.push(route);
+    held.push({ route, status: reply.status, body: reply.body ?? {} });
     return;
   }
   return route.fulfill({

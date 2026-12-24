@@ -62,7 +62,7 @@ files, not settings.
 |---|---|---|
 | `PLAYER_SECRETS_DIR` | yes | The directory with the five secret files below |
 | `PLAYER_SITE_ORIGIN` | yes | The website's origin, HTTPS, no path. It is what `Origin` must equal and the start of the link in a sign-in mail. The domain is the owner's |
-| `PLAYER_BACKEND_ORIGIN` | no, not read by the backend | The backend's address as the desktop app reaches it. It is the app's setting; kept here so it is set together with the site origin |
+| `PLAYER_BACKEND_ORIGIN` | no, not read by the backend | The backend's address as the desktop app reaches it, the same as `PLAYER_SITE_ORIGIN`. Kept here so that the two are set together. A released app has it from the repository variable of the same name, which the owner sets on GitHub before the first release ([player-release.md](player-release.md), section 4c); for an app that is started with this setting in its environment, the setting wins |
 | `PLAYER_TRUSTED_PROXIES` | yes, in practice | Addresses or networks whose `X-Forwarded-For` counts. The host's reverse proxy reaches the published port through the `edge` network (`PLAYER_EDGE_SUBNET`, default `10.213.80.0/24`), so a proxy on the same host shows up as that network's `.1`, `10.213.80.1`, which is the default in `.env.example`. If empty, every client looks like the proxy and the sign-in limits count everybody as one address |
 | `PLAYER_SOURCES` | no | JSON list of the sources that may be linked (ADR 0002, section 7). Empty: none |
 | `PLAYER_LOG_LEVEL` | no | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
@@ -116,6 +116,10 @@ Instructors sign in only with their classbeat account
 ([ADR 0010](../adr/0010-sign-in-with-classbeat.md)); the player's own email link and passkeys are closed.
 **Without these settings the server starts and answers `/healthz`, but nobody can sign in**: no one can
 reach their classes, approve a source link, pair a studio computer or start a live class.
+
+**A classbeat in production cannot be the sign-in provider yet**: its deploy files do not mount the key files it
+needs (classbeat #1640). Its runbook `docs/runbooks/oidc-keys.md` says when its provider settings may be set. Until
+then, leave the seven settings below unset.
 
 (owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
 its player sign-in provider): choose the client id, give the exact redirect address below, and make

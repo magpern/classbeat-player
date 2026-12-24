@@ -165,7 +165,7 @@ with other work; nothing in the development loop waits for an answer.
   web lane's network guard ("allow code to communicate"). #253 removed the network and URL checks
   from `web/test/unit/design.test.ts`; it keeps the import check and the font check, and #255 added
   a check that no web CSS or HTML loads a remote font. The website (#144) was then built in #256,
-  and the companion page (#174) is being built.
+  and the companion page (#174) in #261.
 - **The companion's buttons.** Plan section 3 names start, pause, skip and nudge for the
   handlebar companion. ADR 0005 (section 10) adds resume, so a pause from the phone can be ended
   from the phone, and the one-touch undo of a resync that plan section 4 already puts on the
@@ -223,6 +223,10 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
     properties is needed, including whether `Position` moves.
   - macOS: how the Automation permission prompt behaves, and the entitlement a packaged build
     needs.
+- **The desktop app's name and icon (2026-12-24).** The name is still the working name "classbeat player"
+  (`packaging/names.ts`), and the icon is the framework's own. Both can change freely until the first release.
+- **Product call:** when a `/play` class is left and brought back with the Back button, it starts again from
+  its beginning. Say if it should go on where it was.
 - **Product call:** when Spotify is paused while a browser plays other music, the player shows
   "Off the list". Say if you want something else.
 - **Spike 3 (Android music follower).** No longer blocks PL12 (owner, 2026-11-24): the app is built
@@ -262,7 +266,21 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
     and the words fit.
 - **The companion page with a screen reader (2026-12-24).** On an iPhone with VoiceOver and an Android phone with
   TalkBack, open the companion page during a class. Moving from part to part follows the order on
-  the screen. Press Pause: "Paused" is said once.
+  the screen. Press Pause: "Paused" is said once. The page's address is the site's address followed by
+  `/control`. Do the same on the rider page (`/j`), the class list and `/play`: each event is said once, no
+  sensor reading, zone or other measure is ever said, and coming back with the Back button repeats nothing.
+- **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in yet: a classbeat in
+  production cannot be the sign-in provider until its deploy files mount its key files (classbeat #1640, which agents
+  build next). Leave classbeat's provider settings unset until its runbook allows them. Then register the
+  player at classbeat and set its seven settings and its secret file: runbook
+  [backend-deploy.md](runbooks/backend-deploy.md), "Sign-in with classbeat". Three things are easy to miss: the
+  secret's file must exist even while it is empty, the settings check must end with 0 before the start, and
+  `CLASSBEAT_PLAYER_BASE_URL` stays unset at classbeat until its runbook allows it.
+- **The proxy and the monitor in front of the server.** The proxy writes no query string to any log (same
+  runbook, "What runs"). A monitor of the site must send GET, as HEAD is answered with 405.
+- **The desktop app in a real studio.** Install a build in a folder with a space and an `å` in its name and open
+  it. Until #1335 is built, start it with `PLAYER_BACKEND_ORIGIN` set to the server's address, or it cannot pair. If the studio's network needs a proxy, start it as the runbook
+  [player-release.md](runbooks/player-release.md) says; a proxy that inspects encrypted traffic does not work.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen
   appears on the external display and the screen stays awake for the whole class.

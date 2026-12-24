@@ -138,6 +138,7 @@ def create_app(
             _log.exception("unhandled error")
             response = error_response(500, "internal_error")
         # ADR 0002, section 5: the page headers on every response, no-store on the APIs.
+        # nosniff on every response, from here alone (#1331): it replaces what a route set.
         # ADR 0005, section 8: the companion page's own, under /control.
         # ADR 0007, section 5: the rider page's, under /j.
         # Chosen by the routed path, and no-store by the full path too (response_header_policy).

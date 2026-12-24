@@ -7,13 +7,14 @@
 // and nowhere else; nothing here logs.
 import type { HttpAnswer } from "./core/answer.ts";
 import type { Request } from "./core/entry.ts";
+import { whileHere } from "../site/core/page-life.ts";
 
 const BASE: RequestInit = { credentials: "same-origin", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" };
 /** Longer than any answer of these routes; a bigger body is not read. */
 const MAX_ANSWER_CHARS = 4096;
 
 async function read(r: Response): Promise<HttpAnswer> {
-  const text = await r.text();
+  const text = await whileHere(r.text());
   let body: unknown = null;
   if (text.length <= MAX_ANSWER_CHARS && (r.headers.get("content-type") ?? "").startsWith("application/json")) {
     try {
@@ -27,7 +28,7 @@ async function read(r: Response): Promise<HttpAnswer> {
 
 export async function post(req: Request): Promise<HttpAnswer> {
   try {
-    const r = await fetch(`/api/live/${req.route}`, { ...BASE, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req.body) });
+    const r = await whileHere(fetch(`/api/live/${req.route}`, { ...BASE, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req.body) }));
     return await read(r);
   } catch {
     return { kind: "unreachable" };
@@ -37,8 +38,8 @@ export async function post(req: Request): Promise<HttpAnswer> {
 /** Whether the site has a session for this browser: true, false, or null when it could not say. */
 export async function signedIn(): Promise<boolean | null> {
   try {
-    const r = await fetch("/api/site/sessions", { ...BASE, method: "GET" });
-    await r.body?.cancel();
+    const r = await whileHere(fetch("/api/site/sessions", { ...BASE, method: "GET" }));
+    await whileHere(r.body?.cancel() ?? Promise.resolve());
     if (r.status === 200) return true;
     return r.status === 401 ? false : null;
   } catch {

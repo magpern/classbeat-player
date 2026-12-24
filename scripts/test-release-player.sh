@@ -6,7 +6,8 @@
 # publish's guard is all &&, no pull_request_target, SHA256SUMS and the remote tag checked before
 # publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main;
 # #1059: the site step is its own job after publish, a job key with a trailing comment is still found).
-# #1309: the version of the tag, and the code made from it, are what every build is given).
+# #1309: the version of the tag, and the code made from it, are what every build is given;
+# #1335 and #1339, the server's address, are in scripts/test-release-address.sh, which this file runs).
 # Touches no network.
 # The workflow checks are functions that wf_check calls by name, which shellcheck cannot see.
 # The patterns quote workflow text such as ${{ github.sha }} and $COMMIT literally.
@@ -99,6 +100,9 @@ tag_check fail "" "$on_main"
 # SemVer, but the commit is not on main, or is unknown.
 tag_check fail player-v1.2.3 "$off_main"
 tag_check fail player-v1.2.3 0000000000000000000000000000000000000000
+
+# --- the server's address (#1335, #1339): a file of its own ----------------------------------------
+bash "$here/test-release-address.sh" || fail=1
 
 # --- release-player-assets.sh --------------------------------------------------------------------
 assets() { # assets <dir> -> rc
@@ -366,9 +370,9 @@ dry_run_version() {
 }
 # Nothing creates, moves or deletes a tag or a release, or pushes; no shell tracing that could echo values.
 no_tag_changes() { ! grep -Eq 'git (push|tag)|--delete|release (delete|edit)|--clobber|set -x|--force' "$wf"; }
-# Values a pusher controls reach scripts only through env:, never pasted into a run: script.
+# Values a pusher controls, and the repository's variables, reach scripts only through env:, never pasted into a run: script.
 no_injection() {
-  ! grep -E 'github\.(ref_name|ref|head_ref|event\.)|inputs\.' "$wf" |
+  ! grep -E 'github\.(ref_name|ref|head_ref|event\.)|inputs\.|vars\.' "$wf" |
     grep -Evq '^\s+[A-Z_]+: \$\{\{[^}]*\}\}$|^\s+if: |^\s+group: |^\s+cancel-in-progress: '
 }
 

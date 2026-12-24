@@ -130,7 +130,7 @@ are ADR 0002's and PL2's):
 
 | Field | Meaning |
 |---|---|
-| `source_class_id` | The source's own id for the class, a string of at most 100 characters |
+| `source_class_id` | The source's own id for the class, a string of 1 to 100 characters with no control characters |
 | `publication_number` | A positive integer the source increases every time it sends that class |
 | `removed` | `true` for a removal, which carries no document |
 | `content_hash` | `"sha256:"` and the lowercase hex SHA-256 of the document in RFC 8785 (JSON Canonicalization Scheme) form; absent for a removal |

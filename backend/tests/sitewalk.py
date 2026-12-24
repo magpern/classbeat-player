@@ -1,6 +1,7 @@
 """Walks the website as the backend serves it: every address the site has and `/play`, every
 file those pages load (read from what is served, not from a list), and every file of the build.
-`faults` says in words what is wrong; an empty list is a pass.
+Then every built file of the phone pages, `/control` and `/j`. `faults` and `phone_faults`
+say in words what is wrong; an empty list is a pass.
 
 Used two ways: by test_site_pages.py, and, as a script, by scripts/test-backend-deploy.sh inside
 the backend image, which has no test package. So this file imports the standard library only,
@@ -23,12 +24,15 @@ type Fetch = Callable[[str], Answer]
 CLASS_ID: Final = "0b9f3c1e-7a52-4d0c-9d1f-2f6b1c3a4e5d"
 # The web player page is a bundle of its own (ADR 0008), not one of the site's addresses.
 PLAY: Final = "/play"
+# With it a browser refuses a script, style sheet or font whose content type is not its own.
+NOSNIFF: Final = {"x-content-type-options": "nosniff"}
 HEADERS: Final = {
     "content-security-policy": (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "referrer-policy": "no-referrer",
     "cache-control": "no-cache",
+    **NOSNIFF,
 }
 # A page shows one person's things, so no browser keeps it; the files it loads are anyone's.
 PAGE_HEADERS: Final = {**HEADERS, "cache-control": "no-store"}
@@ -70,9 +74,11 @@ def references(address: str, media_type: str, body: bytes) -> set[str]:
     return {urljoin(address, ref) for ref in found if not ref.startswith("data:")}
 
 
-def _file_faults(address: str, answer: Answer, want_type: str) -> list[str]:
+def _file_faults(
+    address: str, answer: Answer, want_type: str, headers_of: Mapping[str, str] | None = None
+) -> list[str]:
     status, headers, body = answer
-    want = PAGE_HEADERS if want_type == TYPES[".html"] else HEADERS
+    want = headers_of or (PAGE_HEADERS if want_type == TYPES[".html"] else HEADERS)
     if status != 200:
         return [f"{address}: {status}"]
     wrong = [
@@ -111,6 +117,23 @@ def faults(fetch: Fetch, addresses: Iterable[str], built: Iterable[str]) -> list
     return sorted(set(found))
 
 
+def phone_faults(fetch: Fetch, base: str, built: Iterable[str]) -> list[str]:
+    """`built` names every file of the page's build, by its path inside its folder. Each is served
+    with its own type, or it is a fault: a kind of file without a type is a 404. The page's other
+    headers are its own (test_control_page.py, test_rider_page.py)."""
+    found: list[str] = []
+    for name in built:
+        address = base if name == "index.html" else f"{base}/{name}"
+        want_type = TYPES.get(Path(name).suffix, "unknown")
+        found += _file_faults(address, fetch(address), want_type, NOSNIFF)
+    return sorted(found)
+
+
+def files_in(folder: Path) -> list[str]:
+    """Every file of a build, by its path inside `folder`."""
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+
+
 def asgi_fetch(app: Any) -> Fetch:
     """GETs handed to the app as a server would: no socket, no lifespan, so no database."""
 
@@ -147,8 +170,9 @@ def asgi_fetch(app: Any) -> Fetch:
 
 def main(site: str, built: str) -> int:
     """The site's addresses and the build's files, one to a line, as the image's web stage has
-    them."""
+    them. The phone pages' files are listed here: the image takes both folders whole."""
     from player_backend.app import create_app
+    from player_backend.control_page import CONTROL_DIR, RIDER_DIR
     from player_backend.settings import Settings
     from player_backend.site_page_policy import ADDRESSES, CLASS_ADDRESS
 
@@ -158,7 +182,15 @@ def main(site: str, built: str) -> int:
     found = table_faults(addresses, (*ADDRESSES, CLASS_ADDRESS)) + faults(fetch, pages, names)
     if len(pages) < 10 or not set(_PAGES) <= set(names):
         found.append(f"too little to check: {pages}, {names}")
-    print("\n".join(found) or f"{len(pages)} addresses and {len(names)} files served")
+    phone_files = 0
+    for base, folder in (("/control", CONTROL_DIR), ("/j", RIDER_DIR)):
+        phone = files_in(folder)
+        phone_files += len(phone)
+        found += phone_faults(fetch, base, phone)
+        if not {".html", ".js", ".css", ".woff2"} <= {Path(name).suffix for name in phone}:
+            found.append(f"{base}: too little to check: {phone}")
+    served = f"{len(pages)} addresses and {len(names)} files served, {phone_files} phone page files"
+    print("\n".join(found) or served)
     return 1 if found else 0
 
 

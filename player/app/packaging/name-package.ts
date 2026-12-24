@@ -1,17 +1,19 @@
 // Gives an unpacked framework runtime the app's names (packaging/names.ts) and version
-// (packaging/version.ts: PLAYER_VERSION, or a development build without it) and writes the app's
-// manifest, and in the Linux package what Ubuntu needs (packaging/ubuntu.ts). scripts/package-desktop.sh runs it on the folder it is about to archive; it works on the
+// (packaging/version.ts: PLAYER_VERSION, or a development build without it), and writes the app's
+// manifest, with the server's address where one is given (packaging/address.ts: PLAYER_BACKEND_ORIGIN), and in the Linux package what Ubuntu needs (packaging/ubuntu.ts). scripts/package-desktop.sh runs it on the folder it is about to archive; it works on the
 // files of any of the three systems, whichever it runs on. Nothing is signed here.
 // Usage: node packaging/name-package.ts <package folder>
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
+import { ADDRESS_SETTING, addressFor } from "./address.ts";
 import { APP_NAME, FRAMEWORK_NAME, helperPlist, HELPERS, mainPlist, manifest, plistWith, windowsStrings } from "./names.ts";
 import type { PlistStrings } from "./names.ts";
 import { UBUNTU_FILE, UBUNTU_TEXT } from "./ubuntu.ts";
 import { askedFor, VERSION_SETTING } from "./version.ts";
 
 const version = askedFor(process.env[VERSION_SETTING]);
+const address = addressFor(process.env[ADDRESS_SETTING]);
 
 function setPlist(file: string, strings: PlistStrings): void {
   writeFileSync(file, plistWith(readFileSync(file, "utf8"), strings));
@@ -61,4 +63,4 @@ const resources = existsSync(join(root, `${FRAMEWORK_NAME}.app`)) ? nameMac(root
 // The framework's own start page, which opens any app it is given: not part of the product.
 rmSync(join(resources, "default_app.asar"));
 if (!existsSync(join(resources, "app", "dist", "main.cjs"))) throw new Error("the package has no app in it");
-writeFileSync(join(resources, "app", "package.json"), manifest(version));
+writeFileSync(join(resources, "app", "package.json"), manifest(version, address));

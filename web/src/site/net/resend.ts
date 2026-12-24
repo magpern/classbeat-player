@@ -4,6 +4,7 @@
 // body lives only in this call, for that one resend: never kept, never logged. The page keeps its
 // waiting state through the wait, since it draws nothing new until this returns.
 import type { Answer } from "../core/answer.ts";
+import { whileHere } from "../core/page-life.ts";
 import { busyResendAfter } from "../core/sign-in-model.ts";
 import { call } from "./api.ts";
 import type { Method } from "./api.ts";
@@ -13,6 +14,6 @@ export async function callResendingOnce(method: Method, route: string, body: unk
   const first = await call(method, route, body);
   const wait = busyResendAfter(first);
   if (wait === null) return first;
-  await new Promise<void>((done) => setTimeout(done, wait * 1000));
+  await whileHere(new Promise<void>((done) => setTimeout(done, wait * 1000)));
   return call(method, route, body);
 }

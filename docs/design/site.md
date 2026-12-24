@@ -58,6 +58,37 @@ returned to (no address typed by anyone else is followed, no open redirect), and
 `/link/source` query is kept with it. No page
 address is ever put in the sign-in address, and it never holds a token. The one thing the sign-in address may carry is a **return entry** in the fragment (never a query), taken from a fixed table in the site's code (today one entry, `control`, which means `/control`). The fragment is `#return=control`, or `#return=control.<class code>` when the rider has typed a class code in full or arrived with `#<join code>`; the class code only names the session and gives no control, and the control code is never sent. The page reads the entry, keeps it in memory only and removes it from the address bar at once, before any request. Anything that is not in the table, or a code that is not in the class-code alphabet, is ignored and the sign-in goes to the default page (`/classes`). After sign-in the page returns by a full page load (`/control` is a separate bundle), to `/control` or `/control#<class code>`. Nothing is written to storage. A sign-in by email link opened in a new tab returns to the companion too (ADR 0006); the page looks the same. **A sign-in with classbeat carries no return entry** (ADR 0010, section 6): it lands on `/classes`, the entry is kept in memory only and is never sent, and the sign-in page says so before the person leaves (row "Start, from the companion" below).
 
+### A page that the browser brings back
+
+**What a page shows about a person is shown only while that person is signed in, also when they
+come to it with Back or Forward** (#1318). The rule is one for every page of the site, `/play` and
+the companion page, and it is kept twice:
+
+- **The backend serves these pages `Cache-Control: no-store`**, which asks the browser not to keep
+  them: Back is a new load, and the page asks who is signed in. With no connection, Back shows the
+  browser's own offline page. The files a page loads are stored as before.
+- **A page that a browser keeps all the same** and shows again without loading it is hidden as it
+  is left, and is shown again only once it is drawn as if it had just been loaded: it knows nothing
+  of who is signed in, asks with its first request, and shows what the answer says. An answer that
+  was under way when the page was left never reaches it. If it cannot be drawn, it is loaded; it is
+  never left hidden.
+
+Then:
+
+- Not signed in: the sign-in page with its ordinary words (row "First visit").
+- Still signed in: the page is drawn from the new answer. A page that was kept holds its height until
+  the answer is in, so it stays at the place it was scrolled to; on a new load the place is the
+  browser's to restore. An open panel, a typed field, a filter and a note are gone, as after a
+  reload.
+- `/play` reads its address again: a class that was open starts again from its start. The
+  companion page keeps the class code in its field, asks again whether this browser is signed in,
+  and connects again with the token of its tab, if it has one: nothing of the class shows, or is told
+  to a screen reader, until the computer tells it.
+- Nothing about the person is stored for this.
+
+Signing out in one tab does not change another tab that is open at that moment: that one goes to
+Sign in at its next request, or when it is opened, reloaded or brought back.
+
 ## What every page has
 
 - **Header:** the product name, then Classes, Devices, Account and "Sign out" (a button that sends
@@ -413,7 +444,8 @@ was done), then a working line (what is under way), then the filter's count.
 
 Each is said once, and again when its cause happens again (a second try that fails the same way),
 never because the page draws it again. A standing note, such as the limit of ten passkeys, is said
-once, when it first applies. Nothing is said for what the page shows when it is opened or loaded anew; a page opened
+once, when it first applies. Nothing is said for what the page shows when it is opened, loaded anew
+or brought back by the browser; as a page is left, the region is emptied and what waits is dropped. A page opened
 within the site is a change, so its working line, plate or note is said. What has gone before its
 turn is not said. Words stay as long as the companion's do (companion.md, "Words have their time").
 A plate or note that also takes the focus may be read by the screen reader as it takes it.

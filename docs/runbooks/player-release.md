@@ -2,13 +2,14 @@
 
 Files: `.github/workflows/release-player.yml`, `scripts/check-release-tag.sh`,
 `scripts/package-desktop.sh`, `player/app/packaging/`, `scripts/release-player-assets.sh`,
-`scripts/test-release-player.sh`.
+`scripts/test-release-player.sh`, `scripts/test-release-address.sh`, `scripts/check-apk-address.sh`.
 Download page: [docs/design/download.md](../design/download.md). Updater design: ADR 0014
 (accepted; the player only tells of a new version until the builds are signed). The backend's own runbook is [backend-deploy.md](backend-deploy.md).
 
 A release is a tag. Pushing a `player-vX.Y.Z` tag on a commit of `main` makes the workflow build
 the player for four targets, write `SHA256SUMS` and publish a GitHub Release with the archives.
-**The builds are unsigned** (see section 6). The workflow holds no secrets and never creates,
+**The builds are unsigned** (see section 6). Before the first release the owner sets the server's address
+once (section 4c); without it a release stops. The workflow holds no secrets and never creates,
 moves or deletes a tag.
 
 ## 1. Choose the version and the tag
@@ -38,7 +39,9 @@ A dry run builds every target and writes `SHA256SUMS` but publishes nothing.
    ```
 
 2. Wait for all jobs. The `checksums` job prints `SHA256SUMS` in its log and in the run summary:
-   four lines, one per archive. The archives and `SHA256SUMS` are kept as the artifact
+   four lines, one per archive. The step "Check the server's address" of the `verify` job says which address
+   a release would carry, or that a release would stop there; the packages of a dry run carry none
+   (section 4c). The archives and `SHA256SUMS` are kept as the artifact
    `release-player-assets` for 7 days, for inspection.
 3. A dispatch with `dry_run` unticked is refused unless it runs on a `player-v` tag. Publish by
    pushing a tag (section 3), not by dispatch from a branch.
@@ -62,7 +65,7 @@ Replace `X.Y.Z` (add `-rc.1` for a pre-release). The push starts the workflow; f
 
 | Job | What it does |
 |---|---|
-| `verify` | Runs `scripts/test-release-player.sh`. Checks the tag with `scripts/check-release-tag.sh`: SemVer, and the tagged commit is an ancestor of `main`. Sets the version, the pre-release flag and the Android version code (section 4b). A tag that fails stops the run before any build |
+| `verify` | Runs `scripts/test-release-player.sh`. Checks the tag with `scripts/check-release-tag.sh`: SemVer, and the tagged commit is an ancestor of `main`. Sets the version, the pre-release flag and the Android version code (section 4b). For a release, checks the server's address (section 4c). A tag or an address that fails stops the run before any build |
 | `build` | One runner per target: Linux x64, macOS Apple silicon (arm64), macOS Intel (x64), Windows x64. Each checks that the runner's CPU matches the target, then `npm ci`, fetches the Electron runtime, `npm run build` and `scripts/package-desktop.sh`, and starts the archive with `player/app/packaging/check-package.ts` (section 4a). No npm cache |
 | `checksums` | Collects the four archives and runs `scripts/release-player-assets.sh`: fails if an archive is missing or empty, or if any other file is present; writes `SHA256SUMS` and `RELEASE_NOTES.md` |
 | `publish` | Runs only for an accepted `player-v` tag, never on a pull request. Runs `sha256sum -c --strict SHA256SUMS` and checks that every archive has a line. Checks that the remote tag still points at the built commit (a moved or deleted tag fails here). Then `gh release create --verify-tag` with the notes and the files |
@@ -107,9 +110,13 @@ with an awkward name (section 5), reads the framework's settings back from it, a
    archive, and no other file there does;
 3. on macOS and Windows, changes one of the app's files in that copy, which must then not start; and gives
    the copy one other build setting, which the check must see;
-4. renames the executable of that copy back to the framework's name, where the same check must fail.
+4. starts that copy with no setting at all, with the address of the check's own server on this computer in
+   it, then with an address that a package does not take, and with none (section 4c): the app comes to that
+   server in the first case, and in the others it says that no server address is set and asks no server;
+5. renames the executable of that copy back to the framework's name, where the same check must fail.
 
-It also compares the version, in the app and as the system reads it, with the one asked for (section 4b).
+It also compares the version, in the app and as the system reads it, with the one asked for (section 4b),
+and the server's address in the archive with the one asked for (section 4c).
 The same copy with another version must fail.
 
 To run it by hand on an archive for the system you are on, from `player/app` (Linux: put `xvfb-run -a`
@@ -147,7 +154,50 @@ A build with no version is one made by `ci.yml`, by `scripts/build-mac.sh` or by
 
 The package check compares the version in each archive with the one asked for, and
 `scripts/check-apk-version.sh` does so for the Android app. To check a release's archive by hand, set the
-version: `PLAYER_VERSION=X.Y.Z node packaging/check-package.ts <archive>`.
+version and the server's address (section 4c).
+
+## 4c. The server's address
+
+A released app knows the address of its server. For the desktop, the packaging writes it into the app's own
+manifest (ADR 0014, the amendment for #1335). For Android, Gradle writes it into the app as a constant (#1339).
+Both builds are given the same address.
+
+**The owner's step, once, before the first release.** On GitHub: Settings, "Secrets and variables",
+"Actions", the tab "Variables", "New repository variable". Name `PLAYER_BACKEND_ORIGIN`, value the server's
+address, for example `https://player.example.com`. It is not a secret: everyone who has the app can read it.
+Then make a dry run (section 2), which says whether a release would take it.
+
+- It is HTTPS, a host in small letters and perhaps a port, and nothing more: no path and no user name. The host is
+  letters, digits and hyphens with dots between them. The desktop app alone would take more (`*`, `_`, an
+  address in brackets), the phone apps do not, so a release takes only what both do.
+- It is the same as the server's `PLAYER_SITE_ORIGIN` ([backend-deploy.md](backend-deploy.md)). The app opens
+  a pairing page only on the address that it pairs with, so with another one no computer can pair.
+- If it is missing or not valid, a release stops in the `verify` job, before any build, and says why.
+
+| Build | The address in it |
+|---|---|
+| A release (a `player-v` tag) | The variable's, as `verify` checked it |
+| A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set" |
+| By hand, with `PLAYER_BACKEND_ORIGIN` set for `scripts/package-desktop.sh` | That one; if it is not valid, no package is made |
+| Android by hand, with `PLAYER_BACKEND_ORIGIN` set for Gradle, or `-Pclassbeat.backendOrigin=https://...` (not both) | That one; if it is empty or not valid, the build fails |
+| iPhone and iPad, by hand | The one that whoever builds it writes into the app: use the same ([ios-on-the-mac.md](ios-on-the-mac.md)) |
+
+**A studio with a server of its own** starts the desktop app with `PLAYER_BACKEND_ORIGIN` set in its environment. The
+setting wins over the address in the build. If it is empty or not valid, the app says that no server
+address is set; it does not go on to the one in the build.
+
+**Another address later.** Change the variable and make a new release. An installed app that is paired stays
+with the server that it was paired with, also after the new version is installed, and its pairing is never
+sent to the new address. To move, press "Unpair this computer", then "Pair this computer". So keep the old address answering
+until everyone has moved.
+
+To check a release's archive by hand, set both: `PLAYER_VERSION=X.Y.Z PLAYER_BACKEND_ORIGIN=https://... node
+packaging/check-package.ts <archive>`.
+
+The workflow does so for the Android app with `scripts/check-apk-address.sh`: on the APK as it is built, where a
+dry run must have none, and again on the signed APK, against the address from `verify`. By hand:
+`DEXDUMP=$ANDROID_HOME/build-tools/36.0.0/dexdump PLAYER_BACKEND_ORIGIN=https://... bash
+scripts/check-apk-address.sh <apk>`. An Android phone has no setting that wins over the address in the build.
 
 ## 5. Verify an archive against SHA256SUMS
 
