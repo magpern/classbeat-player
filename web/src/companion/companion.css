@@ -90,8 +90,12 @@ body {
 .gel-num { font-size: calc(var(--c-gel) * var(--hold-rest, 1)); line-height: 0.8; flex: none; padding-top: 0.04em; }
 .gel-txt { display: flex; flex-direction: column; gap: 0.6dvh; min-width: 0; flex: 1; }
 .gel-name { font-size: calc(var(--c-value) * max(min(var(--hold-rest, 1), var(--wide-name, 1)), var(--least, 0))); line-height: 0.95; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A name's box cuts it, so it is wider than its lines by what the face's lowest and highest letters
+   need (issue #1359), and a margin takes the same away: nothing moves. Under the last line no more,
+   or the top of a line past the clamp would show. */
+.gel-name { --up: calc(0.19em + 4px); --down: calc(0.14em + 4px); padding: var(--up) 0 var(--down); margin: calc(-1 * var(--up)) 0 calc(-1 * var(--down)); }
 /* A name that needs more than two lines steps down to --c-minor, two lines, then an ellipsis. */
-.gel-name.long { --tier: minor; font-size: calc(var(--c-minor) * max(min(var(--hold-rest, 1), var(--wide-name, 1)), var(--least, 0))); line-height: 1.02; }
+.gel-name.long { --tier: minor; font-size: calc(var(--c-minor) * max(min(var(--hold-rest, 1), var(--wide-name, 1)), var(--least, 0))); line-height: 1.02; --up: calc(0.16em + 4px); --down: calc(0.1em + 4px); }
 .gel-tg { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-rest, 1), var(--wide-name, 1))); line-height: 1; display: flex; flex-wrap: wrap; column-gap: 0.6em; }
 .gel-tg span { white-space: nowrap; }
 .gel .lbl { color: var(--ink); font-weight: 700; }
@@ -142,7 +146,7 @@ body {
 .next .v { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-rest, 1), var(--wide-next, 1))); line-height: 1; }
 .next ~ .next .chip, .next ~ .next .v { font-size: calc(var(--c-minor) * var(--hold-more, 1)); }
 .next .dim { color: var(--light-2); }
-.next .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.next .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: calc(0.16em + 3px) 0 calc(0.11em + 2px); margin: calc(-0.16em - 3px) 0 calc(-0.11em - 2px); }
 
 /* A notice that needs the instructor: white plate, black text, its key (Undo) inside. It takes
    skip's place (portrait: the second row; landscape: the last key). */

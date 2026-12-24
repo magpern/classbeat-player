@@ -4,6 +4,7 @@
 import { zoneClass } from "../design/zones.ts";
 import { hasThreeTargets } from "./fit.ts";
 import { el } from "./dom.ts";
+import { blankPastLines } from "./past-lines.ts";
 import type { GelModel } from "./model.ts";
 
 export interface GelView {
@@ -47,6 +48,7 @@ export function createGel(): GelView {
     set("two");
     if (fits(2)) return;
     set("long");
+    blankPastLines(element);
   }
 
   function update(gel: GelModel): void {

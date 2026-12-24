@@ -6,6 +6,7 @@
 import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
+import { blankPastLines } from "../../room/past-lines.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import type { TextSizeRefit } from "../../room/text-refit.ts";
 import { HINT } from "../core/effort-calc.ts";
@@ -184,6 +185,11 @@ export class RiderRun {
    */
   fit(): void {
     this.textSize.fitted();
+    this.fitRows();
+    blankPastLines(this.root);
+  }
+
+  private fitRows(): void {
     const coming = this.shown.get("coming")?.node;
     if (!coming) return;
     coming.classList.remove(...FITS.flat());
@@ -203,6 +209,7 @@ export class RiderRun {
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
     const wake = wakeWorks || v.done;
     const before = [this.shown.get("effort")?.key, this.shown.get("coming")?.key];
+    const gel = this.shown.get("gel")?.key;
     this.putTop(v.top, wake);
     this.put("gel", v.gel, () => renderGel(v.gel, this.leave !== null));
     this.put("clock", v.clock, () => (v.clock ? renderClock(v.clock) : null));
@@ -215,5 +222,6 @@ export class RiderRun {
     const k = this.sensors && sv && !v.done ? sv.key : null;
     this.putKeys(v.done, k);
     if (before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key) this.fit();
+    else if (gel !== this.shown.get("gel")?.key) blankPastLines(this.root);
   }
 }

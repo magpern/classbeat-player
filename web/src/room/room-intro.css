@@ -7,8 +7,11 @@
 /* A title that does not fit one line at 11 vh: --t-value on one line (two at 3:2 and narrower),
    then an ellipsis (titles are up to 80 characters; the presenter shows it whole). */
 .intro h1.long {
-  font-size: var(--t-value); line-height: 0.95;
+  font-size: var(--t-value);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+  /* The box holds the lowest and highest letters and nothing of the next line; the margins keep
+     one line in the 0.95 it had. */
+  line-height: 1.05; padding: calc(0.13em + 3px) 0 calc(0.09em + 3px); margin: calc(-0.18em - 3px) 0 calc(-0.14em - 3px);
 }
 .facts { display: flex; gap: 3.4vw; margin-top: 2.6vh; }
 .facts .v { display: block; font-size: var(--t-value); line-height: 0.92; margin-top: 0.6vh; }

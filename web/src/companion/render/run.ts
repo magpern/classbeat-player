@@ -6,6 +6,8 @@ import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import type { TextSizeRefit } from "../../room/text-refit.ts";
+import { blankPastLines } from "../../room/past-lines.ts";
+import { layoutWords } from "../core/layout-words.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
@@ -69,8 +71,9 @@ export class RunScreen {
   readonly release: () => void;
   private readonly handlers: KeyHandlers;
   private readonly textSize: TextSizeRefit;
-  /** The words above the keys at the last fit of large text, the running times aside. */
-  private fittedWords = "";
+  /** What the view shows, and what of it could change the room at the last fit (core/layout-words.ts). */
+  private view: RunView | null = null;
+  private fitted = "";
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
     const offFonts = fitAgainOnFonts(this.root, () => this.fit());
@@ -113,6 +116,7 @@ export class RunScreen {
   }
 
   update(v: RunView): void {
+    this.view = v;
     let layout = false;
     layout = this.put("top", v.top, () => renderTop(v.top)) || layout;
     layout = this.put("gel", v.gel, () => renderGel(v.gel)) || layout;
@@ -125,37 +129,45 @@ export class RunScreen {
   }
 
   /**
-   * After a part above the keys is drawn anew. Large text is fitted again whenever what is shown can
-   * take another size, and not for the running times alone.
+   * After a part above the keys is drawn anew. The view is fitted again whenever what is shown can
+   * take another size, and not for the running times alone, which measure nothing.
    */
   private fitWords(): void {
-    if (this.textSize.scale() <= 1) fitCue(this.root);
-    else if (this.words() !== this.fittedWords) this.fit();
+    if (this.words() === this.fitted) return;
+    if (this.textSize.scale() > 1) return this.fit();
+    this.fitted = this.words();
+    this.asWidest(() => fitCue(this.root));
+    blankPastLines(this.root);
+  }
+
+  private words(): string {
+    return this.view ? layoutWords(this.view) : "";
   }
 
   /**
-   * The words above the keys, as written. In a running time only the number of characters counts:
-   * the countdown's and the class time's digits stand in cells of one width, and the time to the
-   * song is fitted with the widest digit.
+   * The time to the song counts down and its digits have no cells: the view is fitted with the
+   * widest digit in each place, so that no later second takes more room.
    */
-  private words(): string {
-    const read = (node: Element): string => {
-      let text = node.textContent ?? "";
-      for (const time of node.querySelectorAll(".count, .ct .val, .song .when")) text = text.replace(time.textContent ?? "", (t) => t.replace(/\d/g, "0"));
-      return text;
-    };
-    return [...this.shown].flatMap(([part, s]) => (part === "keys" ? [] : [`${part} ${read(s.node)}`])).sort().join("|");
+  private asWidest(fit: () => void): void {
+    const when = this.root.querySelector<HTMLElement>(".song .when");
+    const words = when?.textContent ?? "";
+    if (when) when.textContent = words.replace(/\d/g, "5");
+    fit();
+    if (when) when.textContent = words;
   }
 
   /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
   fit(): void {
     this.textSize.fitted();
     const scale = this.textSize.scale();
-    this.fittedWords = this.words();
-    if (scale > 1) return fitLargeText(this.root, scale);
-    releaseText(this.root);
-    // The keys first: their height is what is left for the cue.
-    fitKeys(this.root);
-    fitCue(this.root);
+    this.fitted = this.words();
+    this.asWidest(() => {
+      if (scale > 1) return fitLargeText(this.root, scale);
+      releaseText(this.root);
+      // The keys first: their height is what is left for the cue.
+      fitKeys(this.root);
+      fitCue(this.root);
+    });
+    blankPastLines(this.root);
   }
 }

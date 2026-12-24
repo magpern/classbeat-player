@@ -9,6 +9,7 @@ import { createMarkGate } from "./mark-gate.ts";
 import type { MarkContext, MarkTicket } from "./mark-gate.ts";
 import type { RoomModel } from "./model.ts";
 import { fitCue } from "./fit-cue.ts";
+import { blankPastLines } from "./past-lines.ts";
 import { createGel } from "./render-gel.ts";
 import { clampTitle, fitTitle, renderIntro } from "./render-intro.ts";
 import { allowTwoLines, renderClock, renderCue, renderMetrics, renderNext, renderRail } from "./render-parts.ts";
@@ -87,6 +88,7 @@ export function mountRoom(host: HTMLElement, opts: RoomOptions = {}): RoomScreen
     if (h1) {
       fitTitle(h1);
       if (!roomLayout()) clampTitle(h1);
+      blankPastLines(dyn);
     }
     allowTwoLines(dyn, !roomLayout());
     fitCue(dyn.querySelector<HTMLElement>(".cue"), !roomLayout());
