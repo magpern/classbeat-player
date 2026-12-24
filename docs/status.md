@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-24 (after #1323; `main` before it at dd61f0e).
+Updated 2026-12-24 (after #1323; `main` at e9b9ef5).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
