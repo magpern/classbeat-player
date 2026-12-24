@@ -38,6 +38,10 @@ final class ShellViewController: CAPBridgeViewController {
         guard let webView = webView, let bridge = bridge as? CapacitorBridge else {
             fatalError("classbeat: the web view or the bridge is missing")
         }
+        // Capacitor makes the web view the whole view; here it stands on the ground, inside the safe area.
+        let ground = WebGround()
+        view = ground
+        ground.hold(webView)
         let screens = AlertScreens(host: self)
         let loader = WebPageLoader(webView)
         let display = ExternalDisplay(source: DisplayScenes.shared, surface: SceneRoomSurface(scenes: DisplayScenes.shared))

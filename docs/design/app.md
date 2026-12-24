@@ -67,11 +67,13 @@ left and the keys at the right. On a tablet held sideways (aspect 8 : 5 or squar
 are set by the height alone, since the companion's width caps are for a 2 : 1 phone.
 
 Window insets: the pages sit inside Android's system bars and the display cutout
-(`WindowInsets`); the sizes above are the window inside them.
+(`WindowInsets`), and inside the iPhone's safe area; the sizes above are the window inside them.
 
 **System bars.** On both phones the app's black runs under the status bar, the navigation bar and the
 cutout, and the bars' icons and text are always light, whatever the phone's theme; nothing of a screen
-or a page is drawn under them.
+or a page is drawn under them, also while it is scrolled. The web view stands inside these insets (on
+the iPhone and the iPad the safe area: the status bar, the notch and the home indicator), so a page's
+shares of the height are shares of the space inside the insets.
 
 ## Measurable checks
 

@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { classDoc, ID } from "../room-fakes.ts";
 import { PLATE_WORDS, type NoClass } from "../../src/room/plate-words.ts";
-import { buildSite, launchChrome, openPhonePage, shoot, type Answers } from "./phone-page.ts";
+import { buildSite, INSIDE_INSETS, launchChrome, openPhonePage, shoot, type Answers } from "./phone-page.ts";
 
 const KEPT: readonly (readonly [number, number])[] = [
   [390, 844],
@@ -19,6 +19,7 @@ const CHECKED: readonly (readonly [number, number])[] = [
   [640, 360],
   [768, 1024],
   [1024, 768],
+  ...INSIDE_INSETS,
 ];
 
 const doc = classDoc();

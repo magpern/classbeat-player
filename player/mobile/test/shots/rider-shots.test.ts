@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
-import { buildSite, launchChrome, shoot } from "./phone-page.ts";
+import { buildSite, INSIDE_INSETS, launchChrome, shoot } from "./phone-page.ts";
 import { DONE, LOST, RUNNING, Rider, WELCOME_AWAY } from "./rider-page.ts";
 
-const SIZES = [[390, 844], [844, 390], [360, 640], [640, 360], [768, 1024], [1024, 768]] as const;
+const SIZES = [[390, 844], [844, 390], [360, 640], [640, 360], [768, 1024], [1024, 768], ...INSIDE_INSETS] as const;
 
 let browser: Browser;
 let site: Awaited<ReturnType<typeof buildSite>>;

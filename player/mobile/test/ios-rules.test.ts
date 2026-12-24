@@ -102,6 +102,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/App/SwitchingScreen.swift": ["UIKit"],
   "ios/App/App/UnlockWait.swift": ["UIKit"],
   "ios/App/App/UnpairQuestion.swift": [],
+  "ios/App/App/WebGround.swift": ["UIKit"],
   "ios/App/App/WebViewFactory.swift": ["UIKit", "WebKit", "Capacitor"],
   "ios/App/AppTests/AnswerPolicyTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/BackendPairingTests.swift": ["XCTest", "@testable App"],
@@ -164,6 +165,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "ios/App/AppTests/ShellTests.swift": ["XCTest", "UIKit", "WebKit", "Capacitor", "@testable App"],
   "ios/App/AppTests/ShownListTimeTests.swift": ["XCTest", "@testable App"],
   "ios/App/AppTests/SwitchingScreenTests.swift": ["XCTest", "UIKit", "@testable App"],
+  "ios/App/AppTests/WebGroundTests.swift": ["XCTest", "UIKit", "WebKit", "@testable App"],
   "ios/App/AppTests/WorkFakes.swift": ["XCTest", "@testable App"],
 };
 const FACTORY = "ios/App/App/WebViewFactory.swift";
@@ -190,6 +192,7 @@ const PAGE_ELSEWHERE =
   /\b(loadHTMLString|loadFileURL|loadFileRequest|loadSimulatedRequest|evaluateJavaScript|callAsyncJavaScript|startDownload|resumeDownload|proxyConfigurations|evalWithJs|evalWithPlugin|setServerBasePath|mimeType)\b|\beval\s*\(/;
 const PAGE_WORDS: Readonly<Record<string, RegExp>> = {
   "ios/App/AppTests/DisplayTests.swift": /\bevaluateJavaScript\(script\)/,
+  "ios/App/AppTests/WebGroundTests.swift": /\bevaluateJavaScript\(script\)/,
   "ios/App/AppTests/PluginPolicyTests.swift": /"setServerBasePath"/g,
 };
 
@@ -390,7 +393,7 @@ const CHECKS = new Map<string, Check>([
   ],
   ...NAME_CHECKS.filter(([name]) => name === "a name off the list"),
   ["an address used elsewhere", reachesElsewhere],
-  // Two tests name what they check is off, or read a page they loaded from the bundle: that word alone, there alone.
+  // Three tests name what they check is off, or read a page of the bundle: that word alone, there alone.
   ["A page from elsewhere", hitsWhen((path, v) => PAGE_ELSEWHERE.test(v.replace(PAGE_WORDS[posix(path)] ?? /$^/, " ")))],
   ["BuildFlavor", hitsWhen((path, v) => posix(path) === BUILD_FLAVOR && flavor(v.replace(/^\s*\/\/.*$/gm, "")) !== FLAVOR)],
 ]);
