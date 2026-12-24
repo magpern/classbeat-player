@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-24 (after #1341).
+Updated 2026-12-24 (after #1358).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -363,8 +363,9 @@ comes next.
 pre-release follows the user's setting (ADR 0014; #1309, #1312); the app opens its pages from any install folder
 (#1310, #1320); and it is hardened with the framework's build settings, restarting itself once on Linux when a
 variable it does not list is set (#1308, #1313). A released app, Android's too,
-knows its server's address (#1335, #1336; #1339, #1342). Open, not urgent: the app's pages from a scheme of its
-own (#1329).
+knows its server's address (#1335, #1336; #1339, #1342). Its pages come from a scheme of its
+own, by a fixed list, and no page is a file any more (#1329, #1353; tests #1354, #1355). Three rare messages
+are said too (#1346, #1351).
 
 **The website and the spoken messages (2026-12-24).** Merged: the site greets a first visitor as one (#1314,
 #1316); the browser keeps none of the site's pages, so Back shows no list from before a sign-out (#1318, #1327,
@@ -372,7 +373,15 @@ own (#1329).
 change of the class, its last pages and that Try again tries (#1291, #1292; #1302, #1307); the rider page, the
 website, `/play`, the desktop app and the phone apps say each event once (#1295, #1319, #1341); every answer
 of the backend states nosniff (#1331, #1333); and on the companion page "Sending…" fits on the keys, and the page
-waits until it knows who is signed in (#1311, #1337). Open: the companion's class view at 200 % text (#1340).
+waits until it knows who is signed in (#1311, #1337). The
+class view holds together at 200 % text (#1340, #1350), and its keys never move with the words above them at any
+text size (#1352, #1358). Open: small text details (#1359).
+
+**Verified on fakes:** the Verifier ran the whole product on `main` at `d66266a4` (2026-12-24): the server by its
+runbook behind a proxy, the packaged Linux app, a live session with a class view, a rider and two companions, and what
+is said. It filed three gaps: the runbook did not say that the proxy must pass the live connection on (#1361), the
+phone named the second song before the start (#1362), and the rider page at large text (#1363). The Android build was
+not possible on that machine; CI builds it.
 
 **What a source publishes (2026-12-24).** Merged: a class key has no control characters (#1315, #1321, #1322),
 and every JSON text from outside is read by one careful reader (#1324, #1325).
@@ -512,7 +521,10 @@ On 2026-12-24 the run on `main` failed for e2b8961: two iPhone tests failed, one
 drawn black and one with a wrong page height. The same two failed
 once before on a branch, and more than 300 starts in CI did not bring it back. The cause is not known, and it may be a
 fault of the app: #1343 stays open, and the next failure keeps a picture and WebKit's log (#1344). No test asks for an
-address outside the machine any more, and one that does fails (#1332, #1338).
+address outside the machine any more, and one that does fails (#1332, #1338), and every browser in a test starts
+through a guarded helper (#1345, #1349). The same day `main` was red at b2cf3bde: on Windows the package check wrote
+to a program file that was still held after a start; it now waits until every process of that start is gone (#1356,
+#1357).
 
 ## Scene spike
 

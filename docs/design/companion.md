@@ -74,7 +74,8 @@ Everything comes from `companion_state`. The field is named in brackets.
 3. **Time left in the interval** (`now.remainingMs`): the countdown.
 4. **The next song change** (`nextSong`): "Next song", the time to it (`atMs` − `classMs`), the
    title and the artist. "in about 1:22", dimmed, while the clock runs on by itself (`link.state`
-   `coasting` or `off_the_list`). With `nextSong` null: "None left".
+   `coasting` or `off_the_list`). With `nextSong` null: "None left". Before the start it is the song
+   the class starts in, "at the start", also when the starting point has been moved into that song.
 5. **The next intervals** (`next`, up to 3): zone chip (colour and number), zone name, length
    (`lengthMs`). With `next` empty: "End of class".
 6. **The music link** (`link.mode`, `link.state`): quiet grey while following and locked, a white

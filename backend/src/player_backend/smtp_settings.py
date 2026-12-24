@@ -40,7 +40,7 @@ class SmtpSettings:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SmtpSettings | None:
-        """The settings, or None when no SMTP host is set (and no other SMTP setting is)."""
+        """The settings, or None without an SMTP host (no other SMTP setting has a value then)."""
         source = os.environ if env is None else env
         if source.get(_PREFIX + "PASSWORD") is not None:
             raise SettingsError("PLAYER_SMTP_PASSWORD is not read: use PLAYER_SMTP_PASSWORD_FILE")
@@ -88,7 +88,7 @@ def _port(raw: str, tls: TlsMode) -> int:
     text = raw.strip()
     if not text:
         return _DEFAULT_PORTS[tls]
-    if not text.isdigit() or not 1 <= int(text) <= 65535:
+    if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= 65535:
         raise SettingsError("PLAYER_SMTP_PORT must be a port number")
     return int(text)
 
