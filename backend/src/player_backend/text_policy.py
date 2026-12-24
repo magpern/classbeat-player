@@ -3,9 +3,9 @@ passes on is valid Unicode.
 
 JSON's escapes can name half of a surrogate pair alone, and Python's decoder keeps it as a
 character of the string. It is no character of Unicode and has no UTF-8 form, so a caller refuses
-the value before it uses it. pydantic's models refuse it themselves; the callers of `is_unicode`
-decode with `json`. PostgreSQL's text and jsonb cannot hold U+0000 either, so what goes to the
-database is held to `is_storable`.
+the value before it uses it. pydantic's models refuse it themselves; what the backend decodes
+itself goes through json_text_policy.py. PostgreSQL's text and jsonb cannot hold U+0000 either,
+so what goes to the database is held to `is_storable`.
 """
 
 from __future__ import annotations

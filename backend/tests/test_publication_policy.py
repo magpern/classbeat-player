@@ -3,6 +3,7 @@ document against the contract lane's schemas, the content hash, the sizes and th
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -67,6 +68,25 @@ def test_a_nul_in_a_key_the_backend_does_not_know_is_refused(unknown: dict[str, 
 )
 def test_what_is_not_one_json_object_is_refused(raw: bytes) -> None:
     assert check(raw, *schemas()) == Refusal(422, "invalid_publication")
+
+
+def test_a_nested_document_is_accepted_up_to_the_canonical_forms_own_end() -> None:
+    """Every depth has an ordinary answer, and past the first refused one all are refused."""
+    doc = document()
+    raw = json.dumps(envelope("c1", 1, {**doc, "format_version": "1.7", "later_field": "@"}))
+    old = content_hash({**doc, "format_version": "1.7", "later_field": "@"})
+    form = rfc8785.dumps({**doc, "format_version": "1.7", "later_field": "@"})
+    accepted: list[bool] = []
+    for levels in range(850, 1010):
+        deep = b"[" * levels + b"1" + b"]" * levels
+        digest = hashlib.sha256(form.replace(b'"@"', deep)).hexdigest()
+        new = old.replace(hashlib.sha256(form).hexdigest(), digest)
+        sent = raw.replace(old, new).encode().replace(b'"@"', deep)
+        found = check(sent, *schemas())
+        assert isinstance(found, Publication) or found == Refusal(422, "invalid_publication")
+        accepted.append(isinstance(found, Publication))
+    assert accepted[0] and not accepted[-1]
+    assert accepted == sorted(accepted, reverse=True)
 
 
 def test_a_document_is_measured_in_its_stored_form() -> None:

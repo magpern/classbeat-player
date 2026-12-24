@@ -19,8 +19,8 @@ export interface LaunchOptions {
   readonly userData?: string;
   /**
    * The page the window shows when the test starts. The app starts on the class list; the older
-   * tests are about the presenter, so by default the window is taken to the presenter page the way
-   * the shell does it (loadFile in the main process). "list" leaves it where the app put it.
+   * tests are about the presenter, so by default the window is taken to the presenter page from the
+   * main process, as the shell does it. "list" leaves it where the app put it.
    */
   readonly page?: "presenter" | "list";
   /** The folder of the built app; this repository's own when not given. */
@@ -46,7 +46,7 @@ function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
 
 /**
  * Waits until the page's document has been parsed, by asking the page, not by Playwright's load-state bookkeeping. `waitForLoadState`
- * answers from the lifecycle events Playwright saw for the frame; the shell navigates the window itself (loadFile in the main process),
+ * answers from the lifecycle events Playwright saw for the frame; the shell navigates the window itself (loadURL in the main process),
  * and on Windows CI that left it waiting the whole 30 s for an event it had already missed although the page was loaded (seen in
  * `web preferences of the live window`, which then failed every test after it). The document's own state cannot be missed. The poll is
  * on a timer, not on animation frames, which a window that is not shown does not run.
@@ -105,9 +105,9 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
     const page = await within(app.firstWindow(), 60_000, "the first window opening");
     await within(documentParsed(page), 35_000, "the first window loading");
     if (page.isClosed()) throw new Error("e2e: the first window closed before the test started");
-    // The app's own first load (the class list, started by the shell with loadFile) must be over:
+    // The app's own first load (the class list, started by the shell with loadURL) must be over:
     // Playwright's firstWindow and "domcontentloaded" can be answered by the window's blank first
-    // page, and a loadFile started now would abort the shell's, which Electron reports as the
+    // page, and a load started now would abort the shell's, which Electron reports as the
     // rejection (-3, ERR_ABORTED) of the NEW load. Seen on Windows CI (#571).
     await within(
       app.evaluate(async ({ BrowserWindow }) => {

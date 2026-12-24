@@ -73,8 +73,11 @@ class SigningKey:
         }
 
     def sign(self, header: Mapping[str, object], claims: Mapping[str, object]) -> str:
-        head = b64url(json.dumps(header).encode())
-        body = b64url(json.dumps(claims).encode())
+        return self.sign_texts(json.dumps(header), json.dumps(claims))
+
+    def sign_texts(self, header: str, claims: str) -> str:
+        """A token over the two JSON texts as they are given."""
+        head, body = b64url(header.encode()), b64url(claims.encode())
         der = self.private.sign(f"{head}.{body}".encode("ascii"), ec.ECDSA(SHA256()))
         r, s = decode_dss_signature(der)
         return f"{head}.{body}." + b64url(r.to_bytes(32, "big") + s.to_bytes(32, "big"))

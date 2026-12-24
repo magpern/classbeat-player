@@ -62,17 +62,19 @@ def load_files(
     page_name: str = "control",
     also: Mapping[str, str] | None = None,
     cache: str | None = None,
+    page_cache: str | None = None,
 ) -> PageFiles:
     """The built page and its assets. A folder that is missing gives an empty table.
 
     `page_name` names the page in the warning when it is not built. `also` holds the exact names
-    of further files to serve, each with its media type; `cache` is every file's Cache-Control.
+    of further files to serve, each with its media type. `page_cache` is the page's
+    Cache-Control and `cache` that of every file it loads.
     """
     if not folder.is_dir() or folder.is_symlink():
         _log.warning("%s page not built", page_name)
         return PageFiles(page=None, assets={})
     page_file = folder / PAGE_FILE
-    page = Served(page_file.read_bytes(), PAGE_TYPE, cache) if _regular(page_file) else None
+    page = Served(page_file.read_bytes(), PAGE_TYPE, page_cache) if _regular(page_file) else None
     if page is None:
         _log.warning("%s page not built", page_name)
     assets: dict[str, Served] = {}

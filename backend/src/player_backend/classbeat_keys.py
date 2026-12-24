@@ -8,16 +8,19 @@ The fetch itself is handed in (classbeat_http.py in production, a fake in the te
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 from collections.abc import Callable, Sequence
 from typing import Final, cast
 
+from player_backend.classbeat_http import READ_MAX
 from player_backend.classbeat_policy import Json
+from player_backend.json_text_policy import BadJson, Limits, read_json
 
 KEEP_FOR: Final = 24 * 60 * 60
 REFETCH_EVERY: Final = 5 * 60
+# A key set is 4 deep: the set, its list, a key, a key's certificates. The rest is room.
+_LIMITS: Final = Limits(size=READ_MAX, depth=16)
 
 
 class KeySetError(ValueError):
@@ -27,8 +30,8 @@ class KeySetError(ValueError):
 def parse_key_set(body: bytes) -> tuple[Json, ...]:
     """The keys of a JWK set document: `{"keys": [ {...}, ... ]}`, objects only."""
     try:
-        document: object = json.loads(body)
-    except (UnicodeDecodeError, ValueError):
+        document = read_json(body, _LIMITS)
+    except BadJson:
         raise KeySetError("the key set is not JSON") from None
     if not isinstance(document, dict):
         raise KeySetError("the key set is not an object")
