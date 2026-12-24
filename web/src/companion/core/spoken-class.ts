@@ -9,6 +9,7 @@ import { LIVE_FOR_MS, isLive, isResuming } from "./session.ts";
 import type { Live } from "./session.ts";
 import type { CompanionState } from "./state-check.ts";
 import type { LiveScreen, Next, Queued, Screen, Told } from "./spoken.ts";
+import { firstResult } from "./spoken-press.ts";
 import type { RunView } from "./view.ts";
 import { joined } from "./words.ts";
 
@@ -59,15 +60,16 @@ export function classNext(t: Told, screen: LiveScreen, s: CompanionState, view: 
     const still = onLive((now) => now.state?.run === s.run && now.state.link.announcement?.kind === a?.kind && now.state.link.announcement?.seconds === a?.seconds);
     return { words: joined(shown), still, told: { ...t, warning } };
   }
-  const note = firstOf(t.queue, "note");
-  if (note) return { words: note.words, still: note.still, told: { ...t, queue: t.queue.filter((w) => w !== note) } };
   const change = firstOf(t.queue, "status");
   if (change?.still(screen)) {
     const told: Told = { ...t, queue: withoutStatus(t.queue), heard: s.status, lost: live ? null : t.lost, notLive: live ? false : t.notLive };
     return { words: change.words, still: change.still, told };
   }
+  // The end: nothing more about the class, and no note is left.
   if (s.status === "ended") return null;
   if (live && (t.notLive || t.lost !== null)) return { words: LIVE_AGAIN, still: onLive(isLive), told: { ...t, notLive: false, lost: null } };
   if (!t.notLive && at - l.stateAt > LIVE_FOR_MS) return { words: NOT_LIVE, still: onLive((now, then) => !isLive(now, then)), told: { ...t, notLive: true } };
-  return null;
+  // The class's state goes before what a press did.
+  const note = firstResult(t, l);
+  return note?.kind === "note" ? { words: note.words, still: note.still, told: { ...t, queue: t.queue.filter((w) => w !== note) } } : null;
 }

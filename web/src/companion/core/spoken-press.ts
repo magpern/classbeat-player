@@ -1,6 +1,7 @@
 // What a screen reader is told of this phone's own presses (spoken.ts). Pure. Each result waits
-// until the region is free: a note of what a press did while it is still so, a refusal or a missing
-// answer until it is said, unless a press made later has worked. Equal refusals wait as one. Pause's
+// until the region is free, and they are said in the order of the presses: a note of what a press
+// did while it is still so and the link holds, a refusal or a missing answer until it is said,
+// unless a press made later has worked. Equal ones wait as one, in the latest press's place. Pause's
 // and Resume's notes are not said: the change of status says them (spoken-class.ts).
 import { withWaiting } from "../../announce/queue.ts";
 import type { Still } from "../../announce/queue.ts";
@@ -33,7 +34,8 @@ const noteStill = (p: Pending, seq: number, then: CompanionState): Still<Screen>
 };
 
 function withNote(queue: readonly Queued[], press: Pending, seq: number, s: CompanionState): readonly Queued[] {
-  return withWaiting(queue, { kind: "note", words: doneWords(press, s), still: noteStill(press, seq, s) });
+  const words = doneWords(press, s);
+  return withWaiting(queue, { kind: "note", key: words, words, still: noteStill(press, seq, s), order: press.at });
 }
 
 /**
@@ -70,8 +72,27 @@ function refusalSeen(t: Told, l: Live): Told {
   return { ...t, flash, queue: withWaiting(t.queue, { kind: "refusal", key: words, words, still, order: flash.press.at }) };
 }
 
-/** What the session says of the presses, noted whether or not the region is free. */
+/**
+ * What the session says of the presses, noted whether or not the region is free. Once the link is
+ * lost, or a plate stands for the class, the notes that wait are dropped, and an awaited skip.
+ */
 export function pressSeen(t: Told, screen: LiveScreen): Told {
-  const told = refusalSeen(skipSeen(workedSeen(t, screen.live), screen.live), screen.live);
-  return { ...told, queue: told.queue.filter((w) => w.kind !== "note" || w.still(screen)) };
+  const { live, view } = screen;
+  const told = refusalSeen(skipSeen(workedSeen(t, live), live), live);
+  const cut = live.conn !== "open" || !live.hostIn || view.kind === "lost";
+  const queue = told.queue.filter((w) => w.kind !== "note" || (!cut && w.still(screen)));
+  return { ...told, queue, skipped: cut ? null : told.skipped };
+}
+
+/**
+ * The result that is next in the order of the presses, or none while a press made before it has
+ * still to be answered, or its skip to be named by a state.
+ */
+export function firstResult(t: Told, live: Live): Queued | undefined {
+  let first: Queued | undefined;
+  for (const w of t.queue) if ((w.kind === "note" || w.kind === "refusal") && (!first || (w.order ?? 0) < (first.order ?? 0))) first = w;
+  if (!first) return undefined;
+  const before = first.order ?? 0;
+  const awaited = (t.skipped && t.skipped.press.at < before) || live.pending.some((p) => p.at < before);
+  return awaited ? undefined : first;
 }

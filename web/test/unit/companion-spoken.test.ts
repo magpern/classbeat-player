@@ -461,20 +461,25 @@ describe("companion spoken: the last pages (issue #1302)", () => {
     assert.equal(p.tick(1500 + leastMs("Class complete")), ENDED_TITLE);
   });
 
-  it("two phones already: said once, again for another try's answer, not beside another error", () => {
+  it("two phones already: said once for each try that ends in it, never by typing", () => {
     const entry = (o: { full?: boolean; asking?: boolean; error?: { field: "class"; text: string } | null }, at: number, before: Told) =>
       tell(before, { page: "entry", error: null, full: false, asking: false, at, ...o });
-    const first = entry({ full: true }, 0, NOTHING_TOLD);
+    const asked = entry({ asking: true }, 0, NOTHING_TOLD);
+    const first = entry({ full: true }, 100, asked.told);
     assert.equal(first.words, FULL_TITLE);
     const drawn = entry({ full: true }, 5000, first.told);
     assert.equal(drawn.words, null);
-    const asked = entry({ full: true, asking: true }, 11_000, drawn.told);
-    assert.equal(asked.words, "", "ten seconds up");
-    assert.equal(entry({ full: true }, 11_500, asked.told).words, FULL_TITLE);
+    const again = entry({ full: true, asking: true }, 11_000, drawn.told);
+    assert.equal(again.words, "", "ten seconds up");
+    assert.equal(entry({ full: true }, 11_500, again.told).words, FULL_TITLE);
     const error = { field: "class", text: "Something went wrong. Try again." } as const;
-    const wrong = entry({ full: true, error }, 11_500, asked.told);
+    const wrong = entry({ full: true, error }, 11_500, again.told);
     assert.equal(wrong.words, error.text);
     assert.equal(entry({ full: true, error }, 16_000, wrong.told).words, null);
+    // Typing takes the error away; the page is still full, and nothing has answered.
+    const typed = entry({ full: true }, 17_000, wrong.told);
+    assert.equal(typed.words, "", "the error is no longer so");
+    assert.equal(entry({ full: true }, 30_000, typed.told).words === FULL_TITLE, false);
   });
 
   it("a refused Start is said once, though the page shows no notice for it", () => {
@@ -497,6 +502,7 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     p.press("skip", 2100);
     p.ack(2200);
     p.state({ ...stopped, now: next }, 2300);
+    p.state({ ...stopped, now: next }, 4500);
     assert.equal(p.tick(free(warnedWords) - 1), null);
     assert.equal(p.tick(free(warnedWords)), "Next interval: 2 Endurance");
     const late = new Page(manual, true);
@@ -505,7 +511,7 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     late.ack(2200);
     late.state({ ...stopped, now: next }, 2300);
     late.state({ ...stopped, now: next }, 4500);
-    assert.equal(late.tick(9000), "Next interval: 2 Endurance");
+    assert.equal(late.state({ ...stopped, now: next }, 8000), "Next interval: 2 Endurance");
   });
 
   it("\"Undone: manual clock\" is said after the warning it undoes", () => {
@@ -527,14 +533,72 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     assert.equal(p.tick(free(words)), null);
   });
 
-  it("another press answered before the state does not lose a skip's zone", () => {
+  it("results are said in the order of the presses: a later answer waits for an earlier one", () => {
+    // A skip whose state has not come yet, then a nudge already answered.
     const p = new Page(manual, true);
     p.press("skip", 1100);
     p.ack(1200);
     p.press("nudge", 1300, ID2);
-    assert.equal(p.ack(1400, "applied", ID2), "Back 5\u00a0s");
-    p.state({ now: next }, 1500);
-    assert.equal(p.tick(1400 + leastMs("Back 5\u00a0s")), "Next interval: 2 Endurance");
+    assert.equal(p.ack(1400, "applied", ID2), null);
+    assert.equal(p.state({ now: next }, 1500), "Next interval: 2 Endurance");
+    assert.equal(p.tick(1500 + leastMs("Next interval: 2 Endurance")), "Back 5\u00a0s");
+    // A later press refused while an earlier one is still on its way.
+    const q = new Page(manual, true);
+    q.press("nudge", 1100, ID);
+    q.press("pause", 1200, ID2);
+    assert.equal(q.ack(1300, "refused", ID2), null);
+    assert.equal(q.ack(1400, "applied", ID), "Back 5\u00a0s");
+    assert.equal(q.tick(1400 + leastMs("Back 5\u00a0s")), REFUSAL_WORDS.stale);
+  });
+
+  it("an older note comes before a later refusal that waits behind the same warning", () => {
+    const p = new Page(manual, true);
+    const words = p.state(stopped, 2000);
+    p.press("nudge", 2100, ID);
+    p.ack(2200, "applied", ID);
+    p.press("pause", 2300, ID2);
+    p.ack(2400, "refused", ID2);
+    p.state(stopped, 4500);
+    assert.equal(p.tick(free(words)), "Back 5\u00a0s");
+    assert.equal(p.tick(free(words) + leastMs("Back 5\u00a0s")), REFUSAL_WORDS.stale);
+  });
+
+  it("a change of the class goes before the notes that wait, and equal notes are said once", () => {
+    const p = new Page(manual, true);
+    const words = p.state(stopped, 2000);
+    for (const [at, id] of [[2100, ID], [2300, ID2], [2500, ID3]] as const) {
+      p.press("nudge", at, id);
+      p.ack(at + 100, "applied", id);
+    }
+    p.state({ ...stopped, status: "paused" }, 4500);
+    assert.equal(p.tick(free(words)), "Paused");
+    assert.equal(p.tick(free(words) + leastMs("Paused")), "Back 5\u00a0s");
+    p.state({ ...stopped, status: "paused" }, 9000);
+    assert.equal(p.tick(9500) === "Back 5\u00a0s", false);
+    const q = new Page(manual, true);
+    const first = q.state(stopped, 2000);
+    q.press("nudge", 2100);
+    q.ack(2200);
+    assert.equal(q.tick(free(first)), "Not live. Times are estimates.");
+    assert.equal(q.tick(free(first) + leastMs("Not live. Times are estimates.")), "Back 5\u00a0s");
+  });
+
+  it("a lost link drops the notes that wait and an awaited skip", () => {
+    for (const lose of [(p: Page) => p.drop(2400), (p: Page) => p.on(msg({ type: "host_status", connected: false }, 2400))]) {
+      const p = new Page(manual, true);
+      p.state(stopped, 2000);
+      p.press("nudge", 2100, ID);
+      p.ack(2200, "applied", ID);
+      p.press("skip", 2250, ID2);
+      p.ack(2300, "applied", ID2);
+      lose(p);
+      p.tick(14_000);
+      if (p.l.conn !== "open") p.back(15_000);
+      else p.on(msg({ type: "host_status", connected: true }, 15_000));
+      assert.equal(p.state({ now: next }, 19_000), "Live again");
+      p.state({ now: next }, 24_000);
+      assert.equal(p.tick(24_100) === "Back 5\u00a0s" || p.region.startsWith("Next"), false);
+    }
   });
 
   it("equal refusals that wait are said once", () => {
@@ -558,6 +622,7 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     p.press("nudge", 2400, ID3);
     p.ack(2500, "applied", ID3);
     p.ack(2600, "refused", ID2);
+    p.state(stopped, 4500);
     assert.equal(p.tick(free(words)), "Back 5\u00a0s");
     for (const at of [9000, 12_000]) assert.equal(p.tick(at) === REFUSAL_WORDS.stale, false);
     const later = new Page(manual, true);
@@ -566,7 +631,9 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     later.press("pause", 2200, ID4);
     later.ack(2300, "refused", ID4);
     later.ack(2400, "applied", ID);
-    assert.equal(later.tick(free(words)), REFUSAL_WORDS.stale, "refused after the one that worked was pressed");
+    later.state(stopped, 4500);
+    assert.equal(later.tick(free(words)), "Back 5\u00a0s", "the presses' order");
+    assert.equal(later.tick(free(words) + leastMs("Back 5\u00a0s")), REFUSAL_WORDS.stale, "refused after the one that worked was pressed");
   });
 
   it("\"No answer\" is not said once its own press or a later one has worked", () => {

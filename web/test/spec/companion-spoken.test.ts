@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser } from "playwright-core";
-import { CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, REFUSAL_WORDS } from "../../src/companion/core/words.ts";
+import { CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, NO_ANSWER, REFUSAL_WORDS } from "../../src/companion/core/words.ts";
 import { launchOffline, openCompanion } from "../lib/companion-fake.ts";
 import type { Fake, OpenOptions } from "../lib/companion-fake.ts";
 import { SECRET43, examples } from "../lib/live-examples.ts";
@@ -190,8 +190,9 @@ describe("companion spoken: the one region", () => {
     await then(f, { allowed: ["pause", "skip"] }, `${BACK}[aria-disabled]`);
     assert.deepEqual(await heard(f), [], "the keys drawn again");
     await answer(f, "[data-action=pause]", "refused");
-    await f.page.clock.runFor(2500);
-    assert.deepEqual(await heard(f), [`${words}\u00a0`], "refused again");
+    // The nudge pressed before it has no answer yet: results are said in the order of the presses.
+    await f.page.clock.runFor(5000);
+    assert.deepEqual(await heard(f), [NO_ANSWER, words], "the nudge's missing answer, then refused again");
     await f.context.close();
   });
 
@@ -402,6 +403,26 @@ describe("companion spoken: the one region", () => {
     f.live.send({ v: 1, type: "ack", id: commands(f)[0].id, result: "refused", reason: "stale" });
     await f.page.clock.runFor(1000);
     assert.deepEqual(await heard(f), [REFUSAL_WORDS.stale]);
+    await f.context.close();
+  });
+
+  it("\"Two phones already\" is not said again by typing after another try's error (issue #1302)", async () => {
+    const f = await openCompanion(browser, { width: 390, height: 844, clock: true, answers: { control: [{ status: 409, body: { error: "controllers_full" } }, { status: 403, body: { error: "invalid_code" } }] } });
+    await listen(f);
+    await f.page.fill("#class-code", "KXPDRMTB");
+    await f.page.fill("#control-code", "KXPDRMTB");
+    await f.page.click("[data-action=control]");
+    await f.page.waitForSelector(`h1 >> text=${FULL_TITLE}`);
+    await f.page.clock.runFor(4000);
+    await f.page.fill("#control-code", "KXPDRMTC");
+    await f.page.click("[data-action=control]");
+    await f.page.waitForSelector("#control-code-error");
+    await f.page.clock.runFor(4500);
+    assert.equal((await heard(f)).length, 2, "the title and the error");
+    await f.page.locator("#control-code").press("B");
+    await f.page.waitForSelector("#control-code-error", { state: "detached" });
+    await f.page.clock.runFor(12_000);
+    assert.deepEqual(await heard(f), []);
     await f.context.close();
   });
 });

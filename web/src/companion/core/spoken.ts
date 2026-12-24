@@ -9,7 +9,7 @@ import type { FieldError } from "./entry.ts";
 import type { Live, Pending } from "./session.ts";
 import type { LiveView } from "./view.ts";
 import { classNext, classSeen } from "./spoken-class.ts";
-import { pressSeen } from "./spoken-press.ts";
+import { firstResult, pressSeen } from "./spoken-press.ts";
 import { CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, joined, lostWords } from "./words.ts";
 
 export * from "./spoken-class.ts";
@@ -32,8 +32,8 @@ export interface Told {
   readonly there: There<Screen> | null;
   readonly queue: readonly Queued[];
   readonly error: FieldError | null;
-  /** "Two phones already" was told, until the next request. */
-  readonly full: boolean;
+  /** A request under way, or one answered "Two phones already" whose title is still to be said. */
+  readonly full: "asking" | "owed" | null;
   /** The page without control, or of an ended session, was told. */
   readonly gone: boolean;
   readonly run: string | null;
@@ -58,7 +58,7 @@ export interface Told {
   readonly notLive: boolean;
 }
 
-export const NOTHING_TOLD: Told = { there: null, queue: [], error: null, full: false, gone: false, run: null, status: null, heard: null, noteId: null, skipped: null, workedAt: -1, flash: null, warning: null, connecting: false, lost: null, notLive: false };
+export const NOTHING_TOLD: Told = { there: null, queue: [], error: null, full: null, gone: false, run: null, status: null, heard: null, noteId: null, skipped: null, workedAt: -1, flash: null, warning: null, connecting: false, lost: null, notLive: false };
 
 /** Words to write now: whether they stay so, and what is told once they are written. */
 export interface Next extends Say<Screen> {
@@ -73,7 +73,10 @@ export interface Spoken {
 /** What has happened, noted whether or not the region is free. */
 function seen(t: Told, screen: Screen): Told {
   if (screen.page === "entry") {
-    return { ...NOTHING_TOLD, there: t.there, error: screen.error === t.error ? t.error : null, full: t.full && screen.full && !screen.asking };
+    // Only a request's answer makes the title owed, never a change of the page by typing.
+    const answer = screen.full && !screen.error ? "owed" : null;
+    const full = screen.asking ? "asking" : t.full === "asking" ? answer : screen.full ? t.full : null;
+    return { ...NOTHING_TOLD, there: t.there, error: screen.error === t.error ? t.error : null, full };
   }
   const { view, live } = screen;
   const told = pressSeen(t, screen);
@@ -81,9 +84,10 @@ function seen(t: Told, screen: Screen): Told {
   return view.kind === "lost" ? { ...told, connecting: false } : told;
 }
 
-/** What waits and is always said, whatever the page: the end, then the refusals. */
-function owed(t: Told): Next | null {
-  const item = firstOf(t.queue, "end") ?? firstOf(t.queue, "refusal");
+/** What waits and is said whatever the page: the end, then a refusal that no earlier press's note is before. */
+function owed(t: Told, live: Live): Next | null {
+  const result = firstResult(t, live);
+  const item = firstOf(t.queue, "end") ?? (result?.kind === "refusal" ? result : undefined);
   return item ? { words: item.words, still: item.still, told: { ...t, queue: t.queue.filter((w) => w !== item), heard: item.kind === "end" ? "ended" : t.heard } } : null;
 }
 
@@ -91,13 +95,11 @@ function next(t: Told, screen: Screen): Next | null {
   if (screen.page === "entry") {
     const { error } = screen;
     if (error && error !== t.error) return { words: error.text, still: (s) => s.page === "entry" && s.error === error, told: { ...t, error } };
-    // Another error's answer leaves the page full: that one is the error's words alone.
-    if (!screen.full || screen.asking || error || t.full) return null;
-    return { words: FULL_TITLE, still: (s) => s.page === "entry" && s.full, told: { ...t, full: true } };
+    return t.full === "owed" ? { words: FULL_TITLE, still: (s) => s.page === "entry" && s.full, told: { ...t, full: null } } : null;
   }
-  const first = owed(t);
-  if (first) return first;
   const { view, live } = screen;
+  const first = owed(t, live);
+  if (first) return first;
   if (view.kind === "dropped" || view.kind === "ended") {
     const { kind } = view;
     return t.gone ? null : { words: kind === "dropped" ? DROPPED_TITLE : ENDED_TITLE, still: (s) => s.page === "live" && s.view.kind === kind, told: { ...t, gone: true } };

@@ -398,7 +398,7 @@ the rows about the class are never said for the state the page opens on, or a ne
 | Live again after that, or after one of the two plates, was said | "Live again" |
 | The class ends | "Class complete" |
 | The note after a press, except Pause's and Resume's | The note's words; "Next interval: …" once a state after the answer is there |
-| "Two phones already" on the entry page, and again for another try that gets it | "Two phones already steer this class" |
+| "Two phones already" on the entry page: once for each try that ends in it, never by typing | "Two phones already steer this class" |
 | The page of a dropped phone | "This phone no longer steers the class" |
 | The page of an ended session | "The class session has ended" |
 | A refusal or no answer, shown or not (a refused Start has no notice) | The notice's words |
@@ -413,8 +413,10 @@ this phone's own is heard once, from the state, and its note is not said.
 Nothing more is said while the page shows "Reconnecting", or once one of the two plates has been
 said; only a refusal, the other plate if the page changes to it, and the last pages' titles. "Try
 again now" and "Trying…" are not said. One thing is said at a time:
-"Class complete" first, then a refusal, the warning, a note, the status, and "Live again"; what
-waits follows. The same words for a new event are said again.
+"Class complete" first, then a refusal, the warning, the status, "Not live" or "Live again", and
+last a note; what waits follows. The results of this phone's presses (notes, refusals, "No
+answer") are said in the order of the presses, so a refusal waits behind an earlier press's note
+and whatever goes before that note. The same words for a new event are said again.
 
 **Words have their time.** What is written stays at least 1 s plus 50 ms for each character, 4 s
 at most: in that time nothing replaces or empties it, not even "Class complete". The first words
@@ -423,13 +425,14 @@ so is dropped. "Class complete" is always said. Of two changes of status that wa
 said ([queue.ts](../../web/src/announce/queue.ts)).
 
 **The results of this phone's presses** wait their turn.
-- A note is said even when the page no longer shows it, while what it says is so: the class run
+- A note is said even when the page no longer shows it, while what it says is so and the link
+  holds (once the link is lost or a plate is said, the waiting notes are dropped): the class run
   goes on and has not ended, and after "Back 5 s", "Forward 5 s" or "Undone: manual clock" the
   clock is manual, after "Next song" it follows the music, and after "Next interval: …" that
   interval is the current one.
 - A refusal or "No answer" is said, unless a press made later has worked (also one whose answer
-  came first): then the refusals of the presses before it are not said. Equal refusals that wait
-  are said once.
+  came first): then the refusals of the presses before it are not said. Equal notes, or equal
+  refusals, that wait are said once, in the latest press's place.
 
 After its time the region is emptied when its words are no longer so, and 10 s after they came.
 
