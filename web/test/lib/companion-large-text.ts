@@ -55,7 +55,9 @@ const TEXTS: Readonly<Record<string, string>> = {
   cue: ".cue",
   "next zone": ".next .chip",
   "next name": ".next .nm",
-  "key label": ".keys > .key .kl",
+  "pause word": "[data-action=pause] .kl, [data-action=resume] .kl, [data-action=start] .kl",
+  "skip word": "[data-action=skip] .kl",
+  "undo word": "[data-action=undo_resync] .kl",
   "song title": ".song .st",
   "back word": '[data-delta="-5000"] .kl',
   "forward word": '[data-delta="5000"] .kl',
@@ -91,7 +93,8 @@ export function measureLargeText(page: Page): Promise<Measure> {
      * beside it or, a key's word, for its key, which keeps its size.
      */
     const tooWideLarger = (e: HTMLElement, onKey: boolean): boolean => {
-      const all = onKey ? [...run.querySelectorAll<HTMLElement>(".key .kl")] : [e];
+      // The two nudge words have one size: they grow together.
+      const all = onKey && e.closest("[data-action=nudge]") ? [...run.querySelectorAll<HTMLElement>("[data-action=nudge] .kl")] : [e];
       const was = all.map((w) => w.getAttribute("style"));
       const [wide, shares, places] = [sideways(), share(), rects()];
       const wrap = run.style.overflowWrap;
@@ -126,7 +129,7 @@ export function measureLargeText(page: Page): Promise<Measure> {
       for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
         if (getComputedStyle(a).overflow !== "visible") cut ||= outside(box, a.getBoundingClientRect(), 1);
       }
-      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut, tier: s.getPropertyValue("--tier").trim(), shows: Math.round(Math.min(1, e.clientWidth && e.scrollWidth ? e.clientWidth / e.scrollWidth : 1) * 1000) / 1000, full: tooWideLarger(e, name === "key label") };
+      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut, tier: s.getPropertyValue("--tier").trim(), shows: Math.round(Math.min(1, e.clientWidth && e.scrollWidth ? e.clientWidth / e.scrollWidth : 1) * 1000) / 1000, full: tooWideLarger(e, name.endsWith(" word")) };
     }
 
     const keys: string[] = [];
@@ -167,7 +170,9 @@ export function measureLargeText(page: Page): Promise<Measure> {
         all += t.textContent;
       }
       const line = parseFloat(getComputedStyle(e).fontSize) / 2;
-      for (const word of all.matchAll(/[^ \n\u00a0-]+-?/g)) {
+      // In the notice's heading a time is a number with its unit.
+      const words = e.matches(".notice .h") ? /\d+[ \u00a0]s\b|[^ \n\u00a0-]+-?/g : /[^ \n\u00a0-]+-?/g;
+      for (const word of all.matchAll(words)) {
         const tops = [...word[0]].map((_, i) => {
           const l = letters[word.index + i];
           const range = document.createRange();
@@ -200,9 +205,9 @@ export function measureLargeText(page: Page): Promise<Measure> {
 }
 
 /** The order in which text is held below the phone's size (AC6): the first gives way first. */
-const ORDER: readonly (readonly string[])[] = [["song title", "artist"], ["second next row"], ["interval label", "music link"], ["zone number", "zone name", "time left", "next name", "time to the song"], ["cue", "key label"]];
+const ORDER: readonly (readonly string[])[] = [["song title", "artist"], ["second next row"], ["interval label", "music link"], ["zone number", "zone name", "time left", "next name", "time to the song"], ["cue", "pause word", "skip word", "undo word", "back word", "forward word"]];
 /** AC5: visible at once, no smaller than at 100 % and no lower than its K1 floor with 5 %. */
-const AT_ONCE: Readonly<Record<string, keyof typeof FLOORS>> = { "zone number": "gel", "zone name": "value", "time left": "hero", cue: "text", "next zone": "minor", "next name": "minor", "key label": "minor" };
+const AT_ONCE: Readonly<Record<string, keyof typeof FLOORS>> = { "zone number": "gel", "zone name": "value", "time left": "hero", cue: "text", "next zone": "minor", "next name": "minor", "pause word": "minor", "skip word": "minor", "undo word": "minor", "back word": "minor", "forward word": "minor" };
 
 export function problemsOf(ordinary: Measure, at: Measure, rows: readonly Row[], percent: number): string[] {
   const out = [...at.keys.map((p) => `AC1: ${p}`), ...at.cells.map((p) => `AC2: ${p}`), ...at.cue.map((p) => `AC3: ${p}`), ...at.broken.map((p) => `AC4: ${p}`)];

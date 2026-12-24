@@ -26,6 +26,14 @@ const cue = (s: State, text: string): State => ({ ...s, now: { ...now, cue: text
 const rows = (s: State, lengths: readonly number[]): State => ({ ...s, next: lengths.map((lengthMs, k) => ({ startMs: 800000 + 90000 * k, lengthMs, zone, cue: "Recover" })) });
 const LADDER = rows(cue(MANUAL, LONG), [60000, 50000, 40000]);
 const NOTICE: State = { ...recorded("resync-announced") };
+/** As long as a cue may be, of the widest letters: it does not fit with all of the view. */
+const WIDE = "Mmmmmm Wwwwwww ".repeat(8).slice(0, 120).trimEnd();
+/**
+ * How much of it is whole at the ordinary text size, by the size of the screen: on the smaller
+ * screens the whole of it is not, and large text can do no better there.
+ */
+const WHOLE: Readonly<Record<string, number>> = { "390x844": 120, "844x390": 120, "360x640": 87, "640x360": 103 };
+const noticeCue = (text: string): State => ({ ...NOTICE, now: { ...(NOTICE.now as object), cue: text } });
 
 /** The changes of a class, each from the one before it. */
 const CHANGES: readonly (readonly [string, State])[] = [
@@ -120,6 +128,37 @@ describe("the companion's class view at large text while the class changes", () 
       }
     }
 
+    const wide = WIDE.slice(0, WHOLE[`${width}x${height}`]).trimEnd();
+    for (const percent of [130, 150, 200]) {
+      it(`${width} x ${height}, ${percent} %: a wide cue under the resync notice moves no key and stays whole`, async () => {
+        const f = await open(width, height, percent, noticeCue("Go"));
+        const keys = await places(f);
+        await send(f, noticeCue(wide));
+        assert.deepEqual(await places(f), keys, "a key moved");
+        assert.deepEqual(await wrong(f), []);
+        await send(f, noticeCue(WIDE));
+        assert.deepEqual(await places(f), keys, "a key moved for the longest cue");
+        await f.context.close();
+      });
+
+      it(`${width} x ${height}, ${percent} %: a press on Pause counts when a wide cue comes under the resync notice`, async () => {
+        const f = await open(width, height, percent, noticeCue("Go"));
+        const keys = await places(f);
+        const p = await top(f, "[data-action=pause]");
+        await f.page.mouse.move(p.x, p.y);
+        await f.page.mouse.down();
+        await send(f, noticeCue(wide));
+        assert.deepEqual(await places(f), keys, "a key moved under the finger");
+        assert.deepEqual((await measureLargeText(f.page)).cue, [], "during the press");
+        await f.page.mouse.up();
+        await f.page.clock.runFor(100);
+        assert.equal(sent(f, "pause"), 1, "the press was lost");
+        assert.deepEqual(await places(f), keys, "a key moved at the release");
+        assert.deepEqual((await measureLargeText(f.page)).cue, []);
+        await f.context.close();
+      });
+    }
+
     it(`${width} x ${height}, 200 %: a held key stays put while the words change, and fires`, async () => {
       const f = await open(width, height, 200, MANUAL);
       const p = await top(f, "[data-action=skip]");
@@ -135,6 +174,17 @@ describe("the companion's class view at large text while the class changes", () 
       await f.context.close();
     });
   }
+
+  it("a group gets back the room that a later group's step left free", async () => {
+    const f = await open(390, 844, 100, MANUAL);
+    const ordinary = await measureLargeText(f.page);
+    await largeText(f.page, 200);
+    const at = await measureLargeText(f.page);
+    // Held in turn until the last group's step, these would stand at their ordinary size.
+    const low = ["zone number", "next name", "interval label", "music link", "time to the song"].filter((n) => at.texts[n].size < ordinary.texts[n].size * 1.45);
+    assert.deepEqual(low, []);
+    await f.context.close();
+  });
 
   it("a changed text size and a turned window end as a page opened in them would", async () => {
     const state = cue(MANUAL, LONG);
