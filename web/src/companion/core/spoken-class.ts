@@ -1,16 +1,16 @@
 // What a screen reader is told on the class view (spoken.ts). Pure. What the page still shows is
-// looked for when the region is free, and counts as told once it is written. A change of status,
-// the end and each refusal wait (spoken-queue.ts), since they could be gone by then. Nothing here
-// asks who made a change, since no message says: a change of status is told as it shows, so this
-// phone's Pause and Resume are heard that way and their notes are not said.
+// looked for when the region is free, and counts as told once it is written. A change of status and
+// the end wait (src/announce/queue.ts), since they could be gone by then, as the results of this
+// phone's presses do (spoken-press.ts). Nothing here asks who made a change, since no message says:
+// a change of status is told as it shows, so this phone's Pause and Resume are heard that way.
+import { firstOf, withWaiting } from "../../announce/queue.ts";
+import type { Still } from "../../announce/queue.ts";
 import { LIVE_FOR_MS, isLive, isResuming } from "./session.ts";
-import type { Live, Pending } from "./session.ts";
+import type { Live } from "./session.ts";
 import type { CompanionState } from "./state-check.ts";
-import type { LiveScreen, Next, Screen, Told } from "./spoken.ts";
-import { firstOf, withWaiting, withoutStatus } from "./spoken-queue.ts";
-import type { Still } from "./spoken-queue.ts";
+import type { LiveScreen, Next, Queued, Screen, Told } from "./spoken.ts";
 import type { RunView } from "./view.ts";
-import { flashNotice, joined } from "./words.ts";
+import { joined } from "./words.ts";
 
 export const HOLDING = "Holding until the next song";
 export const PAUSED = "Paused";
@@ -21,15 +21,9 @@ export const COMPLETE = "Class complete";
 
 type Status = CompanionState["status"];
 
-const onLive = (check: (l: Live, at: number) => boolean): Still => (s: Screen) => s.page === "live" && check(s.live, s.at);
-const inStatus = (run: string, status: Status): Still => onLive((l) => l.state?.run === run && l.state.status === status);
-
-/** A new refusal or missing answer, shown or not, waits to be said. */
-export function refusalSeen(t: Told, l: Live): Told {
-  const flash = l.notice;
-  if (!flash || flash === t.flash) return t;
-  return { ...t, flash, queue: withWaiting(t.queue, { kind: "refusal", words: flashNotice(flash), still: onLive((now) => now.notice === flash) }) };
-}
+const onLive = (check: (l: Live, at: number) => boolean): Still<Screen> => (s: Screen) => s.page === "live" && check(s.live, s.at);
+const inStatus = (run: string, status: Status): Still<Screen> => onLive((l) => l.state?.run === run && l.state.status === status);
+const withoutStatus = (queue: readonly Queued[]): readonly Queued[] => queue.filter((w) => w.kind !== "status");
 
 /** The words of a change of status, or null where it has none. `heard`: the status last told. */
 function statusWords(before: string, heard: string | null, now: Status): string | null {
@@ -51,15 +45,6 @@ export function classSeen(t: Told, s: CompanionState): Told {
   return { ...seen, queue: withWaiting(withoutStatus(t.queue), { kind, words, still: inStatus(s.run, s.status) }) };
 }
 
-/** The note to say: not Pause's or Resume's, and a skip's next interval only from a state after its answer. */
-function noteToSay(t: Told, l: Live, s: CompanionState, view: RunView): { press: Pending; words: string } | null {
-  if (view.top.note === null || l.note?.kind !== "done") return null;
-  const { press, seq } = l.note;
-  if (press.id === t.noteId || press.action === "pause" || press.action === "resume") return null;
-  if (press.action === "skip" && press.skipTo === "interval" && s.seq <= seq) return null;
-  return { press, words: view.top.note };
-}
-
 /** The next words of the class view, in the order of their weight. */
 export function classNext(t: Told, screen: LiveScreen, s: CompanionState, view: RunView): Next | null {
   const { live: l, at } = screen;
@@ -74,11 +59,8 @@ export function classNext(t: Told, screen: LiveScreen, s: CompanionState, view: 
     const still = onLive((now) => now.state?.run === s.run && now.state.link.announcement?.kind === a?.kind && now.state.link.announcement?.seconds === a?.seconds);
     return { words: joined(shown), still, told: { ...t, warning } };
   }
-  const note = noteToSay(t, l, s, view);
-  if (note) {
-    const still = onLive((now) => now.note?.kind === "done" && now.note.press.id === note.press.id);
-    return { words: note.words, still, told: { ...t, noteId: note.press.id } };
-  }
+  const note = firstOf(t.queue, "note");
+  if (note) return { words: note.words, still: note.still, told: { ...t, queue: t.queue.filter((w) => w !== note) } };
   const change = firstOf(t.queue, "status");
   if (change?.still(screen)) {
     const told: Told = { ...t, queue: withoutStatus(t.queue), heard: s.status, lost: live ? null : t.lost, notLive: live ? false : t.notLive };

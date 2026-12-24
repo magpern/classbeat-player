@@ -1,16 +1,18 @@
 // The screen reader's rule (src/companion/core/spoken.ts) over many orders of events, from fixed
-// seeds: no words leave the region before their time, what stays past it is so, the end is said, the last thing heard about the class is its state, no event is
-// said twice and every refusal is said. The events keep to what the connection can do; the states
-// are free, since anyone may change the class.
+// seeds: no words leave the region before their time, what stays past it is so, the end is said,
+// the last thing heard about the class is its state and no event is said twice. Every result of
+// this phone's press that is still so is said, a refusal or missing answer unless a press made
+// later has worked, and none of those after it has. The events keep to what the connection can do;
+// the states are free, since anyone may change the class.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isLive, press, startLive, step } from "../../src/companion/core/session.ts";
-import type { Event, Live } from "../../src/companion/core/session.ts";
+import type { Event, Live, Pending } from "../../src/companion/core/session.ts";
 import { COMPLETE, HOLDING, LIVE_AGAIN, NOTHING_TOLD, NOT_LIVE, PAUSED, RESUMED, leastMs, tell } from "../../src/companion/core/spoken.ts";
 import type { Told } from "../../src/companion/core/spoken.ts";
 import { liveView } from "../../src/companion/core/view.ts";
 import type { LiveView } from "../../src/companion/core/view.ts";
-import { CONNECTING, REFUSAL_WORDS, joined, lostWords } from "../../src/companion/core/words.ts";
+import { CONNECTING, NO_ANSWER, REFUSAL_WORDS, joined, lostWords } from "../../src/companion/core/words.ts";
 import { msg, recorded, stateMsg, variant } from "../lib/companion-states.ts";
 
 const SEEDS = 600;
@@ -19,7 +21,39 @@ const base = recorded("following-locked");
 const STATUSES = ["running", "running", "paused", "holding", "ended"] as const;
 const PHONE = joined(lostWords(true));
 const HOST = joined(lostWords(false));
-const REFUSALS = new Set<string>(Object.values(REFUSAL_WORDS));
+const REFUSALS = new Set<string>([...Object.values(REFUSAL_WORDS), NO_ANSWER]);
+
+/** A press that was answered: what it did, until it is no longer so. */
+interface Done {
+  readonly press: Pending;
+  readonly seq: number;
+  readonly run: string;
+  readonly at: number;
+  words: string | null;
+  index: number;
+  so: boolean;
+  /** How long the page has been live while it was so: time in which it could be said. */
+  live: number;
+}
+/** Live for this long while so, whatever waits before it has been said. */
+const OWED_AFTER_MS = 20_000;
+
+/** Written out here, apart from the page's own rule: whether the result is still so in this state. */
+function stillDone(d: Done, l: Live): void {
+  const s = l.state!;
+  if (s.run !== d.run || s.status === "ended") d.so = false;
+  if (!d.so) return;
+  const later = s.seq > d.seq;
+  const { action, skipTo, deltaMs } = d.press;
+  if (d.words === null && (skipTo !== "interval" || action !== "skip" || later)) {
+    d.index = s.now.index;
+    d.words = action === "nudge" ? `${deltaMs === -5000 ? "Back" : "Forward"} 5\u00a0s` : action === "undo_resync" ? "Undone: manual clock" : skipTo === "song" ? "Next song" : `Next interval: ${s.now.zone.number} ${s.now.zone.name}`;
+  }
+  if (!later) return;
+  if (action === "nudge" || action === "undo_resync") d.so = s.link.mode === "manual";
+  else if (skipTo === "song") d.so = s.link.mode === "following";
+  else d.so = s.now.index === d.index;
+}
 
 /** A small fixed-seed generator (mulberry32). */
 function random(seed: number): () => number {
@@ -59,18 +93,29 @@ function run(seed: number): void {
   let status: (typeof STATUSES)[number] = "running";
   let announcement: { kind: "resynced_back"; seconds: number } | null = null;
   let presses = 0;
+  let interval = 0;
+  const results: Done[] = [];
+  const refused: { words: string; pressAt: number; at: number }[] = [];
+  const worked: { pressAt: number; at: number }[] = [];
+  const said: { words: string; at: number }[] = [];
   const log: string[] = [];
   /** Changes of status and new warnings and refusals, against the words heard for them. */
   const happened: Record<string, number> = {};
   const heard: Record<string, number> = {};
   const count = (to: Record<string, number>, key: string): void => void (to[key] = (to[key] ?? 0) + 1);
   let lastStatusWords = "";
+  let endedRun = "";
   /** What was last written, and when. */
   let written = { words: "", at: 0 };
   const where = (): string => `seed ${seed}: ${log.slice(-14).join(" | ")}`;
 
+  /** When the page was last looked at, if it was live then. */
+  let liveAt: number | null = null;
   const draw = (): void => {
     const view = liveView(l, at);
+    const now = isLive(l, at) ? at : null;
+    if (now !== null && liveAt !== null) for (const d of results) if (d.so) d.live += now - liveAt;
+    liveAt = now;
     const r = tell(told, { page: "live", live: l, view, at });
     told = r.told;
     if (r.words !== null) {
@@ -82,7 +127,10 @@ function run(seed: number): void {
       if (region) {
         log.push(`${at} "${region}"`);
         count(heard, region);
-        if ([PAUSED, RESUMED, HOLDING, COMPLETE].includes(region)) lastStatusWords = region;
+        said.push({ words: region, at });
+        // The end of a run that a new one has replaced is still said, and says nothing about the new one.
+        const oldEnd = region === COMPLETE && l.state?.run !== endedRun;
+        if ([PAUSED, RESUMED, HOLDING, COMPLETE].includes(region) && !oldEnd) lastStatusWords = region;
       }
     }
     // Words past their time are still so, or gone.
@@ -92,9 +140,11 @@ function run(seed: number): void {
   const send = (e: Event): void => {
     const before = l;
     l = step(l, e);
-    if (l.notice && l.notice !== before.notice && l.notice.kind === "refused") count(happened, REFUSAL_WORDS[l.notice.reason]);
+    const flash = l.notice;
+    if (flash && flash !== before.notice && flash.kind !== "done") refused.push({ words: flash.kind === "refused" ? REFUSAL_WORDS[flash.reason] : NO_ANSWER, pressAt: flash.press.at, at });
     const was = before.state;
     const now = l.state;
+    if (now && was && was.run === now.run && was.status !== now.status && now.status === "ended") endedRun = now.run;
     if (now && was !== now) {
       if (!was || was.run !== now.run) lastStatusWords = "";
       // "Resumed" also after a heard "Paused" by way of a hold that was not said.
@@ -102,16 +152,25 @@ function run(seed: number): void {
     }
     const a = now?.link.announcement;
     if (a && JSON.stringify([was?.run, was?.link.announcement]) !== JSON.stringify([now?.run, a])) count(happened, "warning");
-    if (l.note && l.note !== before.note) count(happened, "note");
+    if (l.note && l.note !== before.note && l.note.kind === "done") {
+      const { press: p, seq: onScreen } = l.note;
+      worked.push({ pressAt: p.at, at });
+      if (p.action !== "pause" && p.action !== "resume") {
+        count(happened, "note");
+        results.push({ press: p, seq: onScreen, run: now!.run, at, words: null, index: -1, so: true, live: 0 });
+      }
+    }
+    for (const d of results) stillDone(d, l);
     log.push(`${at} ${e.type === "message" ? e.msg.type + (e.msg.type === "companion_state" ? ` ${e.msg.state.status}` : e.msg.type === "ack" ? ` ${e.msg.result}` : "") : e.type}`);
     draw();
   };
 
   const sendState = (): void => {
     const allowed = status === "paused" ? (["resume", "skip", "nudge"] as const) : status === "ended" ? ([] as const) : (["pause", "skip", "nudge"] as const);
-    const link = announcement ? { mode: "following" as const, state: "locked" as const, canUndo: false, announcement } : { mode: "manual" as const, state: "manual" as const, canUndo: false, announcement: null };
-    const can = announcement ? allowed.filter((x) => x !== "nudge") : [...allowed];
-    send(stateMsg(variant(base, { run: `Q2xhc3NSdW4tMDAwMDAw${["MQ", "Mg", "Mw", "NA"][runNo % 4]}`, seq: ++seq, status, link, allowed: can }), at));
+    const link = announcement ? { mode: "following" as const, state: "locked" as const, canUndo: status !== "ended", announcement } : { mode: "manual" as const, state: "manual" as const, canUndo: false, announcement: null };
+    const can = announcement && status !== "ended" ? [...allowed.filter((x) => x !== "nudge"), "undo_resync" as const] : [...allowed];
+    const zone = { number: 1 + (interval % 5), name: `Zone ${interval % 5}` };
+    send(stateMsg(variant(base, { run: `Q2xhc3NSdW4tMDAwMDAw${["MQ", "Mg", "Mw", "NA"][runNo % 4]}`, seq: ++seq, status, now: { ...base.now, index: interval, zone }, link, allowed: can }), at));
   };
   const connect = (hostConnected: boolean): void => {
     send({ type: "connecting", at });
@@ -125,16 +184,18 @@ function run(seed: number): void {
     const open = l.conn === "open";
     const what = rand();
     if (what < 0.3 && open && l.hostIn) {
-      if (rand() < 0.5) status = status === "ended" ? "ended" : pick(STATUSES);
+      // A class ends seldom, so that the results of presses often stay so to the end of a run.
+      if (rand() < 0.5) status = status === "ended" ? "ended" : rand() < 0.05 ? "ended" : pick(STATUSES.filter((x) => x !== "ended"));
       if (rand() < 0.1) announcement = announcement ? null : { kind: "resynced_back", seconds: pick([15, 30]) };
       if (rand() < 0.03) {
         runNo += 1;
         status = pick(STATUSES);
       }
+      if (rand() < 0.15) interval += 1;
       sendState();
     } else if (what < 0.5) send({ type: "tick", at });
     else if (what < 0.65) {
-      const action = pick(["pause", "resume", "skip", "nudge"] as const);
+      const action = pick(["pause", "resume", "skip", "nudge", "undo_resync"] as const);
       const p = press(l, action, `press-${++presses}`, at, action === "nudge" ? -5000 : undefined);
       if (p) {
         l = p.live;
@@ -166,11 +227,29 @@ function run(seed: number): void {
   assert.ok(total(/^(Back|Forward|Next|Started|Undone)/) <= (happened.note ?? 0), `a note said more often than it came; ${where()}`);
   assert.equal(told.queue.length, 0, `nothing waits when all is quiet; ${where()}`);
   assert.equal(heard[COMPLETE] ?? 0, happened[COMPLETE] ?? 0, `the end is said each time; ${where()}`);
-  for (const words of REFUSALS) assert.equal(heard[words] ?? 0, happened[words] ?? 0, `refusals "${words}"; ${where()}`);
+  // Each result that is still so, or stayed so long enough, was said after its answer, one saying
+  // for one result.
+  const spare = [...said];
+  for (const d of results.filter((x) => (x.so || x.live >= OWED_AFTER_MS) && x.words !== null)) {
+    const k = spare.findIndex((h) => h.words === d.words && h.at >= d.at);
+    assert.ok(k >= 0, `"${d.words}" of the press at ${d.press.at} never said; ${where()}`);
+    spare.splice(k, 1);
+  }
+  const overtaken = (pressAt: number, by: number): boolean => worked.some((w) => w.pressAt >= pressAt && w.at <= by);
+  for (const r of refused) assert.ok(overtaken(r.pressAt, Infinity) || said.some((h) => h.words === r.words && h.at >= r.at), `"${r.words}" of the press at ${r.pressAt} never said; ${where()}`);
+  for (const h of said.filter((x) => REFUSALS.has(x.words))) {
+    assert.ok(refused.some((r) => r.words === h.words && r.at <= h.at && !overtaken(r.pressAt, h.at)), `"${h.words}" at ${h.at} said after a later press that worked; ${where()}`);
+  }
+  for (const words of REFUSALS) assert.ok((heard[words] ?? 0) <= refused.filter((r) => r.words === words).length, `"${words}" said more often than it happened; ${where()}`);
+  for (const k of Object.keys(totals)) totals[k as keyof typeof totals] += { results: results.filter((x) => (x.so || x.live >= OWED_AFTER_MS) && x.words !== null).length, refused: refused.length, dropped: refused.filter((r) => overtaken(r.pressAt, Infinity)).length }[k as keyof typeof totals];
 }
+
+/** Over all seeds, so that each rule is seen to be met by something. */
+const totals = { results: 0, refused: 0, dropped: 0 };
 
 describe("companion spoken: many orders of events", () => {
   it(`the last words are so, nothing twice, every refusal (${SEEDS} seeds)`, () => {
     for (let seed = 1; seed <= SEEDS; seed += 1) run(seed);
+    assert.ok(totals.results > SEEDS / 20 && totals.refused > SEEDS / 4 && totals.dropped > 0, JSON.stringify(totals));
   });
 });

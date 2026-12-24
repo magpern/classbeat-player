@@ -140,3 +140,49 @@ describe("companion tries again: Try again now on a quiet connection (issue #129
     await f.context.close();
   });
 });
+
+describe("companion tries again: the key says that it tries (issue #1302)", () => {
+  const KEY = "[data-action=reconnect]";
+  /** The key: its words, whether it is busy, whether it is the node first marked, and has the focus. */
+  const key = (f: Fake): Promise<unknown> =>
+    f.page.evaluate((sel) => {
+      const b = document.querySelector<HTMLElement & { marked?: boolean }>(sel)!;
+      return { words: b.innerText, busy: b.getAttribute("aria-busy"), same: b.marked === true, focused: document.activeElement === b, cursor: getComputedStyle(b).cursor };
+    }, KEY);
+  const idle = { words: "Try again now", busy: null, same: true, focused: true, cursor: "pointer" };
+  const busy = { words: "Trying…", busy: "true", same: true, focused: true, cursor: "default" };
+
+  for (const refuse of [true, false]) {
+    it(`reads "Trying…" for 5 s after a press, in place (${refuse ? "no connection gets through" : "a quiet connection"})`, async () => {
+      const f = await connected();
+      f.live.refuse = true;
+      await f.live.close(1006);
+      await f.page.clock.runFor(11_000);
+      await f.page.waitForSelector(KEY);
+      f.live.refuse = refuse;
+      if (!refuse) {
+        await f.page.clock.runFor(5000);
+        await until(() => f.live.open && f.live.sent.length === 2, "a quiet connection");
+      }
+      await f.page.evaluate((sel) => {
+        const b = document.querySelector<HTMLElement & { marked?: boolean }>(sel)!;
+        b.marked = true;
+        b.focus();
+      }, KEY);
+      assert.deepEqual(await key(f), idle);
+      // The region's words have had their time before the press: nothing new comes of it.
+      await f.page.clock.runFor(4000);
+      const region = (): Promise<string | null> => f.page.locator("#spoken").textContent();
+      const before = await region();
+      await f.page.keyboard.press("Enter");
+      assert.deepEqual(await key(f), busy);
+      await f.page.clock.runFor(4750);
+      assert.deepEqual(await key(f), busy);
+      const after = await region();
+      assert.ok(after === before || after === "", `"${after}" was said`);
+      await f.page.clock.runFor(500);
+      assert.deepEqual(await key(f), idle);
+      await f.context.close();
+    });
+  }
+});

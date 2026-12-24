@@ -1,0 +1,70 @@
+// What a screen reader is told of this phone's own presses (spoken.ts). Pure. Each result waits
+// until the region is free: a note of what a press did while it is still so, a refusal or a missing
+// answer until it is said, unless a press made later has worked. Equal refusals wait as one. Pause's
+// and Resume's notes are not said: the change of status says them (spoken-class.ts).
+import { withWaiting } from "../../announce/queue.ts";
+import type { Still } from "../../announce/queue.ts";
+import type { Live, Pending } from "./session.ts";
+import type { CompanionState } from "./state-check.ts";
+import type { LiveScreen, Screen, Told } from "./spoken.ts";
+import { doneWords, flashNotice } from "./words.ts";
+
+/** Whether what the press did is so in a state that came after its answer. */
+function shows(p: Pending, then: CompanionState, s: CompanionState): boolean {
+  switch (p.action) {
+    case "start":
+      return s.status !== "not_started";
+    case "nudge":
+    case "undo_resync":
+      return s.link.mode === "manual";
+    case "skip":
+      return p.skipTo === "song" ? s.link.mode === "following" : s.now.index === then.now.index;
+    case "pause":
+    case "resume":
+      return false;
+  }
+}
+
+/** `seq`: the state on screen at the answer, which cannot show yet what the press did. */
+const noteStill = (p: Pending, seq: number, then: CompanionState): Still<Screen> => (screen) => {
+  if (screen.page !== "live" || screen.live.gone) return false;
+  const s = screen.live.state;
+  return !!s && s.run === then.run && s.status !== "ended" && (s.seq <= seq || shows(p, then, s));
+};
+
+/** A press that worked: the refusals of presses before it are not said, and its note is kept. */
+function workedSeen(t: Told, l: Live): Told {
+  if (l.note?.kind !== "done" || l.note.press.id === t.noteId || !l.state) return t;
+  const { press, seq } = l.note;
+  const queue = t.queue.filter((w) => w.kind !== "refusal" || (w.order ?? 0) > press.at);
+  const told: Told = { ...t, queue, noteId: press.id, workedAt: Math.max(t.workedAt, press.at) };
+  if (press.action === "pause" || press.action === "resume") return told;
+  return { ...told, skipped: { press, seq, run: l.state.run } };
+}
+
+/** The note's words wait; a skip's next interval is known only from a state after its answer. */
+function noteSeen(t: Told, l: Live): Told {
+  const done = t.skipped;
+  const s = l.state;
+  if (!done || !s) return t;
+  if (s.run !== done.run) return { ...t, skipped: null };
+  const { press, seq } = done;
+  if (press.action === "skip" && press.skipTo === "interval" && s.seq <= seq) return t;
+  return { ...t, skipped: null, queue: withWaiting(t.queue, { kind: "note", words: doneWords(press, s), still: noteStill(press, seq, s) }) };
+}
+
+/** A new refusal or missing answer, shown or not, waits to be said. */
+function refusalSeen(t: Told, l: Live): Told {
+  const flash = l.notice;
+  if (!flash || flash.kind === "done" || flash === t.flash) return t;
+  if (flash.press.at <= t.workedAt) return { ...t, flash };
+  const words = flashNotice(flash);
+  const still: Still<Screen> = (s) => s.page === "live" && s.live.notice === flash;
+  return { ...t, flash, queue: withWaiting(t.queue, { kind: "refusal", key: words, words, still, order: flash.press.at }) };
+}
+
+/** What the session says of the presses, noted whether or not the region is free. */
+export function pressSeen(t: Told, screen: LiveScreen): Told {
+  const told = refusalSeen(noteSeen(workedSeen(t, screen.live), screen.live), screen.live);
+  return { ...told, queue: told.queue.filter((w) => w.kind !== "note" || w.still(screen)) };
+}

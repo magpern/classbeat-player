@@ -15,11 +15,11 @@ import type { LiveView } from "./core/view.ts";
 import { idFromBytes } from "./core/wire.ts";
 import { normaliseCode } from "./core/codes.ts";
 import type { Fragment } from "./core/codes.ts";
+import { say } from "../announce/region.ts";
 import { signInAddressFor } from "../site/core/routes.ts";
 import { post, signedIn } from "./net.ts";
-import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen } from "./render/pages.ts";
+import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen, showTrying } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
-import { say } from "./render/region.ts";
 import { LiveSocket } from "./socket.ts";
 import { forgetToken, loadToken, saveToken } from "./store.ts";
 import { ScreenWake } from "./wake.ts";
@@ -140,6 +140,11 @@ export class CompanionApp {
     this.draw();
   }
 
+  private retry(): void {
+    this.socket?.retryNow();
+    this.draw();
+  }
+
   /** "Cancel" and "Get control again": back to the entry page with the class code kept. */
   private backToEntry(): void {
     this.leave(true);
@@ -184,7 +189,7 @@ export class CompanionApp {
       const e = this.entry;
       const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, this.wake.works]);
       this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }));
-      return { page: "entry", error: e.error, at: now() };
+      return { page: "entry", error: e.error, full: e.full, asking: e.busy !== null, at: now() };
     }
     const at = now();
     const view = liveView(live, at);
@@ -201,7 +206,8 @@ export class CompanionApp {
       case "ended":
         return this.mount("ended", () => endedPage(() => this.backToEntry()));
       case "lost":
-        this.mount(JSON.stringify({ ...v, lastSeen: "" }), () => lostPage(v, () => this.socket?.retryNow()));
+        this.mount(JSON.stringify({ ...v, lastSeen: "" }), () => lostPage(v, () => this.retry()));
+        showTrying(this.host, this.socket?.trying() ?? false);
         return showLastSeen(this.host, v.lastSeen);
       case "run":
         if (!this.run || this.shown !== "run") {
