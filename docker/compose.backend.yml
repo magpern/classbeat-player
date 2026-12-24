@@ -95,8 +95,9 @@ services:
       PLAYER_SOURCES: ${PLAYER_SOURCES:-}
       PLAYER_LOG_LEVEL: ${PLAYER_LOG_LEVEL:-INFO}
       # Mail: no PLAYER_SMTP_HOST means no SMTP, and every mail is dropped (NoMailer).
-      # Passed only when set in docker/.env (a name with no value): the backend refuses any
-      # PLAYER_SMTP_ setting, even an empty default, unless PLAYER_SMTP_HOST is set.
+      # Passed only when set in docker/.env (a name with no value). Without a host the backend refuses
+      # a PLAYER_SMTP_ setting with a value; an empty one counts as not set. With a host an empty
+      # PLAYER_SMTP_TLS or PLAYER_SMTP_HELO_NAME is refused, so no empty default is given here.
       PLAYER_SMTP_HOST:
       PLAYER_SMTP_TLS:
       PLAYER_SMTP_PORT:

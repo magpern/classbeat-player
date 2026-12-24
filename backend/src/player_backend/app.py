@@ -32,6 +32,7 @@ from player_backend.live.hub import Hub
 from player_backend.live.recheck import RecheckLoop, RecheckTiming
 from player_backend.live.registry import Registry
 from player_backend.live.service import LiveService
+from player_backend.log_line_policy import path_only
 from player_backend.logging_setup import configure_logging
 from player_backend.mail import Mailer
 from player_backend.no_mailer import NoMailer
@@ -152,7 +153,7 @@ def create_app(
             extra={
                 "fields": {
                     "method": request.method,
-                    "path": request.url.path,
+                    "path": path_only(request.url.path),
                     "status": response.status_code,
                     "duration_ms": round((time.monotonic() - started) * 1000, 1),
                 }

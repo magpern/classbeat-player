@@ -19,7 +19,7 @@ section 9 (tenant isolation) is what `db/` and `src/player_backend/db/` implemen
 | `src/player_backend/mail.py`, `mail_delivery.py`, `no_mailer.py` | The mail interface. `send` takes a time limit; `deliver` is its one caller and logs a failed `send` by the error's type alone. Without an SMTP host every mail is dropped (`NoMailer`); tests use fakes |
 | `src/player_backend/smtp_mailer.py`, `smtp_deadline.py`, `smtp_settings.py` | The SMTP mailer (see "Mail"): TLS always and verified, one time limit for the whole conversation, the password from a file |
 | `src/player_backend/admin.py`, `db/operator.py` | The operator's commands, as `player_owner` (see "Operator commands") |
-| `src/player_backend/log_redaction.py`, `logging_setup.py` | JSON logs; tokens, hashes, codes and credential headers never reach a line |
+| `src/player_backend/logging_setup.py`, `log_line_policy.py`, `error_outline.py`, `log_redaction.py` | JSON logs, the server's own lines included (see "Logs"); query strings, tokens, hashes, codes and credential headers never reach a line |
 | `src/player_backend/db/` | Data access: the data-access modules, the migration runner and the operator's commands. The only place that may call a handle |
 | `src/player_backend/db/executor/` | The executor: the only holder of the database driver. Makes every connection and the pool, hands out handles, owns `Query` and its registry |
 | `src/player_backend/db/queries/` | Query modules: every SQL statement, as `Final[Query]` constants (one string literal, or a committed `.sql` file of the fixed list) |
@@ -49,6 +49,25 @@ is refused. Never edit an applied migration; add the next number, its name in th
 fixed list (`executor/_sources.py`), its constant in `queries/migrations.py` and its step in
 `db/migrate.py` (tests fail until all three exist).
 
+## Logs
+
+The running server writes one JSON object per line to standard output, uvicorn's lines too:
+`logging_setup.py` gives the process one handler, and its filter decides what a line may say.
+
+- No line holds a query string. The access log has the path only, and so has the line of a
+  live connection's handshake, accepted or refused.
+- `log_line_policy.py` lists the lines that are written as they are: the backend's own, the
+  database pool's and uvicorn's known ones. Any other line keeps its level, its logger and its
+  error, but says only where in the code it came from (`line not shown, from ...`). A useful line
+  of a new uvicorn is added to the list.
+- An error is written as its type and `trace`: the places in the code, and the same for what
+  caused it. Never its message, which can quote a request. The exceptions are the reasons the
+  server could not start or stop: they are written whole, as no request is part of them.
+- What is wrong before the log is set up (a refused setting) ends the process with Python's own
+  message, which names the setting.
+- `tests/test_server_log.py` starts the server with the image's entrypoint, sends every kind of
+  request with a marked query and searches everything it writes.
+
 ## Mail
 
 `app_from_env` uses the SMTP mailer when `PLAYER_SMTP_HOST` is set, and `NoMailer` (every
@@ -57,12 +76,12 @@ the owner's choice (`docs/owner.md`).
 
 | Setting | |
 |---|---|
-| `PLAYER_SMTP_HOST` | The server's host name. Without it no other `PLAYER_SMTP_` setting may be set |
-| `PLAYER_SMTP_TLS` | `implicit` (default; TLS from the first byte) or `starttls`. There is no plain mode |
-| `PLAYER_SMTP_PORT` | Default 465 for `implicit`, 587 for `starttls` |
-| `PLAYER_SMTP_FROM` | The sender, a plain `name@host` address |
-| `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE` | Both or neither. The password is read once at start-up from that file (one line; a final line break is dropped). `PLAYER_SMTP_PASSWORD` is refused |
-| `PLAYER_SMTP_HELO_NAME` | The name given in `EHLO`, default `localhost`, so that no lookup of the local host is made |
+| `PLAYER_SMTP_HOST` | The server's host name. Without it (not set, or empty) any other `PLAYER_SMTP_` setting with a value is refused at the start; an empty one counts as not set |
+| `PLAYER_SMTP_TLS` | `implicit` (default when not set; TLS from the first byte) or `starttls`. There is no plain mode. With a host, an empty value is refused |
+| `PLAYER_SMTP_PORT` | Default, also when empty: 465 for `implicit`, 587 for `starttls` |
+| `PLAYER_SMTP_FROM` | The sender, a plain `name@host` address. Needed with a host |
+| `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE` | Both or neither (an empty one counts as not set). The password is read once at start-up from that file (one line; a final line break is dropped). `PLAYER_SMTP_PASSWORD` is refused, with or without a host, even empty |
+| `PLAYER_SMTP_HELO_NAME` | The name given in `EHLO`, default `localhost`, so that no lookup of the local host is made. With a host, an empty value is refused |
 
 - The certificate and the host name are verified against the system's trust store, TLS 1.2 at
   least. With `starttls`, a server that offers no STARTTLS gets no login and no mail. After
