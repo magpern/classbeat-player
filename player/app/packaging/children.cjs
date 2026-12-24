@@ -122,10 +122,10 @@ function windows(text) {
   const exe = `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
   const encoded = Buffer.from(WINDOWS, "utf16le").toString("base64");
   const out = execFileSync(exe, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], { encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, CHECKED_EXE: process.execPath }, stdio: ["ignore", "pipe", "inherit"] });
-  // The framework itself gives a page's process a few of the system's variables only, without PATH.
+  // The framework itself gives a page's process in the sandbox LOCALAPPDATA, TEMP and TMP only.
   return below(JSON.parse(out)).filter((r) => r.ours).map((r) => {
     const type = typeOf(r.command);
-    const shown = /(?:^|\0)SystemRoot=/i.test(r.shown);
+    const shown = /(?:^|\0)LOCALAPPDATA=/i.test(r.shown);
     return { type: shown ? type : `unread ${type} (${r.shown.split("\0").map((v) => v.split("=", 1)[0]).join(" ")})`, has: r.shown.includes(text) };
   });
 }
