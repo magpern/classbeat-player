@@ -211,3 +211,20 @@ for (const [width, height] of SIZES) {
     });
   }
 }
+
+describe("the companion's keys while the class runs", () => {
+  it("are not written again each second, a sending one included", async () => {
+    const v = await running(390, 844, 100, MANUAL);
+    await click(v, "[data-action=pause]");
+    await v.f.page.evaluate(() => {
+      const w = globalThis as unknown as { __writes: number };
+      w.__writes = 0;
+      new MutationObserver((records) => void (w.__writes += records.length)).observe(document.querySelector(".keys")!, { childList: true, characterData: true, subtree: true });
+    });
+    const clock = await v.f.page.locator(".count").textContent();
+    await v.f.page.clock.runFor(2000);
+    assert.notEqual(await v.f.page.locator(".count").textContent(), clock, "nothing was drawn again: the case shows nothing");
+    assert.equal(await v.f.page.evaluate(() => (globalThis as unknown as { __writes: number }).__writes), 0);
+    await v.f.context.close();
+  });
+});

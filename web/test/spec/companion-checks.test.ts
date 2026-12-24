@@ -112,6 +112,10 @@ const live = { stored: TOKEN };
 const STATES: Readonly<Record<string, StateDef>> = {
   code: { stage: (f) => at(f, "text=Sign in to steer").then(() => undefined) },
   "code-signed-in": { open: { signedIn: true, hash: "#BCDF-GHJK" }, stage: (f) => at(f, "text=Signed in on this phone").then(() => undefined) },
+  "code-signed-in-failed": {
+    open: { signedIn: true, hash: "#BCDF-GHJK.LMNP-QRST", answers: { control: [{ status: 403, body: { error: "invalid_code" } }] } },
+    stage: (f) => at(f, "#control-code-error").then(() => at(f, "text=Signed in on this phone")).then(() => undefined),
+  },
   "code-no-wake": { open: { hash: "#BCDF-GHJK", wake: "absent" }, stage: (f) => at(f, "text=Set your screen to stay on").then(() => undefined) },
   "code-wrong": {
     open: { hash: "#BCDF-GHJK", answers: { control: [{ status: 403, body: { error: "invalid_code" } }] } },
@@ -173,7 +177,7 @@ const STATES: Readonly<Record<string, StateDef>> = {
       await at(f, "[data-action=pause][aria-busy=true]");
     }),
   },
-  asking: { open: { sessionsAfter: new Promise<void>(() => undefined) }, stage: (f) => at(f, "text=Loading…").then(() => undefined) },
+  asking: { open: { sessionsAfter: new Promise<void>(() => undefined) }, stage: (f) => at(f, "text=Checking your sign-in…").then(() => undefined) },
   reconnecting: { open: live, stage: inState(FOLLOWING, dropPhone) },
   lost: {
     open: live,

@@ -53,13 +53,18 @@ function fitOther(word: HTMLElement, room: number, ownLines: number): void {
   shrink(word, room, how);
 }
 
+/** Writes only another text: a screen reader's tree is not made new for the same words. */
+function write(word: HTMLElement, text: string): void {
+  if (word.textContent !== text) word.textContent = text;
+}
+
 export function fitKey(key: HTMLElement): void {
   const words = [...key.querySelectorAll<HTMLElement>("[data-own]")];
   const shown = words.map((w) => w.textContent ?? "");
   key.style.removeProperty("width");
   for (const w of words) {
     plain(w);
-    w.textContent = w.dataset.own ?? "";
+    write(w, w.dataset.own ?? "");
   }
   const style = getComputedStyle(key);
   const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -72,7 +77,7 @@ export function fitKey(key: HTMLElement): void {
     const ownLines = lines(w);
     if (shown[i] !== w.dataset.own) {
       plain(w);
-      w.textContent = shown[i];
+      write(w, shown[i]);
       fitOther(w, room(), ownLines);
     }
     w.style.minHeight = `${height}px`;

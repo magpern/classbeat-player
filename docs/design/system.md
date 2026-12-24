@@ -108,6 +108,8 @@ Two families, both under the SIL Open Font License 1.1, committed with their lic
 | **Big Shoulders Display** (600, 800) | Every number, the zone name, values | A condensed signage face made for being read from far away: tall figures in little width, so the countdown can be a third of the screen high and still fit beside the gel |
 | **Atkinson Hyperlegible** (400, 700) | Cues, labels, song titles, anything a rider reads as a sentence | Drawn by the Braille Institute for legibility: letters that cannot be confused (I l 1, O 0) at a distance and through a cheap projector |
 
+One exception: a word on a touch key that is too wide for its key in Atkinson Hyperlegible is set in Big Shoulders Display 800, at the same cap-height floor, so that the key keeps its size (companion.md, "The words of a key"). Nothing else that a rider reads as a sentence is set in it.
+
 Big Shoulders' figures are proportional (a "1" is narrower than a "0"). Each digit of a running
 number (the countdown, class time) sits in a cell as wide as the face's widest digit at that
 weight ("5", 0.480 em at 800; "4", 0.417 em at 600), so a running number never shifts sideways,

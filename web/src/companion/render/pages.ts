@@ -93,6 +93,8 @@ export function entryPage(e: Entry, wakeWorks: boolean, h: EntryHandlers): HTMLE
   const title = h1(ENTRY_TITLE);
   if (e.signedIn === true) {
     const who = el("span", { class: "who", tier: "label", lines: 2, text: SIGNED_IN_WORDS });
+    // A code from the address that did not work: its words, and the way to type another.
+    if (e.byCode) return page([title, who, classField("sign_in"), steer(true)], [field(e, "control", "Control code", "8 letters", h, "code"), getControl(false), ...wake]);
     return page([title, who], [classField("sign_in"), steer(true), para("The class code is on the room screen. Control needs the account that runs the class.", true), ...wake]);
   }
   return page(

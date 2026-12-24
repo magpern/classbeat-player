@@ -87,7 +87,12 @@ export function step(s: Sensors, e: SensorEvent): Sensors {
       return { ...s, choosing: false, failed: false, devices: [...without(s, e.id), d], ...dropSamples(s, e.id) };
     }
     case "lost":
-      return { ...s, devices: s.devices.map((d) => (d.id === e.id ? { ...d, lost: true, retrying: false } : d)), ...dropSamples(s, e.id) };
+    {
+      // One press of Reconnect tries every lost sensor: its first failure speaks for them all.
+      const failed = s.devices.some((d) => d.id === e.id && d.retrying);
+      const devices = s.devices.map((d) => (d.id === e.id ? { ...d, lost: true, retrying: false } : failed && d.retrying ? { ...d, retrying: false } : d));
+      return { ...s, devices, ...dropSamples(s, e.id) };
+    }
     case "retry": {
       const d = s.devices.find((x) => x.id === e.id);
       return d ? { ...s, devices: [...without(s, e.id), { ...d, retrying: true }] } : s;

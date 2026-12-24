@@ -63,7 +63,7 @@ export const NO_ANSWER = "No answer. Check the class.";
 export const joined = (w: NoticeWords): string => (w.detail ? `${w.head}. ${w.detail}` : w.head);
 
 /** While the site has not yet said whether this phone is signed in. */
-export const ASKING = "Loading…";
+export const ASKING = "Checking your sign-in…";
 export const CONNECTING = "Getting the class from the computer";
 
 /** The titles of the pages without the class that are read out, and the key of the lost page. */

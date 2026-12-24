@@ -27,6 +27,8 @@ export interface Entry {
   readonly error: FieldError | null;
   /** Both places are held (`controllers_full`): the "Two phones already" page. */
   readonly full: boolean;
+  /** A control code was tried: the page keeps the way to type one, signed in or not. */
+  readonly byCode: boolean;
 }
 
 export type Request =
@@ -66,7 +68,7 @@ export const ERROR_WORDS: Readonly<Record<ErrorName, string>> = {
 };
 
 export function initialEntry(join: string | null): Entry {
-  return { signedIn: null, classCode: join ?? "", controlCode: "", busy: null, error: null, full: false };
+  return { signedIn: null, classCode: join ?? "", controlCode: "", busy: null, error: null, full: false, byCode: false };
 }
 
 export type Submit =
@@ -78,6 +80,7 @@ export type Submit =
 export function submit(e: Entry, way: Way): Submit {
   if (e.busy) return { entry: e };
   if (way === "sign_in" && e.signedIn !== true) return { entry: e, signIn: true };
+  if (way === "code") e = { ...e, byCode: true };
   const session = normaliseCode(e.classCode);
   if (session === null) return { entry: { ...e, error: { field: "class", text: WORDS.form } } };
   if (way === "sign_in") return { entry: { ...e, classCode: session, busy: way, error: null }, send: { route: "controller", body: { session } } };
