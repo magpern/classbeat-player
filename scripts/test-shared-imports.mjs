@@ -131,6 +131,24 @@ describe("a scan that finds nothing", () => {
   });
 });
 
+describe("a shared guard", () => {
+  // The flags of every package whose tests run under each guard (issue #1345). A path under player/ turns "player" on by
+  // itself (detect-changes.sh), so it is left out here.
+  const all = ["web_static", "web", "mobile"];
+  const guards = {
+    "player/app/test/offline-browser.ts": [...all, "scene_shots"],
+    "player/app/test/machine-hosts.ts": [...all, "scene_shots"],
+    "player/app/test/unit/netguard.ts": all,
+    "player/app/test/unit/netguard-preload.ts": all,
+  };
+  it("runs the tests of every package that uses it", () => {
+    for (const [guard, flags] of Object.entries(guards)) {
+      const on = affected(repo, [guard]);
+      assert.deepEqual(flags.filter((f) => !on.includes(f)), [], guard);
+    }
+  });
+});
+
 describe("the repository's packages", () => {
   const idx = index(repo);
   const uses = (name, target) => idx.get(name).has(target);

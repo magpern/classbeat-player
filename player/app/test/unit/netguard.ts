@@ -12,6 +12,7 @@ import dgram from "node:dgram";
 import dns from "node:dns";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
+import { MACHINE_HOSTS } from "../machine-hosts.ts";
 
 export class NetGuardError extends Error {
   constructor(what: string) {
@@ -20,11 +21,11 @@ export class NetGuardError extends Error {
   }
 }
 
-/** True for `localhost`, `::1`, `[::1]` and 127.x.x.x. */
+/** True for the machine's own addresses (machine-hosts.ts), with or without brackets. */
 export function isLoopbackHost(host: string | undefined | null): boolean {
   if (host === undefined || host === null || host === "") return true; // Node's own default is localhost
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
-  return h === "localhost" || h === "::1" || h === "::ffff:127.0.0.1" || /^127(\.\d{1,3}){3}$/.test(h);
+  return MACHINE_HOSTS.includes(h) || h === "::ffff:127.0.0.1";
 }
 
 let installed = false;

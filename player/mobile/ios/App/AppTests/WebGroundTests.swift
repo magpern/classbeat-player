@@ -11,6 +11,7 @@ final class WebGroundTests: XCTestCase {
     private var window: UIWindow!
     private var page: WKWebView!
     private var before = CGRect.zero
+    private var told = false
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -27,7 +28,7 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
-        if page != nil, window != nil, (testRun?.failureCount ?? 0) > 0 { tell() }
+        tellIfFailed()
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -37,6 +38,15 @@ final class WebGroundTests: XCTestCase {
         window = nil
         page = nil
         super.tearDown()
+    }
+
+    /// Tells of the first failure of a test, once: right after the device that failed, before the next one changes
+    /// the page (issue #1345), and for a failure outside the devices, at the end.
+    private func tellIfFailed(_ name: String = "end of the test") {
+        guard !told, page != nil, window != nil, (testRun?.failureCount ?? 0) > 0 else { return }
+        told = true
+        print("web ground, failed at:", name)
+        tell()
     }
 
     /// After a failure: what the page and the web view are like at that moment, in the log, and a picture of the
@@ -141,6 +151,7 @@ final class WebGroundTests: XCTestCase {
     // insets are nothing, so none counts twice, and outside it is the app's black, scrolled or not.
     func testThePageIsInsideTheInsetsOfEachDeviceBothWaysUp() {
         for device in Self.devices {
+            defer { tellIfFailed(device.name) }
             become(device.size, device.insets)
             XCTAssertEqual(shell.view.safeAreaInsets, device.insets, device.name)
             let free = shell.view.bounds.inset(by: device.insets)
@@ -159,6 +170,7 @@ final class WebGroundTests: XCTestCase {
 
     func testNothingIsDrawnUnderTheBarTheNotchOrTheHomeIndicatorWhileThePageIsScrolled() {
         for device in Self.devices {
+            defer { tellIfFailed(device.name) }
             become(device.size, device.insets)
             for y in [CGFloat(0), 50, 90] {
                 page.scrollView.contentOffset.y = y
