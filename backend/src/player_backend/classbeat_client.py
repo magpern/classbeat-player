@@ -9,19 +9,22 @@ dropped unread, and no user-info call is made.
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Protocol, cast
+from typing import Final, Protocol, cast
 
 from player_backend.classbeat_event_policy import Event
 from player_backend.classbeat_flow_policy import Purpose, authorize_address, code_challenge
-from player_backend.classbeat_http import ClassbeatUnreachable, UrllibTransport
+from player_backend.classbeat_http import READ_MAX, ClassbeatUnreachable, UrllibTransport
 from player_backend.classbeat_keys import KeySet
 from player_backend.classbeat_policy import Identity
 from player_backend.classbeat_settings import ClassbeatSettings
 from player_backend.classbeat_token_check import TokenRefused, check_event_token, check_id_token
+from player_backend.json_text_policy import BadJson, Limits, read_json
+
+# The token endpoint's answer: one flat object, with room for fields that are not read.
+_ANSWER_LIMITS: Final = Limits(size=READ_MAX, depth=16)
 
 
 class Transport(Protocol):
@@ -81,8 +84,8 @@ class ClassbeatClient:
 
 def _id_token(body: bytes) -> str:
     try:
-        answer: object = json.loads(body)
-    except (UnicodeDecodeError, ValueError):
+        answer = read_json(body, _ANSWER_LIMITS)
+    except BadJson:
         raise ClassbeatUnreachable("answer") from None
     token = cast(dict[str, object], answer).get("id_token") if isinstance(answer, dict) else None
     if not isinstance(token, str):

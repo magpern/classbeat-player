@@ -7,6 +7,7 @@
 // the e2e test against a fake backend.
 import { app, safeStorage, shell } from "electron";
 import { parseBackendOrigin } from "../../core/pairing/origin.ts";
+import { runningVersion } from "../../core/update/running.ts";
 import { createBackendCall } from "./http.ts";
 import { keychainStore, memoryStore } from "./keychain.ts";
 import { createPairingService } from "./service.ts";
@@ -27,7 +28,7 @@ export function setupPairing(): PairingService {
     origin: () => parseBackendOrigin(process.env[ORIGIN_SETTING], development),
     allowLoopbackHttp: development,
     platform: process.platform,
-    version: app.getVersion(),
+    version: runningVersion(app.isPackaged, app.getVersion()),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });

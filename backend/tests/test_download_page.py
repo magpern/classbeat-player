@@ -50,10 +50,10 @@ def _app(tmp_path: Path, built: bool = True) -> FastAPI:
     )
 
 
-def _page_headers_hold(headers: dict[str, str]) -> None:
+def _headers_hold(headers: dict[str, str], cache: str) -> None:
     assert headers["content-security-policy"] == CONTENT_SECURITY_POLICY
     assert headers["referrer-policy"] == "no-referrer"
-    assert headers["cache-control"] == "no-cache"
+    assert headers["cache-control"] == cache
 
 
 def test_download_page(tmp_path: Path) -> None:
@@ -61,7 +61,7 @@ def test_download_page(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.content == PAGE
     assert response.headers["content-type"] == "text/html; charset=utf-8"
-    _page_headers_hold(dict(response.headers))
+    _headers_hold(dict(response.headers), "no-store")
 
 
 def test_releases_json(tmp_path: Path) -> None:
@@ -70,7 +70,7 @@ def test_releases_json(tmp_path: Path) -> None:
     assert response.content == RELEASES
     assert response.headers["content-type"] == "application/json"
     assert response.json() == {"release": None}
-    _page_headers_hold(dict(response.headers))
+    _headers_hold(dict(response.headers), "no-cache")
 
 
 def test_site_script_and_style(tmp_path: Path) -> None:
@@ -81,8 +81,8 @@ def test_site_script_and_style(tmp_path: Path) -> None:
     style = send(app, "GET", "/site.css")
     assert (style.status_code, style.content) == (200, STYLE)
     assert style.headers["content-type"] == "text/css; charset=utf-8"
-    _page_headers_hold(dict(script.headers))
-    _page_headers_hold(dict(style.headers))
+    _headers_hold(dict(script.headers), "no-cache")
+    _headers_hold(dict(style.headers), "no-cache")
 
 
 def test_fonts(tmp_path: Path) -> None:
@@ -92,7 +92,7 @@ def test_fonts(tmp_path: Path) -> None:
         assert response.status_code == 200
         assert response.content == b"wOF2" + path.encode()
         assert response.headers["content-type"] == "font/woff2"
-        _page_headers_hold(dict(response.headers))
+        _headers_hold(dict(response.headers), "no-cache")
 
 
 def test_a_link_is_never_served(tmp_path: Path) -> None:

@@ -31,6 +31,7 @@ from player_backend.site_page_policy import (
     DATA_TYPES,
     FILES,
     FONT_FOLDER,
+    PAGE_CACHE,
     PLAY_FOLDER,
     PLAY_PATH,
     is_class_id,
@@ -50,11 +51,11 @@ def _add(router: APIRouter, address: str, served: Served | None) -> None:
 def _play_files(folder: Path) -> PageFiles:
     if folder.is_symlink():
         return PageFiles(page=None, assets={})
-    return load_files(folder / PLAY_FOLDER, "play", cache=CACHE)
+    return load_files(folder / PLAY_FOLDER, "play", cache=CACHE, page_cache=PAGE_CACHE)
 
 
 def install_site(app: FastAPI, folder: Path) -> None:
-    files = load_files(folder, "site", also=DATA_TYPES, cache=CACHE)
+    files = load_files(folder, "site", also=DATA_TYPES, cache=CACHE, page_cache=PAGE_CACHE)
     app.include_router(_site_router(folder, files))
 
     async def not_found(request: Request, error: Exception) -> Response:

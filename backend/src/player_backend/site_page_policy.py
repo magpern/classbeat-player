@@ -7,7 +7,9 @@ addresses"; ADR 0002, section 5; ADR 0008, sections 1 and 6).
 - The files it loads are served by their name in the build: the three of FILES, and the fonts
   by a lookup among the fonts the build holds.
 - The web player page is its own bundle, `play/` in the site's build, at `/play` and under it.
-- Everything carries the site's page headers (request_policy.response_headers) and is
+- Everything carries the site's page headers (request_policy.response_headers). A page is
+  `no-store`: what it shows is one person's, so a browser that keeps pages for Back and Forward
+  does not keep it past a sign-out (#1318). The files it loads are the same for everyone and are
   revalidated, so a new version of the site shows without a stale copy.
 """
 
@@ -40,6 +42,7 @@ FILES: Final = ("site.js", "site.css", "releases.json")
 FONT_FOLDER: Final = "fonts"
 # The one built file that is no script, style sheet or font (docs/design/download.md).
 DATA_TYPES: Final = {"releases.json": "application/json"}
+PAGE_CACHE: Final = "no-store"
 CACHE: Final = "no-cache"
 
 # As web/src/site/core/routes.ts reads it: lower case only, never folded or trimmed.

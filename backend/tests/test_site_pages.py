@@ -14,7 +14,16 @@ from player_backend.settings import Settings
 from player_backend.site_page_policy import ADDRESSES, CLASS_ADDRESS
 from player_backend.site_pages import SITE_DIR
 from tests.pagehelp import send
-from tests.sitewalk import CLASS_ID, HEADERS, PLAY, asgi_fetch, faults, table_faults
+from tests.sitewalk import (
+    CLASS_ID,
+    HEADERS,
+    PAGE_HEADERS,
+    PLAY,
+    Answer,
+    asgi_fetch,
+    faults,
+    table_faults,
+)
 
 SETTINGS = Settings(
     database_url="postgresql://player_app:placeholder@127.0.0.1:1/none",
@@ -69,11 +78,33 @@ def test_every_address_is_its_page_with_the_sites_headers(app: FastAPI, address:
     assert answer.status_code == 200
     assert answer.content == page
     assert answer.headers["content-type"] == "text/html; charset=utf-8"
-    for name, value in HEADERS.items():
+    for name, value in PAGE_HEADERS.items():
         assert answer.headers.get_list(name) == [value]
     assert "set-cookie" not in answer.headers
     for method in ("HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
         assert send(app, method, address).status_code == 405, method
+
+
+@pytest.mark.parametrize("name", [n for n in BUILD if not n.endswith("index.html")])
+def test_a_file_a_page_loads_keeps_its_caching(app: FastAPI, name: str) -> None:
+    answer = send(app, "GET", f"/{name}")
+    assert answer.status_code == 200
+    assert answer.headers.get_list("cache-control") == ["no-cache"]
+
+
+def test_the_walk_faults_a_page_that_may_be_kept_and_a_file_that_may_not(app: FastAPI) -> None:
+    fetch = asgi_fetch(app)
+
+    def swapped(address: str) -> Answer:
+        status, headers, body = fetch(address)
+        other = {"no-store": "no-cache", "no-cache": "no-store"}.get(
+            headers.get("cache-control", ""), ""
+        )
+        return status, {**headers, "cache-control": other}, body
+
+    found = faults(swapped, ("/play",), ())
+    assert "/play: cache-control is 'no-cache'" in found
+    assert "/play/play.js: cache-control is 'no-store'" in found
 
 
 def test_every_file_a_page_loads_is_served(app: FastAPI) -> None:
@@ -160,7 +191,7 @@ def test_an_address_typed_wrong_gets_the_sites_page_with_a_404(app: FastAPI, pat
     answer = send(app, "GET", path, accept=OPENS)
     assert (answer.status_code, answer.content) == (404, BUILD["index.html"])
     assert answer.headers["content-type"] == "text/html; charset=utf-8"
-    for name, value in HEADERS.items():
+    for name, value in PAGE_HEADERS.items():
         assert answer.headers.get_list(name) == [value]
     for accept in (None, "*/*", "application/json", "text/htmlx"):
         json = send(app, "GET", path, accept=accept)

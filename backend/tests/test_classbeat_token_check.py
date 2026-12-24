@@ -120,6 +120,10 @@ def test_a_token_without_typ_is_accepted() -> None:
         ({"sub": ""}, "sub"),
         ({"sub": "s" * 256}, "sub"),
         ({"sub": None}, "sub"),
+        ({"sub": "s\ud800"}, "form"),
+        ({"sub": "s\x00"}, "form"),
+        ({"nonce": "n\ud800"}, "form"),
+        ({"email": "ann\ud800@example.org"}, "form"),
     ],
 )
 def test_each_claim_has_its_refusal(changes: dict[str, object], reason: str) -> None:

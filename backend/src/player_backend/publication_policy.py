@@ -10,7 +10,6 @@ under the class row's lock by the data access.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
@@ -25,10 +24,15 @@ from classformat import (  # pyright: ignore[reportMissingTypeStubs]
     decide,
 )
 
+from player_backend.json_text_policy import BadJson, Limits, read_json
+
 # Section 7: a document is at most 1 MiB, measured in the form it is stored and hashed in. A
 # request body may be larger (white space), up to twice that.
 DOCUMENT_MAX: Final = 1024 * 1024
 BODY_MAX: Final = 2 * DOCUMENT_MAX
+# Deeper than a document can be: its canonical form is written by recursion, which ends at
+# Python's own limit of 1000 calls. A string the database cannot hold is refused anywhere.
+_LIMITS: Final = Limits(size=BODY_MAX, depth=1000, storable=True)
 # Section 7: `publication_number` is an integer from 1 to 2^63 - 1.
 NUMBER_MAX: Final = 2**63 - 1
 ENVELOPE: Final = frozenset(
@@ -70,49 +74,6 @@ def outcome(highest: int, removal: bool, stored_hash: str | None, pub: Publicati
     return found
 
 
-class _Rejected(ValueError):
-    pass
-
-
-def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    # A key given twice would make the document's meaning depend on the parser.
-    found: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in found:
-            raise _Rejected
-        found[key] = value
-    return found
-
-
-def _no_constant(_: str) -> Any:
-    # NaN and Infinity are not JSON.
-    raise _Rejected
-
-
-def _holds_nul(value: Any) -> bool:
-    # PostgreSQL's text and jsonb cannot hold U+0000, so no string of the envelope may carry it.
-    # A loop, not recursion: the parser already accepted the depth, and a walk must not fail on it.
-    stack: list[Any] = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            if "\x00" in item:
-                return True
-        elif isinstance(item, dict):
-            stack.extend(item.items())  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-        elif isinstance(item, (list, tuple)):
-            stack.extend(item)  # pyright: ignore[reportUnknownArgumentType]
-    return False
-
-
-def _parse(raw: bytes) -> Any:
-    try:
-        parsed = json.loads(raw, object_pairs_hook=_no_duplicates, parse_constant=_no_constant)
-    except (ValueError, RecursionError):
-        return None
-    return None if _holds_nul(parsed) else parsed
-
-
 def _number(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
         return None
@@ -125,7 +86,10 @@ def check(
     """The publication in `raw`, or why it is refused."""
     if len(raw) > BODY_MAX:
         return Refusal(413, "document_too_large")
-    pub = _parse(raw)
+    try:
+        pub = read_json(raw, _LIMITS)
+    except BadJson:
+        return INVALID
     if not isinstance(pub, dict):
         return INVALID
     body: dict[str, Any] = pub  # pyright: ignore[reportUnknownVariableType]
@@ -141,7 +105,10 @@ def check(
         if len(encoded) > DOCUMENT_MAX:
             return Refusal(413, "document_too_large")
         canonical = encoded.decode("utf-8")
-    found = check_publication(class_schema, publication_schema, body, mode="reader")
+    try:
+        found = check_publication(class_schema, publication_schema, body, mode="reader")
+    except RecursionError:  # it writes the canonical form again, a few calls deeper
+        return INVALID
     if found:
         kinds = {kind for kind, _ in found}
         if "hash_mismatch" in kinds:

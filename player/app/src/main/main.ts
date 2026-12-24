@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain } from "electron";
+import { sameFile } from "../core/app-address.ts";
 import type { Trusted } from "../core/ipc-policy.ts";
 import { accountForClass, watchClassAccount } from "./class-account.ts";
 import { createController } from "./controller.ts";
@@ -53,11 +54,9 @@ import { PRESENTER_SIZE } from "./window-size.ts";
 
 const DIST = __dirname;
 const APP_DIR_URL = `${pathToFileURL(DIST).href}/`;
-const PRESENTER_FILE = join(DIST, "presenter.html");
-const PRESENTER_URL = pathToFileURL(PRESENTER_FILE).href;
-const LIST_FILE = join(DIST, "classlist.html");
-const LIST_URL = pathToFileURL(LIST_FILE).href;
-const ROOM_FILE = join(DIST, "room.html");
+// Pages are opened by their address, never by their path: loadFile leaves a "%" in the folder's name as it is (#1310).
+const PRESENTER_URL = `${APP_DIR_URL}presenter.html`;
+const LIST_URL = `${APP_DIR_URL}classlist.html`;
 const PRESENTER_PRELOAD = join(DIST, "preload.cjs");
 const ROOM_PRELOAD = join(DIST, "room-preload.cjs");
 
@@ -87,8 +86,7 @@ let localPlayer: LocalPlayer | null = null;
 // The class list's files state (ADR 0017 section 2); the folder window's answer reaches it from the music files service.
 let filesState: FilesState | null = null;
 const room = createRoomWindow({
-  file: ROOM_FILE,
-  url: pathToFileURL(ROOM_FILE).href,
+  url: `${APP_DIR_URL}room.html`,
   preload: ROOM_PRELOAD,
   presenter: live,
   mixLine: () => mixPlayer?.line() ?? null,
@@ -109,26 +107,25 @@ const pinned = (): boolean => sync?.playing() ?? false;
 let onList = true;
 let requested: string | null = null;
 const onListPage = (): boolean => onList;
-const pageUrl = (url: string): string => url.split(/[?#]/, 1)[0] ?? "";
 // File > Show the room screen is enabled exactly when it would open the room window.
 const refreshRoomItem = (): void => setRoomItemEnabled(roomMayOpen(controller.snapshot().doc !== null, onList, pinned()));
 
-function showPage(file: string): void {
+function showPage(url: string): void {
   const win = live();
   if (!win) return;
-  requested = pathToFileURL(file).href;
-  onList = requested === LIST_URL;
+  requested = url;
+  onList = sameFile(url, LIST_URL);
   refreshRoomItem();
-  void win.loadFile(file);
+  void win.loadURL(url);
 }
 function committed(url: string): void {
-  if (requested !== null && pageUrl(url) !== requested) return;
+  if (requested !== null && !sameFile(url, requested)) return;
   requested = null;
-  onList = pageUrl(url) === LIST_URL;
+  onList = sameFile(url, LIST_URL);
   refreshRoomItem();
 }
 function showPresenter(): void {
-  showPage(PRESENTER_FILE);
+  showPage(PRESENTER_URL);
   // "Back to the class" after the room window was closed by hand opens it again.
   if (controller.snapshot().doc !== null) room.open();
 }
@@ -137,7 +134,7 @@ function showRoom(): void {
   if (roomMayOpen(controller.snapshot().doc !== null, onListPage(), pinned())) room.open();
 }
 function showList(): void {
-  showPage(LIST_FILE);
+  showPage(LIST_URL);
   if (roomCloses(true, pinned())) room.close();
 }
 
@@ -194,7 +191,7 @@ function createPresenter(): void {
     keepAwake.release();
     phoneRemote?.stop();
   });
-  void presenter.loadFile(LIST_FILE);
+  void presenter.loadURL(LIST_URL);
 }
 
 // Chromium's sandbox for every renderer, unless an unpackaged build has the test-only --no-sandbox
