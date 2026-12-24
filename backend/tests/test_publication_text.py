@@ -16,6 +16,7 @@ from jsonschema import Draft202012Validator
 from player_backend.class_schemas import schemas
 from player_backend.route_path_policy import has_control_character
 from tests import sourcehelp as sh
+from tests.jsonhelp import BEYOND, nested
 from tests.sitehelp import Browser, Site
 
 EMAIL = "teacher@example.test"
@@ -23,6 +24,9 @@ HITS = "SELECT coalesce(sum(hits), 0) FROM player.rate_limits"
 CONTROLS = ("\x00", "\t", "\n", "\r", "\x1f", "\x7f", "\x85", "\x9f")
 # Half of a surrogate pair alone: an escape JSON allows, and no character of Unicode.
 HALVES = ("\ud800", "\udfff")
+# The envelope and the document are 2 of the 1000 levels.
+DEEPER = nested(999)
+VERY_DEEP = nested(500_000)
 
 
 @pytest.fixture
@@ -96,6 +100,17 @@ def test_a_document_text_that_is_not_unicode_is_refused_and_counted(
     body = sh.envelope("c1", 1, {**sh.document(), "format_version": "1.7"})
     body["document"]["class"].update(change)
     _refused_and_counted(site, app, token, json.dumps(body).encode())
+
+
+@pytest.mark.parametrize("member", [DEEPER, VERY_DEEP, *BEYOND.values()], ids=lambda m: m[:12])
+def test_a_document_beyond_the_readers_limits_is_refused_and_counted(
+    site: Site, linked: tuple[Browser, str], member: str
+) -> None:
+    app, token = linked
+    raw = json.dumps(sh.envelope("c1", 1, {**sh.document(), "format_version": "1.7"}))
+    spoiled = raw.replace('"document": {', '"document": {' + member + ", ")
+    assert spoiled != raw
+    _refused_and_counted(site, app, token, spoiled.encode())
 
 
 def test_a_uuid_key_is_stored_and_removed(site: Site, linked: tuple[Browser, str]) -> None:

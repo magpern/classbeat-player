@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
 from typing import Final
 
+from player_backend.json_text_policy import BadJson, Limits, read_json
 from player_backend.passkey_policy import CHALLENGE_BYTES
 
 # A credential id as the table holds it (0001_tables.sql).
 CREDENTIAL_ID_MIN: Final = 16
 CREDENTIAL_ID_MAX: Final = 1023
+# The client's data is 2 deep at most (`tokenBinding`); the body models take 4096 characters.
+_CLIENT_DATA_LIMITS: Final = Limits(size=4096, depth=16)
 
 
 def from_base64url(text: object) -> bytes | None:
@@ -50,8 +52,8 @@ def challenge_of(client_data_json: object) -> bytes | None:
     if data is None:
         return None
     try:
-        parsed: object = json.loads(data)
-    except ValueError:
+        parsed = read_json(data, _CLIENT_DATA_LIMITS)
+    except BadJson:
         return None
     if not isinstance(parsed, dict):
         return None

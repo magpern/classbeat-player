@@ -2,8 +2,8 @@
 
 - A message is one JSON object in a text frame. Anything else (a binary frame, a JSON value
   that is not an object, `NaN` or `Infinity`, a key given twice, a number written with a
-  fraction or an exponent: every number in the contract is an integer) is not a message. Nor is
-  one with a string that is not valid Unicode, once a connection is in (live/hub.py).
+  fraction or an exponent: every number in the contract is an integer, a string that is not
+  valid Unicode, a text over the reader's limits) is not a message (json_text_policy.py).
 - The server never passes a frame on as it came: what it sends is built here, or is the value
   that passed its schema, encoded again. So what reaches a connection is exactly what was
   checked.
@@ -21,7 +21,9 @@ from __future__ import annotations
 import json
 from typing import Final, Literal, cast
 
+from player_backend.json_text_policy import BadJson, Limits, read_json
 from player_backend.live_code_policy import CancelReason
+from player_backend.live_limit_policy import MESSAGE_MAX_BYTES
 from player_backend.live_session_policy import WireReason
 from player_backend.live_token_policy import Via
 
@@ -31,6 +33,9 @@ REPLACED: Final = 4409
 TOO_BIG: Final = 1009
 TOO_MANY: Final = 1008
 
+# The contract's deepest message, `rider_state`, is at most 6 deep; the rest is room.
+_LIMITS: Final = Limits(size=MESSAGE_MAX_BYTES, depth=16, integers_only=True)
+
 type Message = dict[str, object]
 type Result = Literal["applied", "duplicate", "refused"]
 # Why a place holds no connected controller while a token is or was in it (ADR 0005 section 10,
@@ -39,33 +44,11 @@ type Result = Literal["applied", "duplicate", "refused"]
 type LeftReason = Literal["disconnected", "session_ended", "dropped"]
 
 
-class _NotJson(ValueError):
-    pass
-
-
-def _no_constant(_name: str) -> object:
-    raise _NotJson
-
-
-def _no_twice(pairs: list[tuple[str, object]]) -> Message:
-    out: Message = {}
-    for key, value in pairs:
-        if key in out:
-            raise _NotJson
-        out[key] = value
-    return out
-
-
 def decode(text: str) -> Message | None:
     """The message a text frame holds, or None when it holds none."""
     try:
-        value: object = json.loads(
-            text,
-            parse_constant=_no_constant,
-            parse_float=_no_constant,
-            object_pairs_hook=_no_twice,
-        )
-    except (ValueError, RecursionError):
+        value = read_json(text, _LIMITS)
+    except BadJson:
         return None
     return cast(Message, value) if isinstance(value, dict) else None
 

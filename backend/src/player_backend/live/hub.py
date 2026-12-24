@@ -69,7 +69,6 @@ from player_backend.live_wire_policy import (
     welcome_controller,
     welcome_host,
 )
-from player_backend.text_policy import is_unicode
 
 
 class Hub:
@@ -233,7 +232,7 @@ class Hub:
     def handle(self, link: Link, text: str | None) -> None:
         """One frame from a connection after its `hello`, within its limits (None: binary)."""
         message = None if text is None else decode(text)
-        if message is None or not is_unicode(message):
+        if message is None:
             return self._drop(link, "not_a_message")
         route = inbound(routes(), link.role, message.get("type"))
         if isinstance(route, str):
