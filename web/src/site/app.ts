@@ -1,11 +1,14 @@
 // The site's router: which page an address shows, the frame around it, and the way back after
 // a sign-in. The page that asked is kept in memory only (never in storage), and only as a path of
 // this site or an entry of the fixed table of other pages (core/routes.ts). A page of the site
-// is opened in place; another page (the companion at /control) is loaded.
+// is opened in place; another page (the companion at /control) is loaded. Whether anyone is
+// signed in is also kept in memory only (core/session-seen.ts).
 import { entryBackOf, PLAY_PATH, pageOf, returnPathOf } from "./core/routes.ts";
 import { NOTICES } from "./core/sign-in-model.ts";
 import type { Notice, SignInView } from "./core/sign-in-model.ts";
 import { fragmentOf } from "./core/link-token.ts";
+import { afterNotSignedIn } from "./core/session-seen.ts";
+import type { Session } from "./core/session-seen.ts";
 import { isClassbeatError } from "./core/classbeat-start-model.ts";
 import { call } from "./net/api.ts";
 import { passkeySupported } from "./net/passkey.ts";
@@ -26,6 +29,7 @@ import { frame, PRODUCT } from "./ui/shell.ts";
  */
 let returnTo: { readonly to: string; readonly load: boolean; readonly entry?: string } | null = null;
 let shown = 0;
+let session: Session = "unknown";
 
 const noticeOf = (state: unknown): Notice | undefined => {
   const n = typeof state === "object" && state !== null ? (state as { notice?: unknown }).notice : undefined;
@@ -38,12 +42,22 @@ export function go(path: string, notice?: Notice): void {
   render("heading");
 }
 
+/** A 401: Sign in, with "Your session ended" only if this page saw a session (a first visitor did not). */
+function notSignedIn(): void {
+  session = afterNotSignedIn(session);
+  go("/sign-in", session === "ended" ? "ended" : undefined);
+}
+
+/** Signed out or deleted by the person: nobody is signed in, and nothing "ended". */
+function left(notice: Notice): void {
+  returnTo = null;
+  session = "unknown";
+  go("/sign-in", notice);
+}
+
 async function signOut(main: HTMLElement): Promise<void> {
   const answer = await call("POST", "sign-out");
-  if (answer.kind === "ok") {
-    returnTo = null;
-    return go("/sign-in", "signed-out");
-  }
+  if (answer.kind === "ok") return left("signed-out");
   main.querySelector(".plate")?.remove();
   const retry = (): void => void signOut(main);
   const p = answer.kind === "offline" ? offlinePlate(retry) : answer.kind === "too_many" ? tooManyPlate(answer.retryAfter, retry) : serverPlate(retry);
@@ -70,7 +84,8 @@ function render(focus: "heading" | "none"): void {
   }
   if (page.kind === "not-found") {
     document.title = `Page not found · ${PRODUCT}`;
-    const main = frame({ nav: null, onSignOut: () => void signOut(main) });
+    // "Sign out" only when the page already knows someone is signed in: nothing is asked to find out.
+    const main: HTMLElement = frame(session === "in" ? { nav: null, onSignOut: () => void signOut(main) } : {});
     notFound(main);
   } else {
     document.title = `${page.title} · ${PRODUCT}`;
@@ -79,19 +94,14 @@ function render(focus: "heading" | "none"): void {
     const env: SignedInEnv = {
       current: () => ticket === shown,
       open: (path) => go(path),
+      signedInSeen: () => (session = "in"),
       sessionEnded: () => {
         returnTo = asked === null ? null : { to: asked, load: false };
-        go("/sign-in", "ended");
+        notSignedIn();
       },
       signOut: () => void signOut(main),
-      signedOut: () => {
-        returnTo = null;
-        go("/sign-in", "signed-out");
-      },
-      deleted: () => {
-        returnTo = null;
-        go("/sign-in", "deleted");
-      },
+      signedOut: () => left("signed-out"),
+      deleted: () => left("deleted"),
     };
     signedInPage(main, page, env, viewOf(page, env));
   }
@@ -121,17 +131,18 @@ function signIn(ticket: number, focus: "heading" | "none"): void {
   };
   // Only an entry read from a sign-in fragment goes with a link request, never a path (ADR 0006, decision 5).
   const returnEntry = (): string | null => returnTo?.entry ?? null;
-  const env: SignInEnv = { passkey: passkeySupported(), signedIn, returnEntry };
+  const env: SignInEnv = { passkey: passkeySupported(), signedIn, returnEntry, askedFor: () => returnTo?.to ?? null };
   if (classbeatError) {
     classbeatErrorPage(main, {
       current: () => ticket === shown,
       signIn: (plate) => signInPage(main, { screen: "form", email: "", plate }, env, null, "auto"),
       signedInFrame: () => {
         document.title = `Confirm it is you · ${PRODUCT}`;
+        session = "in";
         const inner = frame({ nav: null, onSignOut: () => void signOut(inner) });
         return inner;
       },
-      sessionEnded: () => go("/sign-in", "ended"),
+      sessionEnded: notSignedIn,
     });
     return;
   }
@@ -160,5 +171,7 @@ function onClick(e: MouseEvent): void {
 export function start(): void {
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", () => render("heading"));
+  // A note kept in the history entry outlives a reload, which starts a new page life: it goes.
+  if (history.state !== null) history.replaceState(null, "");
   render("none");
 }

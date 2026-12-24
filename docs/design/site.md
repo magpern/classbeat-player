@@ -38,12 +38,21 @@ player" in the header, one string to replace.
 | Connect an app | `/link/source?...` (ADR 0002, section 7; the source opens it) | Signed in |
 | Errors | shown in place of a page, or on any page | Anyone |
 
-A signed-in page reached while signed out (a 401 `not_signed_in` from any route) goes to Sign in
-with the note "Your session ended". **A sign-in with classbeat does not return to the page that
+A signed-in page reached while signed out (a 401 `not_signed_in` from any route) goes to Sign in.
+**It says "Your session ended" only to someone whose session ended while they used the site**
+(#1314): a signed-in route answered earlier in the same page's life (since its last full load),
+and now answers 401. A first visitor sees the sign-in page with its ordinary words (row
+"First visit"), and so does anyone the page cannot tell about, for example after a reload. That is
+kept in memory only: nothing about the person is stored, and no address carries it. Signing out and
+deleting the account are not a session that ended. A reload is a new page life: `/sign-in` then
+shows no note. **A sign-in with classbeat does not return to the page that
 asked**: it lands on `/classes` (ADR 0010, section 6), and the page that asked, `/pair?code=…` and
 `/link/source?...` included, is opened again by hand, with the pairing code typed again. The sign-in
-page says so under "Sign in with classbeat" (row "Session ended"), so nothing promises a return
-the backend does not make. **Only for a sign-in by email link** (follower accounts; ADR 0006) the
+page says so under "Sign in with classbeat", so nothing promises a return the backend does not
+make: after a session that ended, "Open the page you were on again." (row "Session ended"); and,
+with no such note, what is left to do when the person was sent there from `/pair` or
+`/link/source` (rows "First visit, from /pair" and "First visit, from /link/source"). Only the
+path is read, from memory; nothing of the address (no code) stands in the page or is stored. **Only for a sign-in by email link** (follower accounts; ADR 0006) the
 page returns to the page that asked: only a path of this site from the table above is ever
 returned to (no address typed by anyone else is followed, no open redirect), and the `/pair` and
 `/link/source` query is kept with it. No page
@@ -53,7 +62,9 @@ address is ever put in the sign-in address, and it never holds a token. The one 
 
 - **Header:** the product name, then Classes, Devices, Account and "Sign out" (a button that sends
   `POST /api/site/sign-out`). The current page carries `aria-current` and a 3 px bar under it, so
-  it is never colour alone. The signed-out pages have the name only. Nothing hides in a menu: at
+  it is never colour alone. The signed-out pages have the name only, and so does "That page is not
+  here" unless the page already knows that someone is signed in (#1314; row "Not found" under
+  "Errors"). Nothing hides in a menu: at
   phone width the links wrap onto their own row. **Height as built:** the links are 8 px apart
   in both directions, so at 390 px the header is three rows (the name, the three links, "Sign
   out") with 8 px between rows, and about 8 px taller than the first mock-ups drew it; the mock-ups
@@ -163,7 +174,10 @@ labels, so only one request is open.
 | Passkey failed | Plate "That passkey could not be used", "The request may have been cancelled, or the passkey may have been removed. Try again, or ask for an email link below." (the plate sits above the page, so "below" is the follower group), "Try again", and the email form | 401 from `POST sign-in/passkey` | [failed](mockups/site-sign-in-passkey-failed.html) |
 | Passkey limit | Plate "Too many sign-in requests", "Please try again in about N minutes" from `Retry-After`, then "After 10 passkey sign-ins that fail within 10 minutes, this network connection has to wait"; the form stays | 429 from `POST sign-in/passkey` with a `Retry-After` over 1 second | [limited](mockups/site-sign-in-limited.html), layout only: it shows the link limit's words. The words are this row's; the CI shots `site-sign-in-passkey-limited-*` show them |
 | Passkey wait | Plate "Too many sign-in requests", then only "Please try again in about N minutes" from `Retry-After`, or "Please try again in a moment" when it is 1 second. Nothing about failed sign-ins: the person may have made none. The form stays | 429 from `POST sign-in/passkey/options` (sign-ins started); 429 from `POST sign-in/passkey` with no `Retry-After`; 429 from `POST sign-in/passkey` with `Retry-After: 1` (another attempt still being checked) on the one resend too | [limited](mockups/site-sign-in-limited.html), layout only: it shows the link limit's words. The words are this row's; the CI shots `site-sign-in-passkey-wait-*` and `site-sign-in-passkey-busy-*` show them |
-| Session ended | Note "Your session ended", "Sign in again. You come back to your classes, so open the page you were on again." above the form, and under "Sign in with classbeat" the line "You sign in at classbeat, then come back to your classes. Open the page you were on again." (a classbeat sign-in keeps no way back, ADR 0010, section 6; only the follower email link returns to the page) | 401 `not_signed_in` | [ended](mockups/site-sign-in-session-ended.html) |
+| First visit | Nobody has signed in since the page was loaded and a signed-in page was asked for (`/` included): the "Start" page, with no note and the ordinary line under "Sign in with classbeat" | 401 `not_signed_in` | [sign-in](mockups/site-sign-in.html); the CI shots `site-sign-in-first-visit-*` show it |
+| First visit, from /pair | The "First visit" page, and the line under "Sign in with classbeat" reads "You sign in at classbeat, then come back to your classes. To finish pairing, open the pairing page again and type the code your device shows." (with or without a query in the address; a follower's passkey or email link does come back to the page) | 401 `not_signed_in` on `/pair` | [sign-in](mockups/site-sign-in.html), layout only; the CI shots `site-sign-in-from-pair-*` show it |
+| First visit, from /link/source | The same, with the line "You sign in at classbeat, then come back to your classes. To finish connecting, start again from the app that sent you here." | 401 `not_signed_in` on `/link/source` | [sign-in](mockups/site-sign-in.html), layout only; the CI shots `site-sign-in-from-source-*` show it |
+| Session ended | Note "Your session ended", "Sign in again. You come back to your classes, so open the page you were on again." above the form, and under "Sign in with classbeat" the line "You sign in at classbeat, then come back to your classes. Open the page you were on again." (a classbeat sign-in keeps no way back, ADR 0010, section 6; only the follower email link returns to the page) | 401 `not_signed_in` after a signed-in route answered in the same page's life | [ended](mockups/site-sign-in-session-ended.html) |
 | Signed out | Note "You are signed out" | `POST sign-out` (204) | [signed out](mockups/site-signed-out.html) |
 | Account deleted | Note "Your account was deleted", "Devices remove their saved classes the next time they connect" | `POST account/delete` (204) | [deleted](mockups/site-account-deleted.html) |
 
@@ -357,7 +371,7 @@ the text may wrap, but the "…" never starts a line.
 | Too many requests | Plate "Please wait a little", the wait from `Retry-After` in minutes, "Nothing was changed", "Try again" | 429 with `Retry-After` | [429](mockups/site-error-too-many.html) |
 | Offline | Plate "You are offline": what is shown may be out of date, changes wait; the page tries again by itself when the browser says it is online, and "Try again". Content already shown stays; a button that needs the server is disabled, and **the plate is its reason**: it carries no words of its own. The plate follows the panel's heading (it is not squeezed in directly above the buttons, so the panel reads heading, plate, content, buttons), so on class details the offline "Delete class" is disabled under the plate "You are offline" and the button says nothing more (words on both would repeat each other, and the label must stay what the press does). **As built (#430):** only "Delete class" works this way; "Download export" is disabled only while working or at the limit, and the list-state "Add passkey" (the button that opens the add form) only at the 10-passkey limit. **Specified for #441, not yet built:** "Download export" and that list-state "Add passkey" are also disabled while offline, with the plate as their reason and `aria-describedby` pointing at it ([add passkey offline](mockups/site-passkey-add-offline.html), the #441 target); where a limit note or plate is already their reason, that one stays. The add form's submit button ("Add passkey" inside the panel) keeps its current offline `aria-describedby`. The disabled button points at that plate with `aria-describedby`, so a screen reader hears the reason with the button; "Keep the class" stays on, so the person can leave. Until the classes page lands (the second website issue) there is no content to keep, so the plate sits under the page title alone; this state is checked again with the class list shown when it does | A request fails with no answer | [offline](mockups/site-error-offline.html) |
 | Server fault | Plate "That did not work, and it was not your doing", "Try again in a moment. If you were changing something, check that it happened before you repeat it." No code, no technical word | 5xx, or an answer the page does not understand | [server](mockups/site-error-server.html) |
-| Not found | "That page is not here", a button to Classes. No section of the header is marked: no 3 px bar and no `aria-current`, because the page is none of them. The mock-up shows the header with no section marked, as this row says | An address the site does not have | [404](mockups/site-error-not-found.html) |
+| Not found | "That page is not here", a button to Classes. No section of the header is marked: no 3 px bar and no `aria-current`, because the page is none of them. **The header has the name only, with no links and no "Sign out", unless the page knows someone is signed in** (a signed-in route answered in the same page's life, and no sign-out, deletion or 401 since); then it has the links and "Sign out". No request is made to find out. The CI shots `site-error-not-found-*` show the first and `site-error-not-found-signed-in-*` the second. The mock-up shows the second, with no section marked, as this row says | An address the site does not have | [404](mockups/site-error-not-found.html) |
 
 A 403 `cross_site_request` is not shown as such: it is the server-fault page.
 

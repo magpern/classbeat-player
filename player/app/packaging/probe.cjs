@@ -50,6 +50,7 @@ async function report() {
     https: await pair(process.env.PACKAGE_CHECK_HTTPS),
     keychain: keychain(),
     mix: (await ask("listView")).mix.state,
+    versions: { app: app.getVersion(), updates: (await ask("updateStatus")).current },
   };
 }
 

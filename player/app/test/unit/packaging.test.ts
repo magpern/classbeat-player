@@ -8,9 +8,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
-import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, MAIN_PLIST, manifest, plistWith } from "../../packaging/names.ts";
+import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, mainPlist, manifest, plistWith } from "../../packaging/names.ts";
 import { executableName, mustFind, problems } from "../../packaging/report.ts";
 import type { Problem, Report } from "../../packaging/report.ts";
+import { askedFor } from "../../packaging/version.ts";
 import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
 
 const APP = join(import.meta.dirname, "..", "..");
@@ -62,7 +63,8 @@ function runtime(files: Record<string, string | Buffer>): string {
   }
   return root;
 }
-const name = (root: string): string => execFileSync(process.execPath, [join(APP, "packaging", "name-package.ts"), root], { encoding: "utf8", stdio: "pipe" });
+const RC = "1.2.3-rc.1+b5";
+const name = (root: string): string => execFileSync(process.execPath, [join(APP, "packaging", "name-package.ts"), root], { encoding: "utf8", stdio: "pipe", env: { ...process.env, PLAYER_VERSION: RC } });
 const tree = (root: string): string[] => readdirSync(root, { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).sort();
 
 test("Linux: the executable has the app's name, the manifest is written, and the framework's start page is gone", () => {
@@ -70,8 +72,8 @@ test("Linux: the executable has the app's name, the manifest is written, and the
   try {
     name(root);
     assert.deepEqual(tree(root), [APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
-    assert.equal(readFileSync(join(root, "resources/app/package.json"), "utf8"), manifest());
-    assert.deepEqual(JSON.parse(manifest()), { name: "classbeat-player", version: "0.0.0", main: "dist/main.cjs" });
+    assert.equal(readFileSync(join(root, "resources/app/package.json"), "utf8"), manifest(askedFor(RC)));
+    assert.deepEqual(JSON.parse(manifest(askedFor(RC))), { name: "classbeat-player", version: RC, main: "dist/main.cjs" });
   } finally {
     rmSync(root, { recursive: true });
   }
@@ -93,8 +95,9 @@ test("macOS: the bundle, its executable, every helper and their property lists h
       for (const [k, v] of Object.entries(strings)) assert.ok(xml.includes(`<key>${k}</key>\n\t<string>${v}</string>`), `${file}: ${k}`);
       assert.ok(!xml.includes("Electron"), file);
     };
-    has(join(contents, "Info.plist"), MAIN_PLIST);
-    assert.equal(MAIN_PLIST.CFBundleIdentifier, BUNDLE_ID);
+    const main = mainPlist(askedFor(RC));
+    has(join(contents, "Info.plist"), main);
+    assert.deepEqual([main.CFBundleIdentifier, main.CFBundleShortVersionString, main.CFBundleVersion], [BUNDLE_ID, RC, "1.2.3"]);
     assert.ok(existsSync(join(contents, "MacOS", APP_NAME)) && existsSync(join(contents, "Resources", "app", "package.json")));
     for (const h of HELPERS) {
       has(join(contents, "Frameworks", `${APP_NAME} Helper${h}.app`, "Contents", "Info.plist"), helperPlist(h));
@@ -119,7 +122,9 @@ test("Windows: the executable and its version resource have the app's name", () 
     assert.deepEqual(tree(root).filter((f) => /electron/i.test(f)), []);
     const [named] = Resource.VersionInfo.fromEntries(NtExecutableResource.from(NtExecutable.from(readFileSync(join(root, "classbeat-player.exe")))).entries);
     const strings = named!.getStringValues({ lang: 1033, codepage: 1200 });
-    assert.deepEqual(strings, { CompanyName: "classbeat", FileDescription: "classbeat player", FileVersion: "0.0.0", InternalName: "classbeat-player", OriginalFilename: "classbeat-player.exe", ProductName: "classbeat player", ProductVersion: "0.0.0", LegalCopyright: "kept" });
+    assert.deepEqual(strings, { CompanyName: "classbeat", FileDescription: "classbeat player", FileVersion: RC, InternalName: "classbeat-player", OriginalFilename: "classbeat-player.exe", ProductName: "classbeat player", ProductVersion: RC, LegalCopyright: "kept" });
+    const { fileVersionMS, fileVersionLS, productVersionMS, productVersionLS } = named!.fixedInfo;
+    assert.deepEqual([fileVersionMS, fileVersionLS, productVersionMS, productVersionLS], [0x10002, 0x30000, 0x10002, 0x30000]);
   } finally {
     rmSync(root, { recursive: true });
   }
