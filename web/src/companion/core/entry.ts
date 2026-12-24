@@ -6,6 +6,7 @@
 // - By control code (a second display only): the class code and the one-time control code go to
 //   `POST /api/live/control`. A QR code of `/control#<join>.<control>` sends them at once.
 // The class code alone never gives control (rule 14): `#<join>` only fills the field.
+import { FULL_TITLE } from "./words.ts";
 import { normaliseCode } from "./codes.ts";
 import type { ErrorName, Outcome } from "./answer.ts";
 
@@ -58,7 +59,7 @@ export const ERROR_WORDS: Readonly<Record<ErrorName, string>> = {
   sessions_full: WORDS.wentWrong,
   cannot_control: WORDS.signInWrong,
   invalid_code: WORDS.codeWrong,
-  controllers_full: "Two phones already steer this class",
+  controllers_full: FULL_TITLE,
   cannot_join: WORDS.wentWrong,
   too_many_requests: WORDS.tooMany,
   internal_error: WORDS.wentWrong,

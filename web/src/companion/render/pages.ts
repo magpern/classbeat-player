@@ -6,7 +6,7 @@ import { el } from "../../room/dom.ts";
 import { shownWhileTyping } from "../core/codes.ts";
 import type { Entry, Field, Way } from "../core/entry.ts";
 import { SENDING } from "../core/keys.ts";
-import { CONNECTING, lostWords } from "../core/words.ts";
+import { CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, TRYING, TRY_AGAIN, lostWords } from "../core/words.ts";
 import type { LostView } from "../core/view.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
@@ -82,7 +82,7 @@ export function entryPage(e: Entry, wakeWorks: boolean, h: EntryHandlers): HTMLE
   const getControl = (main: boolean): HTMLButtonElement => pageKey("control", "Get control", { main, busy: e.busy === "code" }, () => h.submit("code"));
   const classField = (way: Way): HTMLElement => field(e, "class", "Class code", "8 letters", h, way);
   if (e.full) {
-    const title = h1("Two phones already steer this class");
+    const title = h1(FULL_TITLE);
     if (e.signedIn === true) return page([title, para("The class goes on. Drop a phone on the computer, then tap Steer this class.", true)], [classField("sign_in"), steer(true), ...wake]);
     return page([title, para("The class goes on. Drop a phone on the computer, then ask it for a new control code.", true)], [classField("code"), field(e, "control", "Control code", "New code, 8 letters", h, "code"), getControl(true), ...wake]);
   }
@@ -111,6 +111,20 @@ export function showLastSeen(root: ParentNode, ago: string): void {
   if (lbl && lbl.textContent !== words) lbl.textContent = words;
 }
 
+/**
+ * "Try again now" while its press is under way, in place: the same key, so it keeps the focus. It
+ * reads and looks as a sending key does. The computer's page has no such key.
+ */
+export function showTrying(root: ParentNode, trying: boolean): void {
+  const b = root.querySelector("[data-action=reconnect]");
+  const words = b?.querySelector(".kl");
+  const now = trying ? TRYING : TRY_AGAIN;
+  if (!b || !words || words.textContent === now) return;
+  words.textContent = now;
+  if (trying) b.setAttribute("aria-busy", "true");
+  else b.removeAttribute("aria-busy");
+}
+
 /** No class for 10 s: the phone's connection is down (it tries again), or the computer is away. */
 export function lostPage(v: LostView, retry: () => void): HTMLElement {
   const words = lostWords(v.phone);
@@ -121,13 +135,13 @@ export function lostPage(v: LostView, retry: () => void): HTMLElement {
     lead.push(el("section", { class: `gel ${zoneClass(v.zone.number)} down` }, [el("span", { class: "gel-num n", tier: "gel", text: String(v.zone.number) }), txt]));
   }
   if (!v.phone) return page(lead, [para("Keys work again when the computer is back", true)]);
-  return page(lead, [pageKey("reconnect", "Try again now", {}, retry), para("Nothing you press here reaches the class until the phone is back.", true)]);
+  return page(lead, [pageKey("reconnect", TRY_AGAIN, {}, retry), para("Nothing you press here reaches the class until the phone is back.", true)]);
 }
 
 export function droppedPage(again: () => void): HTMLElement {
-  return page([h1("This phone no longer steers the class"), para("The computer ended its control. The class goes on.", true)], [pageKey("get_control", "Get control again", {}, again), para("Sign in again, or ask the computer for a new control code.", true)]);
+  return page([h1(DROPPED_TITLE), para("The computer ended its control. The class goes on.", true)], [pageKey("get_control", "Get control again", {}, again), para("Sign in again, or ask the computer for a new control code.", true)]);
 }
 
 export function endedPage(again: () => void): HTMLElement {
-  return page([h1("The class session has ended"), para("There is nothing more to steer from this phone. If the class is still running, get control again.", true)], [pageKey("get_control", "Get control again", {}, again)]);
+  return page([h1(ENDED_TITLE), para("There is nothing more to steer from this phone. If the class is still running, get control again.", true)], [pageKey("get_control", "Get control again", {}, again)]);
 }
