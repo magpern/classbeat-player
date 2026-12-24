@@ -74,7 +74,11 @@ async function settled(app: ElectronApplication): Promise<void> {
   );
 }
 
-/** Closes the room window the way the instructor's window manager does. */
+/**
+ * Closes the room window the way the instructor's window manager does, and waits until the test no longer
+ * sees its page: the app counts one window before Playwright hears of the close, and `theRoom` would then
+ * hand back the closed page.
+ */
 export async function closeRoomByHand(app: ElectronApplication): Promise<void> {
   await settled(app);
   await within(
@@ -82,6 +86,7 @@ export async function closeRoomByHand(app: ElectronApplication): Promise<void> {
     "close the room window by hand",
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"))?.close()),
   );
+  await waitFor(async () => roomPage(app) === undefined, 5000, "the room window's page to close");
 }
 
 /** File > Open a class file, with the dialog answering the first converter example. Returns its title. */
