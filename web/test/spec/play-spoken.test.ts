@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import type { Browser } from "playwright-core";
 import { heard, listen, liveRegions } from "../lib/heard.ts";
-import { CLASS_ID, classScript, openPlay } from "../lib/play-fake.ts";
+import { classScript, openPlay } from "../lib/play-fake.ts";
 import { BASE_DOC, opened } from "../lib/play-states.ts";
 import { launchOffline } from "../lib/site-fake.ts";
 import type { FakeSite, Script } from "../lib/site-fake.ts";
