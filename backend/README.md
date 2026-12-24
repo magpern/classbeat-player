@@ -364,13 +364,17 @@ default: no source can be linked.
 - `index.html` answers the addresses of site.md's table (`site_page_policy.ADDRESSES`,
   `/classes/<class id>` with a canonical id, and `/download`); its script draws the page. The
   web player page, `web/dist/site/play/`, answers at `/play` and `/play/`, its files under it.
-  Every other path is a 404: there is no fallback for unknown addresses. A path with a `/` too
+  Every other path is a 404. A browser that asks for a page (`Accept: text/html`) at an address
+  the site does not have gets the site's page with status 404, which says "That page is not here";
+  API paths, files and the paths under `/control` and `/j` keep the JSON 404. A path with a `/` too
   many is a 404 as well (`redirect_slashes=False`), never a redirect.
+- A path with a control character is a 404 for every route, before the routes are looked at
+  (`path_check.py`).
 - Every answer has the site's page headers (`request_policy.response_headers`), and the pages and
   their files `Cache-Control: no-cache`. GET only: any other method, HEAD included, is a 405.
 - `tests/sitewalk.py` reads what the served pages load and asks for each file. The tests run it on
-  a small build; `scripts/test-backend-deploy.sh` runs it inside the backend image, with the list
-  of files the image's web stage built.
+  a small build; `scripts/test-backend-deploy.sh` runs it inside the backend image, with the
+  site's own addresses (`web/src/site/core/routes.ts`) and the files the image's web stage built.
 
 ## No SQL built from strings (ADR 0002, section 9, item 1)
 

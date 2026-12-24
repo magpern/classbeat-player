@@ -9,6 +9,8 @@ tests/test_route_path_policy.py pins this against the router itself.
 
 from __future__ import annotations
 
+from unicodedata import category
+
 
 def routed_path(path: str, root_path: str) -> str:
     """`path` as the router matches it under `root_path`."""
@@ -18,3 +20,9 @@ def routed_path(path: str, root_path: str) -> str:
         return ""
     rest = path[len(root_path) :]
     return rest if rest.startswith("/") else path
+
+
+def has_control_character(path: str) -> bool:
+    """Whether the decoded path holds a control character (Unicode category Cc). No path of the
+    app does, so such a path is not found, whatever routes there are (path_check.py)."""
+    return any(category(c) == "Cc" for c in path)

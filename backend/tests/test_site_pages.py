@@ -1,5 +1,5 @@
 """The website and the web player page as the backend serves them (#1298): the addresses of
-site.md's table and `/play`, their headers, the files they load, and nothing else (no database,
+the site and `/play`, their headers, the files they load, and nothing else (no database,
 no network). The release data and the site's files one by one are in test_download_page.py."""
 
 from __future__ import annotations
@@ -14,14 +14,13 @@ from player_backend.settings import Settings
 from player_backend.site_page_policy import ADDRESSES, CLASS_ADDRESS
 from player_backend.site_pages import SITE_DIR
 from tests.pagehelp import send
-from tests.sitewalk import CLASS_ID, HEADERS, OTHER_PAGES, asgi_fetch, faults, spec_addresses
+from tests.sitewalk import CLASS_ID, HEADERS, PLAY, asgi_fetch, faults, table_faults
 
 SETTINGS = Settings(
     database_url="postgresql://player_app:placeholder@127.0.0.1:1/none",
     site_origin="https://player.test",
 )
-SPEC = Path(__file__).resolve().parents[2] / "docs" / "design" / "site.md"
-PAGES = (*spec_addresses(SPEC.read_text("utf-8")), *OTHER_PAGES)
+PAGES = (*ADDRESSES, CLASS_ADDRESS.replace("{class_id}", CLASS_ID), PLAY)
 SECRET = b"never served"
 BUILD = {
     "index.html": b'<link href="/site.css"><script src="/site.js"></script>',
@@ -54,10 +53,13 @@ def app(tmp_path: Path) -> FastAPI:
     return _app(_build(tmp_path / "site"))
 
 
-def test_the_served_addresses_are_the_specs() -> None:
-    served = {a.replace("{class_id}", CLASS_ID) for a in (*ADDRESSES, CLASS_ADDRESS)}
-    assert served | {"/play"} == set(PAGES)
-    assert len(PAGES) == 14
+def test_a_page_only_the_site_or_only_the_backend_has_is_a_fault() -> None:
+    """The image check compares the site's own table with the backend's by this function."""
+    assert table_faults(("/", "/classes/{id}"), ("/", "/classes/{class_id}")) == []
+    assert table_faults(("/", "/help"), ("/", "/old")) == [
+        "/help: a page of the site the backend does not serve",
+        "/old: served, but no page of the site",
+    ]
 
 
 @pytest.mark.parametrize("address", PAGES)
@@ -108,6 +110,11 @@ def test_a_missing_page_wrong_headers_and_another_origin_are_faults(tmp_path: Pa
         "/play/nothing.js",
         "/play/fonts/nothing.woff2",
         "/fonts/b-latin.woff2",
+        "/fonts/site.js",
+        "/fonts/site.css",
+        "/fonts/releases.json",
+        "/fonts/index.html",
+        "/fonts/play.js",
         "/playx",
         "/sign-in/x",
         "/classes/",
@@ -139,6 +146,61 @@ def test_anything_else_is_a_404(app: FastAPI, path: str) -> None:
     assert answer.headers["content-type"] == "application/json"
     assert answer.headers["content-security-policy"] == HEADERS["content-security-policy"]
     assert SECRET not in answer.content
+
+
+# What a browser sends when a person opens an address.
+OPENS = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/nothing", "/clases", "/classes/", "/classes/x", "/account/nothing", "/pair/", "//pair"],
+)
+def test_an_address_typed_wrong_gets_the_sites_page_with_a_404(app: FastAPI, path: str) -> None:
+    answer = send(app, "GET", path, accept=OPENS)
+    assert (answer.status_code, answer.content) == (404, BUILD["index.html"])
+    assert answer.headers["content-type"] == "text/html; charset=utf-8"
+    for name, value in HEADERS.items():
+        assert answer.headers.get_list(name) == [value]
+    for accept in (None, "*/*", "application/json", "text/htmlx"):
+        json = send(app, "GET", path, accept=accept)
+        assert json.status_code == 404
+        assert json.headers["content-type"] == "application/json"
+    assert send(app, "POST", path, accept=OPENS).headers["content-type"] == "application/json"
+
+
+def test_under_a_prefix_the_not_found_page_follows_the_routed_path(app: FastAPI) -> None:
+    page = send(app, "GET", "/nothing", "/player", OPENS)
+    assert (page.status_code, page.content) == (404, BUILD["index.html"])
+    api = send(app, "GET", "/api/site/nothing", "/player", OPENS)
+    assert (api.status_code, api.headers["content-type"]) == (404, "application/json")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api",
+        "/api/",
+        "/api/site/nothing",
+        "/api/live/nothing",
+        "/nothing.js",
+        "/index.html",
+        "/fonts/nothing.woff2",
+        "/play/nothing.js",
+        "/control/nothing",
+        "/j/nothing",
+        "/play/nothing",
+    ],
+)
+def test_api_paths_and_files_keep_the_json_404(app: FastAPI, path: str) -> None:
+    answer = send(app, "GET", path, accept=OPENS)
+    assert answer.status_code == 404
+    assert answer.headers["content-type"] == "application/json"
+
+
+def test_without_a_built_site_the_404_is_json(tmp_path: Path) -> None:
+    answer = send(_app(tmp_path / "none"), "GET", "/nothing", accept=OPENS)
+    assert (answer.status_code, answer.headers["content-type"]) == (404, "application/json")
 
 
 def test_the_files_are_read_once_at_the_start(tmp_path: Path) -> None:

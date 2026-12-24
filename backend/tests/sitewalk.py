@@ -1,4 +1,4 @@
-"""Walks the website as the backend serves it: every address of the spec's table and `/play`, every
+"""Walks the website as the backend serves it: every address the site has and `/play`, every
 file those pages load (read from what is served, not from a list), and every file of the build.
 `faults` says in words what is wrong; an empty list is a pass.
 
@@ -21,8 +21,8 @@ type Answer = tuple[int, Mapping[str, str], bytes]
 type Fetch = Callable[[str], Answer]
 
 CLASS_ID: Final = "0b9f3c1e-7a52-4d0c-9d1f-2f6b1c3a4e5d"
-# Pages with a spec of their own (download.md; ADR 0008), beside those of site.md's table.
-OTHER_PAGES: Final = ("/download", "/play")
+# The web player page is a bundle of its own (ADR 0008), not one of the site's addresses.
+PLAY: Final = "/play"
 HEADERS: Final = {
     "content-security-policy": (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -44,12 +44,14 @@ _CSS_REF: Final = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)|@import\s+["']
 _JS_REF: Final = re.compile(r"""["'`](/[\w./-]+\.(?:js|css|json|woff2))["'`]""")
 
 
-def spec_addresses(spec: str) -> list[str]:
-    """The addresses of site.md's table, "Pages and their addresses", with a class id put in."""
-    section = spec.split("## Pages and their addresses", 1)[1].split("\n## ", 1)[0]
-    cells = [line.split("|")[2] for line in section.splitlines() if line.startswith("|")]
-    found = [a for cell in cells for a in re.findall(r"`(/[^`#?]*)", cell)]
-    return sorted({a.replace("{id}", CLASS_ID) for a in found})
+def table_faults(site: Iterable[str], backend: Iterable[str]) -> list[str]:
+    """`site`: the addresses of web/src/site/core/routes.ts, a class's with `{id}`; `backend`:
+    those of site_page_policy.py. A page one of them has and the other has not is a fault."""
+    left, right = {a.replace("{id}", "{class_id}") for a in site}, set(backend)
+    return [
+        *(f"{a}: a page of the site the backend does not serve" for a in sorted(left - right)),
+        *(f"{a}: served, but no page of the site" for a in sorted(right - left)),
+    ]
 
 
 def references(address: str, media_type: str, body: bytes) -> set[str]:
@@ -140,15 +142,17 @@ def asgi_fetch(app: Any) -> Fetch:
     return fetch
 
 
-def main(spec: str, built: str) -> int:
-    """`built`: the build's files, one to a line, as the image's web stage lists them."""
+def main(site: str, built: str) -> int:
+    """The site's addresses and the build's files, one to a line, as the image's web stage has
+    them."""
     from player_backend.app import create_app
     from player_backend.settings import Settings
+    from player_backend.site_page_policy import ADDRESSES, CLASS_ADDRESS
 
-    names = built.split()
-    pages = [*spec_addresses(Path(spec).read_text("utf-8")), *OTHER_PAGES]
+    names, addresses = built.split(), site.split()
+    pages = [*(a.replace("{id}", CLASS_ID) for a in addresses), PLAY]
     fetch = asgi_fetch(create_app(Settings.from_env(), live_recheck=None))
-    found = faults(fetch, pages, names)
+    found = table_faults(addresses, (*ADDRESSES, CLASS_ADDRESS)) + faults(fetch, pages, names)
     if len(pages) < 10 or not set(_PAGES) <= set(names):
         found.append(f"too little to check: {pages}, {names}")
     print("\n".join(found) or f"{len(pages)} addresses and {len(names)} files served")

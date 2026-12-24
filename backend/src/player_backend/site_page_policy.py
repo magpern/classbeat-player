@@ -46,5 +46,18 @@ CACHE: Final = "no-cache"
 _CLASS_ID: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
+def wants_not_found_page(path: str, accept: str) -> bool:
+    """Whether a path no route has is answered with the site's page, which then says that the
+    page is not there: when the client asks for a page, at an address that is not an API's, a
+    file's (a last part with a `.`) or under one of the phone pages, whose headers differ."""
+    if (
+        path == "/api"
+        or path.startswith(("/api/", "/control/", "/j/"))
+        or "." in path.rpartition("/")[2]
+    ):
+        return False
+    return any(kind.partition(";")[0].strip().lower() == "text/html" for kind in accept.split(","))
+
+
 def is_class_id(value: str) -> bool:
     return _CLASS_ID.fullmatch(value) is not None

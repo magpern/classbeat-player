@@ -10,7 +10,9 @@ from fastapi import FastAPI
 from starlette.types import Message, Scope
 
 
-def send(app: FastAPI, method: str, raw_path: str, root_path: str = "") -> httpx.Response:
+def send(
+    app: FastAPI, method: str, raw_path: str, root_path: str = "", accept: str | None = None
+) -> httpx.Response:
     """The path decoded, never normalised, so `..`, `.` and escapes reach the app as they were
     sent (an HTTP client would tidy them). The path holds the prefix, as servers hand it over."""
     messages: list[Message] = []
@@ -32,7 +34,10 @@ def send(app: FastAPI, method: str, raw_path: str, root_path: str = "") -> httpx
         "raw_path": (prefix + raw_path).encode(),
         "root_path": root_path,
         "query_string": b"",
-        "headers": [(b"host", b"player.test")],
+        "headers": [
+            (b"host", b"player.test"),
+            *([] if accept is None else [(b"accept", accept.encode())]),
+        ],
         "client": ("198.51.100.9", 40000),
         "server": ("player.test", 443),
     }

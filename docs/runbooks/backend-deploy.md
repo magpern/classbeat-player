@@ -30,7 +30,27 @@ player at `/play`, the companion at `/control` and the rider page at `/j`, each 
 headers. So the reverse proxy forwards **every** path of the site's domain to `backend`, serves no
 file itself and adds or replaces no `Content-Security-Policy`, `Referrer-Policy` or
 `Cache-Control`. A change to the site reaches people with a new image (see "Upgrades"). After a
-start, `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/sign-in` prints `200`.
+start, `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/sign-in` prints `200`. An uptime
+monitor must send GET: HEAD is answered with 405.
+
+**The proxy writes no query string to any log (owner)**: not to the access log and not to the error
+log, for every path. Some addresses carry one-time codes in their query. The backend's own log never
+has one. This runbook prescribes no proxy; for nginx:
+
+```nginx
+# In the http block. $uri is the path alone; the referrer is left out, because it can hold a query too.
+log_format no_query '$remote_addr [$time_iso8601] "$request_method $uri" $status $body_bytes_sent';
+
+# In every server block of the site, the one on port 80 that redirects to HTTPS included.
+access_log /var/log/nginx/player.log no_query;
+# nginx adds the whole request line to each error it logs about a request, and no format changes that.
+# At `emerg` it logs none of them; its start-up errors still go to the main error log.
+error_log /var/log/nginx/player-error.log emerg;
+```
+
+A `location` with an `access_log` or `error_log` of its own must follow the same rule. To check, ask
+for `/sign-in?probe=1` on both ports, once with `backend` running and once stopped; then
+`grep -r probe= /var/log/nginx` must find nothing.
 
 ## Settings
 
@@ -116,11 +136,9 @@ the client secret there. Then set all seven here:
 2. (owner) Set the seven lines in `docker/.env`. Compare them with what classbeat publishes:
    `curl -s https://<classbeat>/.well-known/openid-configuration` shows `issuer`,
    `authorization_endpoint`, `token_endpoint` and `jwks_uri`, which must be the same texts.
-3. (owner) The reverse proxy must write no query string to its log for `/api/site/sign-in/classbeat/` and
-   `/link/source`: the addresses there carry one-time codes. The backend's own log never has one.
-4. `compose up -d --force-recreate --wait backend`. The backend reads the settings and the file at start
+3. `compose up -d --force-recreate --wait backend`. The backend reads the settings and the file at start
    only, so repeat this after every change, also when the secret is replaced.
-5. Add the instructor's classbeat email address to the allowlist (below), and sign in on the site.
+4. Add the instructor's classbeat email address to the allowlist (below), and sign in on the site.
 
 An incomplete or wrong set stops the backend, which then restarts over and over: the last line of
 `compose logs --tail 1 backend` names the setting or the file to correct (one at a time) and shows no value.
@@ -251,5 +269,5 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
 (`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
-at classbeat and its client secret; no query string in the proxy's log for the two addresses above; the mail service and its password
+at classbeat and its client secret; no query string in the proxy's logs ("What runs"); the mail service and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.

@@ -322,6 +322,9 @@ if docker info >/dev/null 2>&1; then
     fi
     # What the site's build wrote, for the check of the final image below (issue #1298).
     built_site="$(docker run --rm --entrypoint sh "$image-web" -c 'cd /web/dist/site && find . -type f | cut -c3- | sort')"
+    # And the addresses the site itself has, from its own table (web/src/site/core/routes.ts).
+    site_addresses="$(docker run --rm --entrypoint node "$image-web" --input-type=module \
+      -e 'console.log((await import("/web/src/site/core/routes.ts")).ADDRESSES.join("\n"))')"
     docker rmi -f "$image-web" >/dev/null 2>&1 || true
   else
     bad "the web stage did not build: $(tail -c 400 "$tmp/web.log")"
@@ -417,8 +420,8 @@ assert names == ["control", "j", "site"], names
     else
       bad "the image lacks the rider page or holds more of web/dist: $(tail -c 400 "$tmp/rider.log")"
     fi
-    # The website and /play (issue #1298): in the image, every address of site.md's table answers its
-    # page with the site's headers, and so does every file those pages load (found by reading them) and
+    # The website and /play (issue #1298): in the image, the site's own table of addresses is the
+    # backend's, and each answers its page with the site's headers, and so does every file those pages load (found by reading them) and
     # every file the web stage built (backend/tests/sitewalk.py). Then the same with the
     # player page's fonts hidden, which must fail and name one.
     site_walk() { # site_walk <log> [docker run arguments...]
@@ -428,8 +431,7 @@ assert names == ["control", "j", "site"], names
         -e PLAYER_DATABASE_URL=postgresql://player_app:x@db/player \
         -e PLAYER_SITE_ORIGIN=https://player.example.com -e PLAYER_LOG_LEVEL=ERROR \
         -v "$root/backend/tests/sitewalk.py:/check/sitewalk.py:ro" \
-        -v "$root/docs/design/site.md:/check/site.md:ro" \
-        "$@" "$image" -I /check/sitewalk.py /check/site.md "${built_site:-}" >"$log" 2>&1
+        "$@" "$image" -I /check/sitewalk.py "${site_addresses:-}" "${built_site:-}" >"$log" 2>&1
     }
     if site_walk "$tmp/site.log"; then
       ok "the image serves the website and /play whole: $(tail -n 1 "$tmp/site.log")"
