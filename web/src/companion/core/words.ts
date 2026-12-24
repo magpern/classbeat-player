@@ -64,6 +64,13 @@ export const joined = (w: NoticeWords): string => (w.detail ? `${w.head}. ${w.de
 
 export const CONNECTING = "Getting the class from the computer";
 
+/** The titles of the pages without the class that are read out, and the key of the lost page. */
+export const DROPPED_TITLE = "This phone no longer steers the class";
+export const ENDED_TITLE = "The class session has ended";
+export const FULL_TITLE = "Two phones already steer this class";
+export const TRY_AGAIN = "Try again now";
+export const TRYING = "Trying…";
+
 /** The plate of the page without the class: the phone's own connection is down, or the computer's. */
 export const lostWords = (phone: boolean): NoticeWords =>
   phone ? { head: "Not connected", detail: "The class goes on on the computer. Trying again…" } : { head: "Computer not connected", detail: "The class goes on on the computer." };

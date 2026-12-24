@@ -43,8 +43,9 @@ export interface Pending {
 export type Flash =
   /** `seq`: the state on screen at the answer. A state after it shows what the press did. */
   | { readonly kind: "done"; readonly press: Pending; readonly seq: number; readonly until: number }
-  | { readonly kind: "refused"; readonly reason: AckReason; readonly until: number }
-  | { readonly kind: "no_answer"; readonly until: number };
+  /** `press`: the one refused, or the latest of those not answered. */
+  | { readonly kind: "refused"; readonly press: Pending; readonly reason: AckReason; readonly until: number }
+  | { readonly kind: "no_answer"; readonly press: Pending; readonly until: number };
 
 export interface Live {
   readonly conn: Conn;
@@ -91,7 +92,7 @@ function onAck(l: Live, id: string, result: string, reason: AckReason | null, at
   const pending = l.pending.filter((p) => p.id !== id);
   const late = l.late.filter((p) => p.id !== id);
   const notice = l.notice?.kind === "no_answer" ? null : l.notice;
-  if (result === "refused" && reason) return { ...l, pending, late, notice: { kind: "refused", reason, until: at + NOTICE_MS } };
+  if (result === "refused" && reason) return { ...l, pending, late, notice: { kind: "refused", press, reason, until: at + NOTICE_MS } };
   return { ...l, pending, late, notice, note: { kind: "done", press, seq: l.state?.seq ?? press.basis, until: at + NOTE_MS } };
 }
 
@@ -117,7 +118,7 @@ function onTick(l: Live, at: number): Live {
   const due = l.pending.filter((p) => at - p.at >= ACK_WITHIN_MS);
   let next = l;
   if (due.length) {
-    next = { ...l, pending: l.pending.filter((p) => !due.includes(p)), late: [...l.late, ...due].slice(-LATE_KEPT), notice: { kind: "no_answer", until: at + NOTICE_MS } };
+    next = { ...l, pending: l.pending.filter((p) => !due.includes(p)), late: [...l.late, ...due].slice(-LATE_KEPT), notice: { kind: "no_answer", press: due[due.length - 1], until: at + NOTICE_MS } };
   }
   if (next.note && at >= next.note.until) next = { ...next, note: null };
   if (next.notice && at >= next.notice.until) next = { ...next, notice: null };
