@@ -284,7 +284,7 @@ Every state has a mock-up and screenshots at 390 × 844 and 844 × 390, and is c
 | Connected | The first `companion_state` arrived | The class view in the state the class is in (below) | |
 | Reconnecting | The phone's own connection dropped, under 10 s ago | Plate "Reconnecting"; the countdown runs on from the last state, dimmed and dashed, labelled "Not live"; the keys give way to "Keys work again when the phone is back" | [html](mockups/companion-reconnecting.html), [portrait](mockups/companion-reconnecting-390x844.png), [landscape](mockups/companion-reconnecting-844x390.png) |
 | Computer not connected | `host_status` `connected` false | Plate "Computer not connected"; the same "Not live" view for 10 s, then the not-connected view with no countdown; the keys: "Keys work again when the computer is back" | [html](mockups/companion-host-away.html), [portrait](mockups/companion-host-away-390x844.png), [landscape](mockups/companion-host-away-844x390.png) |
-| Not connected | 10 s without a connection (ADR 0005, section 6) | Plate "Not connected. The class goes on on the computer. Trying again…"; the last zone seen, lights down, with "Last seen 0:12 ago"; no countdown; "Try again now". It reconnects by itself with its token: after 1 and 2 s, then every 5 s | [html](mockups/companion-lost.html), [portrait](mockups/companion-lost-390x844.png), [landscape](mockups/companion-lost-844x390.png) |
+| Not connected | 10 s without a connection (ADR 0005, section 6) | Plate "Not connected. The class goes on on the computer. Trying again…"; the last zone seen, lights down, with "Last seen 0:12 ago"; no countdown; "Try again now" ("Trying…" for 5 s after a press). It reconnects by itself with its token: after 1 and 2 s, then every 5 s | [html](mockups/companion-lost.html), [portrait](mockups/companion-lost-390x844.png), [landscape](mockups/companion-lost-844x390.png) |
 | Control ended | `ended` with reason `dropped` (the computer freed this phone's place) | "This phone no longer steers the class. The computer ended its control. The class goes on."; "Get control again"; "Sign in again, or ask the computer for a new control code." | [html](mockups/companion-dropped.html), [portrait](mockups/companion-dropped-390x844.png), [landscape](mockups/companion-dropped-844x390.png) |
 | Session ended | `ended` with reason `host_ended`, `revoked` or `expired`; or `hello` refused on reconnect (the live process restarted or the sign-in ended: ADR 0005, section 6) | "The class session has ended. There is nothing more to steer from this phone. If the class is still running, get control again."; "Get control again" | [html](mockups/companion-ended.html), [portrait](mockups/companion-ended-390x844.png), [landscape](mockups/companion-ended-844x390.png) |
 
@@ -383,7 +383,10 @@ The page has **one** live region, visually hidden, in the document from the star
 ([index.html](../../web/src/companion/index.html)); only its text is written. The visible texts
 are not live regions, so nothing is told twice. The rule is
 [spoken.ts](../../web/src/companion/core/spoken.ts) with
-[spoken-class.ts](../../web/src/companion/core/spoken-class.ts). Each is said once, at the change;
+[spoken-class.ts](../../web/src/companion/core/spoken-class.ts) and
+[spoken-press.ts](../../web/src/companion/core/spoken-press.ts). The least time, the queue and the
+writer of the region are in [src/announce/](../../web/src/announce/), which knows nothing of this
+page, so that another page can use them. Each is said once, at the change;
 the rows about the class are never said for the state the page opens on, or a new run opens on.
 
 | Change | Words |
@@ -395,7 +398,10 @@ the rows about the class are never said for the state the page opens on, or a ne
 | Live again after that, or after one of the two plates, was said | "Live again" |
 | The class ends | "Class complete" |
 | The note after a press, except Pause's and Resume's | The note's words; "Next interval: …" once a state after the answer is there |
-| A refusal or no answer, shown or not | The notice's words |
+| "Two phones already" on the entry page, and again for another try that gets it | "Two phones already steer this class" |
+| The page of a dropped phone | "This phone no longer steers the class" |
+| The page of an ended session | "The class session has ended" |
+| A refusal or no answer, shown or not (a refused Start has no notice) | The notice's words |
 | The computer's warning, once until it goes away (a refusal or a short "Not live" does not bring it again) | Its head and detail |
 | Connecting | "Getting the class from the computer" |
 | The "Computer not connected" or "Not connected" page | Its plate's head and detail |
@@ -405,16 +411,25 @@ A pause or resume is told as the state shows it, whoever made it: no message say
 this phone's own is heard once, from the state, and its note is not said.
 
 Nothing more is said while the page shows "Reconnecting", or once one of the two plates has been
-said; only a refusal, and the other plate if the page changes to it. One thing is said at a time:
+said; only a refusal, the other plate if the page changes to it, and the last pages' titles. "Try
+again now" and "Trying…" are not said. One thing is said at a time:
 "Class complete" first, then a refusal, the warning, a note, the status, and "Live again"; what
 waits follows. The same words for a new event are said again.
 
 **Words have their time.** What is written stays at least 1 s plus 50 ms for each character, 4 s
 at most: in that time nothing replaces or empties it, not even "Class complete". The first words
 after silence are written at once. When the time is up, the next is written, and what is no longer
-so is dropped, except a refusal, "No answer" and "Class complete", which are always said. Of two
-changes of status that wait, the latest is said
-([spoken-queue.ts](../../web/src/companion/core/spoken-queue.ts)).
+so is dropped. "Class complete" is always said. Of two changes of status that wait, the latest is
+said ([queue.ts](../../web/src/announce/queue.ts)).
+
+**The results of this phone's presses** wait their turn.
+- A note is said even when the page no longer shows it, while what it says is so: the class run
+  goes on and has not ended, and after "Back 5 s", "Forward 5 s" or "Undone: manual clock" the
+  clock is manual, after "Next song" it follows the music, and after "Next interval: …" that
+  interval is the current one.
+- A refusal or "No answer" is said, unless a press made later has worked (also one whose answer
+  came first): then the refusals of the presses before it are not said. Equal refusals that wait
+  are said once.
 
 After its time the region is emptied when its words are no longer so, and 10 s after they came.
 
@@ -424,7 +439,9 @@ screen) is shown only once the computer has been said to be away (`welcome` or `
 then stays until a state comes; in the class view the top line follows `host_status` at once. A
 computer that is in but sends nothing has the "Not connected" plate, the same through each new
 try. **"Try again now"** drops a connection that is open but quiet and connects anew, as after a
-lost link; presses make at most one try each 5 s.
+lost link; presses make at most one try each 5 s. From a press, for those 5 s, the key reads
+**"Trying…"** with `aria-busy`, looks as a "Sending…" key does and takes no press; then it reads
+"Try again now" again. It is the same button all along, so it keeps the focus.
 
 ## Measurable checks
 
