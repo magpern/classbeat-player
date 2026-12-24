@@ -34,10 +34,13 @@ function zoneOf(doc: Class, zone: number): Zone {
   return { number: zone, name: name.length > 0 ? name : `Zone ${zone}` };
 }
 
-/** The song coming next. Before the start that is the first one, although its window opens at 0. */
+/**
+ * The song coming next, with the class time its window opens. Before the start it is the song the
+ * class starts in: the one holding the class time, which the instructor may have moved.
+ */
 function nextSongOf(doc: Class, manualOnly: boolean, notStarted: boolean, classMs: number): NextSong | null {
   if (manualOnly) return null;
-  const song = notStarted ? doc.songs[0] : doc.songs.find((s) => s.start_ms > classMs);
+  const song = doc.songs.find((s) => (notStarted ? s.end_ms : s.start_ms) > classMs);
   if (song === undefined) return null;
   const title = clip(song.title, MAX_SONG_TEXT);
   const artist = clip(song.artist, MAX_SONG_TEXT);

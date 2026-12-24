@@ -2,7 +2,7 @@
 // matching the contract, with `allowed` from the presenter's routing. Pure; fakes only.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { command, INITIAL, openText } from "../../src/core/player-state.ts";
+import { command, INITIAL, openText, snapshotOf } from "../../src/core/player-state.ts";
 import type { PlayerState } from "../../src/core/player-state.ts";
 import { announcementOf, companionStateOf, MAX_NEXT_INTERVALS } from "../../src/core/live/companion-state.ts";
 import { HANDOVER_TEXT } from "../../src/core/link/while-following.ts";
@@ -130,14 +130,45 @@ test("before the start the song is the first one, at 0 ms, also when it follows 
   }
 });
 
-test("before the start it stays the first song when the clock was moved ahead, or moved back to 0", () => {
-  const ahead = command(manual("ready", 0), { type: "next" }, NOW);
-  assert.equal(stateOf(ahead).status, "not_started");
-  assert.ok(stateOf(ahead).classMs > 0);
-  assert.deepEqual(stateOf(ahead).nextSong, songAt(0));
-  const back = command(command(manual("ready", 0), { type: "jump", deltaMs: 5000 }, NOW), { type: "jump", deltaMs: -5000 }, NOW);
-  assert.equal(stateOf(back).classMs, 0);
-  assert.deepEqual(stateOf(back).nextSong, songAt(0));
+/** The unstarted class with its starting point moved to `ms` by the 5 s keys (a multiple of 5 s). */
+const movedTo = (ms: number, from: PlayerState = manual("ready", 0)): PlayerState => {
+  let s = from;
+  while (stateOf(s).classMs < ms) s = command(s, { type: "jump", deltaMs: 5000 }, NOW);
+  return s;
+};
+
+test("before the start, with the clock moved, it is the song whose window holds the class time, with that song's time", () => {
+  const second = doc.songs[1].start_ms;
+  for (const [ms, i] of [[second - 5000, 0], [second, 1], [second + 180_000, 1], [doc.songs[2].start_ms + 30_000, 2]] as const) {
+    const st = stateOf(movedTo(ms));
+    assert.deepEqual([st.status, st.classMs], ["not_started", ms]);
+    assert.deepEqual(st.nextSong, songAt(i), `at ${ms}`);
+  }
+});
+
+test("before the start, the clock moved back to 0 names the first song again", () => {
+  let s = movedTo(doc.songs[1].start_ms);
+  while (stateOf(s).classMs > 0) s = command(s, { type: "jump", deltaMs: -5000 }, NOW);
+  assert.equal(stateOf(s).status, "not_started");
+  assert.deepEqual(stateOf(s).nextSong, songAt(0));
+});
+
+test("before the start, with the clock at the class end, no song is named", () => {
+  const s = movedTo(stateOf(manual("ready", 0)).lengthMs);
+  assert.equal(stateOf(s).status, "not_started");
+  assert.equal(stateOf(s).nextSong, null);
+});
+
+test("the song named before a moved start is the one the class starts in: after Start the one after it is next", () => {
+  const ms = doc.songs[1].start_ms + 30_000;
+  for (const from of [manual("ready", 0), loaded(following("Manual", { everLocked: false }), "ready")]) {
+    const before = movedTo(ms, from);
+    assert.deepEqual(stateOf(before).nextSong, songAt(1));
+    const after = command(before, { type: "start" }, NOW, true);
+    assert.deepEqual([stateOf(after).status, stateOf(after).classMs], ["running", ms]);
+    assert.equal(snapshotOf(after, NOW).view?.songIndex, 1);
+    assert.deepEqual(stateOf(after).nextSong, songAt(2));
+  }
 });
 
 test("started, at exactly 0 the first song plays: the next one is named", () => {
