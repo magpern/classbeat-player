@@ -14,6 +14,7 @@ final class WebGroundTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        PageWatch.look("before " + name)
         wait {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             self.shell = scenes.flatMap { $0.windows }.compactMap { $0.rootViewController as? ShellViewController }.first
@@ -27,6 +28,7 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
+        PageWatch.look("end " + name)
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -160,5 +162,70 @@ final class WebGroundTests: XCTestCase {
         XCTAssertGreaterThan(shell.view.safeAreaInsets.top, 0)
         XCTAssertLessThan(brightest(CGRect(x: 0, y: 0, width: window.bounds.width, height: shell.view.safeAreaInsets.top)), 4)
         _ = evaluate("document.activeElement.blur(), ''")
+    }
+}
+
+// TEMPORARY MEASUREMENT (issue #1343), removed before the review.
+final class PageWatch: NSObject, XCTestObservation {
+    static let shared = PageWatch()
+    static var on = false
+    static func start() {
+        guard !on else { return }
+        on = true
+        XCTestObservationCenter.shared.addTestObserver(shared)
+    }
+
+    func testSuiteDidFinish(_ testSuite: XCTestSuite) { PageWatch.look("after " + testSuite.name) }
+
+    static func look(_ label: String) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let shell = scenes.flatMap({ $0.windows }).compactMap({ $0.rootViewController as? ShellViewController }).first,
+              let page = shell.webView, let window = shell.view.window else { print("PAGEWATCH \(label): no shell"); return }
+        func ask(_ script: String) -> String {
+            var got: String?
+            page.evaluateJavaScript(script) { value, error in got = (value as? String) ?? "error \(String(describing: error))" }
+            let end = Date().addingTimeInterval(5)
+            while Date() < end, got == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            return got ?? "no answer"
+        }
+        let bright = brightest(window)
+        let ticks = Ticks()
+        _ = ask("window.__n = 0; if (!window.__on) { window.__on = 1; (function f() { window.__n++; requestAnimationFrame(f) })() }; ''")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        ticks.link?.invalidate()
+        let state = ask("""
+        [location.pathname, document.visibilityState, document.hasFocus(), document.activeElement && document.activeElement.id, 'raf', window.__n,
+         innerWidth, innerHeight, 'dvh', getComputedStyle(document.querySelector('.page') || document.body).minHeight, visualViewport.height, visualViewport.scale, scrollY].join(' ')
+        """)
+        let others = scenes.flatMap { $0.windows }.map { "\(type(of: $0)):\($0.isHidden):\($0.isKeyWindow):\($0.frame)" }
+        print("PAGEWATCH \(label): bright \(bright) links \(ticks.count) js[\(state)] app \(UIApplication.shared.applicationState.rawValue) scene \(scenes.map { $0.activationState.rawValue }) loading \(page.isLoading) page \(page.frame) hidden \(page.isHidden) offset \(page.scrollView.contentOffset) content \(page.scrollView.contentSize) inset \(page.scrollView.adjustedContentInset) animations \(UIView.areAnimationsEnabled) windows \(others)")
+        fflush(stdout)
+    }
+
+    static func brightest(_ window: UIWindow) -> UInt8 {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        guard let drawn = image.cgImage else { return 1 }
+        let row = drawn.width * 4
+        var bytes = [UInt8](repeating: 0, count: row * drawn.height)
+        bytes.withUnsafeMutableBytes { room in
+            CGContext(data: room.baseAddress, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: row,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(drawn, in: CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height))
+        }
+        // Below the status bar, whose clock is light.
+        return bytes.enumerated().filter { $0.offset >= row * 70 && $0.offset % 4 != 3 }.map { $0.element }.max() ?? 1
+    }
+
+    private final class Ticks: NSObject {
+        var link: CADisplayLink?
+        var count = 0
+        override init() {
+            super.init()
+            link = CADisplayLink(target: self, selector: #selector(tick))
+            link?.add(to: .main, forMode: .common)
+        }
+        @objc func tick() { count += 1 }
     }
 }

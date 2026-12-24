@@ -740,8 +740,12 @@ jobs:
   ios:
     needs: [changes, ios-check]
     if: needs.changes.outputs.mobile == 'true' && needs.ios-check.outputs.present == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [alone, full1, full2, full3]
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       XCODE_APP: /Applications/Xcode_16.4.app
       SIM_NAME: iPhone 16
@@ -768,56 +772,40 @@ jobs:
       # The marker is older than every shot this run makes; scripts/check-ios-shots-fresh.sh compares against it (#1004).
       - name: Mark the start of the iOS test run
         run: touch "$RUNNER_TEMP/ios-run-start"
-      # The end of xcodebuild's log is shown, and after a failed run every failed assertion with its file and line,
-      # read from the whole log (scripts/ios-test-log.mjs, #1210). Device identifiers are hidden in both.
-      - name: Build and test on the pinned simulator (no signing)
+      - name: Measure (temporary, issue 1343)
         working-directory: player/mobile
         env:
-          IOS_DERIVED_DATA: ${{ runner.temp }}/ios-derived-data
-          IOS_RESULT_BUNDLE: ${{ runner.temp }}/ios-tests.xcresult
+          SHARD: ${{ matrix.shard }}
         run: |
-          set -euo pipefail
-          rm -rf "$IOS_RESULT_BUNDLE" # xcodebuild refuses an existing bundle
-          xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME" >/dev/null \
-            || { echo "simulator '$SIM_NAME' on iOS $SIM_OS is not on the runner" >&2; exit 1; }
-          log="$RUNNER_TEMP/xcodebuild.log"
-          status=0
-          xcodebuild test -workspace ios/App/App.xcworkspace -scheme App \
-            -derivedDataPath "$IOS_DERIVED_DATA" \
-            -destination "platform=iOS Simulator,name=$SIM_NAME,OS=$SIM_OS" \
-            -resultBundlePath "$IOS_RESULT_BUNDLE" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | tee "$log" | tail -n 200 | node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --redact || status=$?
-          if [ "$status" -ne 0 ]; then
-            node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --failures "$log"
-          fi
-          exit "$status"
-      # The XCTest screenshot attachments named ios-<screen>-<state> (#941), so the Designer can review the iOS
-      # screens as it does Android's. always() exports after a red test run too; the script never fails, so an
-      # export problem or zero attachments cannot hide a test failure or fail a green run. Only the ios-* PNGs
-      # are copied, and only that directory is uploaded.
-      - name: Export the XCTest screenshots
-        if: always()
-        run: bash scripts/export-xcresult-screenshots.sh "$RUNNER_TEMP/ios-tests.xcresult" "$RUNNER_TEMP/ios-screenshots"
-      # id + the upload's condition: a failed check (a stale shot) stops the upload, while a red test run with fresh
-      # shots still uploads (#1004).
-      - name: Check the iOS screenshots are all from this run
-        id: ios_fresh
-        if: always()
-        run: bash scripts/check-ios-shots-fresh.sh "$RUNNER_TEMP/ios-screenshots" "$RUNNER_TEMP/ios-run-start"
-      - name: Keep the iOS screenshots
-        if: always() && steps.ios_fresh.outcome != 'failure'
+          set -uo pipefail
+          out="$RUNNER_TEMP/measure"; mkdir -p "$out"
+          udid=$(xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME (" | head -1 | grep -oE '[0-9A-F-]{36}')
+          args=(-workspace ios/App/App.xcworkspace -scheme App -derivedDataPath "$RUNNER_TEMP/dd" -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
+          xcodebuild build-for-testing "${args[@]}" > "$out/build.log" 2>&1 || { tail -60 "$out/build.log"; exit 1; }
+          only=(); [ "$SHARD" = alone ] && only=(-only-testing:AppTests/WebGroundTests/testNothingIsDrawnUnderTheBarTheNotchOrTheHomeIndicatorWhileThePageIsScrolled)
+          bad=0; n=0
+          while [ $SECONDS -lt 2100 ] && [ $bad -lt 3 ]; do
+            n=$((n+1)); t=$SECONDS
+            xcrun simctl shutdown "$udid" 2>/dev/null; xcrun simctl erase "$udid"; xcrun simctl boot "$udid"
+            status=0
+            xcodebuild test-without-building "${args[@]}" ${only[@]+"${only[@]}"} > "$out/$n.log" 2>&1 || status=$?
+            echo "run $n status $status $((SECONDS-t)) s"
+            grep -E 'PAGEWATCH (before|end)' "$out/$n.log" | cut -c1-330
+            if [ $status -ne 0 ]; then
+              bad=$((bad+1))
+              grep -E "error:" "$out/$n.log" | cut -c1-300 | head -4
+              xcrun simctl spawn "$udid" log show --last 8m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
+            elif [ $n -eq 1 ]; then
+              xcrun simctl spawn "$udid" log show --last 8m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
+            fi
+          done
+          echo "runs $n, failed $bad"
+      - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ios-screenshots
-          path: ${{ runner.temp }}/ios-screenshots/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Verify the built app (plists, entitlements, project)
-        working-directory: player/mobile
-        env:
-          IOS_DERIVED_DATA: ${{ runner.temp }}/ios-derived-data
-        run: npm run --if-present ios:verify
+          name: measure-${{ matrix.shard }}
+          path: ${{ runner.temp }}/measure
+          retention-days: 3
 
   # The single required check. Add lane jobs to `needs` as they appear.
   ci:
