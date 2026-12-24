@@ -59,8 +59,13 @@ export function documentParsed(page: Page, ms = 30_000): Promise<unknown> {
   return page.waitForFunction(() => document.readyState !== "loading", undefined, { polling: 100, timeout: ms });
 }
 
-/** Fails when the app's main process asked for anything outside the machine. */
-function assertStayedLocal(file: string): void {
+/**
+ * Fails when the app's main process asked for anything outside the machine. closeApp does this; a test
+ * that closes the app itself calls it after.
+ */
+export function assertStayedLocal(app: ElectronApplication): void {
+  const file = refusals.get(app);
+  if (file === undefined) return;
   const refused = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
   if (refused !== "") throw new Error(`e2e: the app asked outside the machine: ${refused.split("\n").join(", ")}`);
 }
@@ -72,7 +77,6 @@ function assertStayedLocal(file: string): void {
  */
 export async function closeApp(app: ElectronApplication | undefined): Promise<void> {
   if (!app) return;
-  const refused = refusals.get(app);
   const child = app.process();
   try {
     await within(app.close(), 15_000, "the app closing");
@@ -81,7 +85,7 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   }
-  if (refused !== undefined) assertStayedLocal(refused);
+  assertStayedLocal(app);
 }
 
 /**
