@@ -17,6 +17,10 @@ export interface LargeMeasure {
   readonly gauges: readonly number[];
   /** The box of each key, by its action's place in the row. */
   readonly keys: readonly (readonly [number, number, number, number])[];
+  /** The width of the square or dot before each text that has one, by the text's words. */
+  readonly marks: readonly (readonly [string, number])[];
+  /** How far the countdown's digits are below the white plate over them; null: no such plate. */
+  readonly air: number | null;
   readonly problems: readonly string[];
   /** What was held or left out although there is room for it. */
   readonly room: readonly string[];

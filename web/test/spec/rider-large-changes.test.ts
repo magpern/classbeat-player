@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import type { Browser } from "playwright-core";
 import { launchOffline, openRider } from "../lib/rider-fake.ts";
 import type { RiderFake } from "../lib/rider-fake.ts";
-import { measureRider, riderText } from "../lib/rider-large-text.ts";
+import { LARGE_STATES, measureRider, riderText } from "../lib/rider-large-text.ts";
 import { another, connect, press, tick } from "../lib/rider-sensor-stages.ts";
 import { IN, NICK24, RUN, WORST, inClass, variant } from "../lib/rider-stages.ts";
 import type { State } from "../lib/rider-stages.ts";
@@ -212,6 +212,29 @@ describe("when the rider's class view is fitted again", () => {
     await say(lengths(3_540_000))(f);
     assert.equal(await fits(f), 2, "not fitted once for the next rows");
     await f.context.close();
+  });
+
+  it("once for a turned phone, which tells of itself more than once, and with few layouts", async () => {
+    /** A fit of the worst view took 550 layouts, and seconds on a slow phone (issue #1363). */
+    const MOST = 200;
+    for (const [width, height] of CHECKED) {
+      const def = LARGE_STATES["sensors-worst"];
+      const f = await openRider(browser, { width, height, clock: true, mobile: true, ...def.open });
+      await def.stage(f);
+      await f.page.evaluate(async () => void (await Promise.all([...document.fonts].map((face) => face.load()))));
+      await riderText(f.page, 200);
+      const cdp = await f.context.newCDPSession(f.page);
+      await cdp.send("Performance.enable");
+      const layouts = async (): Promise<number> => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount")!.value;
+      await count(f);
+      const before = await layouts();
+      await f.page.setViewportSize({ width: height, height: width });
+      assert.equal(await fits(f), 1, `${width} x ${height}, turned`);
+      const took = (await layouts()) - before;
+      assert.ok(took > 0 && took <= MOST, `${width} x ${height}, turned: ${took} layouts`);
+      assert.deepEqual((await measureRider(f.page, 200, null)).problems, []);
+      await f.context.close();
+    }
   });
 
   it("a reading's widest digits have their room before they come", async () => {

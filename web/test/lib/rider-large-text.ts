@@ -6,7 +6,13 @@ import type { Page } from "playwright-core";
 import riderLarge from "../spec/page/rider-large.js";
 import type { Group, LargeMeasure, LargeText } from "../spec/page/rider-large.js";
 import type { Row } from "./measure.ts";
+import { RUNNING_STATES } from "./rider-running-states.ts";
+import { SENSOR_STATES } from "./rider-sensor-states.ts";
+import { RIDER_STATES } from "./rider-states.ts";
 import { observed } from "./text-size.ts";
+
+/** Every state of the rider page's checks and its sensors' checks, the pages too. */
+export const LARGE_STATES = { ...RIDER_STATES, ...SENSOR_STATES, ...RUNNING_STATES };
 
 /** The steps a text may be held at, as a share of its size at 100 % (rider.md); the largest is the asked size. */
 const STEPS = [1, 1.25, 1.5];
@@ -67,6 +73,15 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
     // A page's text is at the asked size, but for one that is too wide for the screen.
     if (t.group === "page" && !now.full && grew(now) < scale - 0.02) out.push(`"${t.key}" is held at ${grew(now).toFixed(2)} and is not too wide`);
   }
+  // A part goes only for a larger text, and the gauges after the further next rows (rider-large.js, room).
+  const left = was.texts.filter((t) => t.shown && MAY_GO.includes(t.group) && !at.texts.find((o) => o.key === t.key)?.shown).map((t) => `"${t.key}"`);
+  if (was.gauges.some((w, i) => w > 0 && !at.gauges[i])) left.push("the gauges");
+  if (left.length && !at.texts.some((t) => t.shown && t.group !== "key" && before.get(t.key)?.shown && grew(t) > 1.02)) out.push(`left out, and no text is larger: ${left.join(", ")}`);
+  for (const [text, width] of was.marks) {
+    const now = at.marks.find(([t]) => t === text);
+    if (now && now[1] < width - 0.05) out.push(`the mark before "${text}" is ${now[1]} px, ${width} at 100 %`);
+  }
+  if (was.air !== null && at.air !== null && at.air < was.air - 0.1) out.push(`the countdown is ${at.air.toFixed(1)} px under the white plate, ${was.air.toFixed(1)} at 100 %`);
   const words = at.texts.filter((t) => t.group === "key").map((t) => t.size);
   if (Math.max(...words) - Math.min(...words) > 0.1) out.push(`the keys' words are ${words.join(" and ")} px`);
   // The order: none is larger than one that gives way after it, but for one held for its width.

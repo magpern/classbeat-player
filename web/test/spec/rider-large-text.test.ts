@@ -13,21 +13,22 @@ import riderChecks from "./page/rider-checks.js";
 import { WEB_DIR, newPage } from "../lib/browser.ts";
 import { checkCompanion } from "../lib/companion-measure.ts";
 import { launchOffline, openRider } from "../lib/rider-fake.ts";
-import { largeProblems, measureRider, otherRows, riderText } from "../lib/rider-large-text.ts";
-import { RUNNING_STATES } from "../lib/rider-running-states.ts";
-import { SENSOR_STATES } from "../lib/rider-sensor-states.ts";
+import { LARGE_STATES, largeProblems, measureRider, otherRows, riderText } from "../lib/rider-large-text.ts";
 import { plateAboveKeys } from "../lib/rider-sensor-stages.ts";
 import { CLASS_SIZES } from "../lib/rider-stages.ts";
-import { RIDER_STATES } from "../lib/rider-states.ts";
 
 const TEXT = [130, 150, 200] as const;
-const STATES = { ...RIDER_STATES, ...SENSOR_STATES, ...RUNNING_STATES };
 const SHOTS = join(WEB_DIR, "screenshots", "rider-large-text");
 const ONLY = process.env.SPEC_ONLY ? new RegExp(process.env.SPEC_ONLY) : null;
 
-/** What the class view shows at 100 % already, and so may show at larger text too: the tail of a "p" 1 px into the plate below it. */
-const ORDINARY: Readonly<Record<string, readonly string[]>> = {
-  "running-lost-pod-844x390": ['over each other: "steps/min" and the splate "Sensor lostLife Fitness "'],
+/** What the class view shows at 100 %, and at no larger text: the tail of a "p" at most 1 px into the plate below it. */
+const ORDINARY: Readonly<Record<string, { readonly what: string; readonly most: number }>> = {
+  "running-lost-pod-844x390": { what: 'over each other: "steps/min" and the splate "Sensor lostLife Fitness "', most: 1 },
+};
+const ordinary = (id: string, problem: string): boolean => {
+  const o = ORDINARY[id];
+  const px = /^(.*) \((\d+\.\d) px\)$/.exec(problem);
+  return !!o && !!px && px[1] === o.what && Number(px[2]) <= o.most;
 };
 /**
  * What the companion's check reads wrongly: it asks which element is at a point, and the zone numeral's
@@ -48,7 +49,7 @@ after(async () => {
 });
 
 describe("the rider page at large text", { concurrency: Number(process.env.SPEC_JOBS ?? 4) }, () => {
-  for (const [state, def] of Object.entries(STATES)) {
+  for (const [state, def] of Object.entries(LARGE_STATES)) {
     for (const [width, height] of CLASS_SIZES) {
       const id = `${state}-${width}x${height}`;
       if (ONLY && !ONLY.test(id)) continue;
@@ -59,16 +60,15 @@ describe("the rider page at large text", { concurrency: Number(process.env.SPEC_
         await f.page.evaluate(async () => void (await Promise.all([...document.fonts].map((face) => face.load()))));
         const page = (await f.page.locator("main.run").count()) === 0;
         const was = await measureRider(f.page, 100, null);
-        const ordinary = ORDINARY[id] ?? [];
         // The pages are held to their own rules at larger text; at 100 % they are as their pictures are.
-        if (!page) assert.deepEqual([...was.problems, ...was.room], ordinary, "at 100 %");
+        if (!page) assert.deepEqual([...was.problems, ...was.room].filter((p) => !ordinary(id, p)), [], "at 100 %");
         const problems: string[] = [];
         for (const percent of TEXT) {
           await riderText(f.page, percent);
           const at = await measureRider(f.page, percent, was);
           const checked = await checkCompanion(f.page, probe, width, height, { run: riderChecks, form: page });
           writeFileSync(join(SHOTS, `${id}-${percent}.png`), page ? await f.page.screenshot({ fullPage: true }) : checked.png);
-          problems.push(...[...largeProblems(was, at, percent).filter((p) => !ordinary.includes(p)), ...otherRows(checked.rows, page).filter((p) => p !== LINE_BOX[`${id}-${percent}`])].map((p) => `${percent} %: ${p}`));
+          problems.push(...[...largeProblems(was, at, percent), ...otherRows(checked.rows, page).filter((p) => p !== LINE_BOX[`${id}-${percent}`])].map((p) => `${percent} %: ${p}`));
           await plateAboveKeys(f);
         }
         assert.deepEqual(problems, []);

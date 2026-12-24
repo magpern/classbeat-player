@@ -29,7 +29,12 @@ export default function riderLarge(arg) {
     return 'label';
   };
 
-  /** The characters of `e`'s own text with the box of each, those past a box that cuts it left out. */
+  /** The width of an ellipsis in the letters of `e`. */
+  const dots = (e) => {
+    canvas.font = `${css(e).fontWeight} ${css(e).fontSize} ${css(e).fontFamily}`;
+    return canvas.measureText('…').width;
+  };
+  /** The characters of `e`'s own text with the box of each, those past a box that cuts it, and those its ellipsis stands for, left out. */
   const letters = (e) => {
     const out = [];
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -43,6 +48,11 @@ export default function riderLarge(arg) {
         const inside = !!r && (!clips(e) || (r.right <= box.right + 1 && (r.top + r.bottom) / 2 < box.bottom && (r.top + r.bottom) / 2 > box.top));
         out.push({ c: t.data[i], node: t, r, seen: inside });
       }
+    }
+    if (e.dataset.clamp && out.some((l) => l.r && !l.seen)) {
+      const last = Math.max(...out.filter((l) => l.seen).map((l) => l.r.top));
+      const end = box.right - dots(e) + 0.1;
+      for (const l of out) if (l.seen && l.r.top > last - 2 && l.r.right > end) l.seen = false;
     }
     return out;
   };
@@ -60,6 +70,14 @@ export default function riderLarge(arg) {
       const tops = word.filter((l) => l.seen).map((l) => l.r.top);
       const ordinary = (word.reduce((sum, l) => sum + l.r.width, 0) * (before.get(keys.get(e)) ?? size)) / size;
       return tops.length > 1 && Math.max(...tops) - Math.min(...tops) > size / 2 && ordinary < row;
+    }).map((m) => m[0]);
+  };
+  /** Each number that stands on another line than its unit. */
+  const parted = (all) => {
+    const text = all.map((l) => l.c).join('');
+    return [...text.matchAll(/\d[ \u00a0](?:min|letters|characters|ridden|left|W|bpm|rpm|%)(?![a-z])/g)].filter((m) => {
+      const [number, unit] = [all[m.index], all[m.index + 2]];
+      return number.seen && unit.seen && Math.abs(number.r.top - unit.r.top) > unit.r.height / 2;
     }).map((m) => m[0]);
   };
   /** The ink of each line: from the letters' own height, as a line's box is higher than its letters. */
@@ -83,6 +101,8 @@ export default function riderLarge(arg) {
     return lines;
   };
   const meet = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > EPS && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > EPS;
+  /** By how much two boxes are over each other, along the shorter way out. */
+  const by = (a, b) => `(${Math.min(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)).toFixed(1)} px)`;
   const rect = (e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
   const outside = (a, b, by) => a.x0 < b.x0 - by || a.x1 > b.x1 + by || a.y0 < b.y0 - by || a.y1 > b.y1 + by;
 
@@ -103,6 +123,7 @@ export default function riderLarge(arg) {
   for (const [i, e] of els.entries()) {
     if (!shown(e)) continue;
     for (const w of broken(e, read.get(e))) problems.push(`broken: "${w}"`);
+    for (const w of parted(read.get(e))) problems.push(`on two lines: "${w}"`);
     if (lines.get(e).some((l) => outside(l, screen, 0.5))) problems.push(`off the screen: ${name(e)}`);
     if (clips(e) && !e.dataset.clamp && !e.matches('input') && wide(e)) problems.push(`cut: ${name(e)}`);
     // A designed ellipsis is held by the letters seen; its box is still inside what holds it.
@@ -118,7 +139,10 @@ export default function riderLarge(arg) {
   for (const [i, b] of boxes.entries()) {
     if (outside(rect(b), screen, 0.5)) problems.push(`off the screen: the ${b.classList[0]} ${name(b)}`);
     for (const o of boxes.slice(i + 1)) if (!b.contains(o) && !o.contains(b) && meet(rect(b), rect(o))) problems.push(`over each other: the ${b.classList[0]} ${name(b)} and the ${o.classList[0]} ${name(o)}`);
-    for (const e of els) if (e !== b && !b.contains(e) && !e.contains(b) && lines.get(e).some((l) => meet(l, rect(b)))) problems.push(`over each other: ${name(e)} and the ${b.classList[0]} ${name(b)}`);
+    for (const e of els) {
+      const over = e !== b && !b.contains(e) && !e.contains(b) && lines.get(e).find((l) => meet(l, rect(b)));
+      if (over) problems.push(`over each other: ${name(e)} and the ${b.classList[0]} ${name(b)} ${by(over, rect(b))}`);
+    }
   }
   for (const d of main.querySelectorAll('.d')) {
     const range = document.createRange();
@@ -139,8 +163,10 @@ export default function riderLarge(arg) {
   const seenNow = () => els.map((e) => (e.matches('input') || !shown(e) ? 0 : letters(e).filter((l) => l.seen && l.c.trim()).length));
   /** Draws each of `list` at `by` times its size; answers what puts it back. A size set here is enlarged with the phone's text. */
   const enlarge = (list, by) => {
-    const all = list.map((e) => [e, e.getAttribute('style'), parseFloat(css(e).fontSize)]);
-    for (const [e, , size] of all) e.style.setProperty('font-size', `${(size * by(e)) / arg.scale}px`, 'important');
+    // The spaces of the top line's two sides, and the dot, are as large as their label.
+    const sides = list.filter((e) => e.matches('.link > .who-t, .ct > :not(.val)')).map((e) => [e.parentElement, by(e)]);
+    const all = [...list.map((e) => [e, by(e)]), ...sides].map(([e, k]) => [e, e.getAttribute('style'), parseFloat(css(e).fontSize) * k]);
+    for (const [e, , size] of all) e.style.setProperty('font-size', `${size / arg.scale}px`, 'important');
     return () => {
       for (const [e, style] of all) {
         e.style.removeProperty('font-size');
@@ -155,8 +181,8 @@ export default function riderLarge(arg) {
   };
   /** A gauge keeps at least half the width it has at 100 %. */
   const thin = () => (arg.was ? [...main.querySelectorAll('.gauge:not(.none)')].filter((g, i) => shown(g) && g.getBoundingClientRect().width < arg.was.gauges[i] / 2 - EPS).length : 0);
-  /** What has one size and is held as one: the keys' words, the effort's texts of one kind, a next row, the class time. */
-  const KIN = ['.keys', '.effort', '.next ~ .next', '.next', '.ct', '.gel-txt'];
+  /** What has one size and is held as one: the keys' words, the effort's texts of one kind, a next row, the class time, the words over the countdown. */
+  const KIN = ['.keys', '.effort', '.next ~ .next', '.next', '.ct', '.gel-txt', '.cl .lbl'];
   const alike = (e) => {
     const kin = e.matches('.gel-txt > .lbl') ? undefined : KIN.find((k) => e.closest(k));
     const same = (o) => KIN.find((k) => o.closest(k)) === kin && (kin === '.effort' ? o.className === e.className : !o.matches('.gel-txt > .lbl'));
@@ -205,10 +231,17 @@ export default function riderLarge(arg) {
       for (const [g, sel, display] of [['hint', '.hint', 'block'], ['detail', '.dt', 'block'], ['gauge', '.gauge:not(.none)', 'block'], ['more', '.next ~ .next', 'flex']]) {
         const out = gone(sel);
         if (!out.length) continue;
+        // A gauge goes after the further next rows: without them it may have no room either.
+        const rows = g === 'gauge' ? [...main.querySelectorAll('.next ~ .next, .gap')].map((e) => [e, e.getAttribute('style')]) : [];
+        for (const [e] of rows) e.style.setProperty('display', 'none', 'important');
         const back = (g === 'gauge' ? out : [out[0], ...(g === 'more' ? [out[0].previousElementSibling] : [])]);
         for (const e of back) e.style.setProperty('display', e.matches('.gap') ? 'block' : display, 'important');
         if (!over()) room.push(`the ${g} is left out and has room`);
         for (const e of back) e.removeAttribute('style');
+        for (const [e, style] of rows) {
+          if (style) e.setAttribute('style', style);
+          else e.removeAttribute('style');
+        }
       }
       for (const [i, g] of ORDER.entries()) {
         const list = texts.filter((t) => t.group === g && t.shown && !t.full && t.step !== undefined);
@@ -226,10 +259,19 @@ export default function riderLarge(arg) {
   }
   for (const r of restore) r();
 
+  /** The squares and dots drawn before a text, by the words they stand before: how wide each is. */
+  const marks = [...main.querySelectorAll('.h, .st, .link, .err-line, .work')].filter(shown).map((e) => [e.textContent.trim(), parseFloat(getComputedStyle(e, '::before').width)]).filter(([, w]) => w > 0);
+  /** How far the countdown's digits are below the white plate over them. */
+  const pill = main.querySelector('.cl .pill');
+  const digits = main.querySelector('.count');
+  const air = pill && digits ? Math.min(...lines.get(digits).map((l) => l.y0)) - rect(pill).y1 : null;
+
   return {
     texts: texts.map(({ key, group, size, shown: is, seen, full }) => ({ key, group, size, shown: is, seen, full })),
     gauges: [...main.querySelectorAll('.gauge:not(.none)')].map((g) => g.getBoundingClientRect().width),
     keys: [...main.querySelectorAll('.keys .key')].map((k) => { const r = k.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10); }),
+    marks,
+    air,
     problems,
     room,
   };
