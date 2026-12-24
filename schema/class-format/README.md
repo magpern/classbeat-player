@@ -88,7 +88,7 @@ Other choices where the ADR is silent (strictest safe reading unless noted):
 
 - `source_class_id` has no control character (Unicode category Cc: U+0000 to U+001F and U+007F to
   U+009F). The key stands in the path of `GET /api/source/classes/<key>`, and the backend finds no
-  path with one. Every other character is allowed. This is a rule for what is published: a key
+  path with one. This is a rule for what is published: a key
   stored before the rule stays, so the player API's answers (`player-api/v1/`) do not have it. The
   schema says it twice, as `pattern` for the generated Python model and as `not` a newline, because
   `$` in Python's `re` also matches before a newline at the end.
