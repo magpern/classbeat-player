@@ -189,7 +189,9 @@ way round; both are first-class.
   ellipsis. The presenter shows it whole. Its letters are whole, the lowest and the accents of
   capitals: the name's box takes more room than its lines, a margin takes it back so that nothing
   moves, and the lines past the clamp are not painted. The next rows' names likewise, and
-  the zone names and the class title on the room screen.
+  the zone names and the class title on the room screen. "Class complete" is fixed and short: nothing
+  cuts it, and it stands at a name's line height in its place (1 px up, the time 1 px down), at every
+  text size.
 - **Next rows**: chip and length always show; the name takes the rest and ends in an ellipsis.
 - **Song** (`title`, `artist`, up to 200 each): one line each, ending in an ellipsis.
 - **Notice**: its heading, on up to three lines, and Undo, at every size. The detail ("Undo goes

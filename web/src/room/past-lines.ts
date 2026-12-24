@@ -20,10 +20,17 @@ function startOfLine(text: Text, lines: number): number {
   return -1;
 }
 
-/** Call after the names have their final size: each fit of a view. */
+const names = (view: ParentNode): NodeListOf<HTMLElement> => view.querySelectorAll<HTMLElement>(".gel-name, .intro h1");
+
+/** Every word painted again. Call before a view's names are measured, so that no mark of an earlier fit is left. */
+export function clearPastLines(view: ParentNode): void {
+  for (const name of names(view)) if (name.querySelector(".unshown")) name.replaceChildren(name.textContent ?? "");
+}
+
+/** Call after the names have their final size: each fit of a view, whichever step it ends at. */
 export function blankPastLines(view: ParentNode): void {
-  for (const name of view.querySelectorAll<HTMLElement>(".gel-name, .intro h1")) {
-    if (name.querySelector(".unshown")) name.replaceChildren(name.textContent ?? "");
+  clearPastLines(view);
+  for (const name of names(view)) {
     const lines = parseInt(getComputedStyle(name).getPropertyValue("-webkit-line-clamp"), 10);
     const text = name.firstChild;
     if (!lines || !(text instanceof Text)) continue;

@@ -225,9 +225,6 @@ body:has(.cue.four) .ncue { display: none; }
   body:has(.cue.four) .metrics { top: 42.7vh; }
   body:has(.cue.four) .next { left: 34vw; top: 58vh; }
   body:has(.cue.four) .next .more { display: none; }
-  /* Here the next row stands over the cue, and a name's lowest letters would take the 1 vh of clear
-     space between them (room-2d.md, "Measured"): its box stays that of its line. */
-  body:has(.cue.four) .next .nm { padding: 0; margin: 0; }
   .score { top: 83vh; height: 12vh; }
   .track.iv { height: 4.4vh; }
   .block .n { font-size: 4vh; }

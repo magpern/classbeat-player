@@ -6,7 +6,7 @@ import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import type { TextSizeRefit } from "../../room/text-refit.ts";
-import { blankPastLines } from "../../room/past-lines.ts";
+import { blankPastLines, clearPastLines } from "../../room/past-lines.ts";
 import { layoutWords } from "../core/layout-words.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
@@ -136,6 +136,7 @@ export class RunScreen {
     if (this.words() === this.fitted) return;
     if (this.textSize.scale() > 1) return this.fit();
     this.fitted = this.words();
+    clearPastLines(this.root);
     this.asWidest(() => fitCue(this.root));
     blankPastLines(this.root);
   }
@@ -161,6 +162,7 @@ export class RunScreen {
     this.textSize.fitted();
     const scale = this.textSize.scale();
     this.fitted = this.words();
+    clearPastLines(this.root);
     this.asWidest(() => {
       if (scale > 1) return fitLargeText(this.root, scale);
       releaseText(this.root);

@@ -99,9 +99,11 @@ body {
 .gel-tg { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-rest, 1), var(--wide-name, 1))); line-height: 1; display: flex; flex-wrap: wrap; column-gap: 0.6em; }
 .gel-tg span { white-space: nowrap; }
 .gel .lbl { color: var(--ink); font-weight: 700; }
-/* "Class complete": its letters fit in a taller line, set up into the gel's own room, so that its box
-   stays clear of the time under it and the time does not move. */
-.gel.blank .gel-name { line-height: 1.34; padding: 0; margin: -0.39em 0 0; }
+/* "Class complete" is fixed and short: nothing cuts it, and it stands at its own line height with no
+   room added. The whole p reaches to the digits under it: the name stands 1 px up and the time 1 px
+   down, so that their ink does not meet. */
+.gel.blank .gel-name { display: block; overflow: visible; -webkit-line-clamp: none; padding: 0; margin: 0; position: relative; top: -1px; }
+.gel.blank .gel-tg { position: relative; top: 1px; }
 /* Lights down: paused or not started; the colour moves into the glyphs. */
 .gel.down { background: color-mix(in srgb, var(--zone) 6%, var(--stage)); color: var(--zone); box-shadow: inset 0 0 0 3px var(--zone); }
 .gel.down .lbl { color: var(--zone); }

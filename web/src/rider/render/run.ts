@@ -6,7 +6,7 @@
 import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
-import { blankPastLines } from "../../room/past-lines.ts";
+import { blankPastLines, clearPastLines } from "../../room/past-lines.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import type { TextSizeRefit } from "../../room/text-refit.ts";
 import { HINT } from "../core/effort-calc.ts";
@@ -185,6 +185,7 @@ export class RiderRun {
    */
   fit(): void {
     this.textSize.fitted();
+    clearPastLines(this.root);
     this.fitRows();
     blankPastLines(this.root);
   }
