@@ -29,6 +29,10 @@ export function rename(k: HTMLButtonElement, action: PageAction, label: string, 
   rewrite(k.querySelector(".kl"), label);
 }
 
+/** A number and its unit stay on one line at larger text ("20 min"; rider.css); at the ordinary size a page's lines break where they did. */
+export const unitsInOne = (text: string): (string | Node)[] =>
+  text.split(/((?:\d+:)?\d+ (?:min|ridden|letters|characters)\b)/).filter(Boolean).map((part) => (/^[\d:]+ \w+$/.test(part) ? el("span", { class: "in-one", text: part }) : part));
+
 /** "Leave", last on its page: only where the page is given a handler for it, as the phone apps' is (app-rider-join.md, "Leaving"). */
 export const leaveKey = (leave: () => void): HTMLButtonElement => pageKey("leave", "Leave", {}, leave);
 

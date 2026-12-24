@@ -4,7 +4,7 @@
 // held by itself (large-width.ts). While the height runs out, the groups of ORDER give way one after
 // another, and get back what a later one left free. Nothing runs at 100 %.
 import { HeldText, STEPS, spills, wider } from "../../room/held-text.ts";
-import { NUMBERS, WidthFit } from "./large-width.ts";
+import { COUNT, NUMBERS, WidthFit } from "./large-width.ts";
 import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
 
 /** Texts that give way together: held in steps by a property of the view, then left out, if they can be. */
@@ -20,29 +20,35 @@ const rows = (run: HTMLElement, step: number): void => {
   const coming = run.querySelector(".coming");
   if (coming) dropNextRows(coming, step);
 };
-const GAUGES = without("no-gauges");
 /** What gives way when the height runs out, the first first. */
 const ORDER: readonly Group[] = [
   { hold: "--hold-line", goes: 1, go: without("no-hint") },
   { hold: "--hold-detail", goes: 1, go: without("no-detail") },
   { hold: "--hold-more", goes: ROW_STEPS, go: rows },
-  { goes: 1, go: GAUGES },
+  { goes: 1, go: without("no-gauges") },
   { hold: "--hold-label" },
   { hold: "--hold-rest" },
   { hold: "--hold-effort" },
 ];
 const ROWS = ORDER.findIndex((g) => g.go === rows);
+const REST = ORDER.findIndex((g) => g.hold === "--hold-rest");
+const GAUGES = ROWS + 1;
 const HOLDS = ORDER.flatMap((g) => g.hold ?? []);
 const EFFORT_PARTS = ".effort .lbl, .effort .ev, .effort .rd, .effort .hint, .effort .splate";
 
-/** Whether everything of the view is on the screen, whole. */
-function fits(run: HTMLElement): boolean {
+/** By how much the effort is higher than its place. */
+const tooHigh = (run: HTMLElement): number => {
   const effort = run.querySelector<HTMLElement>(".effort");
+  return effort ? effort.scrollHeight - effort.clientHeight : 0;
+};
+
+/** Whether everything of the view is on the screen, whole. `over`: how far the effort may reach out of its place. */
+function fits(run: HTMLElement, over: number): boolean {
   const keys = run.querySelector<HTMLElement>(".keys");
   // The keys' foot is the view's own: below it the parts over them are too high together.
   if (keys && keys.getBoundingClientRect().bottom > run.getBoundingClientRect().bottom - parseFloat(getComputedStyle(run).paddingBottom) + 0.5) return false;
-  if (run.scrollHeight > run.clientHeight || (effort && effort.scrollHeight > effort.clientHeight)) return false;
-  return ![...run.querySelectorAll<HTMLElement>(":scope > :not(.keys, [aria-hidden])")].some(spills);
+  if (run.scrollHeight > run.clientHeight || tooHigh(run) > over) return false;
+  return ![...run.querySelectorAll<HTMLElement>(":scope > :not(.keys, [aria-hidden])")].some((p) => spills(p, p.matches(".effort") ? Math.max(1, over) : 1));
 }
 
 /** Both keys' words are drawn in one size: the largest step their boxes hold, whatever the words are. */
@@ -68,10 +74,19 @@ export function releaseLargeText(run: HTMLElement): void {
   for (const p of ["--text-scale", "--hold-keys", "--gauge-least", ...HOLDS, ...WidthFit.PROPERTIES]) run.style.removeProperty(p);
 }
 
+/** The size each text is drawn at now, but for the keys' words. */
+const sizes = (run: HTMLElement): Map<Element, number> => new Map([...run.querySelectorAll("[data-tier]:not(.kl)")].filter((e) => e.getClientRects().length > 0).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)]));
+
 function fitWords(run: HTMLElement, scale: number): void {
   const held = new HeldText(run, scale);
   for (const p of [...HOLDS, ...WidthFit.PROPERTIES]) held.set(p, 1);
-  const width = new WidthFit(run, held, scale);
+  const width = new WidthFit(run, held);
+  const ordinary = sizes(run);
+  // At the ordinary size the effort can reach a little into the gap under it, with one next row left.
+  // It may at a larger size too, or the ordinary view would be too high for itself.
+  rows(run, ROW_STEPS);
+  const [ordinaryOver, gap] = [tooHigh(run), parseFloat(getComputedStyle(run).rowGap)];
+  const over = ordinaryOver <= gap / 2 && !run.querySelector(".splate") ? Math.max(0, ordinaryOver) : 0;
 
   const level = ORDER.map(() => scale);
   const gone = ORDER.map(() => 0);
@@ -79,18 +94,18 @@ function fitWords(run: HTMLElement, scale: number): void {
   const draw = (): void => {
     ORDER.forEach((g, i) => {
       if (g.hold) held.set(g.hold, level[i]);
-      g.go?.(run, g.go === GAUGES ? 0 : gone[i]);
+      g.go?.(run, i === GAUGES ? 0 : gone[i]);
     });
-    const key = `${gone[ROWS]} rows less`;
-    width.fit(key);
-    if (gone[ORDER.findIndex((g) => g.go === GAUGES)] === 0 || !run.querySelector(".gauge")) return;
+    const out = { rows: gone[ROWS], gauges: false };
+    width.fit(out);
+    if (gone[GAUGES] === 0 || !run.querySelector(".gauge")) return;
     // Without its gauge a reading stands beside its plan. Only where that saves height and the
     // numbers need not be smaller for it; the labels and the units can be.
     const [bottom, numbers] = [effortBottom(), held.level(NUMBERS)];
-    GAUGES(run, 1);
-    if (width.fit(`${key} no gauges`) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
-    GAUGES(run, 0);
-    width.fit(key);
+    ORDER[GAUGES].go!(run, 1);
+    if (width.fit({ ...out, gauges: true }) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
+    ORDER[GAUGES].go!(run, 0);
+    width.fit(out);
   };
 
   const steps = STEPS.filter((s) => s < scale);
@@ -102,7 +117,7 @@ function fitWords(run: HTMLElement, scale: number): void {
     gone.fill(0);
     for (const [list, i, value] of changes.slice(0, count)) list[i] = value;
     draw();
-    return fits(run);
+    return fits(run, over);
   };
   // The fewest changes the view fits with, by halves: each drawing costs a layout.
   if (drawWith(0)) return;
@@ -113,26 +128,51 @@ function fitWords(run: HTMLElement, scale: number): void {
     else few = half;
   }
   drawWith(enough);
+  /** Whether the view on the screen is the one that `level` and `gone` say. */
+  let drawn = true;
 
-  /** Draws `list` with `value` at `i` where there is room for it, else as it was. */
+  /** Keeps `value` at `i` of `list` where there is room for it. */
   const back = (list: number[], i: number, value: number): boolean => {
     const was = list[i];
     list[i] = value;
     draw();
-    if (fits(run)) return true;
-    list[i] = was;
-    draw();
+    drawn = fits(run, over);
+    if (!drawn) list[i] = was;
+    return drawn;
+  };
+  /** The same for the countdown's group with the countdown as it is: it is the tallest, and has room for less than the others. */
+  const backButCount = (value: number): boolean => {
+    if (!drawn) draw();
+    width.mostCount = held.level(COUNT);
+    if (back(level, REST, value)) return true;
+    width.mostCount = Infinity;
     return false;
   };
-  // A group held in steps can leave room: back to the groups before it, the last one first, and none
-  // further than the one after it. While something is left out, nothing before it is larger than ordinary.
-  let most = scale;
-  for (const i of [...ORDER.keys()].reverse()) {
-    while (gone[i] > 0 && back(gone, i, gone[i] - 1));
-    if (gone[i] > 0) most = 1;
-    if (!ORDER[i].hold) continue;
-    [scale, ...steps].filter((s) => s > level[i] && s <= most).some((s) => back(level, i, s));
-    most = Math.min(most, level[i]);
+  /** Back to the groups before one that was held in steps and left room, the last one first, and none further than the one after it. */
+  const giveBack = (): void => {
+    let most = scale;
+    for (const i of [...ORDER.keys()].reverse()) {
+      while (gone[i] > 0 && back(gone, i, gone[i] - 1));
+      // While something is left out, nothing before it is larger than ordinary.
+      if (gone[i] > 0) most = 1;
+      if (!ORDER[i].hold) continue;
+      const larger = (): number[] => [scale, ...steps].filter((s) => s > level[i] && s <= most);
+      larger().some((s) => back(level, i, s));
+      if (i === REST) larger().some(backButCount);
+      most = Math.min(most, level[i], i === REST ? width.mostCount : most);
+    }
+    if (!drawn) draw();
+  };
+  giveBack();
+  // Nothing is given up for nothing: with no text larger for it, the view is the one at the ordinary size.
+  if (gone.some((n) => n > 0) && ![...sizes(run)].some(([e, size]) => size > (ordinary.get(e) ?? size) * 1.02)) {
+    const was = [...gone];
+    width.mostCount = Infinity;
+    level.fill(1);
+    gone.fill(0);
+    if (!back(gone, ROWS, ROW_STEPS)) was.forEach((n, i) => (gone[i] = n));
+    else while (gone[ROWS] > 0 && back(gone, ROWS, gone[ROWS] - 1));
+    if (!drawn) draw();
   }
 }
 

@@ -68,11 +68,11 @@ export const excess = (view: HTMLElement, what: string): number => [...view.quer
 /** The share of a text of one line that shows: under 1 where it ends in an ellipsis. */
 export const share = (e: HTMLElement): number => (wider(e) ? e.clientWidth / e.scrollWidth : 1);
 
-/** Whether a box in `part` reaches past it. Boxes, not glyphs: a line under 1 high lets those out. */
-export function spills(part: HTMLElement): boolean {
+/** Whether a box in `part` reaches past it, by more than `by`. Boxes, not glyphs: a line under 1 high lets those out. */
+export function spills(part: HTMLElement, by = 1): boolean {
   const { top, bottom } = part.getBoundingClientRect();
   return [...part.querySelectorAll<HTMLElement>(":scope > *, :scope > * > *")].some((e) => {
     const r = e.getBoundingClientRect();
-    return getComputedStyle(e).display !== "inline" && r.height > 0 && (r.top < top - 1 || r.bottom > bottom + 1);
+    return getComputedStyle(e).display !== "inline" && r.height > 0 && (r.top < top - by || r.bottom > bottom + by);
   });
 }

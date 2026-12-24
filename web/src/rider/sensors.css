@@ -65,7 +65,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 /* A sensor plate: white, with a square marker, like every other plate of the page. */
 .splate { background: var(--light-1); color: var(--ink); border-radius: 6px; padding: 1dvh 3vw; display: flex; flex-direction: column; gap: 0.4dvh; }
 .splate .h { font-size: calc(var(--c-minor) * var(--hold-rest, 1)); font-weight: 700; display: flex; gap: 0.5em; align-items: baseline; line-height: 1.1; }
-.splate .h::before { content: ""; width: 0.7em; height: 0.7em; flex: none; border: 2px solid currentColor; }
+.splate .h::before { content: ""; width: calc(0.7em * var(--text-scale, 1)); height: calc(0.7em * var(--text-scale, 1)); flex: none; border: 2px solid currentColor; }
 .splate .dt { font-size: calc(var(--c-label) * var(--hold-detail, 1)); line-height: 1.15; }
 
 /* The sensors sheet. */
@@ -74,7 +74,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .dev .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5dvh; }
 .dev .who [data-tier=minor] { font-size: var(--c-minor); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dev .st { font-size: var(--c-label); display: flex; align-items: center; gap: 0.5em; color: var(--light-2); }
-.dev .st::before { content: ""; width: 0.7em; height: 0.7em; flex: none; border: 2px solid var(--light-1); background: var(--light-1); }
+.dev .st::before { content: ""; width: calc(0.7em * var(--text-scale, 1)); height: calc(0.7em * var(--text-scale, 1)); flex: none; border: 2px solid var(--light-1); background: var(--light-1); }
 .dev.lost .st::before { background: none; border-style: dashed; }
 .dev .key { width: auto; min-width: 30vw; flex: none; }
 
@@ -90,6 +90,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .large:not(.no-gauges) .gauge { min-width: var(--gauge-least, 0); }
 @media (orientation: landscape) {
   .large:not(.no-gauges) .effort.sens { grid-template-columns: auto auto minmax(var(--gauge-least, 0), 1fr) auto; }
+  /* The tail of a unit reaches 1 px into the plate under it at 100 %: a larger one no further. */
+  .large .effort.sens .splate { margin-top: 1.5px; }
   /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
   .large .effort.sens .rd.line.none .u { position: relative; top: -2px; }
 }

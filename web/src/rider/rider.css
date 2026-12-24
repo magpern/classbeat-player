@@ -93,6 +93,13 @@ body:has(> .page.form) { overflow-y: auto; }
 .coming > .lbl { font-size: calc(var(--c-label) * min(var(--hold-label, 1), var(--wide-next-label, 1))); }
 /* A name on two lines: its last line's tails stay clear of the line under it. */
 .large .gel-name + .gel-tg { margin-top: 0.15em; }
+/* The countdown's digits reach a little above their line, the more the larger: they stay clear of the white plate over them. */
+.large .cl:has(.pill) .count { margin-top: calc(0.04em * var(--text-scale, 1) - 0.04 * var(--c-hero) + 0.3px); }
+/* A width in em does not follow the phone's text size: the square and the dot before a text grow with it. */
+.rider .link::before { width: calc(0.6em * var(--text-scale, 1)); height: calc(0.6em * var(--text-scale, 1)); }
+.page .err-line::before, .page .plate .h::before { width: calc(0.7em * var(--text-scale, 1)); height: calc(0.7em * var(--text-scale, 1)); }
+.page .work::before { width: calc(0.8em * var(--text-scale, 1)); height: calc(0.8em * var(--text-scale, 1)); }
+.large .in-one { white-space: nowrap; }
 .no-hint .hint, .no-detail .dt, .no-gauges .gauge { display: none; }
 
 /* The pages at large text (render/large-page.ts): a page is as high as its text and scrolls down. What

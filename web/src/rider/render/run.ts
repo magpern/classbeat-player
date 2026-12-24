@@ -14,12 +14,12 @@ import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
 import { fitLargeText, releaseLargeText } from "./large-text.ts";
 import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
-import { leaveKey, pageKey, rename } from "./parts.ts";
+import { leaveKey, pageKey, rename, unitsInOne } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
 
-const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });
+const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines }, unitsInOne(text));
 
 function renderTop(t: TopView, wake: boolean, quiet: boolean): HTMLElement {
   const first = t.alert
@@ -39,7 +39,7 @@ function renderGel(g: GelView, heading: boolean): HTMLElement {
       name.setAttribute("role", "heading");
       name.setAttribute("aria-level", "1");
     }
-    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [name, el("span", { class: "gel-tg", tier: "minor", text: g.sub })])]);
+    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [name, el("span", { class: "gel-tg", tier: "minor" }, unitsInOne(g.sub))])]);
   }
   const name = el("span", { class: `gel-name n${g.name.length > 24 ? " long" : ""}`, tier: "value", lines: 2, clamp: 2, text: g.name });
   const txt = el("div", { class: "gel-txt" }, g.label ? [label(g.label), name] : [name]);
@@ -96,6 +96,8 @@ export class RiderRun {
   private readonly textSize: TextSizeRefit;
   /** What the view showed when large text was last fitted, the values of the running numbers aside. */
   private fittedWords = "";
+  /** The words, the size of the view, the text size and the fonts it was last fitted in. */
+  private fittedFor = "";
   /** What the top line shows but its time. */
   private topWords = "";
 
@@ -183,12 +185,23 @@ export class RiderRun {
    * three rows, then two, then one; the effort and the readings never do. The page calls it again when
    * the screen is resized or turned, since the room the readings have changes with it, and the view calls
    * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts). Above the ordinary
-   * text size more gives way, in an order of its own (large-text.ts).
+   * text size more gives way, in an order of its own (large-text.ts). A turned phone tells of itself in
+   * more than one way, and the browser tells of its fonts again: the view is fitted once.
    */
   fit(): void {
     this.textSize.fitted();
+    if (this.situation() !== this.fittedFor) this.fitNow();
+  }
+
+  private situation(): string {
+    return JSON.stringify([this.root.clientWidth, this.root.clientHeight, this.textSize.scale(), this.words(), [...document.fonts].map((f) => `${f.weight} ${f.status}`)]);
+  }
+
+  private fitNow(): void {
+    this.textSize.fitted();
     const scale = this.textSize.scale();
     this.fittedWords = this.words();
+    this.fittedFor = this.situation();
     if (scale > 1) return fitLargeText(this.root, scale);
     releaseLargeText(this.root);
     const coming = this.shown.get("coming")?.node;
@@ -228,7 +241,7 @@ export class RiderRun {
     const k = this.sensors && sv && !v.done ? sv.key : null;
     this.putKeys(v.done, k);
     // Above the ordinary text size any other word can take other room; the running numbers alone take none.
-    const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
-    if (other) this.fit();
+    const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords || before[1] !== this.shown.get("coming")?.key : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
+    if (other) this.fitNow();
   }
 }

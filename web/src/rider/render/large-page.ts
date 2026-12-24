@@ -6,6 +6,7 @@
 import { STEPS } from "../../room/held-text.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import { lettersOf, wordsOver } from "./letters.ts";
+import { PagePlace } from "./page-place.ts";
 
 /** What a text must stay inside: a word that reaches past one of these is too wide. */
 const PLACES = ".key, .plate, .dev, .dev .who, .field, .lead, .act";
@@ -40,6 +41,7 @@ function fitPage(root: HTMLElement, scale: number): void {
   const ordinary = names.map(lettersOf);
   for (const e of row) e.style.removeProperty("font-size");
   root.classList.add("large");
+  root.style.setProperty("--text-scale", String(scale));
   const less = (e: HTMLElement, i: number): boolean => lettersOf(e) < ordinary[i];
   root.classList.add("whole");
   if (names.some(less) || [...root.querySelectorAll<HTMLElement>(".dev .st")].some(tooWide)) root.querySelector(".devs")?.classList.add("under");
@@ -53,6 +55,7 @@ function fitPage(root: HTMLElement, scale: number): void {
 
 function release(root: HTMLElement): void {
   root.classList.remove("large", "whole");
+  root.style.removeProperty("--text-scale");
   root.querySelector(".devs")?.classList.remove("under");
   for (const e of root.querySelectorAll<HTMLElement>("[data-tier]")) e.style.removeProperty("font-size");
 }
@@ -63,14 +66,19 @@ function release(root: HTMLElement): void {
  */
 export function fitsItself(root: HTMLElement): HTMLElement {
   if (typeof ResizeObserver !== "function") return root;
-  let width = 0;
+  const place = new PagePlace(root);
+  let [width, scale] = [0, 1];
   const fit = (): void => {
     if (!root.isConnected) return;
+    place.hold();
     size.fitted();
-    width = root.clientWidth;
-    const scale = size.scale();
+    const was = [width, scale];
+    [width, scale] = [root.clientWidth, size.scale()];
     if (scale > 1 || root.classList.contains("large")) release(root);
-    if (scale > 1) fitPage(root, scale);
+    if (scale > 1) {
+      fitPage(root, scale);
+      place.restore(was[0] > 0 && (width !== was[0] || scale !== was[1]));
+    } else place.release();
     changes.takeRecords();
   };
   const size = fitAgainOnTextSize(root, fit);
