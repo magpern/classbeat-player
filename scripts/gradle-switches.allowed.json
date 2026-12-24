@@ -34,6 +34,11 @@
   "player/spikes/android-follower/settings.gradle.kts": [
     "val localProperties = java.util.Properties().apply {"
   ],
+  "scripts/check-apk-address-build.sh": [
+    "cd \"${1:?usage: check-apk-address-build.sh <gradle project dir>}\"",
+    "./gradlew --no-daemon --offline assembleRelease",
+    "if PLAYER_BACKEND_ORIGIN=\"$1\" ./gradlew --no-daemon --offline :app:tasks >\"$log\" 2>&1; then"
+  ],
   "scripts/check-gradle-checksums.sh": [
     "[ $# -eq 4 ] || { echo \"usage: check-gradle-checksums.sh <gradle project dir> <group> <module> <task>\" >&2; exit 2; }",
     "cache=\"${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/$2/$3\"",
@@ -87,6 +92,9 @@
     "says \"and nothing else\" \"args: --no-daemon --info -I $here/ci-resolve-deps.init.gradle ciResolveDependencies\"",
     "init=\"$here/ci-resolve-deps.init.gradle\"",
     "if grep -Fxq \" run: ./gradlew --no-daemon --offline ${build#* }\" \"$workflows/${build%% *}\"; then echo \"ok ${build%% *} builds the app offline\"; else echo \"FAIL ${build%% *} does not build the app offline\"; fail=1; fi"
+  ],
+  "scripts/test-release-address.sh": [
+    "android=\"$(sed -n 's/^ val https = Regex(\"\\(.*\\)\")$/\\1/p' \"$root/player/mobile/android/app/build.gradle.kts\" | sed 's/\\\\\\\\/\\\\/g')\""
   ],
   "scripts/test-shared-imports.mjs": [
     "\"player/spikes/android-follower/app/build.gradle.kts\": `val dist = rootProject.file(\"../../scene/render/dist\")`,"

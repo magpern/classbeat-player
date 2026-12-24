@@ -61,6 +61,11 @@ commit, for example by leaving the file out of `git add`.
   plain HTTP to `localhost` and nothing else, so `127.0.0.1` or the Mac's name may be refused. A
   release build takes HTTPS only.
 
+**An app for others to use** gets the same address as the desktop and Android apps of a release: the value of the
+repository variable `PLAYER_BACKEND_ORIGIN` ([player-release.md](player-release.md), section 4c). No workflow
+builds the iPhone app, so nothing writes the address for you: put it into the same string before the archive
+is made, and do not commit it. With another address the phone pairs with another server.
+
 Then run the app again from Xcode. Which backend to use, and starting it, is outside this file.
 Whether this works on your Mac is **to be checked on the first run**.
 
