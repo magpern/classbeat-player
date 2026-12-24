@@ -743,7 +743,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [stress6, stress14, full1, full2, full3, full4, full5, full6, full7, full8, full9, full10, full11, full12]
+        shard: [held1, held2, held3, first1, first2]
     runs-on: macos-15
     timeout-minutes: 55
     env:
@@ -784,8 +784,7 @@ jobs:
           xcodebuild build-for-testing "${args[@]}" > "$out/build.log" 2>&1 || { tail -60 "$out/build.log"; exit 1; }
           only=(-only-testing:AppTests/PageWatch/testWatch); most=1700
           case "$SHARD" in
-            stress*) for _ in $(seq "${SHARD#stress}"); do (while :; do :; done) & done ;;
-            *) only=(-skip-testing:AppTests/PageWatch); most=1 ;;
+            first*) only+=(-only-testing:AppTests/AccountChangeTests -only-testing:AppTests/AccountIdTests -only-testing:AppTests/AnswerPolicyTests -only-testing:AppTests/BackendPairingTests -only-testing:AppTests/BackendTransportTests) ;;
           esac
           bad=0; n=0
           while { [ $n -eq 0 ] || [ $SECONDS -lt $most ]; } && [ $bad -lt 8 ]; do

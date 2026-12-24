@@ -209,6 +209,19 @@ final class PageWatch: XCTestCase {
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification] {
             center.addObserver(forName: name, object: nil, queue: nil) { _ in print("WATCH \(name.rawValue) \(Date().timeIntervalSince(self.began))") }
         }
+        // The main thread is held now and then while the page loads, as the tests before hold it.
+        let hold = UserDefaults.standard.integer(forKey: "watchruns")
+        UserDefaults.standard.set(hold + 1, forKey: "watchruns")
+        let longest = [0.2, 0.6, 1.5, 3.0][hold % 4]
+        let until = Date().addingTimeInterval(Double.random(in: 1...8))
+        var held: [String] = []
+        while Date() < until {
+            let time = Double.random(in: 0.02...longest)
+            held.append(String(format: "%.2f", time))
+            Thread.sleep(forTimeInterval: time)
+            turn(Double.random(in: 0...0.1))
+        }
+        print("WATCH held \(held.joined(separator: " "))")
         while Date().timeIntervalSince(began) < 50 {
             let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
             if let shell = windows.compactMap({ $0.rootViewController as? ShellViewController }).first, shell.mode == .rider, shell.webView?.url?.path == "/rider.html" {
