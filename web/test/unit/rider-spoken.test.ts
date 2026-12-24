@@ -242,6 +242,18 @@ describe("rider spoken: the sensors", () => {
     assert.deepEqual(r.said, ["Sensor lost", "Could not connect", "Could not connect"]);
   });
 
+  it("says one failed Reconnect once, though the browser reports it twice", () => {
+    const r = riding();
+    r.sensor(connected("a"));
+    r.sensor({ type: "lost", id: "a" });
+    r.sensor({ type: "retry", id: "a" }, 5000);
+    // The link the page closes says so, and the reading that did not start says so again.
+    r.sensor({ type: "lost", id: "a" }, 5000);
+    r.sensor({ type: "lost", id: "a" }, 2000);
+    r.wait();
+    assert.deepEqual(r.said, ["Sensor lost", "Could not connect"]);
+  });
+
   it("does not say a failed first try while a sensor is lost: the plate shows the loss", () => {
     const r = riding();
     r.sensor(connected("a"));

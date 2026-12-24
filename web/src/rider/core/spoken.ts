@@ -41,8 +41,11 @@ export interface Heard {
 
 export const NO_SENSORS_HEARD: Heard = { lost: [], held: [], failed: false, again: 0 };
 
-/** Whether this event is a Reconnect that failed: a sensor already lost is lost once more. */
-export const reconnectFailed = (before: Sensors, e: SensorEvent): boolean => e.type === "lost" && before.devices.some((d) => d.id === e.id && d.lost);
+/**
+ * Whether this event is a Reconnect that failed: the first loss of a lost sensor since its Reconnect.
+ * The browser can report one failure twice (the link it closes, and the reading that did not start).
+ */
+export const reconnectFailed = (before: Sensors, e: SensorEvent): boolean => e.type === "lost" && before.devices.some((d) => d.id === e.id && d.lost && d.retrying === true);
 
 /** What there is to hear of the sensors: which are lost, never what they read. */
 export function heardOf(s: Sensors, again = 0): Heard {
