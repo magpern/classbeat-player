@@ -126,11 +126,11 @@ if [ "$open_app" = 1 ]; then
   "$tar_cmd" -xzf "$archive" -C "$out" || die "unpacking $archive failed"
   echo "Built: $archive"
   echo "Unpacked: $unpacked"
-  if ! "$open_cmd" "$unpacked/Electron.app"; then
+  if ! "$open_cmd" "$unpacked/classbeat-player.app"; then
     cat >&2 <<MSG
 build-mac: macOS did not open the app (it is unsigned). In Finder, open
   $unpacked
-then right-click Electron.app, choose Open, and confirm Open in the dialog.
+then right-click classbeat-player.app, choose Open, and confirm Open in the dialog.
 MSG
     exit 1
   fi
@@ -141,6 +141,6 @@ cat <<MSG
 Built: $archive
 Unpack it with:
   tar -xzf "$archive" -C "$out"
-The folder classbeat-player-$label/ then holds Electron.app, the app.
+The folder classbeat-player-$label/ then holds classbeat-player.app, the app.
 The build is unsigned; this script does not change Gatekeeper settings.
 MSG

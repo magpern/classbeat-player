@@ -1,8 +1,8 @@
 # 0014. The desktop player's updater
 
-Status: Accepted (#792; built in PL7, amended as built 2026-11-25). Installing updates by
-itself waits for the owner's signing identities (docs/owner.md); until then the player only says
-that a new version exists.
+Status: Accepted (#792; built in PL7, amended as built 2026-11-25 and 2026-12-24).
+Installing updates by itself waits for the owner's signing identities (docs/owner.md); until then the
+player only says that a new version exists.
 
 ## Context
 
@@ -161,3 +161,30 @@ changes.
    check found (`core/update/view.ts`; updates.md, "Latest version"). Before any check has run,
    the status is "could not check" with the detail "No check has run yet. Press Check now." and
    no notice (#811, #816). While a check runs, the last result and its notice stay.
+
+## Amendment, 2026-12-24: the package's own names (#1300)
+
+Section 2 will pin the identity of an installed build, so a package has one from now on.
+
+1. **Names.** The executable, the process, the macOS bundle and its helpers, and the app's name are
+   `classbeat-player`; people read `classbeat player` (macOS display name, Windows file description and
+   product name). The macOS bundle identifier is `org.classbeat.player`, as on the phones, and the
+   helpers' is `org.classbeat.player.helper`. They are set in one place,
+   `player/app/packaging/names.ts`, and none of the framework's own names is left on an executable. The
+   framework's start page is not in the package. The app's name was already `classbeat-player`, so the
+   data folder and the keychain entry keep their names. The archive names of section 1 do not change.
+2. **A package knows that it is one.** Electron decides that by the executable's name. In a package
+   nothing that is meant for development and tests has an effect: the backend's address is HTTPS only,
+   the pairing is kept in the system's keychain only, there is no test mix source, and every renderer
+   is sandboxed (a package started with `--no-sandbox` starts again without it). A new switch or setting of that kind is honoured only when `app.isPackaged` is false,
+   and is added to `player/app/packaging/report.ts`.
+3. **Every package is started before it is kept**, by CI and by the release workflow
+   (`player/app/packaging/check-package.ts`; the release runbook, section 4a). The app has no switch for
+   it: the check puts its own entry point into its own unpacked copy. The same copy under the
+   framework's executable name must fail the check.
+4. **Windows version resource.** It is written with `resedit` (a development dependency pinned in the
+   lockfile, JavaScript only, one dependency of its own), because no tool on the runners edits it.
+   Alternatives: `rcedit` ships a Windows program inside its package; `@electron/packager` brings
+   seventeen direct dependencies and its own download of the runtime.
+5. **Signing.** The builds stay unsigned (docs/owner.md). Names are set before signing would happen,
+   so a signature covers them.

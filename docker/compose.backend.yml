@@ -104,7 +104,17 @@ services:
       PLAYER_SMTP_USER:
       PLAYER_SMTP_PASSWORD_FILE:
       PLAYER_SMTP_HELO_NAME:
-    secrets: [player_app_password, player_smtp_password]
+      # Sign-in with classbeat (ADR 0010), the only sign-in: none of these set means nobody can sign
+      # in. All or none, passed only when set, as for mail: the backend stops at an incomplete set and
+      # names what is missing. The client secret is a file (classbeat_client_secret), never a value.
+      PLAYER_CLASSBEAT_ISSUER:
+      PLAYER_CLASSBEAT_CLIENT_ID:
+      PLAYER_CLASSBEAT_CLIENT_SECRET_FILE:
+      PLAYER_CLASSBEAT_REDIRECT_URI:
+      PLAYER_CLASSBEAT_AUTHORIZE_URL:
+      PLAYER_CLASSBEAT_TOKEN_URL:
+      PLAYER_CLASSBEAT_KEYS_URL:
+    secrets: [player_app_password, player_smtp_password, classbeat_client_secret]
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -145,7 +155,7 @@ networks:
   # The server's own network, with a fixed address range so that the address the host's reverse
   # proxy shows up as is known: the range's .1 (PLAYER_TRUSTED_PROXIES, .env.example). Outside
   # Docker's default pools (172.17-31/16, 192.168/16); PLAYER_EDGE_SUBNET changes it. Also lets the
-  # backend reach the mail server.
+  # backend reach the mail server and classbeat.
   edge:
     ipam:
       config:
@@ -165,3 +175,6 @@ secrets:
   # Mail password. Holds a placeholder line until PLAYER_SMTP_* is set (runbook).
   player_smtp_password:
     file: ${PLAYER_SECRETS_DIR:?set PLAYER_SECRETS_DIR in docker/.env}/player_smtp_password
+  # The client secret classbeat issued for this server. Empty until sign-in is set up (runbook).
+  classbeat_client_secret:
+    file: ${PLAYER_SECRETS_DIR:?set PLAYER_SECRETS_DIR in docker/.env}/classbeat_client_secret

@@ -13,7 +13,7 @@ final class PairingScreenView: NSObject, PairingScreens {
     private let announce: (Any?) -> Void
     private var root: PairingStage?
     private var scroll: UIScrollView?
-    private var page: UIView?
+    private var page: UIStackView?
     /// The words on the screen now, to lay them out again when the window or the text size changes.
     private var current: PairingScreenModel.Screen?
     /// The window and the growth the page was last laid out for.
@@ -22,6 +22,10 @@ final class PairingScreenView: NSObject, PairingScreens {
     var setters: [(ScreenLine) -> Void] = []
     /// What gives each string that is never wrapped the size its line holds (PairingFit.swift), told the usual sizes.
     var ownSizes: [(Sizes) -> Void] = []
+    /// What gives each text of the page its size, for a page laid out again with the views it has.
+    var sizers: [(Sizes) -> Void] = []
+    /// Whether the page was built for grown text, which has parts of its own.
+    private var grown = false
     private var kinds: [Int] = []
     /// The key that holds the focus when the screen opens, for VoiceOver and the tests.
     private(set) var initialFocus: UIButton?
@@ -110,23 +114,28 @@ final class PairingScreenView: NSObject, PairingScreens {
         UIAccessibility.post(notification: .screenChanged, argument: initialFocus)
     }
 
-    /// Lays the page out again when the text size changes, or the window while the text is grown.
+    /// Lays the page out again when the text size or the window's shape changes, and when the safe area does while
+    /// the text is grown.
     private func refit() {
         guard let root, let fitted else { return }
         let growth = Self.growth(textSize(root))
-        let moved = root.bounds.size != fitted.size || root.safeAreaInsets != fitted.insets
-        guard growth != fitted.growth || (growth > 1 && moved) else { return }
+        let sized = growth != fitted.growth
+        guard sized || Self.moved(root, fitted.size, fitted.insets, grown: growth > 1) else { return }
         // A safe area that only takes room leaves the views in place while the text still fits.
-        if growth == fitted.growth, root.bounds.size == fitted.size, root.bounds.inset(by: fitted.insets).contains(root.bounds.inset(by: root.safeAreaInsets)) {
+        let taken = !sized && root.bounds.size == fitted.size && root.bounds.inset(by: fitted.insets).contains(root.bounds.inset(by: root.safeAreaInsets))
+        if taken {
             self.fitted = (root.bounds.size, root.safeAreaInsets, growth)
             if settles() { return }
         }
-        // The page is built anew, so a screen reader is taken back to what it was on, or was on its way to.
+        // A turn keeps the page's views: a press that is held, and the place of a screen reader, stay. A page that is
+        // built anew takes a screen reader back to what it was on, or was on its way to.
         let held = focused().map { $0 as AnyObject }
         let before = Self.stops(page)
         let index = before.firstIndex { $0 === held } ?? before.firstIndex { $0 === sent }
-        fit()
-        guard let index else { return }
+        let kept = page
+        fit(keep: !sized && !taken)
+        Self.spread(root)
+        guard page !== kept, let index else { return }
         let stops = Self.stops(page)
         sent = stops.indices.contains(index) ? stops[index] : initialFocus
         announce(sent)
@@ -135,11 +144,7 @@ final class PairingScreenView: NSObject, PairingScreens {
     /// Lays the page out as it is, with what is never wrapped at the size its line holds; false when it does not fit.
     private func settles() -> Bool {
         guard let root, let scroll else { return true }
-        // A key's wrapped words change its height once its width is known.
-        for _ in 0..<2 {
-            root.setNeedsLayout()
-            root.layoutIfNeeded()
-        }
+        Self.spread(root)
         ownSize(root)
         return Self.fits(scroll)
     }
@@ -150,25 +155,34 @@ final class PairingScreenView: NSObject, PairingScreens {
         ownSizes.forEach { $0(usual) }
     }
 
-    /// Builds the page at the system's text size, or at the largest below it that breaks no word.
-    private func fit() {
+    /// Lays the page out at the system's text size, or at the largest below it that breaks no word. `keep` keeps its
+    /// views.
+    private func fit(keep: Bool = false) {
         guard let root, let scroll, let screen = current else { return }
         var scale = Self.growth(textSize(root))
         fitted = (root.bounds.size, root.safeAreaInsets, scale)
-        build(screen, scale, root, scroll)
+        layOut(screen, scale, root, scroll, keep)
         while scale > 1 {
             if settles() { return }
             scale = max(1, scale * 0.95)
-            build(screen, scale, root, scroll)
+            layOut(screen, scale, root, scroll, keep)
         }
     }
 
-    private func build(_ screen: PairingScreenModel.Screen, _ scale: CGFloat, _ root: UIView, _ scroll: UIScrollView) {
+    private func layOut(_ screen: PairingScreenModel.Screen, _ scale: CGFloat, _ root: UIView, _ scroll: UIScrollView, _ keep: Bool) {
+        let landscape = root.bounds.width > root.bounds.height
+        let size = Sizes(height: root.bounds.height, landscape: landscape, scale: scale)
+        guard keep, let page, grown == size.grown else { return build(screen, size, scroll, landscape: landscape) }
+        Self.shape(page, landscape: landscape)
+        sizers.forEach { $0(size) }
+    }
+
+    private func build(_ screen: PairingScreenModel.Screen, _ size: Sizes, _ scroll: UIScrollView, landscape: Bool) {
         page?.removeFromSuperview()
         setters = []
         ownSizes = []
-        let landscape = root.bounds.width > root.bounds.height
-        let size = Sizes(height: root.bounds.height, landscape: landscape, scale: scale)
+        sizers = []
+        grown = size.grown
 
         let lead = column()
         screen.lead.forEach { lead.addArrangedSubview(line($0, size)) }
@@ -182,7 +196,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         }
         let keys = screen.keys.map { key($0, size) }
         // Grown words take the lines they need: none of a key's words is cut off.
-        if scale > 1 { keys.forEach { $0.titleLabel?.numberOfLines = 0 } }
+        if grown { keys.forEach { $0.titleLabel?.numberOfLines = 0 } }
         if Self.inARow(screen) {
             // The code page's two keys share one row: "Cancel" at the left, the main key at the right
             // (app-pairing.md, Layout). Reading and focus order follow it.
@@ -197,18 +211,10 @@ final class PairingScreenView: NSObject, PairingScreens {
         kinds = screen.lines.map { $0.kind }
 
         let page = UIStackView()
-        page.axis = landscape ? .horizontal : .vertical
+        Self.shape(page, landscape: landscape)
         page.spacing = 16
         page.translatesAutoresizingMaskIntoConstraints = false
         page.isHidden = away
-        if landscape {
-            // Both columns start at the top of the safe area.
-            page.distribution = .fillEqually
-            page.alignment = .top
-        } else {
-            page.alignment = .fill
-        }
-        // Portrait: one column, the steps right after the time left and the keys after the steps.
         page.addArrangedSubview(lead)
         page.addArrangedSubview(act)
         lead.setContentHuggingPriority(.required, for: .vertical)
@@ -246,6 +252,7 @@ final class PairingScreenView: NSObject, PairingScreens {
         sent = nil
         setters = []
         ownSizes = []
+        sizers = []
         kinds = []
         initialFocus = nil
         press = { _ in }

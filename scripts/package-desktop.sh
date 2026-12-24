@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packages an UNSIGNED, unnotarized build of the desktop app for the system it runs on: the
-# pinned Electron runtime with the built app (player/app/dist) as its app folder, as a .tar.gz.
+# pinned Electron runtime with the built app (player/app/dist) as its app folder, under the app's own
+# name, as a .tar.gz.
 # No signing, no secrets, no release. Expects `npm ci` and `npm run build` to have run in the app.
 # Usage: package-desktop.sh <app-dir> <out-dir> <label>   (label names the file, e.g. linux)
 set -euo pipefail
@@ -25,9 +26,11 @@ else
 fi
 mkdir -p "$resources"
 cp -a "$app/dist/." "$resources/dist/"
-# The bundle holds everything (the class schema is bundled in), so the app folder needs only
-# a manifest pointing at the entry point.
-printf '{"name":"classbeat-player","version":"0.0.0","main":"dist/main.cjs"}\n' >"$resources/package.json"
+# The bundle holds everything (the class schema is bundled in), so beside it the app folder needs only
+# a manifest. name-package.ts writes it and replaces the framework's names (executable, macOS bundle
+# and helpers, Windows version resource) with the app's own, so the app knows that it is packaged.
+# player/app/packaging/check-package.ts starts the archive and checks that.
+node "$app/packaging/name-package.ts" "$pkg"
 
 mkdir -p "$out"
 # Piped, because GNU tar on Windows reads "D:" in an output path as a remote host.

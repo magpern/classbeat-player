@@ -7,6 +7,14 @@ extension PairingScreenView {
     /// How much larger than every other text the code is at the least.
     static let codeLead: CGFloat = 1.05
 
+    /// Lays all of it out: a key's wrapped words change its height once its width is known.
+    static func spread(_ root: UIView) {
+        for _ in 0..<2 {
+            root.setNeedsLayout()
+            root.layoutIfNeeded()
+        }
+    }
+
     /// Whether the page under `view` can keep its size, once what is never wrapped has its own.
     static func fits(_ view: UIView) -> Bool {
         let shown = labels(view)
@@ -30,8 +38,8 @@ extension PairingScreenView {
     /// is not enough, never below `usual`, and is then broken (`addressLines`). A screen reader stops once, as at
     /// any other line, and hears the line as it was.
     func addressLine(_ words: String, _ size: Sizes) -> UIView {
-        let said = text(words, size.status, Self.light1, bold: false)
-        let own = text("", size.status, Self.light1, bold: false)
+        let said = text(words, size, Self.light1) { PairingFonts.text($0.status, bold: false) }
+        let own = text("", size, Self.light1) { PairingFonts.text($0.status, bold: false) }
         own.isHidden = true
         let row = AddressRow(arrangedSubviews: [said, own])
         row.axis = .vertical
@@ -41,6 +49,10 @@ extension PairingScreenView {
         row.accessibilityTraits = said.accessibilityTraits
         row.accessibilityLabel = words
         row.usual = size.status
+        sizers.append { [weak row] size in
+            row?.usual = size.status
+            row?.setNeedsLayout()
+        }
         setters.append { [weak row] line in
             row?.accessibilityLabel = line.words
             row?.setNeedsLayout()

@@ -5,7 +5,8 @@
 #   2. no secret value is in the file; every secret is a file mounted only where it is needed
 #   3. the app connects as player_app, migrations and the purge as player_owner
 #   4. one backend process, no published port but loopback, an internal database network
-#   5. the purge scheduler runs the purge entrypoint
+#   5. every setting the backend reads is passed to it (check-backend-settings.py)
+#   6. the purge scheduler runs the purge entrypoint
 # Without Docker the compose part is skipped locally and fails when CI=true.
 set -euo pipefail
 
@@ -22,7 +23,7 @@ bad() {
 
 # --- placeholder secrets and settings ---------------------------------------------------------
 mkdir "$tmp/secrets"
-for name in postgres_password player_owner_password player_app_password player_smtp_password; do
+for name in postgres_password player_owner_password player_app_password player_smtp_password classbeat_client_secret; do
   echo "PLACEHOLDER-$name" >"$tmp/secrets/$name"
   chmod 0440 "$tmp/secrets/$name"
 done
@@ -49,43 +50,10 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     fi
   done
 
-  # The backend's own loaders accept the environment compose gives it, without mail (the
-  # documented defaults) and with mail: the real Settings and SmtpSettings read it.
-  load_env() { # load_env <env file> <without-mail|with-mail>
-    docker compose -f "$root/docker/compose.backend.yml" --env-file "$1" config --format json >"$tmp/$2.json" 2>/dev/null
-    python3 - "$root" "$tmp/$2.json" "$2" <<'PY' || fail=1
-import json
-import sys
-
-sys.path.insert(0, sys.argv[1] + "/backend/src")
-from player_backend.settings import Settings
-from player_backend.smtp_settings import SmtpSettings
-
-env = json.load(open(sys.argv[2], encoding="utf-8"))["services"]["backend"]["environment"]
-# Compose leaves out a name with no value; the entrypoint adds the database address.
-env = {key: value for key, value in env.items() if value is not None}
-env["PLAYER_DATABASE_URL"] = "postgresql://player_app:x@db/player"
-settings = Settings.from_env(env)
-smtp = SmtpSettings.from_env(env)
-want_mail = sys.argv[3] == "with-mail"
-if (smtp is not None) != want_mail:
-    sys.exit(f"FAIL: {sys.argv[3]}: mail is {'on' if smtp else 'off'}")
-if settings.site_origin != "https://player.example.com":
-    sys.exit("FAIL: the site origin did not arrive")
-print(f"ok: the backend's loaders accept the compose environment ({sys.argv[3]})")
-PY
-  }
-  load_env "$tmp/env" without-mail
-  printf 'smtp-pw\n' >"$tmp/smtp-pw"
-  {
-    cat "$tmp/env"
-    echo "PLAYER_SMTP_HOST=smtp.example.com"
-    echo "PLAYER_SMTP_FROM=login@player.example.com"
-    echo "PLAYER_SMTP_TLS=starttls"
-    echo "PLAYER_SMTP_USER=login@player.example.com"
-    echo "PLAYER_SMTP_PASSWORD_FILE=$tmp/smtp-pw"
-  } >"$tmp/env.mail"
-  load_env "$tmp/env.mail" with-mail
+  # Every setting the backend reads is passed on, and its own loaders accept what compose gives them:
+  # with and without mail and classbeat sign-in, and an incomplete sign-in refused (#1297).
+  mkdir "$tmp/settings"
+  python3 -I "$here/check-backend-settings.py" "$root" "$tmp/env" "$tmp/settings" || bad "the backend's settings"
 
   if ! python3 -I - "$tmp/config.json" <<'PY'; then
 import json
@@ -110,8 +78,8 @@ for name, service in services.items():
         # A setting that names a secret may only name a file, never hold one.
         if secret_name.search(key) and not key.endswith("_FILE"):
             need(value == "", f"{name}: {key} looks like a secret value")
-        if key == "PLAYER_SMTP_PASSWORD":
-            problems.append(f"{name}: PLAYER_SMTP_PASSWORD is refused by the backend")
+        if key in ("PLAYER_SMTP_PASSWORD", "PLAYER_CLASSBEAT_CLIENT_SECRET"):
+            problems.append(f"{name}: {key} is refused by the backend")
         if "://" in value and "@" in value:
             problems.append(f"{name}: {key} looks like an address with credentials")
 
@@ -124,7 +92,11 @@ def mounted(service: str) -> set[str]:
     return {s["source"] if isinstance(s, dict) else s for s in services[service].get("secrets", [])}
 
 
-need(mounted("backend") == {"player_app_password", "player_smtp_password"}, "backend secrets")
+need(
+    mounted("backend")
+    == {"player_app_password", "player_smtp_password", "classbeat_client_secret"},
+    "backend secrets",
+)
 need(mounted("migrate") == {"player_owner_password"}, "migrate secrets")
 need(mounted("purge") == {"player_owner_password"}, "purge secrets")
 need(

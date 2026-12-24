@@ -9,6 +9,14 @@ extension PairingScreenView {
         return max(1, UIFontMetrics.default.scaledValue(for: 100, compatibleWith: traits) / 100)
     }
 
+    /// Whether what a page is laid out for differs from the window it was laid out in. Its texts take the window's
+    /// height and which way up it is; grown text is fitted to the width and the safe area too.
+    static func moved(_ root: UIView, _ size: CGSize, _ insets: UIEdgeInsets, grown: Bool) -> Bool {
+        let now = root.bounds.size
+        if grown { return now != size || root.safeAreaInsets != insets }
+        return now.height != size.height || (now.width > now.height) != (size.width > size.height)
+    }
+
     /// The spec's floors (app.md A1): the cap height as a share of the window height, portrait or
     /// landscape, never under the pixel floor. Sizes are points, so each tier's cap height is divided
     /// by its face's cap-height ratio (the fonts' OS/2 sCapHeight over the em), then raised by `margin` (5.1 %, so rounding stays over the 5 % of app.md "Measurable checks")

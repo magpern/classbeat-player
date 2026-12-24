@@ -317,6 +317,13 @@ publish_checks_tag() {
     grep -q '^          COMMIT: \${{ github.sha }}$' "$tmp/job-publish" &&
     grep -A3 'if \[ "\$remote" != "\$COMMIT" \]; then' "$tmp/job-publish" | grep -q '^ *exit 1$'
 }
+# Each build starts the package it made and checks it, between packaging and upload (#1300).
+build_checks_package() {
+  local at
+  job_block build || return 1
+  at="$(grep -nE '^ +run: .*(package-desktop\.sh|packaging/check-package\.ts "\$ARCHIVE"$)|upload-artifact@' "$tmp/job-build" | grep -oE 'package-desktop|check-package|upload-artifact' | tr '\n' ' ')"
+  [ "$at" = "package-desktop check-package upload-artifact " ] && ! grep -q 'continue-on-error' "$tmp/job-build"
+}
 # Nothing creates, moves or deletes a tag or a release, or pushes; no shell tracing that could echo values.
 no_tag_changes() { ! grep -Eq 'git (push|tag)|--delete|release (delete|edit)|--clobber|set -x|--force' "$wf"; }
 # Values a pusher controls reach scripts only through env:, never pasted into a run: script.
@@ -343,6 +350,7 @@ wf_check "publish's if: joins its conditions with &&" publish_if_and_only
 wf_check "no pull_request_target trigger" no_pr_target
 wf_check "publish checks SHA256SUMS before uploading" publish_checks_sums
 wf_check "publish checks the remote tag still points at github.sha" publish_checks_tag
+wf_check "every desktop package is started and checked before it is kept" build_checks_package
 wf_check "untrusted values pass through env only" no_injection
 
 exit "$fail"
