@@ -190,6 +190,19 @@ def test_a_companion_state_with_a_rider_field_is_dropped(live: Any) -> None:
         assert live.hub.dropped["invalid"] == 1
 
 
+def test_a_message_that_is_not_valid_unicode_is_dropped(live: Any) -> None:
+    with ExitStack() as stack:
+        host, one, two = _all_in(live, stack)
+        state = companion_state()
+        spoiled = json.loads(json.dumps(state))
+        spoiled["nextSong"]["title"] = "Ride \ud800"
+        host.send_text(json.dumps(spoiled))
+        host.send_json(state)  # the probe: the next thing the phones get
+        assert recv(one) == state
+        assert recv(two) == state
+        assert live.hub.dropped["not_a_message"] == 1
+
+
 def test_a_controller_cannot_publish_state_or_act_as_the_host(live: Any) -> None:
     with ExitStack() as stack:
         host, one, two = _all_in(live, stack)

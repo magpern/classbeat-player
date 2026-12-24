@@ -203,6 +203,22 @@ def test_a_code_of_another_shape_is_refused_without_a_lookup(site: Site) -> None
     assert site.su.execute("SELECT count(*) FROM player.rate_limits").fetchone() == (0,)
 
 
+@pytest.mark.parametrize("field", ["source", "redirect_uri", "code_verifier"])
+def test_a_text_no_code_can_be_bound_to_is_refused_without_a_lookup(
+    site: Site, signed_in: Browser, field: str
+) -> None:
+    verifier, challenge = sh.pkce()
+    code = sh.code_of(sh.approve(signed_in, challenge))
+    right = {"source": SOURCE.id, "redirect_uri": sh.REDIRECT, "code_verifier": verifier}
+    site.su.execute("DELETE FROM player.rate_limits")
+    refused = sh.exchange(sh.server(site), code, verifier, **{field: right[field] + "\x00"})
+    assert refused.status_code == 400 and refused.json() == {"error": "invalid_grant"}
+    assert site.su.execute("SELECT count(*) FROM player.rate_limits").fetchone() == (0,)
+    assert site.su.execute("SELECT count(*) FROM player.source_links").fetchone() == (0,)
+    # The code was not looked up, so it still works as it was bound.
+    assert sh.exchange(sh.server(site), code, verifier).status_code == 200
+
+
 def test_exchanges_are_limited_per_address(site: Site, signed_in: Browser) -> None:
     settle(site, 60)
     app = sh.server(site, "192.0.2.77")

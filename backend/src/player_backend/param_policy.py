@@ -16,6 +16,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 
+from player_backend.route_path_policy import has_control_character
+
 # The source API's key of a class, as the publication schema has it: 1 to 100 characters.
 SOURCE_CLASS_ID_MAX: Final = 100
 
@@ -32,9 +34,9 @@ def uuid_of(raw: str) -> UUID | None:
 
 
 def source_class_id_of(raw: str) -> str | None:
-    """A source's key of a class from the path: 1 to 100 characters, and no U+0000, which
-    PostgreSQL's text cannot hold (the envelope's own rule, publication_policy.py)."""
-    if not 1 <= len(raw) <= SOURCE_CLASS_ID_MAX or "\x00" in raw:
+    """A source's key of a class from the path: 1 to 100 characters, none of them a
+    control character: the rule a published key is held to (publication.schema.json)."""
+    if not 1 <= len(raw) <= SOURCE_CLASS_ID_MAX or has_control_character(raw):
         return None
     return raw
 
