@@ -8,6 +8,7 @@ import type { Hold } from "../core/hold.ts";
 import type { KeyModel, KeysModel, NoticeModel } from "../core/keys.ts";
 import type { Delta } from "../core/session.ts";
 import type { Action } from "../core/state-check.ts";
+import { setWord } from "./key-words.ts";
 
 export interface KeyHandlers {
   press(action: Action, deltaMs?: Delta): void;
@@ -18,8 +19,6 @@ export interface KeyHandlers {
 const KEEP_HOLDING = "Keep holding";
 
 function holdKey(b: HTMLButtonElement, k: KeyModel, h: KeyHandlers): void {
-  const lbl = b.querySelector<HTMLElement>(".kl");
-  const hint = b.querySelector<HTMLElement>(".kh");
   const bar = el("span", { class: "prog" });
   b.append(bar);
   let hold: Hold | null = null;
@@ -29,7 +28,7 @@ function holdKey(b: HTMLButtonElement, k: KeyModel, h: KeyHandlers): void {
     const p = hold ? progress(hold, h.now(), h.reducedMotion()) : 0;
     b.classList.toggle("holding", !!hold && !hold.cancelled);
     bar.style.setProperty("--p", `${Math.round(p * 100)}%`);
-    if (lbl) lbl.textContent = hold && !hold.cancelled ? KEEP_HOLDING : k.label;
+    setWord(b, ".kl", hold && !hold.cancelled ? KEEP_HOLDING : k.label);
   };
   const loop = (): void => {
     if (!hold) return;
@@ -61,11 +60,11 @@ function holdKey(b: HTMLButtonElement, k: KeyModel, h: KeyHandlers): void {
     hold = null;
     cancelAnimationFrame(frame);
     show();
-    if (out === "short" && hint && (k.action === "start" || k.action === "resume" || k.action === "skip")) {
-      hint.textContent = shortTapHint(k.action);
+    if (out === "short" && (k.action === "start" || k.action === "resume" || k.action === "skip")) {
+      setWord(b, ".kh", shortTapHint(k.action));
       if (hintTimer) clearTimeout(hintTimer);
       hintTimer = setTimeout(() => {
-        hint.textContent = k.hint;
+        setWord(b, ".kh", k.hint);
       }, SHORT_TAP_HINT_MS);
     }
   };
@@ -98,7 +97,11 @@ function holdKey(b: HTMLButtonElement, k: KeyModel, h: KeyHandlers): void {
 
 export function renderKey(k: KeyModel, h: KeyHandlers): HTMLButtonElement {
   const cls = ["key", k.main && "main", !k.live && "dis", k.full && "full"].filter(Boolean).join(" ");
-  const b = el("button", { class: cls }, [el("span", { class: "kl", tier: "minor", lines: 2, text: k.label }), ...(k.hint ? [el("span", { class: "kh", tier: "label", lines: 2, text: k.hint })] : [])]);
+  const label = el("span", { class: "kl", tier: "minor", lines: 2, text: k.label });
+  label.dataset.own = k.own;
+  const hint = k.hint ? el("span", { class: "kh", tier: "label", lines: 2, text: k.hint }) : null;
+  if (hint) hint.dataset.own = k.hint;
+  const b = el("button", { class: cls }, hint ? [label, hint] : [label]);
   b.type = "button";
   b.dataset.action = k.action;
   if (k.deltaMs !== undefined) b.dataset.delta = String(k.deltaMs);

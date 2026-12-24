@@ -17,3 +17,8 @@ export function fitAgainOnFonts(view: Element, fit: () => void): () => void {
   fonts.addEventListener("loadingdone", again);
   return letGo;
 }
+
+/** Calls `fit` once the fonts now on their way are in; nothing to do when none is. */
+export function fitOnceFontsIn(fit: () => void): void {
+  if (document.fonts.status === "loading") void document.fonts.ready.then(fit);
+}

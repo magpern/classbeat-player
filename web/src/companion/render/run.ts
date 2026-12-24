@@ -9,6 +9,7 @@ import type { TextSizeRefit } from "../../room/text-refit.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
+import { fitKeys } from "./key-words.ts";
 import { renderKeys } from "./keys.ts";
 import type { KeyHandlers } from "./keys.ts";
 
@@ -116,13 +117,16 @@ export class RunScreen {
     layout = this.put("clock", v.clock, () => (v.clock ? renderClock(v.clock) : null)) || layout;
     layout = this.put("cue", v.cue, () => (v.cue === null ? null : renderCue(v.cue))) || layout;
     layout = this.put("coming", v.coming, () => (v.coming === null ? null : renderComing(v.coming))) || layout;
-    layout = this.put("keys", v.keys, () => renderKeys(v.keys, this.handlers)) || layout;
-    if (layout) this.fit();
+    // The keys are fitted only when they are drawn anew, not at each second of the clock.
+    if (this.put("keys", v.keys, () => renderKeys(v.keys, this.handlers))) this.fit();
+    else if (layout) fitCue(this.root);
   }
 
   /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
   fit(): void {
     this.textSize.fitted();
+    // The keys first: their height is what is left for the cue.
+    fitKeys(this.root);
     fitCue(this.root);
   }
 }

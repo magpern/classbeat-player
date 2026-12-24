@@ -12,7 +12,10 @@ import { announcementWords, flashNotice } from "./words.ts";
 export interface KeyModel {
   readonly action: Action;
   readonly deltaMs?: Delta;
+  /** What the key reads now: its own word, or "Sending…". */
   readonly label: string;
+  /** The key's own word: the key has the size this one gives it (render/key-words.ts). */
+  readonly own: string;
   /** Under the label: "Hold" on a guarded key, or why a key is greyed. */
   readonly hint: string;
   readonly hold: boolean;
@@ -50,7 +53,7 @@ function key(l: Live, s: CompanionState, action: Action, label: string, o: { hol
   const live = allows(s, action);
   const sending = isSending(l, action, o.deltaMs);
   const hint = !live ? greyedWhy(s, action) : o.hold ? HOLD_HINT : "";
-  return { action, ...(o.deltaMs !== undefined ? { deltaMs: o.deltaMs } : {}), label: sending ? SENDING : label, hint, hold: !!o.hold, main: !!o.main, full: !!o.full, live, sending };
+  return { action, ...(o.deltaMs !== undefined ? { deltaMs: o.deltaMs } : {}), label: sending ? SENDING : label, own: label, hint, hold: !!o.hold, main: !!o.main, full: !!o.full, live, sending };
 }
 
 function notice(l: Live, s: CompanionState): NoticeModel | null {

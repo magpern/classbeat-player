@@ -356,8 +356,10 @@ describe("companion spoken: the one region", () => {
     const sessionsAfter = new Promise<void>((r) => (signedInAnswers = r));
     const f = await openCompanion(browser, { width: 390, height: 844, clock: true, signedIn: true, sessionsAfter });
     await listen(f);
-    await f.page.fill("#class-code", "KXPD");
-    await f.page.click("[data-action=control]");
+    // With no answer the form for someone signed out shows after 3 s (issue #1311). The key is
+    // pressed with no focus and nothing typed, so the later answer may still draw the other form.
+    await f.page.clock.runFor(3100);
+    await f.page.evaluate(() => document.querySelector<HTMLElement>("[data-action=control]")!.click());
     await f.page.waitForSelector("#class-code-error");
     signedInAnswers();
     await f.page.waitForSelector("text=Signed in on this phone");

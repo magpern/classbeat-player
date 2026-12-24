@@ -19,13 +19,19 @@ import { say } from "../announce/region.ts";
 import { signInAddressFor } from "../site/core/routes.ts";
 import { onBroughtBack } from "../site/ui/brought-back.ts";
 import { post, signedIn } from "./net.ts";
-import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen, showTrying } from "./render/pages.ts";
+import { askingPage, connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen, showTrying } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
+import { fitKeys } from "./render/key-words.ts";
+import { fitOnceFontsIn } from "./render/font-refit.ts";
+import { fitAgainOnTextSize } from "../room/text-refit.ts";
+import type { TextSizeRefit } from "../room/text-refit.ts";
 import { LiveSocket } from "./socket.ts";
 import { forgetToken, loadToken, saveToken } from "./store.ts";
 import { ScreenWake } from "./wake.ts";
 
 const TICK_MS = 250;
+/** How long the page waits for the site's answer before it shows the form for someone signed out. */
+const ASK_WAIT_MS = 3000;
 
 const now = (): number => performance.now();
 const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -39,6 +45,14 @@ export class CompanionApp {
   /** What is on screen, so a page is built again only when it changes. */
   private shown = "";
   private page: HTMLElement | null = null;
+  /** Fits the keys of a page without the class again when the text size changes. */
+  private textSize: TextSizeRefit | null = null;
+  /** Until then, an entry page that does not know who is signed in waits instead of showing a form. */
+  private askUntil = 0;
+  /** How often the site has been asked: only the latest answer counts. */
+  private asks = 0;
+  /** Something was typed in the form since the site was asked. */
+  private typedIn = false;
   /** What a screen reader has been told (core/spoken.ts). */
   private told: Told = NOTHING_TOLD;
   private readonly spoken: HTMLElement;
@@ -52,19 +66,23 @@ export class CompanionApp {
     this.wake = new ScreenWake(() => this.draw());
     this.entry = initialEntry(fragment.join);
     setInterval(() => this.tick(), TICK_MS);
-    addEventListener("resize", () => this.run?.fit());
+    addEventListener("resize", () => (this.run ? this.run.fit() : this.fitPage()));
     onBroughtBack(
       () => this.broughtBack(),
       () => this.left(),
     );
     const token = loadToken();
+    if (token && !fragment.join) {
+      this.connect(token);
+      this.draw();
+      return;
+    }
+    void this.ask();
     if (fragment.join && fragment.control) {
       // The presenter window's QR code: class code and control code, sent at once.
       this.entry = { ...this.entry, controlCode: fragment.control };
       void this.send("code");
-    } else if (token && !fragment.join) this.connect(token);
-    this.draw();
-    if (!this.live) void this.probe();
+    }
   }
 
   /** The page is left: only the class code is kept. The connection ends, and what a screen reader was told, or was still to be told, goes. */
@@ -81,17 +99,30 @@ export class CompanionApp {
   private broughtBack(): void {
     this.shown = "";
     const token = loadToken();
-    if (token) this.connect(token);
-    else {
+    if (token) {
+      this.connect(token);
+      this.draw();
+    } else {
       this.wake.want(false);
-      void this.probe();
+      void this.ask();
     }
-    this.draw();
   }
 
-  /** Asks the site whether this browser is signed in; the answer picks the entry page's form. */
-  private async probe(): Promise<void> {
+  /**
+   * Asks the site whether this browser is signed in; the answer picks the entry page's form. Every
+   * way to that page asks here, and until the answer, or for 3 s, it shows no form. An answer that
+   * comes later leaves a form alone that someone is using.
+   */
+  private async ask(): Promise<void> {
+    const asked = (this.asks += 1);
+    this.entry = { ...this.entry, signedIn: null };
+    this.askUntil = now() + ASK_WAIT_MS;
+    this.typedIn = false;
+    this.draw();
     const yes = await signedIn();
+    if (asked !== this.asks) return;
+    this.askUntil = 0;
+    if (this.shown.startsWith('["entry"') && (this.typedIn || this.page?.contains(document.activeElement))) return;
     this.entry = { ...this.entry, signedIn: yes };
     this.draw();
   }
@@ -175,12 +206,12 @@ export class CompanionApp {
   /** "Cancel" and "Get control again": back to the entry page with the class code kept. */
   private backToEntry(): void {
     this.leave(true);
-    this.entry = { ...initialEntry(this.entry.classCode || null), signedIn: this.entry.signedIn };
-    this.draw();
-    void this.probe();
+    this.entry = initialEntry(this.entry.classCode || null);
+    void this.ask();
   }
 
   private onTyped(field: Field, text: string): void {
+    this.typedIn = true;
     const before = this.entry.error;
     this.entry = typed(this.entry, field, text);
     if (before !== this.entry.error) this.draw();
@@ -192,15 +223,30 @@ export class CompanionApp {
     this.shown = key;
     this.run?.release();
     this.run = null;
+    this.textSize?.release();
+    this.textSize = null;
     const next = build();
     if (this.page) this.page.replaceWith(next);
     else this.host.prepend(next);
     this.page = next;
+    // The class view fits itself (render/run.ts).
+    if (key !== "run") {
+      this.textSize = fitAgainOnTextSize(next, () => this.fitPage());
+      this.fitPage();
+    }
     const again = focused ? document.getElementById(focused) : null;
     if (again instanceof HTMLInputElement) {
       again.focus();
       again.setSelectionRange(again.value.length, again.value.length);
     }
+  }
+
+  private fitPage(): void {
+    if (!this.page) return;
+    this.textSize?.fitted();
+    fitKeys(this.page);
+    const page = this.page;
+    fitOnceFontsIn(() => this.page === page && !this.run && this.fitPage());
   }
 
   private draw(): void {
@@ -214,7 +260,12 @@ export class CompanionApp {
     const live = this.live;
     if (!live) {
       const e = this.entry;
-      const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, this.wake.works]);
+      if (e.signedIn === null && now() < this.askUntil) {
+        this.mount("asking", askingPage);
+        // What is not on the screen yet is not said: a code's failure waits for its form.
+        return { page: "entry", error: null, full: false, asking: e.busy !== null || e.full, at: now() };
+      }
+      const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, e.byCode, this.wake.works]);
       this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }));
       return { page: "entry", error: e.error, full: e.full, asking: e.busy !== null, at: now() };
     }

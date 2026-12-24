@@ -32,6 +32,8 @@ export interface Device {
   /** What a treadmill or foot pod gives (ADR 0015): apart from `gives`, so a foot pod's steps a minute is never a bike's rpm. */
   readonly runs: readonly RunMeasure[];
   readonly lost: boolean;
+  /** A Reconnect is under way: the first loss after it is its failure. */
+  readonly retrying?: boolean;
   /** When it connected, on the source's clock. */
   readonly since: number;
 }
@@ -85,10 +87,15 @@ export function step(s: Sensors, e: SensorEvent): Sensors {
       return { ...s, choosing: false, failed: false, devices: [...without(s, e.id), d], ...dropSamples(s, e.id) };
     }
     case "lost":
-      return { ...s, devices: s.devices.map((d) => (d.id === e.id ? { ...d, lost: true } : d)), ...dropSamples(s, e.id) };
+    {
+      // One press of Reconnect tries every lost sensor: its first failure speaks for them all.
+      const failed = s.devices.some((d) => d.id === e.id && d.retrying);
+      const devices = s.devices.map((d) => (d.id === e.id ? { ...d, lost: true, retrying: false } : failed && d.retrying ? { ...d, retrying: false } : d));
+      return { ...s, devices, ...dropSamples(s, e.id) };
+    }
     case "retry": {
       const d = s.devices.find((x) => x.id === e.id);
-      return d ? { ...s, devices: [...without(s, e.id), d] } : s;
+      return d ? { ...s, devices: [...without(s, e.id), { ...d, retrying: true }] } : s;
     }
     case "removed":
       return { ...s, devices: without(s, e.id), ...dropSamples(s, e.id) };

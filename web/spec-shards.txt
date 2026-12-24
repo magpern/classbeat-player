@@ -65,6 +65,8 @@
 5 rider-sensor-sheet.test.ts
 5 rider-sensor-focus.test.ts
 5 companion-retry.test.ts
+5 companion-key-words.test.ts
+5 companion-asking.test.ts
 5 site-link-return.test.ts
 5 site-signed-in.test.ts
 5 cue-four.test.ts
