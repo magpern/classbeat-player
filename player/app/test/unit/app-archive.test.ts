@@ -50,8 +50,10 @@ test("the app goes into the archive and comes out the same, and a changed file c
     assert.equal(readFileSync(join(dir, "out", "dist", "main.cjs"), "utf8"), "one");
     const before = headerHash(archiveOf(p));
     assert.match(before, /^[0-9a-f]{64}$/);
-    writeFileSync(join(dir, "in", "dist", "main.cjs"), "two");
+    writeFileSync(join(dir, "in", "dist", "main.cjs"), "two, and longer");
     await putApp(p, join(dir, "in"));
+    takeApp(p, join(dir, "again"));
+    assert.equal(readFileSync(join(dir, "again", "dist", "main.cjs"), "utf8"), "two, and longer");
     assert.notEqual(headerHash(archiveOf(p)), before);
     assert.throws(() => packageAt(join(dir, "in")), /no classbeat-player/);
   }));

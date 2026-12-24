@@ -1,13 +1,14 @@
 // Builds the update checker from Electron (ADR 0014). Call once the app is ready. It tells only:
 // nothing is downloaded or installed, and there is no install path in this build.
 import { app, shell } from "electron";
+import { runningVersion } from "../../core/update/running.ts";
 import { createFeedFetch } from "./feed-fetch.ts";
 import { createUpdateService } from "./service.ts";
 import type { UpdateService } from "./service.ts";
 import { settingsFile } from "./settings-file.ts";
 
 export function setupUpdates(classOpen: () => boolean): UpdateService {
-  const current = app.getVersion();
+  const current = runningVersion(app.isPackaged, app.getVersion());
   const updates = createUpdateService({
     current,
     fetchFeed: createFeedFetch(current),

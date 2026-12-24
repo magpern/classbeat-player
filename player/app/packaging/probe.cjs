@@ -74,6 +74,7 @@ async function report() {
     https: await pair(ask.https),
     keychain: keychain(),
     mix: (await call("listView")).mix.state,
+    versions: { app: app.getVersion(), updates: (await call("updateStatus")).current },
     args: process.argv.slice(1),
     variablesAtStart: atStart,
     variables: Object.keys(process.env),

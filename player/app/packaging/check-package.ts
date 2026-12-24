@@ -4,8 +4,9 @@
 //  1. as shipped: it runs under its own process names, and a second start leaves the first alone;
 //  2. with packaging/probe.cjs as its entry point, given everything that is meant for development and
 //     tests: it must say what packaging/report.ts asks;
-//  3. the same under the framework's executable name, which must fail: the check can tell the two apart;
-//  4. the same with the framework's own build settings, which must fail too.
+//  3. the same with a changed file, another build setting, another version, and then under the framework's
+//     executable name, which must all fail: the check can tell them apart.
+// The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts).
 // The app itself has nothing that serves this check. No network: the app's own rule leaves the framework
 // no host, the update check is off, and the only server is this script's own on loopback.
 // Usage: node packaging/check-package.ts <archive.tar.gz>   (Linux: under xvfb-run, with user namespaces on)
@@ -23,6 +24,9 @@ import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersSt
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
+import { checkSystemVersion } from "./check-version.ts";
+import { askedFor, otherThan, VERSION_SETTING, versionProblems } from "./version.ts";
+import type { VersionReport } from "./version.ts";
 
 const { platform } = process;
 const START_MS = 90_000;
@@ -103,7 +107,7 @@ async function shipped(work: string, exe: string): Promise<void> {
   }
 }
 
-async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY, env: Readonly<Record<string, string>> = {}, recorder = false): Promise<Report> {
+async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY, env: Readonly<Record<string, string>> = {}, recorder = false): Promise<Report & VersionReport> {
   const n = ++runs;
   const [file, network, data] = [join(work, `report-${n}.json`), join(work, `network-${n}.json`), join(work, `probed-${n}`)];
   mkdirSync(data);
@@ -120,7 +124,7 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   } finally {
     if (alive(child)) child.kill("SIGKILL");
   }
-  const report = JSON.parse(readFileSync(file, "utf8")) as Report;
+  const report = JSON.parse(readFileSync(file, "utf8")) as Report & VersionReport;
   const listening = /(?:Debugger|DevTools) listening/.test(said()) || existsSync(join(data, "DevToolsActivePort"));
   return { ...report, inspector: report.inspector || listening, hosts: [...new Set([...report.hosts, ...hostsIn(readFileSync(network, "utf8"))])] };
 }
@@ -136,6 +140,7 @@ function underFrameworkName(exe: string): string {
   return to;
 }
 
+const version = askedFor(process.env[VERSION_SETTING]);
 const archive = process.argv[2];
 if (archive === undefined) throw new Error("usage: check-package.ts <archive.tar.gz>");
 // The folder's long name: Windows may give the temporary folder's short one.
@@ -154,21 +159,27 @@ try {
 
   process.env.PACKAGE_CHECK_EXE = exe;
   systemNames(exe);
+  checkSystemVersion(exe, version);
   await shipped(work, exe);
   console.log("as shipped: runs under its own name, and a second start leaves the first alone");
 
-  await probedCopy(p, work, manifest());
+  await probedCopy(p, work, version, manifest(version));
   // With none of the switches, then with each alone, so that a failure names its cause.
   for (const args of [[], ...DEVELOPMENT_ONLY.map((s) => [s])]) {
     const report = await probed(work, exe, origin, args);
     console.log("the app says, started with", args.join(" ") || "no switch", JSON.stringify(report));
-    const found = problems(report, platform);
+    const found = [...problems(report, platform), ...versionProblems(report, version)];
     if (found.length > 0) throw new Error(`not as a package must be: ${found.join(", ")}`);
   }
 
   const startWith = (args: readonly string[], env: Readonly<Record<string, string>>): Promise<Report> => probed(work, exe, origin, args, env);
   await givenNothingCounts(p, work, startWith);
   await withFrameworkSettings(p, work, startWith);
+
+  await probedCopy(p, work, otherThan(version));
+  const changed = await probed(work, exe, origin, []);
+  console.log("must fail, with another version:", JSON.stringify(changed.versions));
+  if (versionProblems(changed, version).length !== 2) throw new Error("the check cannot tell one version from another");
 
   const other = await probed(work, underFrameworkName(exe), origin, [...DEVELOPMENT_ONLY, ...NOT_TAKEN_SWITCHES], NOT_TAKEN_VARIABLES, true);
   console.log("must fail, under the framework's name:", JSON.stringify(other));

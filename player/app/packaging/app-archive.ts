@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPackage, extractAll, getRawHeader } from "@electron/asar";
+import { createPackage, extractAll, getRawHeader, uncache } from "@electron/asar";
 import { NtExecutable, NtExecutableResource } from "resedit";
 import { APP_NAME } from "./names.ts";
 
@@ -61,6 +61,8 @@ export async function putApp(p: Package, folder: string): Promise<void> {
   const archive = archiveOf(p);
   rmSync(archive, { force: true });
   await createPackage(folder, archive);
+  // The tool remembers the header of an archive that it has read, by its path.
+  uncache(archive);
   const hash = headerHash(archive);
   if (p.system === "darwin") {
     const plist = join(p.target, "Contents", "Info.plist");

@@ -13,6 +13,8 @@ import type { Report } from "./report.ts";
 import { helperEnvironment } from "../src/core/clean-start.ts";
 import { BUSCTL } from "../src/core/link/linux-calls.ts";
 import { OSASCRIPT } from "../src/core/link/macos-scripts.ts";
+import { askedFor } from "./version.ts";
+import type { PackageVersion } from "./version.ts";
 import { powershellPath } from "../src/main/readers/windows-script.ts";
 
 export type Start = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<Report>;
@@ -30,13 +32,14 @@ export async function checkSettings(p: Package): Promise<void> {
   console.log(`the framework's ${Object.keys(FUSES).length} settings are a package's`);
 }
 
-/** Makes the check's own copy start with packaging/probe.cjs, and nothing else about it different. */
-export async function probedCopy(p: Package, work: string, shipped: string): Promise<void> {
+/** Makes the check's own copy start with packaging/probe.cjs and carry `version`. `shipped`: the manifest it must have had. */
+export async function probedCopy(p: Package, work: string, version: PackageVersion, shipped?: string): Promise<void> {
   const folder = join(work, "app");
+  rmSync(folder, { recursive: true, force: true });
   takeApp(p, folder);
-  if (readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own");
+  if (shipped !== undefined && readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own, or not of the version asked for");
   copyFileSync(join(import.meta.dirname, "probe.cjs"), join(folder, "probe.cjs"));
-  writeFileSync(join(folder, "package.json"), manifest("probe.cjs"));
+  writeFileSync(join(folder, "package.json"), manifest(version, "probe.cjs"));
   await putApp(p, folder);
   signAdHoc(p);
   await checkSettings(p);
@@ -69,7 +72,7 @@ export async function givenNothingCounts(p: Package, work: string, start: Start)
   const beside = join(p.resources, "app");
   const other = script(join(work, "beside"));
   mkdirSync(beside);
-  writeFileSync(join(beside, "package.json"), manifest("main.cjs"));
+  writeFileSync(join(beside, "package.json"), manifest(askedFor(undefined), "main.cjs"));
   writeFileSync(join(beside, "main.cjs"), other.text);
   try {
     const report = await start([join(work, "plain.cjs"), ...NOT_TAKEN_SWITCHES], { ...NOT_TAKEN_VARIABLES, ELECTRON_RUN_AS_NODE: "1" });

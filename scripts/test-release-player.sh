@@ -6,6 +6,7 @@
 # publish's guard is all &&, no pull_request_target, SHA256SUMS and the remote tag checked before
 # publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main;
 # #1059: the site step is its own job after publish, a job key with a trailing comment is still found).
+# #1309: the version of the tag, and the code made from it, are what every build is given).
 # Touches no network.
 # The workflow checks are functions that wf_check calls by name, which shellcheck cannot see.
 # The patterns quote workflow text such as ${{ github.sha }} and $COMMIT literally.
@@ -36,12 +37,14 @@ off_main="$(g rev-parse HEAD)"
 g checkout -q main
 
 tag_check() { # tag_check <pass|fail> <tag> <commit> [want-version want-prerelease]
+  # [want-code]: the Android version code
   local want="$1" tag="$2" commit="$3" rc=0 out="$tmp/out"
   : >"$out"
   (cd "$repo" && GITHUB_OUTPUT="$out" bash "$here/check-release-tag.sh" "$tag" "$commit" main) >/dev/null 2>&1 || rc=$?
   if [ "$want" = pass ]; then
     if [ "$rc" -ne 0 ]; then bad "tag '$tag' refused (expected pass)"; return; fi
-    if ! grep -qx "version=$4" "$out" || ! grep -qx "prerelease=$5" "$out"; then
+    if ! grep -qx "version=$4" "$out" || ! grep -qx "prerelease=$5" "$out" ||
+      ! grep -qE "^version_code=${6:-[1-9][0-9]*}$" "$out"; then
       bad "tag '$tag' wrote: $(tr '\n' ' ' <"$out")"
       return
     fi
@@ -62,6 +65,22 @@ tag_check pass player-v2.0.0-alpha "$on_main" 2.0.0-alpha true
 tag_check pass player-v1.0.0+build.5 "$on_main" 1.0.0+build.5 false
 tag_check pass player-v1.0.0+build-5 "$on_main" 1.0.0+build-5 false
 tag_check pass player-v1.0.0-rc.1+b7 "$on_main" 1.0.0-rc.1+b7 true
+# The version code (#1309): a pre-release's is one below its release's, and the next version's is higher.
+tag_check pass player-v0.0.0-rc.1 "$on_main" 0.0.0-rc.1 true 1
+# As the workflow's dry run writes them.
+tag_check pass player-v0.0.1-dry-run.g0123456789ab "$on_main" 0.0.1-dry-run.g0123456789ab true 3
+tag_check pass player-v0.1.0-rc.1 "$on_main" 0.1.0-rc.1 true 2001
+tag_check pass player-v0.1.0 "$on_main" 0.1.0 false 2002
+tag_check pass player-v0.1.1-0 "$on_main" 0.1.1-0 true 2003
+tag_check pass player-v1.0.0+a-b "$on_main" 1.0.0+a-b false 2000002
+tag_check pass player-v999.999.999 "$on_main" 999.999.999 false 2000000000
+# Too large for the code, or too long for pairing (40 characters).
+tag_check fail player-v0.0.1000 "$on_main"
+tag_check fail player-v0.1000.0 "$on_main"
+tag_check fail player-v1000.0.0 "$on_main"
+tag_check fail player-v18446744073709551617.0.0 "$on_main"
+tag_check pass "player-v1.0.0-$(printf 'a%.0s' {1..34})" "$on_main" "1.0.0-$(printf 'a%.0s' {1..34})" true
+tag_check fail "player-v1.0.0-$(printf 'a%.0s' {1..35})" "$on_main"
 # Not SemVer, or not a player tag.
 tag_check fail player-v1.2 "$on_main"
 tag_check fail player-v1.2.3.4 "$on_main"
@@ -324,6 +343,27 @@ build_checks_package() {
   at="$(grep -nE '^ +run: .*(package-desktop\.sh|packaging/check-package\.ts "\$ARCHIVE"$)|upload-artifact@' "$tmp/job-build" | grep -oE 'package-desktop|check-package|upload-artifact' | tr '\n' ' ')"
   [ "$at" = "package-desktop check-package upload-artifact " ] && ! grep -q 'continue-on-error' "$tmp/job-build"
 }
+# The version is checked once, in verify, and every build is given that one by its job's env: (#1309).
+# A build that lost it would be a development build, so each line must be there as it is, and no step sets its own.
+builds_have_version() {
+  local j
+  local line='      PLAYER_VERSION: ${{ needs.verify.outputs.version }}'
+  local code='      PLAYER_VERSION_CODE: ${{ needs.verify.outputs.version_code }}'
+  for j in build android-build; do
+    job_block "$j" && sed '/^    steps:/,$d' "$tmp/job-$j" | grep -A2 -x '    env:' | grep -qxF "$line" || return 1
+  done
+  grep -qxF "$code" "$tmp/job-android-build" &&
+    grep -q 'bash scripts/check-apk-version.sh "$apk"$' "$tmp/job-android-build" &&
+    [ "$(grep -c 'PLAYER_VERSION\b' "$wf")" -eq 2 ] && [ "$(grep -c 'PLAYER_VERSION_CODE' "$wf")" -eq 1 ] &&
+    grep -qxF '      version: ${{ steps.mode.outputs.version }}' "$wf" &&
+    grep -qxF '      version_code: ${{ steps.mode.outputs.version_code }}' "$wf"
+}
+# A dry run has a version too, so it shows all of it. Its numbers and its code are not those of a
+# development build, or a build that lost one of them would pass.
+dry_run_version() {
+  [ "$(grep -c 'echo "version=0.0.1-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ] &&
+    [ "$(grep -c 'echo "version_code=3" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ]
+}
 # Nothing creates, moves or deletes a tag or a release, or pushes; no shell tracing that could echo values.
 no_tag_changes() { ! grep -Eq 'git (push|tag)|--delete|release (delete|edit)|--clobber|set -x|--force' "$wf"; }
 # Values a pusher controls reach scripts only through env:, never pasted into a run: script.
@@ -351,6 +391,8 @@ wf_check "no pull_request_target trigger" no_pr_target
 wf_check "publish checks SHA256SUMS before uploading" publish_checks_sums
 wf_check "publish checks the remote tag still points at github.sha" publish_checks_tag
 wf_check "every desktop package is started and checked before it is kept" build_checks_package
+wf_check "every build is given the version that verify checked" builds_have_version
+wf_check "a dry run has a version" dry_run_version
 wf_check "untrusted values pass through env only" no_injection
 
 exit "$fail"
