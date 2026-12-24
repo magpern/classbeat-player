@@ -27,6 +27,12 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
+        if let page, let window, (testRun?.failureCount ?? 0) > 0 {
+            let watch = PageWatch()
+            watch.page = page
+            watch.window = window
+            for _ in 0..<3 { watch.look("after a failure in " + name, draw: true) }
+        }
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -165,8 +171,8 @@ final class WebGroundTests: XCTestCase {
 
 // TEMPORARY MEASUREMENT (issue #1343), removed before the review.
 final class PageWatch: XCTestCase {
-    private var page: WKWebView!
-    private var window: UIWindow!
+    fileprivate var page: WKWebView!
+    fileprivate var window: UIWindow!
     private var began = Date()
     private var links = 0
     private var link: CADisplayLink?
@@ -182,7 +188,7 @@ final class PageWatch: XCTestCase {
     }
 
     /// Asks for one frame, waits, and says whether it came.
-    @discardableResult private func look(_ label: String, draw: Bool = false) -> Bool {
+    @discardableResult fileprivate func look(_ label: String, draw: Bool = false) -> Bool {
         _ = ask("window.__f = 'NOFRAME'; requestAnimationFrame(() => { window.__f = 'frame' }); ''")
         links = 0
         turn(0.4)
@@ -219,7 +225,7 @@ final class PageWatch: XCTestCase {
             still = look("up \(n)") ? 0 : still + 1
             most = max(most, still)
         }
-        while still > 0, still < 40 { still = look("still \(still)") ? 0 : still + 1; most = max(most, still) }
+        while still > 0, still < 60 { still = look("still \(still)") ? 0 : still + 1; most = max(most, still) }
         if most > 1 { print("WATCH STALLED \(most)") }
         if still > 0 {
             look("drawn", draw: true)

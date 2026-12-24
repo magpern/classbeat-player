@@ -743,7 +743,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [warm1, warm2, cold1, cold2]
+        shard: [stress6, stress14, full1, full2, full3, full4, full5, full6, full7, full8, full9, full10, full11, full12]
     runs-on: macos-15
     timeout-minutes: 55
     env:
@@ -782,24 +782,29 @@ jobs:
           udid=$(xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME (" | head -1 | grep -oE '[0-9A-F-]{36}')
           args=(-workspace ios/App/App.xcworkspace -scheme App -derivedDataPath "$RUNNER_TEMP/dd" -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
           xcodebuild build-for-testing "${args[@]}" > "$out/build.log" 2>&1 || { tail -60 "$out/build.log"; exit 1; }
-          only=(-only-testing:AppTests/PageWatch/testWatch)
+          only=(-only-testing:AppTests/PageWatch/testWatch); most=1700
+          case "$SHARD" in
+            stress*) for _ in $(seq "${SHARD#stress}"); do (while :; do :; done) & done ;;
+            *) only=(-skip-testing:AppTests/PageWatch); most=1 ;;
+          esac
           bad=0; n=0
-          while [ $SECONDS -lt 1800 ] && [ $bad -lt 8 ]; do
+          while { [ $n -eq 0 ] || [ $SECONDS -lt $most ]; } && [ $bad -lt 8 ]; do
             n=$((n+1)); t=$SECONDS
-            if [ $n -eq 1 ] || [ "${SHARD#cold}" != "$SHARD" ]; then xcrun simctl shutdown "$udid" 2>/dev/null; xcrun simctl erase "$udid"; xcrun simctl boot "$udid"; fi
+            [ $n -gt 1 ] || xcrun simctl boot "$udid"
             status=0
             xcodebuild test-without-building "${args[@]}" ${only[@]+"${only[@]}"} > "$out/$n.log" 2>&1 || status=$?
             echo "run $n status $status $((SECONDS-t)) s"
-            grep -E 'WATCH (STALLED|[0-9.]+ (end|up 0|up 7))' "$out/$n.log" | cut -c1-240
+            grep -E 'WATCH (STALLED|[0-9.]+ (end|up 0|up 7|after a failure))' "$out/$n.log" | cut -c1-240
             if [ $status -ne 0 ]; then
               bad=$((bad+1))
               grep -E "error:" "$out/$n.log" | cut -c1-300 | head -4
-              xcrun simctl spawn "$udid" log show --last 4m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
+              xcrun simctl spawn "$udid" log show --last 15m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
             elif [ $n -eq 1 ]; then
-              xcrun simctl spawn "$udid" log show --last 4m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
+              xcrun simctl spawn "$udid" log show --last 15m --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "App"' > "$out/$n.system.log" 2>&1
             fi
           done
           echo "runs $n, failed $bad"
+          kill $(jobs -p) 2>/dev/null; true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
