@@ -262,6 +262,8 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
     three buttons).
   - Both: turn the phone while the pairing code, the screen lock's screen or a question is open. The layout
     changes; the code, its countdown and the place of VoiceOver or TalkBack do not.
+  - iPhone and iPad: if a page of the app is ever black or empty after it opens, note what you did before and whether
+    turning the phone brings it back (#1343: seen twice in CI, never on a phone).
   - Both: change the system's text size while a class is open, and while a rider is in one. The class goes on
     and the words fit.
 - **The companion page with a screen reader (2026-12-24).** On an iPhone with VoiceOver and an Android phone with
@@ -269,17 +271,20 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   the screen. Press Pause: "Paused" is said once. The page's address is the site's address followed by
   `/control`. Do the same on the rider page (`/j`), the class list and `/play`: each event is said once, no
   sensor reading, zone or other measure is ever said, and coming back with the Back button repeats nothing.
-- **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in yet: a classbeat in
-  production cannot be the sign-in provider until its deploy files mount its key files (classbeat #1640, which agents
-  build next). Leave classbeat's provider settings unset until its runbook allows them. Then register the
-  player at classbeat and set its seven settings and its secret file: runbook
-  [backend-deploy.md](runbooks/backend-deploy.md), "Sign-in with classbeat". Three things are easy to miss: the
-  secret's file must exist even while it is empty, the settings check must end with 0 before the start, and
-  `CLASSBEAT_PLAYER_BASE_URL` stays unset at classbeat until its runbook allows it.
+- **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in before you have switched classbeat's
+  sign-in for the player on (it needs a classbeat release with classbeat #1640) and set this server up for it. The
+  runbook [backend-deploy.md](runbooks/backend-deploy.md), "Sign-in with classbeat", has the order for both servers.
+  Three things are easy to miss: the secret's file here must exist even while it is empty, the settings check must
+  end with 0 before the start, and `PLAYER_BASE_URL` at classbeat comes last, after the first sign-in. Keep a backup
+  of classbeat's three key files.
+- **The server's address in the apps (#1335, #1339; before the first release).** Set the repository variable
+  `PLAYER_BACKEND_ORIGIN` to the server's `PLAYER_SITE_ORIGIN` (Settings, Secrets and variables, Actions, Variables),
+  then make a dry run (runbook [player-release.md](runbooks/player-release.md), section 4c). Without it no release is
+  made. If the address ever changes, the old one must keep answering until everybody has paired again.
 - **The proxy and the monitor in front of the server.** The proxy writes no query string to any log (same
   runbook, "What runs"). A monitor of the site must send GET, as HEAD is answered with 405.
 - **The desktop app in a real studio.** Install a build in a folder with a space and an `å` in its name and open
-  it. Until #1335 is built, start it with `PLAYER_BACKEND_ORIGIN` set to the server's address, or it cannot pair. If the studio's network needs a proxy, start it as the runbook
+  it. If the studio's network needs a proxy, start it as the runbook
   [player-release.md](runbooks/player-release.md) says; a proxy that inspects encrypted traffic does not work.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen

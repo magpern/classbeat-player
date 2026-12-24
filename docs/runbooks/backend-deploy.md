@@ -29,8 +29,8 @@ test fails on it.
 [site.md](../design/site.md) (`/sign-in`, `/classes`, `/pair` and the rest), `/download`, the web
 player at `/play`, the companion at `/control` and the rider page at `/j`, each with its own
 headers. So the reverse proxy forwards **every** path of the site's domain to `backend`, serves no
-file itself and adds or replaces no `Content-Security-Policy`, `Referrer-Policy` or
-`Cache-Control`. A change to the site reaches people with a new image (see "Upgrades"). After a
+file itself and adds or replaces no `Content-Security-Policy`, `Referrer-Policy`,
+`Cache-Control` or `X-Content-Type-Options`. A change to the site reaches people with a new image (see "Upgrades"). After a
 start, `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/sign-in` prints `200`. An uptime
 monitor must send GET: HEAD is answered with 405.
 
@@ -117,9 +117,12 @@ Instructors sign in only with their classbeat account
 **Without these settings the server starts and answers `/healthz`, but nobody can sign in**: no one can
 reach their classes, approve a source link, pair a studio computer or start a live class.
 
-**A classbeat in production cannot be the sign-in provider yet**: its deploy files do not mount the key files it
-needs (classbeat #1640). Its runbook `docs/runbooks/oidc-keys.md` says when its provider settings may be set. Until
-then, leave the seven settings below unset.
+**The order, on both servers.** classbeat's runbook `docs/runbooks/oidc-keys.md`, section 1, has its half. It
+needs a classbeat release with the overlay `compose.prod.player.yaml` (classbeat #1640).
+
+1. classbeat: make the three key files, add the overlay, set the client id and the redirect address, start.
+2. Here: the secret file, the seven settings, the check, the start (below). Sign in once.
+3. classbeat: only then set this server's address (`PLAYER_BASE_URL`) for the notices, and start again.
 
 (owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
 its player sign-in provider): choose the client id, give the exact redirect address below, and make
@@ -136,13 +139,14 @@ the client secret there. Then set all seven here:
 | `PLAYER_CLASSBEAT_KEYS_URL` | The issuer followed by `/oidc/jwks` |
 
 (owner) classbeat also tells this server when an account is deleted or signed out everywhere, at
-`/api/classbeat/events`. For that, classbeat's operator sets `CLASSBEAT_PLAYER_BASE_URL` on classbeat's
-worker to this server's `PLAYER_SITE_ORIGIN` (a public DNS name, on port 443), **but only once classbeat's
-own runbook allows it** (`docs/runbooks/oidc-keys.md` there, section 4, "Player events"): the worker
-then also needs `CLASSBEAT_OIDC_PLAYER_CLIENT_ID` set and the `oidc_signing_keys` file mounted, and
-**refuses to start without them**. Until classbeat's deploy files mount its key files, that runbook says
-to leave the address unset in production. Signing in works without it; only those two notices are not
-sent, so an account deleted at classbeat, or signed out everywhere there, stays as it was here.
+`/api/classbeat/events`. For that, classbeat's operator sets `PLAYER_BASE_URL` in classbeat's `.env` to this
+server's `PLAYER_SITE_ORIGIN` (a public DNS name, on port 443) as the last step, after the first sign-in. Signing
+in works without it; only those two notices are not sent, so an account deleted at classbeat, or signed out
+everywhere there, stays as it was here.
+
+If classbeat's signing key ever leaks, its operator first switches the sign-in off there (classbeat's
+`oidc-keys.md`, section 2) and then asks for one step here, at once: `compose restart backend`. The server holds
+classbeat's keys in memory and drops them then; restarted earlier, it would fetch the leaked key again.
 
 1. (owner) Write the client secret into the file, in place, so that it keeps its mode and group and the
    secret is in no command line: `cat >/etc/classbeat-player/secrets/classbeat_client_secret`, paste the
@@ -302,7 +306,7 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
 (`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
-at classbeat, its client secret and classbeat's `CLASSBEAT_PLAYER_BASE_URL` (when its runbook allows
-it); the check of those settings; no query string in the proxy's logs ("What runs"); the mail service
+at classbeat, its client secret and classbeat's `PLAYER_BASE_URL` (last, after the
+first sign-in); the check of those settings; no query string in the proxy's logs ("What runs"); the mail service
 and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.

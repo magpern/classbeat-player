@@ -269,7 +269,9 @@ environment, so whoever installed a release could not pair. The phone apps have 
 5. **A release has an address or is not made.** The release workflow reads the repository variable
    `PLAYER_BACKEND_ORIGIN` once, in its first job. Missing or not valid, the run ends there. A package is not
    made either with a value that is set but is no address, so one that was lost on the way does not become a
-   package without. Every build that is no release carries none and says what it said before.
+   package without. Every build that is no release carries none and says what it said before. The Android app
+   gets the same address (#1339), so that first job asks for the phone apps' rule too, which is stricter: small
+   letters, digits, hyphens and dots. The signed app's address is read again before it is published.
 6. **A pairing belongs to the server that gave it.** The keychain entry holds that server's address, and
    the token, class sync and live sessions use that one and never the build's. After an update to a release with
    another address the app stays paired with its first server. Only a new pairing goes to the new address,
