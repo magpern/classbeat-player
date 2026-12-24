@@ -6,7 +6,7 @@ import { CLASS_STATES } from "./class-states.ts";
 import type { Passkey, Script } from "./site-fake.ts";
 import { DEVICE_STATES } from "./site-device-states.ts";
 import { ACCOUNT_STATES, SESSIONS_LISTED } from "./site-account-states.ts";
-import { LINK_STATES } from "./site-link-states.ts";
+import { CONNECT_PATH, LINK_STATES } from "./site-link-states.ts";
 import { DATA_STATES } from "./site-data-states.ts";
 import { NO_EMAIL_STATES } from "./site-no-email-states.ts";
 import { CLASSBEAT_STATES } from "./site-classbeat-states.ts";
@@ -108,6 +108,9 @@ export const STATES: readonly State[] = [
   ...CLASSBEAT_STATES,
   // Never signed in (#1314): `/` goes to Sign in with its ordinary words, no "Your session ended".
   { name: "sign-in-first-visit", path: "/", script: { "GET classes": NOT_SIGNED_IN }, ready: "input[name=email]" },
+  // Sent here from the two pages a classbeat sign-in does not come back to: the line says what is left (#1314).
+  { name: "sign-in-from-pair", path: "/pair?code=BCDF-GHJK", script: { "GET sessions": NOT_SIGNED_IN }, ready: "input[name=email]" },
+  { name: "sign-in-from-source", path: CONNECT_PATH, script: { "GET sessions": NOT_SIGNED_IN }, ready: "input[name=email]" },
   // A session the page saw answer, then a 401: the classes load, the devices are refused.
   { name: "sign-in-session-ended", path: "/classes", script: { ...signedInClasses, "GET devices": NOT_SIGNED_IN }, steps: pressLink("Devices"), ready: ".note" },
   { name: "signed-out", path: "/classes", script: { ...signedInClasses, "POST sign-out": { status: 204 } }, steps: pressText("Sign out"), ready: ".note" },
@@ -123,7 +126,7 @@ export const STATES: readonly State[] = [
   // Nobody known to be signed in: the header has the name only, and nothing is asked (#1314).
   { name: "error-not-found", path: "/no-such-page", ready: "h1" },
   // Known to be signed in: the classes answered, then Back to an address the site does not have.
-  { name: "error-not-found-signed-in", path: "/no-such-page", script: signedInClasses, steps: viaClassesAndBack, ready: "nav .out" },
+  { name: "error-not-found-signed-in", path: "/no-such-page", script: signedInClasses, steps: viaClassesAndBack, ready: "h1:has-text('That page is not here')" },
   // The Classes pages (issue #413).
   ...CLASS_STATES,
   ...DEVICE_STATES,

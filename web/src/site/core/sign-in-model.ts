@@ -128,14 +128,23 @@ export const NOTICE_WORDS: Readonly<Record<Notice, Words>> = {
   deleted: { head: "Your account was deleted", detail: "Everything in it is gone. Devices remove their saved classes the next time they connect." },
 };
 
+/** The pages a classbeat sign-in does not come back to, with what is then still to be done there (#1314). */
+const STILL_TO_DO: Readonly<Record<string, string>> = {
+  "/pair": "To finish pairing, open the pairing page again and type the code your device shows.",
+  "/link/source": "To finish connecting, start again from the app that sent you here.",
+};
+
 /**
  * The line under "Sign in with classbeat". A classbeat sign-in keeps no way back (ADR 0010,
  * section 6): it lands on the classes, so the line says so, and what to open again by hand.
+ * `askedFor` is the address that sent the person here; only its path is read, and none of it shown.
  */
-export function classbeatLine(notice: Notice | undefined, fromCompanion: boolean): string {
+export function classbeatLine(notice: Notice | undefined, fromCompanion: boolean, askedFor: string | null = null): string {
   const base = "You sign in at classbeat, then come back to your classes.";
   if (notice === "ended") return `${base} Open the page you were on again.`;
-  return fromCompanion ? `${base} Then open the companion again.` : base;
+  if (fromCompanion) return `${base} Then open the companion again.`;
+  const path = askedFor?.split("?")[0] ?? "";
+  return Object.hasOwn(STILL_TO_DO, path) ? `${base} ${STILL_TO_DO[path]}` : base;
 }
 
 export const FOLLOWER_WORDS = {

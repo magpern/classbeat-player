@@ -111,6 +111,13 @@ describe("signing in with classbeat (#511; ADR 0010)", () => {
     assert.equal(classbeatLine(undefined, false), base);
     assert.equal(classbeatLine(undefined, true), `${base} Then open the companion again.`);
     assert.equal(classbeatLine("ended", false), `${base} Open the page you were on again.`);
+    const pairing = `${base} To finish pairing, open the pairing page again and type the code your device shows.`;
+    const connecting = `${base} To finish connecting, start again from the app that sent you here.`;
+    assert.equal(classbeatLine(undefined, false, "/pair"), pairing);
+    assert.equal(classbeatLine(undefined, false, "/pair?code=BCDF-GHJK"), pairing);
+    assert.equal(classbeatLine(undefined, false, "/link/source?source=classbeat"), connecting);
+    for (const other of [null, "/classes", "/devices", "/account/data", "/control", "constructor"]) assert.equal(classbeatLine(undefined, false, other), base);
+    assert.equal(classbeatLine("ended", false, "/pair"), `${base} Open the page you were on again.`);
   });
 
   it("has its own limit and its own refusal, with the words of the spec", () => {

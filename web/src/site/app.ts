@@ -131,7 +131,7 @@ function signIn(ticket: number, focus: "heading" | "none"): void {
   };
   // Only an entry read from a sign-in fragment goes with a link request, never a path (ADR 0006, decision 5).
   const returnEntry = (): string | null => returnTo?.entry ?? null;
-  const env: SignInEnv = { passkey: passkeySupported(), signedIn, returnEntry };
+  const env: SignInEnv = { passkey: passkeySupported(), signedIn, returnEntry, askedFor: () => returnTo?.to ?? null };
   if (classbeatError) {
     classbeatErrorPage(main, {
       current: () => ticket === shown,
@@ -171,5 +171,7 @@ function onClick(e: MouseEvent): void {
 export function start(): void {
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", () => render("heading"));
+  // A note kept in the history entry outlives a reload, which starts a new page life: it goes.
+  if (history.state !== null) history.replaceState(null, "");
   render("none");
 }

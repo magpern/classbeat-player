@@ -44,11 +44,15 @@ A signed-in page reached while signed out (a 401 `not_signed_in` from any route)
 and now answers 401. A first visitor sees the sign-in page with its ordinary words (row
 "First visit"), and so does anyone the page cannot tell about, for example after a reload. That is
 kept in memory only: nothing about the person is stored, and no address carries it. Signing out and
-deleting the account are not a session that ended. **A sign-in with classbeat does not return to the page that
+deleting the account are not a session that ended. A reload is a new page life: `/sign-in` then
+shows no note. **A sign-in with classbeat does not return to the page that
 asked**: it lands on `/classes` (ADR 0010, section 6), and the page that asked, `/pair?code=…` and
 `/link/source?...` included, is opened again by hand, with the pairing code typed again. The sign-in
-page says so under "Sign in with classbeat" (row "Session ended"), so nothing promises a return
-the backend does not make. **Only for a sign-in by email link** (follower accounts; ADR 0006) the
+page says so under "Sign in with classbeat", so nothing promises a return the backend does not
+make: after a session that ended, "Open the page you were on again." (row "Session ended"); and,
+with no such note, what is left to do when the person was sent there from `/pair` or
+`/link/source` (rows "First visit, from /pair" and "First visit, from /link/source"). Only the
+path is read, from memory; nothing of the address (no code) stands in the page or is stored. **Only for a sign-in by email link** (follower accounts; ADR 0006) the
 page returns to the page that asked: only a path of this site from the table above is ever
 returned to (no address typed by anyone else is followed, no open redirect), and the `/pair` and
 `/link/source` query is kept with it. No page
@@ -171,6 +175,8 @@ labels, so only one request is open.
 | Passkey limit | Plate "Too many sign-in requests", "Please try again in about N minutes" from `Retry-After`, then "After 10 passkey sign-ins that fail within 10 minutes, this network connection has to wait"; the form stays | 429 from `POST sign-in/passkey` with a `Retry-After` over 1 second | [limited](mockups/site-sign-in-limited.html), layout only: it shows the link limit's words. The words are this row's; the CI shots `site-sign-in-passkey-limited-*` show them |
 | Passkey wait | Plate "Too many sign-in requests", then only "Please try again in about N minutes" from `Retry-After`, or "Please try again in a moment" when it is 1 second. Nothing about failed sign-ins: the person may have made none. The form stays | 429 from `POST sign-in/passkey/options` (sign-ins started); 429 from `POST sign-in/passkey` with no `Retry-After`; 429 from `POST sign-in/passkey` with `Retry-After: 1` (another attempt still being checked) on the one resend too | [limited](mockups/site-sign-in-limited.html), layout only: it shows the link limit's words. The words are this row's; the CI shots `site-sign-in-passkey-wait-*` and `site-sign-in-passkey-busy-*` show them |
 | First visit | Nobody has signed in since the page was loaded and a signed-in page was asked for (`/` included): the "Start" page, with no note and the ordinary line under "Sign in with classbeat" | 401 `not_signed_in` | [sign-in](mockups/site-sign-in.html); the CI shots `site-sign-in-first-visit-*` show it |
+| First visit, from /pair | The "First visit" page, and the line under "Sign in with classbeat" reads "You sign in at classbeat, then come back to your classes. To finish pairing, open the pairing page again and type the code your device shows." (with or without a query in the address; a follower's passkey or email link does come back to the page) | 401 `not_signed_in` on `/pair` | [sign-in](mockups/site-sign-in.html), layout only; the CI shots `site-sign-in-from-pair-*` show it |
+| First visit, from /link/source | The same, with the line "You sign in at classbeat, then come back to your classes. To finish connecting, start again from the app that sent you here." | 401 `not_signed_in` on `/link/source` | [sign-in](mockups/site-sign-in.html), layout only; the CI shots `site-sign-in-from-source-*` show it |
 | Session ended | Note "Your session ended", "Sign in again. You come back to your classes, so open the page you were on again." above the form, and under "Sign in with classbeat" the line "You sign in at classbeat, then come back to your classes. Open the page you were on again." (a classbeat sign-in keeps no way back, ADR 0010, section 6; only the follower email link returns to the page) | 401 `not_signed_in` after a signed-in route answered in the same page's life | [ended](mockups/site-sign-in-session-ended.html) |
 | Signed out | Note "You are signed out" | `POST sign-out` (204) | [signed out](mockups/site-signed-out.html) |
 | Account deleted | Note "Your account was deleted", "Devices remove their saved classes the next time they connect" | `POST account/delete` (204) | [deleted](mockups/site-account-deleted.html) |

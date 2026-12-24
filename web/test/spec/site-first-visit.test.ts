@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright-core";
 import { ORIGIN, launchOffline, openSite, traps } from "../lib/site-fake.ts";
 import type { FakeSite, Script } from "../lib/site-fake.ts";
+import { CONNECT_PATH } from "../lib/site-link-states.ts";
 
 const ID = "3f6d2c1a-8b4e-4f7a-9c2d-1e5a7b9c0d3f";
 const NOT_SIGNED_IN = { status: 401, body: { error: "not_signed_in" } } as const;
@@ -22,12 +23,12 @@ const visit = (page: Page, path: string): Promise<void> =>
     window.dispatchEvent(new PopStateEvent("popstate"));
   }, path);
 
-async function assertOrdinarySignIn(site: FakeSite): Promise<void> {
+async function assertOrdinarySignIn(site: FakeSite, line: string = ORDINARY): Promise<void> {
   await site.page.waitForSelector("input[name=email]");
   assert.equal(site.page.url(), `${ORIGIN}/sign-in`);
   assert.equal(await site.page.locator(".note, .plate").count(), 0);
   const text = await site.page.locator("main").innerText();
-  assert.ok(text.includes(ORDINARY), "the ordinary line under the classbeat button");
+  assert.equal(await site.page.locator("main .btns + p").first().innerText(), line, "the line under the classbeat button");
   assert.doesNotMatch(text, /session ended|open the page you were on/i);
 }
 
@@ -45,7 +46,6 @@ describe("Your session ended", () => {
     ["/", "GET classes"],
     [`/classes/${ID}`, `GET classes/${ID}`],
     ["/devices", "GET devices"],
-    ["/pair?code=BCDF-GHJK", "GET sessions"],
     ["/account/data", "GET me"],
   ] as const) {
     it(`is not said to a first visitor of ${path}`, async () => {
@@ -55,6 +55,31 @@ describe("Your session ended", () => {
       await site.context.close();
     });
   }
+
+  for (const [path, more] of [
+    ["/pair", "To finish pairing, open the pairing page again and type the code your device shows."],
+    ["/pair?code=BCDF-GHJK", "To finish pairing, open the pairing page again and type the code your device shows."],
+    [CONNECT_PATH, "To finish connecting, start again from the app that sent you here."],
+  ] as const) {
+    it(`is not said to a first visitor of ${path.split("&")[0]}, who is told what is left to do`, async () => {
+      const site = await open(path, { "GET sessions": NOT_SIGNED_IN });
+      await assertOrdinarySignIn(site, `${ORDINARY} ${more}`);
+      // Nothing of the address stands in the page or is stored.
+      assert.doesNotMatch(await site.page.content(), /BCDF|GHJK|code_challenge|st8-/);
+      assert.deepEqual((await traps(site.page)).filter((x) => x.kind === "storage"), []);
+      await site.context.close();
+    });
+  }
+
+  it("is gone after a reload of Sign in, which shows the ordinary words", async () => {
+    const site = await open("/classes", { "GET classes": CLASSES, "GET devices": NOT_SIGNED_IN });
+    await site.page.waitForSelector("nav .a.cur");
+    await follow(site.page, "Devices");
+    await site.page.waitForSelector(".note");
+    await site.page.reload();
+    await assertOrdinarySignIn(site);
+    await site.context.close();
+  });
 
   it("is said when a session the page saw ends, and no Sign out is left behind", async () => {
     const site = await open("/classes", { "GET classes": CLASSES, "GET devices": NOT_SIGNED_IN });
