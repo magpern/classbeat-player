@@ -19,6 +19,7 @@
 3 room-checks.test.ts -(2560x1080|1280x1024)$
 3 room-checks.test.ts -(1920x1080|1680x1050)$
 3 companion-checks.test.ts
+3 companion-clock-measures.test.ts
 3 offline-guard.test.ts
 4 site-checks.test.ts -text200$
 4 site-checks.test.ts -390$
