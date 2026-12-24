@@ -2,7 +2,7 @@
 // and the readers of TypeScript, markup, CSS and JSON are the web lane's (web/test/lib), imported, so there is
 // one list. Added here: the native ways to speak or capture, which the shell's helpers and the phone's code
 // could use and a web page cannot.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, relative, sep } from "node:path";
 import { build, type BuildOptions } from "esbuild";
@@ -89,11 +89,14 @@ export function fileFindings(root: string, files: readonly string[]): string[] {
 
 /** The scripts and styles these builds make, in memory, as they are shipped. */
 export async function bundles(cwd: string, builds: readonly BuildOptions[]): Promise<{ path: string; text: string }[]> {
-  const results = await Promise.all(builds.map((b) => build({ ...b, absWorkingDir: cwd, write: false, logLevel: "silent" })));
+  // By its real path: from a folder reached through a link (macOS's temporary folder) the outputs' paths would not
+  // start at it, and an exception names a bundle by its path.
+  const dir = realpathSync(cwd);
+  const results = await Promise.all(builds.map((b) => build({ ...b, absWorkingDir: dir, write: false, logLevel: "silent" })));
   return results
     .flatMap((r) => r.outputFiles!)
     .filter((f) => /\.(c?js|css)$/.test(f.path))
-    .map((f) => ({ path: relative(cwd, f.path).split(sep).join("/"), text: f.text }));
+    .map((f) => ({ path: relative(dir, f.path).split(sep).join("/"), text: f.text }));
 }
 
 /**
