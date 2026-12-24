@@ -2,10 +2,12 @@
 // matching the contract, with `allowed` from the presenter's routing. Pure; fakes only.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { INITIAL } from "../../src/core/player-state.ts";
+import { command, INITIAL, openText } from "../../src/core/player-state.ts";
+import type { PlayerState } from "../../src/core/player-state.ts";
 import { announcementOf, companionStateOf, MAX_NEXT_INTERVALS } from "../../src/core/live/companion-state.ts";
 import { HANDOVER_TEXT } from "../../src/core/link/while-following.ts";
 import { following, loaded, NOW, RUN, text, undoable, validCompanionState } from "./live-rig.ts";
+import { classSchema } from "./fixtures.ts";
 
 const doc = JSON.parse(text) as {
   intervals: { start_ms: number; length_ms: number; zone: number; cue: string }[];
@@ -100,4 +102,84 @@ test("holding and paused: a hold at a window's end says holding; a paused music 
   assert.equal(at(following("Paused", { held: false }), "paused"), "paused", "the music is paused");
   assert.equal(at({ mode: "manual", state: "Manual", held: false }, "paused"), "paused");
   assert.equal(at(following("Locked", { held: true, holdUntil: NOW + 4000 }), "ended"), "ended", "the end wins over a hold");
+});
+
+// The song change line (issue #1362): before the start it is the first song, afterwards the next one.
+const songAt = (i: number): { atMs: number; title: string; artist: string } => {
+  const x = doc.songs.at(i)!;
+  return { atMs: x.start_ms, title: x.title, artist: x.artist };
+};
+const stateOf = (s: PlayerState) => {
+  const st = companionStateOf(s, NOW, true, RUN, 0);
+  valid(st);
+  return st!;
+};
+const manual = (status: Parameters<typeof loaded>[1], classMs: number): PlayerState => loaded({ mode: "manual", state: "Manual" }, status, classMs);
+/** The same open class with other songs. */
+const withSongs = (s: PlayerState, change: (songs: NonNullable<PlayerState["loaded"]>["doc"]["songs"]) => unknown): PlayerState => {
+  const l = s.loaded!;
+  return { ...s, loaded: { ...l, doc: { ...l.doc, songs: change(l.doc.songs) } as typeof l.doc } };
+};
+
+test("before the start the song is the first one, at 0 ms, also when it follows the music", () => {
+  for (const s of [manual("ready", 0), loaded(following("Manual", { everLocked: false }), "ready")]) {
+    const st = stateOf(s);
+    assert.equal(st.status, "not_started");
+    assert.deepEqual(st.nextSong, songAt(0));
+    assert.equal(st.nextSong?.atMs, 0);
+  }
+});
+
+test("before the start it stays the first song when the clock was moved ahead, or moved back to 0", () => {
+  const ahead = command(manual("ready", 0), { type: "next" }, NOW);
+  assert.equal(stateOf(ahead).status, "not_started");
+  assert.ok(stateOf(ahead).classMs > 0);
+  assert.deepEqual(stateOf(ahead).nextSong, songAt(0));
+  const back = command(command(manual("ready", 0), { type: "jump", deltaMs: 5000 }, NOW), { type: "jump", deltaMs: -5000 }, NOW);
+  assert.equal(stateOf(back).classMs, 0);
+  assert.deepEqual(stateOf(back).nextSong, songAt(0));
+});
+
+test("started, at exactly 0 the first song plays: the next one is named", () => {
+  const started = command(manual("ready", 0), { type: "start" }, NOW);
+  assert.equal(stateOf(started).status, "running");
+  assert.equal(stateOf(started).classMs, 0);
+  assert.deepEqual(stateOf(started).nextSong, songAt(1));
+});
+
+test("back to 0 by Back 5 s or an undo after the start: the next song, not the first", () => {
+  for (const status of ["running", "paused"] as const) {
+    const back = stateOf(command(manual(status, 3000), { type: "jump", deltaMs: -5000 }, NOW));
+    assert.deepEqual([back.status, back.classMs], [status, 0]);
+    assert.deepEqual(back.nextSong, songAt(1));
+  }
+  const undone = stateOf(command(loaded(undoable({ undo: { clockMs: 0, at: NOW, until: NOW + 1000 } })), { type: "undo" }, NOW));
+  assert.deepEqual([undone.status, undone.classMs], ["running", 0]);
+  assert.deepEqual(undone.nextSong, songAt(1));
+});
+
+test("the class opened again is not started: the first song", () => {
+  const again = openText(manual("running", 60_000), "a.json", text, classSchema, NOW, true);
+  assert.equal(stateOf(again).status, "not_started");
+  assert.deepEqual(stateOf(again).nextSong, songAt(0));
+});
+
+test("while the class runs, the moment a song starts names the one after it", () => {
+  const second = doc.songs[1].start_ms;
+  assert.deepEqual(stateOf(manual("running", second - 1)).nextSong, songAt(1));
+  assert.deepEqual(stateOf(manual("running", second)).nextSong, songAt(2));
+});
+
+test("the last song has none after it", () => {
+  assert.equal(stateOf(manual("running", doc.songs.at(-1)!.start_ms)).nextSong, null);
+});
+
+test("a first song that starts later than 0 is named with its own time", () => {
+  const late = (s: PlayerState) => withSongs(s, (songs) => songs.map((x, i) => (i === 0 ? { ...x, start_ms: 3000 } : x)));
+  assert.deepEqual(stateOf(late(manual("ready", 0))).nextSong, { ...songAt(0), atMs: 3000 });
+  assert.deepEqual(stateOf(late(manual("running", 0))).nextSong, { ...songAt(0), atMs: 3000 });
+});
+
+test("a class without songs names none, before the start and while it runs", () => {
+  for (const status of ["ready", "running"] as const) assert.equal(stateOf(withSongs(manual(status, 0), () => [])).nextSong, null);
 });
