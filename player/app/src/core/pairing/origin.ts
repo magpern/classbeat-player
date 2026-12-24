@@ -24,6 +24,17 @@ export function parseBackendOrigin(raw: unknown, allowLoopbackHttp: boolean): Or
   return { ok: true, origin: url.origin };
 }
 
+/** Where a package carries its address: this field of the app's own manifest (packaging/address.ts writes it). */
+export const BUILT_ADDRESS = "backendOrigin";
+
+/**
+ * The address the app pairs with. The setting wins as soon as it is there, whatever it holds, and else
+ * the one in the build counts, by the same rule. A value that is not valid is no address: the app never
+ * goes on to another one, so it pairs with no server that whoever set the value did not name.
+ */
+export const serverAddress = (setting: string | undefined, built: unknown, allowLoopbackHttp: boolean): OriginResult =>
+  parseBackendOrigin(setting ?? built, allowLoopbackHttp);
+
 /**
  * The pairing page the app may open in the browser: on the server's own origin, with no query
  * and no fragment (the code is typed there, never carried in the address). Null otherwise.

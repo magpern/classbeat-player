@@ -67,6 +67,26 @@ async function opened(page, names) {
   return out;
 }
 
+/**
+ * What pairing ends with, as the app was started. A system with no keychain refuses before anything is sent,
+ * so it is given one for this one attempt; nothing is kept in it, because the check's server gives no pairing.
+ */
+async function pairAsStarted(call) {
+  const { isEncryptionAvailable, getSelectedStorageBackend } = safeStorage;
+  if (!keychain()) {
+    safeStorage.isEncryptionAvailable = () => true;
+    safeStorage.getSelectedStorageBackend = () => "gnome_libsecret";
+  }
+  try {
+    await call("startPairing");
+    while ((await call("pairingState")).state === "starting") await wait(100);
+    const { state, message } = await call("pairingState");
+    return message ?? state;
+  } finally {
+    Object.assign(safeStorage, { isEncryptionAvailable, getSelectedStorageBackend });
+  }
+}
+
 async function report() {
   const page = await classList();
   const call = (name) => page.executeJavaScript(`window.player.${name}()`);
@@ -77,7 +97,10 @@ async function report() {
     while ((await call("pairingState")).state === "starting") await wait(100);
     return message ?? state;
   };
+  // Before the setting is touched: what the app does with the environment it was started with (check-address.ts).
+  const asStarted = ask.asStarted ? await pairAsStarted(call) : undefined;
   const said = {
+    asStarted,
     isPackaged: app.isPackaged,
     name: app.getName(),
     executable: basename(process.execPath),

@@ -250,3 +250,36 @@ An installed build has one identity (above) and from now on one behaviour, whate
 
 `player/app/packaging/check-package.ts` holds all of this on every finished archive (the release runbook,
 section 4a).
+
+## Amendment, 2026-12-24: a released app knows its server's address (#1335)
+
+Until now the desktop app had its server's address only from the setting `PLAYER_BACKEND_ORIGIN` in its
+environment, so whoever installed a release could not pair. The phone apps have the address in the build.
+
+1. **In the build.** The packaging takes `PLAYER_BACKEND_ORIGIN` as an environment value and writes the
+   address into the app's own manifest, beside the version (`player/app/packaging/address.ts`). It is inside
+   the archive, so a changed one is refused on macOS and Windows like every other file of the app.
+2. **One rule**, at build time and at every start: `parseBackendOrigin` in
+   `player/app/src/core/pairing/origin.ts`, as a package applies it. HTTPS, an origin and nothing more.
+3. **The setting still wins** when the app is started with it, for tests, development and a studio with a
+   server of its own.
+4. **No value stands in for another.** A setting that is there but empty or not valid is no address, also when
+   the build has one, and an address in the build that is not valid is none. The app then says that no server
+   address is set and asks no server.
+5. **A release has an address or is not made.** The release workflow reads the repository variable
+   `PLAYER_BACKEND_ORIGIN` once, in its first job. Missing or not valid, the run ends there. A package is not
+   made either with a value that is set but is no address, so one that was lost on the way does not become a
+   package without. Every build that is no release carries none and says what it said before.
+6. **A pairing belongs to the server that gave it.** The keychain entry holds that server's address, and
+   the token, class sync and live sessions use that one and never the build's. After an update to a release with
+   another address the app stays paired with its first server. Only a new pairing goes to the new address,
+   without the old token, and what was stored counts as another account's, because the address is part of the
+   key it is stored under. Alternative: end such a pairing at the start. Rejected for now: it would unpair every
+   installed app by one changed variable, a mistake in it included.
+7. **Pages.** No page of the app can read the address in the build or set it. As before, the app shows two
+   addresses on its server: the pairing page while a code waits, and the control page of a live session.
+
+Alternative to the manifest: a constant put into the script when it is bundled. Then the package check could
+not give its own copy the address of a local server without building the app again.
+
+`player/app/packaging/check-package.ts` holds items 1 to 4 on every archive (the release runbook, sections 4a and 4c).

@@ -34,6 +34,7 @@ on:
       - scripts/test-release-player.sh
       - scripts/package-desktop.sh
       - player/app/packaging/**
+      - player/app/src/core/pairing/origin.ts
       - scripts/sign-android-apk.sh
       - scripts/test-sign-android-apk.sh
       - scripts/check-apk-manifest.sh
@@ -67,7 +68,7 @@ env:
 
 jobs:
   # Decides whether this run publishes and checks the tag. A tag that is not SemVer or not on main
-  # fails here, so no build starts.
+  # fails here, so no build starts. So does a release without the server's address (#1335).
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -76,11 +77,16 @@ jobs:
       version: ${{ steps.mode.outputs.version }}
       prerelease: ${{ steps.mode.outputs.prerelease }}
       version_code: ${{ steps.mode.outputs.version_code }}
+      backend_origin: ${{ steps.address.outputs.backend_origin }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Runs the .ts files of player/app/packaging as they are, with nothing installed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
       - name: Release script tests
         run: |
           bash scripts/test-release-player.sh
@@ -117,6 +123,14 @@ jobs:
           fi
           echo "publish=$publish" >>"$GITHUB_OUTPUT"
           echo "publish: $publish"
+      # The repository variable (not a secret) that the owner sets once. The app's own rule checks it; a
+      # release with none, or with one that is not valid, ends here (docs/runbooks/player-release.md, 4c).
+      - id: address
+        name: Check the server's address (a release only)
+        env:
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          PLAYER_BACKEND_ORIGIN: ${{ vars.PLAYER_BACKEND_ORIGIN }}
+        run: node player/app/packaging/release-address.ts >>"$GITHUB_OUTPUT"
 
   # The same build steps as the desktop-app job in ci.yml (npm ci, build, scripts/package-desktop.sh and the
   # check of the package), on one runner per target. No npm cache, so a release is built only from the lockfile's packages.
@@ -162,6 +176,18 @@ jobs:
       - name: Fetch the Electron runtime
         run: bash ../../scripts/fetch-electron.sh .
       - run: npm run build
+      # Read by the packaging and by the check of the package, as the version is. Only a release has it: any
+      # other build has no such setting and so no address. One that was lost on the way is empty, which fails.
+      - name: Give the package the server's address (a release only)
+        env:
+          PUBLISH: ${{ needs.verify.outputs.publish }}
+          ADDRESS: ${{ needs.verify.outputs.backend_origin }}
+        run: |
+          case "$PUBLISH" in
+            true) echo "PLAYER_BACKEND_ORIGIN=$ADDRESS" >>"$GITHUB_ENV" ;;
+            false) echo "no release: the package carries no address" ;;
+            *) echo "PUBLISH is neither true nor false" >&2; exit 1 ;;
+          esac
       # Signing and notarisation will be added here once the owner provides the signing identities
       # (docs/owner.md). Until then the package is unsigned and the release notes say so.
       - name: Package (unsigned)
