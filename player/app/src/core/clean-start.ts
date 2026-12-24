@@ -62,7 +62,8 @@ const SYSTEM: Readonly<Record<string, readonly string[]>> = {
 
 /** What only the app itself takes; a helper gets none of it. */
 const APP_ONLY: readonly string[] = [
-  // The backend's address: HTTPS only in a package (core/pairing/origin.ts).
+  // The backend's address, in place of the build's own: a studio with a server of its own. HTTPS only in a
+  // package (core/pairing/origin.ts).
   "PLAYER_BACKEND_ORIGIN",
   // A studio's proxy for the app's own calls. Certificates are checked through it as without it.
   "NODE_USE_ENV_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",

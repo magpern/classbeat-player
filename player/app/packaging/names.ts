@@ -3,6 +3,7 @@
 // framework's name counts as a development run (Electron's `app.isPackaged` compares that name), so
 // packaging/check-package.ts starts every package and fails if the app does not know it is one.
 
+import { BUILT_ADDRESS } from "../src/core/pairing/origin.ts";
 import type { PackageVersion } from "./version.ts";
 
 /** The executable, the process, the macOS bundle and helpers, and the app's name (its data folder and keychain entry). */
@@ -16,8 +17,9 @@ export const FRAMEWORK_NAME = "Electron";
 /** The framework's helper apps in Contents/Frameworks, by what follows "<name> Helper". */
 export const HELPERS = ["", " (GPU)", " (Plugin)", " (Renderer)"] as const;
 
-/** The app folder's manifest: the entry point, the name and the version; everything else is bundled. */
-export const manifest = (version: PackageVersion, main = "dist/main.cjs"): string => `${JSON.stringify({ name: APP_NAME, version: version.text, main })}\n`;
+/** The app folder's manifest: the name, the version, the entry point and a release's server address (address.ts); everything else is bundled. */
+export const manifest = (version: PackageVersion, address: string | null, main = "dist/main.cjs"): string =>
+  `${JSON.stringify({ name: APP_NAME, version: version.text, main, ...(address === null ? {} : { [BUILT_ADDRESS]: address }) })}\n`;
 
 export type PlistStrings = Readonly<Record<string, string>>;
 

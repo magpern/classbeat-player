@@ -8,12 +8,13 @@ import pytest
 from player_backend import response_header_policy
 from player_backend.control_page_policy import control_headers
 from player_backend.request_policy import NEVER_STORED, response_headers
-from player_backend.response_header_policy import headers_for
+from player_backend.response_header_policy import headers_for, unstated_cache
 from player_backend.rider_page_policy import rider_headers
 from player_backend.route_path_policy import routed_path
 
 ORIGIN = "https://player.test"
-PAGE = response_headers("/healthz")
+NOSNIFF = {"X-Content-Type-Options": "nosniff"}
+PAGE = {**response_headers("/healthz"), **NOSNIFF}
 
 
 @pytest.mark.parametrize("prefix", NEVER_STORED)
@@ -21,6 +22,20 @@ PAGE = response_headers("/healthz")
 def test_an_api_path_is_never_stored_whatever_the_prefix(prefix: str, root_path: str) -> None:
     path = prefix + "nothing"
     assert headers_for(path, root_path, ORIGIN) == {**PAGE, "Cache-Control": "no-store"}
+
+
+@pytest.mark.parametrize("path", ["/", "/healthz", "/api/site/me", "/control", "/j/rider.js"])
+def test_every_path_gets_nosniff_from_the_one_place(
+    path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whichever branch chose the rest, and also when that branch names no header at all."""
+
+    def none(*_args: str) -> dict[str, str]:
+        return {}
+
+    for branch in ("response_headers", "control_headers", "rider_headers"):
+        monkeypatch.setattr(response_header_policy, branch, none)
+    assert headers_for(path, "", ORIGIN).items() >= NOSNIFF.items()
 
 
 @pytest.mark.parametrize("prefix", NEVER_STORED)
@@ -99,3 +114,20 @@ def test_a_companion_asset_under_an_api_prefix_is_never_stored() -> None:
         **control_headers("/control/companion.js", ORIGIN),
         "Cache-Control": "no-store",
     }
+
+
+@pytest.mark.parametrize(
+    ("content_type", "cache"),
+    [
+        ("text/html; charset=utf-8", {"Cache-Control": "no-store"}),
+        ("Text/HTML", {"Cache-Control": "no-store"}),
+        ("application/xhtml+xml", {"Cache-Control": "no-store"}),
+        ("application/json", {}),
+        ("text/javascript; charset=utf-8", {}),
+        (None, {}),
+    ],
+)
+def test_the_caching_of_an_answer_that_states_none(
+    content_type: str | None, cache: dict[str, str]
+) -> None:
+    assert unstated_cache(content_type) == cache

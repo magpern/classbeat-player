@@ -8,8 +8,11 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, Response
 
 from player_backend.app import create_app
+from player_backend.control_page import answer as file_answer
+from player_backend.control_page import load_files
 from player_backend.settings import Settings
 from player_backend.site_page_policy import ADDRESSES, CLASS_ADDRESS
 from player_backend.site_pages import SITE_DIR
@@ -90,6 +93,28 @@ def test_a_file_a_page_loads_keeps_its_caching(app: FastAPI, name: str) -> None:
     answer = send(app, "GET", f"/{name}")
     assert answer.status_code == 200
     assert answer.headers.get_list("cache-control") == ["no-cache"]
+
+
+def test_a_page_routed_by_hand_is_not_kept_unless_it_asks(tmp_path: Path) -> None:
+    app = _app(_build(tmp_path / "site"))
+    built = load_files(tmp_path / "site", "help")
+    kept = load_files(tmp_path / "site", "help", page_cache="no-cache")
+
+    def add(address: str, made: Response) -> None:
+        def page() -> Response:
+            return made
+
+        app.add_api_route(address, page, methods=["GET"])
+
+    add("/help", file_answer(built.page))
+    add("/written", HTMLResponse("<p>Help</p>"))
+    add("/asked", file_answer(kept.page))
+    for address, cache in (("/help", "no-store"), ("/written", "no-store"), ("/asked", "no-cache")):
+        answer = send(app, "GET", address)
+        assert answer.status_code == 200, address
+        assert answer.headers.get_list("cache-control") == [cache], address
+    # An answer that is no page is left as it was.
+    assert "cache-control" not in send(app, "GET", "/healthz").headers
 
 
 def test_the_walk_faults_a_page_that_may_be_kept_and_a_file_that_may_not(app: FastAPI) -> None:

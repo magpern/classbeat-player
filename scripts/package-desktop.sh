@@ -5,6 +5,8 @@
 # No signing, no secrets, no release. Expects `npm ci` and `npm run build` to have run in the app.
 # PLAYER_VERSION, when it is set, is the version the package carries (a release's tag gives it); without it
 # the package is a development build (player/app/packaging/version.ts, #1309).
+# PLAYER_BACKEND_ORIGIN, when it is set, is the server's address the package carries (only a release's workflow
+# sets it); without it the package has none, and one that is not valid makes no package (packaging/address.ts, #1335).
 # Usage: package-desktop.sh <app-dir> <out-dir> <label>   (label names the file, e.g. linux)
 set -euo pipefail
 
