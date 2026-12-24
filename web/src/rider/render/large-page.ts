@@ -74,6 +74,8 @@ export function fitsItself(root: HTMLElement): HTMLElement {
     changes.takeRecords();
   };
   const size = fitAgainOnTextSize(root, fit);
+  // Its unseen space goes first: the page's text ends with its own words.
+  root.prepend(root.lastElementChild!);
   const changes = new MutationObserver(fit);
   changes.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "style"] });
   let first = true;
