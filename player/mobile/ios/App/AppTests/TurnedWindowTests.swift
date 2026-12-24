@@ -57,7 +57,7 @@ final class TurnedWindowTests: TurnCase {
                 layOut()
                 let keys = buttons
                 become(to.0, to.1)
-                assertSame(drawn(root, in: root), expected, "to \(Int(to.0.width)) wide, \(text.rawValue)")
+                XCTAssertNil(difference(drawn(root, in: root), expected), "to \(Int(to.0.width)) wide, \(text.rawValue)")
                 XCTAssertTrue(buttons.elementsEqual(keys) { $0 === $1 })
                 XCTAssertTrue(told.isEmpty)
             }
@@ -102,10 +102,10 @@ final class TurnedWindowTests: TurnCase {
                     screens.hide()
                     try openWindow(size, .zero)
                     let alert = try question(put)
-                    XCTAssertNotEqual(drawn(alert.view, in: window), expected, "\(name): the two shapes differ")
+                    XCTAssertNotNil(difference(drawn(alert.view, in: window), expected), "\(name): the two shapes differ")
                     become(turned(size), .zero)
-                    wait { self.drawn(alert.view, in: self.window) == expected }
-                    assertSame(drawn(alert.view, in: window), expected, "\(name) from \(Int(size.width)) wide, \(text.rawValue)")
+                    wait { self.difference(self.drawn(alert.view, in: self.window), expected) == nil }
+                    XCTAssertNil(difference(drawn(alert.view, in: window), expected), "\(name) from \(Int(size.width)) wide, \(text.rawValue)")
                     XCTAssertTrue(host.presentedViewController === alert, name)
                     screens.hide()
                 }

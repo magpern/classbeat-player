@@ -16,12 +16,12 @@ final class NativeTurnTests: TurnCase {
         turn(turned(size))
         let now = drawn(root, in: root)
         turn(size)
-        assertSame(drawn(root, in: root), upright, place + ", turned and back")
+        XCTAssertNil(difference(drawn(root, in: root), upright), place + ", turned and back")
         let sideways = opened(turned(size), put)
-        XCTAssertNotEqual(upright, sideways, "\(place): the two shapes differ, so this measures something")
-        assertSame(now, sideways, place + ", turned sideways")
+        XCTAssertNotNil(difference(upright, sideways), "\(place): the two shapes differ, so this measures something")
+        XCTAssertNil(difference(now, sideways), place + ", turned sideways")
         turn(size)
-        assertSame(drawn(root, in: root), upright, place + ", opened sideways and turned upright")
+        XCTAssertNil(difference(drawn(root, in: root), upright), place + ", opened sideways and turned upright")
     }
 
     private var pairings: [(String, PairingView, Bool)] {
@@ -69,7 +69,7 @@ final class NativeTurnTests: TurnCase {
                 let expected = opened(size) { pair(code) }
                 _ = opened(CGSize(width: 768, height: 1024)) { pair(code) }
                 turn(size)
-                assertSame(drawn(root, in: root), expected, "\(Int(size.width))x\(Int(size.height)) \(text.rawValue)")
+                XCTAssertNil(difference(drawn(root, in: root), expected), "\(Int(size.width))x\(Int(size.height)) \(text.rawValue)")
             }
         }
     }
@@ -146,7 +146,7 @@ final class NativeTurnTests: TurnCase {
         XCTAssertTrue(labels.isEmpty)
         center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
         layOut()
-        assertSame(drawn(root, in: root), expected, "back")
+        XCTAssertNil(difference(drawn(root, in: root), expected), "back")
     }
 
     /// For the design review: the pairing screen opened upright and then turned.

@@ -68,35 +68,36 @@ class TurnCase: XCTestCase {
 
     func label(_ start: String) -> UILabel? { labels.first { ($0.text ?? "").hasPrefix(start) } }
 
-    /// Every text and key under `view`: its place in `ground`, its words, face, size and lines, and what scrolls.
-    func drawn(_ view: UIView?, in ground: UIView?) -> [String] {
+    /// Every text and key under `view`, and what scrolls: what it is (its words, face and size), and its box in `ground`.
+    func drawn(_ view: UIView?, in ground: UIView?) -> [(what: String, box: [CGFloat])] {
         all(view).compactMap { item in
-            let said: String
+            let what: String
+            var box = item.convert(item.bounds, to: ground)
             if let label = item as? UILabel {
                 guard let words = label.text, !words.isEmpty else { return nil }
-                said = "\(words) \(label.font.fontName) \(cut(label.font.pointSize)) \(label.numberOfLines)"
+                what = "\(words) \(label.font.fontName) \((label.font.pointSize * 100).rounded() / 100)"
             } else if let key = item as? UIButton {
-                said = "key \(key.title(for: .normal) ?? "")"
+                what = "key \(key.title(for: .normal) ?? "")"
             } else if let scroll = item as? UIScrollView {
-                said = "page \(cut(scroll.contentSize.width)) \(cut(scroll.contentSize.height))"
+                what = "page"
+                box.size = scroll.contentSize
             } else {
                 return nil
             }
-            let box = item.convert(item.bounds, to: ground)
-            return said + " at " + [box.minX, box.minY, box.width, box.height].map { cut($0) }.joined(separator: " ")
+            return (what, [box.minX, box.minY, box.width, box.height])
         }
     }
 
-    /// To a hundredth of a point, so the last bits of a sum count for nothing.
-    func cut(_ value: CGFloat) -> String { "\((value * 100).rounded() / 100)" }
-
-    /// The first thing that differs, since the whole of two screens is too long to read.
-    func assertSame(_ now: [String], _ expected: [String], _ spot: String) {
-        XCTAssertEqual(now.count, expected.count, spot)
-        if let (got, should) = zip(now, expected).first(where: { $0 != $1 }) { XCTAssertEqual(got, should, spot) }
+    /// The first thing that is not the same in the two, or nil. A box may be off by a point: the system rounds a text's
+    /// height to the display's pixels, up or down by the sizes it had before.
+    func difference(_ now: [(what: String, box: [CGFloat])], _ expected: [(what: String, box: [CGFloat])]) -> String? {
+        if let (got, should) = zip(now, expected).first(where: { got, should in
+            got.what != should.what || zip(got.box, should.box).contains { abs($0 - $1) > 1 }
+        }) { return "\(got) is not \(should)" }
+        return now.count == expected.count ? nil : "\(now.count) things are not \(expected.count)"
     }
 
-    func opened(_ size: CGSize, _ put: () -> Void) -> [String] {
+    func opened(_ size: CGSize, _ put: () -> Void) -> [(what: String, box: [CGFloat])] {
         stage(size)
         put()
         layOut()
