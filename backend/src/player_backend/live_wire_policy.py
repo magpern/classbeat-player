@@ -2,7 +2,8 @@
 
 - A message is one JSON object in a text frame. Anything else (a binary frame, a JSON value
   that is not an object, `NaN` or `Infinity`, a key given twice, a number written with a
-  fraction or an exponent: every number in the contract is an integer) is not a message.
+  fraction or an exponent: every number in the contract is an integer) is not a message. Nor is
+  one with a string that is not valid Unicode, once a connection is in (live/hub.py).
 - The server never passes a frame on as it came: what it sends is built here, or is the value
   that passed its schema, encoded again. So what reaches a connection is exactly what was
   checked.

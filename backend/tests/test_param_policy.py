@@ -31,7 +31,9 @@ def test_an_id_in_its_canonical_form_only() -> None:
 def test_a_source_class_id_from_the_path() -> None:
     for raw in ("c", "c1", "x" * 100, "é" * 100, "a b"):
         assert source_class_id_of(raw) == raw
-    for raw in ("", "x" * 101, "c\x00", "\x00"):
+    controls = [chr(c) for c in (*range(0x20), *range(0x7F, 0xA0))]
+    spoiled = [text for c in controls for text in (c, c + "c", "c" + c + "c", "c" + c)]
+    for raw in ("", "x" * 101, *spoiled):
         assert source_class_id_of(raw) is None, raw
 
 
@@ -75,6 +77,9 @@ def test_a_json_body_as_its_model() -> None:
         b'{"code": "ab", "approve": true',
         b"\xff\xfe",
         b"[" * 100000,
+        b'{"code": "a\\ud800", "approve": true}',
+        b'{"code": "a\\udc00b", "approve": true}',
+        b'{"code": "a\xed\xa0\x80", "approve": true}',
     ):
         assert json_body_of(_Body, ok, raw) is None, raw
     assert json_body_of(_Body, "text/plain", b'{"code": "ab", "approve": true}') is None

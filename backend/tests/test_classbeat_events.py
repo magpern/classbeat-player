@@ -110,6 +110,8 @@ REFUSED_CLAIMS: list[tuple[dict[str, object], dict[str, object]]] = [
     ({"nonce": "n" * 43}, {}),
     ({"jti": None}, {}),
     ({"sub": None}, {}),
+    ({"jti": "j\ud800"}, {}),
+    ({"sub": "s\ud800"}, {}),
     ({"events": {BACKCHANNEL: {}, SESSIONS_REVOKED: {}, "urn:x": {}}}, {}),
     ({"events": {BACKCHANNEL: {}, SESSIONS_REVOKED: {}, ACCOUNT_DELETED: {}}}, {}),
     ({"events": {BACKCHANNEL: {}}}, {}),
