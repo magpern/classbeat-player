@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser } from "playwright-core";
-import { FOLLOWING, MANUAL, NOTICE, cue, openAt, places, send, sent, top } from "../lib/companion-changes.ts";
+import { FOLLOWING, MANUAL, NOTICE, cue, openAt, places, send, sent, top, wrong } from "../lib/companion-changes.ts";
 import type { State } from "../lib/companion-changes.ts";
 import { launchOffline } from "../lib/companion-fake.ts";
 import type { Fake } from "../lib/companion-fake.ts";
@@ -71,6 +71,8 @@ describe("the companion's keys stay in place when a very wide cue arrives", () =
             await send(f, cue(state, words));
             await held(which);
             problems.push(...(await cut(f, which)));
+            // No dropped row has room, and the page does not scroll.
+            problems.push(...(await wrong(f)).map((w) => `${which}: ${w}`));
             await send(f, cue(state, "Go"));
           }
           await send(f, longest(state));
@@ -108,6 +110,7 @@ describe("the companion's keys stay in place when a very wide cue arrives", () =
             await send(f, cue(longest(state), words));
             if (JSON.stringify(await places(f)) !== JSON.stringify(keys)) problems.push(`${which}: the keys moved`);
             problems.push(...(await cut(f, which)));
+            problems.push(...(await wrong(f)).map((w) => `${which}: ${w}`));
           }
           assert.deepEqual(problems, []);
           await f.context.close();
@@ -180,6 +183,26 @@ describe("what gives way for a wide cue", () => {
       await f.context.close();
     });
   }
+
+  it("the line limit of a cue that did not fit goes with the next fit, for the same cue and a shorter one", async () => {
+    // As wide as fits with the other words short, and not with them at their longest.
+    const words = "WWWWWWWWWWW ".repeat(10).slice(0, 108).trimEnd();
+    const f = await openAt(browser, 360, 640, 100, cue(longest(NOTICE), "Go"));
+    const limit = (): Promise<{ limited: boolean; style: string | null }> =>
+      f.page.evaluate(() => {
+        const c = document.querySelector<HTMLElement>(".cue")!;
+        return { limited: c.classList.contains("clamped"), style: c.getAttribute("style") };
+      });
+    await send(f, cue(longest(NOTICE), words));
+    assert.equal((await limit()).limited, true, "the cue fits: the case shows nothing");
+    // The same cue, and more room: the other words are shorter.
+    await send(f, cue(MANUAL, words));
+    assert.deepEqual([(await limit()).limited, (await limit()).style || null, await cut(f, "the same cue")], [false, null, []]);
+    await send(f, cue(longest(NOTICE), words));
+    await send(f, cue(longest(NOTICE), "Go"));
+    assert.deepEqual(await limit(), { limited: false, style: null });
+    await f.context.close();
+  });
 
   for (const [width, height] of SIZES) {
     it(`${width}x${height}: a cue that no step makes whole ends in an ellipsis after a whole line, and is all in the page`, async () => {

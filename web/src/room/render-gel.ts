@@ -4,6 +4,7 @@
 import { zoneClass } from "../design/zones.ts";
 import { hasThreeTargets } from "./fit.ts";
 import { el } from "./dom.ts";
+import { blankPastLines, clearPastLines } from "./past-lines.ts";
 import type { GelModel } from "./model.ts";
 
 export interface GelView {
@@ -24,6 +25,12 @@ export function createGel(): GelView {
    * three lines (two at 3:2 and narrower), ending in an ellipsis.
    */
   function fit(): void {
+    clearPastLines(element);
+    measure();
+    blankPastLines(element);
+  }
+
+  function measure(): void {
     const name = element.querySelector<HTMLElement>(".gel-name");
     if (!name || element.hidden) return;
     const set = (tier: "one" | "two" | "long"): void => {

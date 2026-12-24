@@ -91,7 +91,7 @@ add('finished', 'Companion: class complete', 'State: status ended. Nothing left 
 // ---------- Worst cases: the longest content the contract allows ----------
 // LONG_CUE: 120 characters of ordinary text with long words. WIDE_CUE: 120 characters all in
 // capitals, much wider than ordinary text; the mock-up takes the last fitting step ("tighter").
-const LONG_CUE = 'Overgeared, deliberately unhurried climbing: strengthening hamstrings, uncompromising breathing, unshakeable concentration';
+const LONG_CUE = 'Overgeared, deliberately slow climbing: strengthening hamstrings, uncompromising breathing, unshakeable concentration';
 const WIDE_CUE = 'STAND UP NOW: HEAVY GEARS, PUSH THROUGH THE ENTIRE CHORUS, NO SITTING DOWN UNTIL THE DROP. BREATHE, HOLD IT, KEEP SMOOTH';
 const NAME80 = 'Maximal aerobic power with standing efforts and short seated recoveries between';
 const TITLE200 = 'Wonderwall Remix (Extended Club Mix) feat. Somebody With A Remarkably Long Name and Another Featured Artist, Live at the Very Large Arena, Remastered Anniversary Edition With Bonus Strings 2026 Mix';

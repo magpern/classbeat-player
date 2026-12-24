@@ -15,7 +15,7 @@ import type { Item } from "../spec/page/collect.js";
 import ink, { INK } from "../spec/page/ink.js";
 import { borderHues } from "./border-walk.ts";
 import { harnessUrl, newPage, settle } from "./browser.ts";
-import { MIN_NEXT_GAP, MIN_PAIR_GAP, nameDrawnSmaller, nextRowAndScore, regionItems, stackedGap, zoneWordsBroken } from "./fit-checks.ts";
+import { MIN_NEXT_GAP, MIN_PAIR_GAP, MIN_PAIR_GAP_OVER_FOUR, nameDrawnSmaller, nextRowAndScore, regionItems, stackedGap, zoneWordsBroken } from "./fit-checks.ts";
 
 /** Minimum cap height (share of the screen height) and contrast per type tier (room-2d.md, C1, C2). */
 export const TIERS = {
@@ -214,9 +214,11 @@ export async function checkShot(browser: Browser, probe: Page, s: Shot): Promise
     ["cue under the metrics", stackedGap(inkBoxes(regions.metrics), inkBoxes(regions.cue))],
   ];
   if (process.env.SPEC_GAPS) console.log(`GAPS ${shotName(s)} ${pairs.map(([n, g]) => `${n}: ${g === null ? "-" : ((g / s.height) * 100).toFixed(2)}`).join(" | ")}`);
+  const overFour = s.width / s.height <= 1.5 && (await page.locator(".cue.four").count()) > 0;
   for (const [name, gap] of pairs) {
     if (!s.room || gap === null) continue;
-    if (gap < s.height * MIN_PAIR_GAP - 0.5) rows.push({ tier: "text", text: name, result: `FAIL ${name}: ${(gap / s.height * 100).toFixed(2)} vh of clear space, at least ${(MIN_PAIR_GAP * 100).toFixed(0)} vh` });
+    const least = overFour && name === "next row above the cue" ? MIN_PAIR_GAP_OVER_FOUR : MIN_PAIR_GAP;
+    if (gap < s.height * least - 0.5) rows.push({ tier: "text", text: name, result: `FAIL ${name}: ${(gap / s.height * 100).toFixed(2)} vh of clear space, at least ${least * 100} vh` });
   }
   for (const t of loose) rows.push({ tier: "text", text: t, result: "FAIL text outside any data-tier element (C8)" });
   for (const h of [...hues, ...(await shadowHues(page)), ...(await borderHues(page))]) rows.push({ tier: "hue", text: h.slice(0, 40), result: "FAIL hue outside a zone (C6)" });
