@@ -27,12 +27,7 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
-        if let page, let window, (testRun?.failureCount ?? 0) > 0 {
-            let watch = PageWatch()
-            watch.page = page
-            watch.window = window
-            for _ in 0..<3 { watch.look("after a failure in " + name, draw: true) }
-        }
+        if page != nil, window != nil, (testRun?.failureCount ?? 0) > 0 { tell() }
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -42,6 +37,33 @@ final class WebGroundTests: XCTestCase {
         window = nil
         page = nil
         super.tearDown()
+    }
+
+    /// After a failure: what the page and the web view are like at that moment, in the log, and a picture of the
+    /// window with the run's others (issue #1343). Whether a frame the page asks for comes says if it is drawn at all.
+    private func tell() {
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let kept = XCTAttachment(image: picture)
+        kept.name = "ios-web-ground-failed"
+        kept.lifetime = .keepAlways
+        self.add(kept)
+        _ = evaluate("window.askedFrame = 'no frame'; requestAnimationFrame(() => { window.askedFrame = 'a frame' }); ''")
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let script = """
+        [window.askedFrame, document.readyState, document.visibilityState, innerWidth + 'x' + innerHeight,
+         'least height', getComputedStyle(document.querySelector('.page') || document.body).minHeight,
+         'seen', visualViewport.height, 'scrolled', scrollY, 'focus', document.activeElement && document.activeElement.id].join(' ')
+        """
+        let scroll = page.scrollView
+        let state = [
+            "page [\(evaluate(script) ?? "no answer")]",
+            "loading \(page.isLoading)", "hidden \(page.isHidden)", "frame \(page.frame)", "content \(scroll.contentSize)",
+            "offset \(scroll.contentOffset)", "insets \(scroll.adjustedContentInset)", "window \(window.frame)", "key \(window.isKeyWindow)",
+        ]
+        print("web ground, state after a failure:", state.joined(separator: ", "))
+        fflush(stdout)
     }
 
     private func wait(_ done: () -> Bool) {
@@ -166,109 +188,5 @@ final class WebGroundTests: XCTestCase {
         XCTAssertGreaterThan(shell.view.safeAreaInsets.top, 0)
         XCTAssertLessThan(brightest(CGRect(x: 0, y: 0, width: window.bounds.width, height: shell.view.safeAreaInsets.top)), 4)
         _ = evaluate("document.activeElement.blur(), ''")
-    }
-}
-
-// TEMPORARY MEASUREMENT (issue #1343), removed before the review.
-final class PageWatch: XCTestCase {
-    fileprivate var page: WKWebView!
-    fileprivate var window: UIWindow!
-    private var began = Date()
-    private var links = 0
-    private var link: CADisplayLink?
-    @objc private func tick() { links += 1 }
-    private func turn(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-
-    private func ask(_ script: String) -> String {
-        var got: String?
-        page.evaluateJavaScript(script) { value, error in got = (value as? String) ?? "error \(String(describing: error))" }
-        let end = Date().addingTimeInterval(5)
-        while Date() < end, got == nil { turn(0.01) }
-        return got ?? "no answer"
-    }
-
-    /// Asks for one frame, waits, and says whether it came.
-    @discardableResult fileprivate func look(_ label: String, draw: Bool = false) -> Bool {
-        _ = ask("window.__f = 'NOFRAME'; requestAnimationFrame(() => { window.__f = 'frame' }); ''")
-        links = 0
-        turn(0.4)
-        let got = ask("""
-        [window.__f, location.pathname, innerWidth + 'x' + innerHeight, 'dvh', getComputedStyle(document.querySelector('.page') || document.body).minHeight,
-         'seen', visualViewport.height, 'focus', document.activeElement && document.activeElement.id, 'y', scrollY].join(' ')
-        """)
-        print("WATCH \(String(format: "%.1f", Date().timeIntervalSince(began))) \(label): \(got) links \(links) inset \(page.scrollView.adjustedContentInset.bottom) offset \(page.scrollView.contentOffset.y) page \(page.frame.size) first \(window.isKeyWindow)\(draw ? " bright \(Self.brightest(window))" : "")")
-        fflush(stdout)
-        return got.hasPrefix("frame")
-    }
-
-    func testWatch() {
-        link = CADisplayLink(target: self, selector: #selector(tick))
-        link?.add(to: .main, forMode: .common)
-        defer { link?.invalidate() }
-        let center = NotificationCenter.default
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification] {
-            center.addObserver(forName: name, object: nil, queue: nil) { _ in print("WATCH \(name.rawValue) \(Date().timeIntervalSince(self.began))") }
-        }
-        // The main thread is held now and then while the page loads, as the tests before hold it.
-        let hold = UserDefaults.standard.integer(forKey: "watchruns")
-        UserDefaults.standard.set(hold + 1, forKey: "watchruns")
-        let longest = [0.2, 0.6, 1.5, 3.0][hold % 4]
-        let until = Date().addingTimeInterval(Double.random(in: 1...8))
-        var held: [String] = []
-        while Date() < until {
-            let time = Double.random(in: 0.02...longest)
-            held.append(String(format: "%.2f", time))
-            Thread.sleep(forTimeInterval: time)
-            turn(Double.random(in: 0...0.1))
-        }
-        print("WATCH held \(held.joined(separator: " "))")
-        while Date().timeIntervalSince(began) < 50 {
-            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-            if let shell = windows.compactMap({ $0.rootViewController as? ShellViewController }).first, shell.mode == .rider, shell.webView?.url?.path == "/rider.html" {
-                page = shell.webView
-                window = shell.view.window
-                break
-            }
-            turn(0.02)
-        }
-        let end = Date().addingTimeInterval(50)
-        while Date() < end, ask("String(document.querySelector('#rider-code') !== null)") != "true" { turn(0.02) }
-        var still = 0, most = 0
-        for n in 0..<8 {
-            still = look("up \(n)") ? 0 : still + 1
-            most = max(most, still)
-        }
-        while still > 0, still < 60 { still = look("still \(still)") ? 0 : still + 1; most = max(most, still) }
-        if most > 1 { print("WATCH STALLED \(most)") }
-        if still > 0 {
-            look("drawn", draw: true)
-            let shapes = [("smaller", CGSize(width: 375, height: 667)), ("turned", CGSize(width: 667, height: 375)), ("back", CGSize(width: 393, height: 852)), ("larger", CGSize(width: 820, height: 1180))]
-            for (name, size) in shapes {
-                window.frame = CGRect(origin: .zero, size: size)
-                window.layoutIfNeeded()
-                for _ in 0..<4 { look(name, draw: true) }
-            }
-            window.endEditing(true)
-            look("ended", draw: true)
-        } else {
-            look("end", draw: true)
-        }
-        XCTAssertLessThan(most, 2)
-    }
-
-    static func brightest(_ window: UIWindow) -> UInt8 {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        guard let drawn = image.cgImage else { return 1 }
-        let row = drawn.width * 4
-        var bytes = [UInt8](repeating: 0, count: row * drawn.height)
-        bytes.withUnsafeMutableBytes { room in
-            CGContext(data: room.baseAddress, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: row,
-                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(drawn, in: CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height))
-        }
-        // Below the status bar, whose clock is light.
-        return bytes.enumerated().filter { $0.offset >= row * 70 && $0.offset % 4 != 3 }.map { $0.element }.max() ?? 1
     }
 }
