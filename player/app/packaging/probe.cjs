@@ -56,6 +56,17 @@ function keychain() {
 /** The page's styles and fonts are read from the app's archive: [loaded, all]. */
 const fonts = (page) => page.executeJavaScript("Promise.allSettled([...document.fonts].map((f) => f.load())).then((all) => [all.filter((f) => f.status === 'fulfilled').length, all.length])");
 
+/** Which of these files beside the class list open, by their address as the browser writes it. */
+async function opened(page, names) {
+  const folder = page.getURL().slice(0, -"classlist.html".length);
+  const out = [];
+  for (const name of names) {
+    const answer = await page.loadURL(folder + name).then(() => "opened", (e) => e.code ?? String(e));
+    out.push([name, answer]);
+  }
+  return out;
+}
+
 async function report() {
   const page = await classList();
   const call = (name) => page.executeJavaScript(`window.player.${name}()`);
@@ -83,6 +94,8 @@ async function report() {
     fonts: await fonts(page),
     processes: await processesWith(ask.marker),
   };
+  // Last, because the class list is gone from the window then.
+  said.pages = await opened(page, ask.pages);
   // The must-fail case: a request by each of the two ways, which the check has to see. The app's own session refuses one.
   if (ask.recorder) {
     await session.fromPartition("recorder").fetch("https://recorder-framework.invalid/").catch(() => undefined);

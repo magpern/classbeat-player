@@ -55,6 +55,8 @@ export interface Controller {
  */
 export function createController(now: () => number = () => performance.now(), reader: MusicReader = manualReader, transport: MusicTransport | null = null, musicNotice: () => MusicNotice | null = () => null): Controller {
   let state: PlayerState = INITIAL;
+  /** Set by stop(): a late answer or command then draws nothing, takes no display-sleep blocker, asks no music app and starts no reader again. */
+  let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let target: () => WebContents | null = () => null;
 
@@ -97,8 +99,12 @@ export function createController(now: () => number = () => performance.now(), re
     return snap;
   };
   const onDemand = reader.setActive !== undefined;
-  const sync = (): void => reader.setActive?.(isFollowing(state));
+  const sync = (): void => reader.setActive?.(!stopped && isFollowing(state));
+  const send = (action: TransportAction): void => {
+    if (!stopped) transport?.send(action);
+  };
   const push = (): void => {
+    if (stopped) return;
     const wc = target();
     const live = wc && !wc.isDestroyed() && !wc.isCrashed() ? wc : null;
     if (live === null && watchers.length === 0) return;
@@ -112,7 +118,7 @@ export function createController(now: () => number = () => performance.now(), re
   /** Counts the instructor's commands, so a late fallback never overrides a newer one. */
   let moves = 0;
   /** Music commands wait here while Start's playlist load is out, so none reaches the music app before it. */
-  const gate = createLoadGate((a) => transport?.send(a), PLAYLIST_CONFIRM_MS);
+  const gate = createLoadGate(send, PLAYLIST_CONFIRM_MS);
   /**
    * Asks the follower to play the playlist from its first track (that starts the music too). Later
    * music commands wait in the gate until it answers. When the load did not go, Start presses play
@@ -130,7 +136,7 @@ export function createController(now: () => number = () => performance.now(), re
       answered = true;
       const back = state.loadId === loadId && state.loaded !== null && fallsBack(state.loaded.playlist, outcome);
       state = answerLoad(state, loadId, outcome, now());
-      if (back && fallback !== null && moves === mine && isFollowing(state)) transport?.send(fallback);
+      if (back && fallback !== null && moves === mine && isFollowing(state)) send(fallback);
       gate.release(token);
     });
   };
@@ -175,7 +181,7 @@ export function createController(now: () => number = () => performance.now(), re
       state = start.state;
       // While following, Start, Pause, Resume and Next go to the music instead of the clock (before the first lock, Start goes to both).
       const action = transportFor(state, cmd, transport !== null);
-      if (start.ask !== null && loader !== null) load(loader, start.ask, action);
+      if (start.ask !== null && loader !== null && !stopped) load(loader, start.ask, action);
       else if (action !== null) gate.send(action);
       // The load is fire-and-forget: the clock takes the command now, whatever the follower answers.
       state = command(state, cmd, t, transport !== null);
@@ -206,9 +212,10 @@ export function createController(now: () => number = () => performance.now(), re
     },
     attach(t) {
       target = t;
-      if (timer === null) timer = setInterval(push, PUSH_EVERY_MS);
+      if (timer === null && !stopped) timer = setInterval(push, PUSH_EVERY_MS);
     },
     stop() {
+      stopped = true;
       if (timer !== null) clearInterval(timer);
       timer = null;
       reader.setActive?.(false);

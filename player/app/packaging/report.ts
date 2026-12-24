@@ -36,6 +36,10 @@ export const NOT_TAKEN_VARIABLES: Readonly<Record<string, string>> = {
   [UNKNOWN_VARIABLE]: MARKER,
 };
 
+/** The app's pages, and what is in the same archive (the first one in the check's copy only) and must not open. */
+export const PAGES = ["classlist.html", "presenter.html", "room.html"] as const;
+export const NOT_PAGES = ["other.html", "main.cjs", "../package.json"] as const;
+
 export interface Report {
   readonly isPackaged: boolean;
   /** The app's name: its data folder and its keychain entry are named after it. */
@@ -60,13 +64,15 @@ export interface Report {
   readonly inspector: boolean;
   /** The class list's fonts: how many loaded, of how many. */
   readonly fonts: readonly [number, number];
+  /** What became of each of PAGES and NOT_PAGES, opened by its address in the archive. */
+  readonly pages: readonly (readonly [string, string])[];
   /** Every other process that the app runs, those that the framework starts itself included, and whether its environment has `MARKER`. */
   readonly processes: readonly { readonly type: string; readonly has: boolean }[];
   /** Every host that the app or the framework asked for or connected to. */
   readonly hosts: readonly string[];
 }
 
-export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix" | "arguments" | "variables" | "inspector" | "fonts" | "processes" | "hosts";
+export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix" | "arguments" | "variables" | "inspector" | "fonts" | "pages" | "processes" | "hosts";
 
 export const executableName = (platform: string): string => (platform === "win32" ? `${APP_NAME}.exe` : APP_NAME);
 
@@ -100,6 +106,8 @@ export function problems(r: Report, platform: string): Problem[] {
   if (given(r.variables) || given(r.variablesAtStart?.filter((n) => platform === "linux" || n !== UNKNOWN_VARIABLE))) out.push("variables");
   if (r.inspector !== false) out.push("inspector");
   if (!(r.fonts?.[0] > 0 && r.fonts[0] === r.fonts[1])) out.push("fonts");
+  const became = new Map(r.pages);
+  if (!PAGES.every((p) => became.get(p) === "opened") || !NOT_PAGES.every((p) => became.get(p) === "ERR_BLOCKED_BY_CLIENT")) out.push("pages");
   // The page's process, and on Linux the helpers it comes from, have to be among those looked at.
   const looked = (platform === "linux" ? ["renderer", "zygote"] : ["renderer"]).every((type) => r.processes?.some((p) => p.type === type));
   if (!looked || r.processes.some((p) => p.has || p.type.startsWith("unread"))) out.push("processes");

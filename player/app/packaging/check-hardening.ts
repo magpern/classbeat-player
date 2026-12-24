@@ -8,8 +8,9 @@ import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive
 import type { Package } from "./app-archive.ts";
 import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
-import { MARKER, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, UNKNOWN_VARIABLE } from "./report.ts";
+import { MARKER, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, UNKNOWN_VARIABLE } from "./report.ts";
 import type { Report } from "./report.ts";
+import { APP_FILES } from "../src/core/app-address.ts";
 import { helperEnvironment } from "../src/core/clean-start.ts";
 import { BUSCTL } from "../src/core/link/linux-calls.ts";
 import { OSASCRIPT } from "../src/core/link/macos-scripts.ts";
@@ -40,6 +41,10 @@ export async function probedCopy(p: Package, work: string, version: PackageVersi
   if (shipped !== undefined && readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own, or not of the version asked for");
   for (const file of ["probe.cjs", "children.cjs"]) copyFileSync(join(import.meta.dirname, file), join(folder, file));
   writeFileSync(join(folder, "package.json"), manifest(version, "probe.cjs"));
+  const missing = APP_FILES.filter((f) => !existsSync(join(folder, "dist", f)));
+  if (missing.length > 0) throw new Error(`the package has not every file of the app's pages: ${missing.join(", ")}`);
+  // A page beside the app's own: it must not open.
+  copyFileSync(join(folder, "dist", "presenter.html"), join(folder, "dist", NOT_PAGES[0]));
   await putApp(p, folder);
   signAdHoc(p);
   await checkSettings(p);

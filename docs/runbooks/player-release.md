@@ -94,8 +94,8 @@ archive, writes the framework's build settings (`packaging/fuses.ts`) and signs 
 (ADR 0014, the amendment for #1308). Real signing goes after both.
 
 CI starts every archive it builds, in the `desktop-app` job of each pull request that touches the player
-and in this workflow's `build` job, before the archive is kept. `check-package.ts` unpacks it, reads the
-framework's settings back from it, and:
+and in this workflow's `build` job, before the archive is kept. `check-package.ts` unpacks it into a folder
+with an awkward name (section 5), reads the framework's settings back from it, and:
 
 1. starts it as shipped: it runs under its own process names, and a second start ends by itself and
    leaves the first running;
@@ -103,7 +103,8 @@ framework's settings back from it, and:
    check's own copy. The app must say that it is packaged, and nothing meant for development and tests
    may have an effect. Nor may a switch or a variable that a package does not take: the environment of every
    process that the app runs is looked at. Neither the app nor the framework may ask for any host but the
-   configured backend (the app's own update check is off in this run);
+   configured backend (the app's own update check is off in this run). Its three pages open out of the
+   archive, and no other file there does;
 3. on macOS and Windows, changes one of the app's files in that copy, which must then not start; and gives
    the copy one other build setting, which the check must see;
 4. renames the executable of that copy back to the framework's name, where the same check must fail.
@@ -190,7 +191,15 @@ Unpack with `tar -xzf <file>` (Windows 10 and later include `tar`). The archive 
 
 On Linux the app always runs in Chromium's sandbox, which needs unprivileged user namespaces. A system
 that restricts them (Ubuntu 23.10 and later do) needs the sandbox helper in the folder set up once
-instead: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`.
+instead: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`. The Linux archive says
+so in its `README.txt` (`player/app/packaging/ubuntu.ts`).
+
+The folder may be anywhere and have any name, on all three systems (#1310): the app compares its pages'
+addresses by the file they mean (`player/app/src/core/app-address.ts`). The exception is a Windows network
+path through this computer's own name `localhost` (`\\localhost\share`): use the drive's path, or the
+computer's name, there. One limit is Electron's own: on
+Linux with no language set (`LANG` empty or `C`, which a desktop session does not have) a folder whose path
+has letters outside ASCII cannot be used, and the app closes its window.
 
 ## 6. Unsigned builds
 

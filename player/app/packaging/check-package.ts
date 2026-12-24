@@ -22,7 +22,7 @@ import { takesVariable } from "../src/core/clean-start.ts";
 import { packageAt } from "./app-archive.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
-import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
+import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, PAGES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
 import { checkSystemVersion } from "./check-version.ts";
 import { askedFor, otherThan, VERSION_SETTING, versionProblems } from "./version.ts";
@@ -111,8 +111,8 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   const n = ++runs;
   const [file, network, data] = [join(work, `report-${n}.json`), join(work, `network-${n}.json`), join(work, `probed-${n}`)];
   mkdirSync(data);
-  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https: origin.replace("http://127.0.0.1", "https://localhost"), report: file, network, recorder, marker: MARKER }));
-  const { child, userData, said } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, ...env }, data);
+  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https: origin.replace("http://127.0.0.1", "https://localhost"), report: file, network, recorder, marker: MARKER, pages: [...PAGES, ...NOT_PAGES] }));
+  const { child, said } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, ...env }, data);
   try {
     // The report can come from a process that the first one started in its place.
     await until("the app's report", () => {
@@ -120,7 +120,7 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
       return existsSync(file);
     });
     // Every process of it, those that carry no data folder too.
-    await until("the app ending", () => !commandLines().some((c) => c.includes(userData) || c.includes(join(work, "package"))));
+    await until("the app ending", () => !commandLines().some((c) => c.includes(work)));
   } finally {
     if (alive(child)) child.kill("SIGKILL");
   }
@@ -149,7 +149,8 @@ const server = createServer((_q, s) => void s.writeHead(500).end());
 try {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const unpacked = join(work, "package");
+  // An install folder may have any name (#1310); any-folder.e2e.test.ts has the letters outside ASCII.
+  const unpacked = join(work, "a~1 [x]^ 100% p%41 #1 it's");
   mkdirSync(unpacked);
   const root = await unpack(archive, unpacked);
   const p = packageAt(root);

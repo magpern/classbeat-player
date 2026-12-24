@@ -29,6 +29,7 @@ from player_backend.classbeat_policy import (
     identity_of,
     select_key,
 )
+from player_backend.text_policy import is_storable
 
 # Far above an ID token's size; a longer one is not read.
 TOKEN_MAX: Final = 16 * 1024
@@ -67,7 +68,7 @@ def _object(part: str) -> Json:
         value: object = json.loads(_decode(part), parse_constant=_no_constant)
     except (UnicodeDecodeError, ValueError):
         raise TokenRefused("form") from None
-    if not isinstance(value, dict):
+    if not isinstance(value, dict) or not is_storable(value):
         raise TokenRefused("form")
     return cast(Json, value)
 

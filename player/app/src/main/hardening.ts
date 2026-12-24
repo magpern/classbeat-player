@@ -12,7 +12,7 @@ import { isAllowedRequest } from "./web-preferences.ts";
 import type { LivePlay } from "./web-preferences.ts";
 
 // Every renderer, however it was made (a window, a view, window.open), is compared with
-// secureWebPreferences as it is created, and again as each navigation starts, loadFile and reload
+// secureWebPreferences as it is created, and again as each navigation starts, loadURL and reload
 // included (#154 review, N-3: a session preload registered later applies from the next load); one
 // that differs is closed. The spell checker turned on with no load after it is left to the static
 // rule (test/unit/shell-guard-check.ts): nothing outside hardening.ts may set it.
@@ -30,7 +30,7 @@ const refuseDeps = (preloads: readonly string[]): RefuseDeps => ({
 
 function guardContents(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // loadFile does not pass through will-navigate, so every navigation the page starts is refused.
+  // loadURL does not pass through will-navigate, so every navigation the page starts is refused.
   contents.on("will-navigate", (e) => e.preventDefault());
   contents.on("will-frame-navigate", (e) => e.preventDefault());
   contents.on("will-redirect", (e) => e.preventDefault());

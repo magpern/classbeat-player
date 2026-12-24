@@ -39,7 +39,7 @@ export interface RoomWindow {
 }
 
 export interface RoomWindowDeps {
-  readonly file: string;
+  /** The room page's address. */
   readonly url: string;
   readonly preload: string;
   /** The presenter's window, beside which the room goes. */
@@ -108,7 +108,7 @@ export function createRoomWindow(d: RoomWindowDeps): RoomWindow {
         else w.showInactive();
         if (place?.fullScreen) w.setFullScreen(true);
       });
-      void w.loadFile(d.file);
+      void w.loadURL(d.url);
     },
     close() {
       live()?.close();

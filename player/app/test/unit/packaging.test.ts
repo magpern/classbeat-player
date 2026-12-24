@@ -9,13 +9,16 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, mainPlist, manifest, plistWith } from "../../packaging/names.ts";
-import { executableName, hostsIn, mustFind, problems } from "../../packaging/report.ts";
+import { executableName, hostsIn, mustFind, NOT_PAGES, PAGES, problems } from "../../packaging/report.ts";
 import type { Problem, Report } from "../../packaging/report.ts";
+import { UBUNTU_FILE } from "../../packaging/ubuntu.ts";
 import { askedFor } from "../../packaging/version.ts";
 import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
 
 const APP = join(import.meta.dirname, "..", "..");
-const good: Report = { isPackaged: true, name: "classbeat-player", executable: "classbeat-player", sandboxed: true, loopbackHttp: NOTICE_TEXT.no_server, https: NOTICE_TEXT.no_keychain, keychain: false, mix: "disabled", args: ["--user-data-dir=/x", "--started-again"], variablesAtStart: ["HOME"], variables: ["HOME"], inspector: false, fonts: [4, 4], processes: [{ type: "zygote", has: false }, { type: "renderer", has: false }], hosts: ["localhost"] };
+const PAGES_ANSWER: Report["pages"] = [...PAGES.map((p) => [p, "opened"] as const), ...NOT_PAGES.map((p) => [p, "ERR_BLOCKED_BY_CLIENT"] as const)];
+const good: Report = { isPackaged: true, name: "classbeat-player", executable: "classbeat-player", sandboxed: true, loopbackHttp: NOTICE_TEXT.no_server, https: NOTICE_TEXT.no_keychain, keychain: false, mix: "disabled", args: ["--user-data-dir=/x", "--started-again"], variablesAtStart: ["HOME"], variables: ["HOME"], inspector: false, fonts: [4, 4], pages: PAGES_ANSWER, processes: [{ type: "zygote", has: false }, { type: "renderer", has: false }], hosts: ["localhost"] };
+
 
 test("a package that says all it must passes, with and without a keychain", () => {
   for (const platform of ["linux", "darwin"]) assert.deepEqual(problems(good, platform), []);
@@ -39,6 +42,10 @@ test("each thing a package must not say is a problem of its own", () => {
     [{ fonts: [3, 4] }, "fonts"],
     [{ fonts: [0, 0] }, "fonts"],
     [{ variablesAtStart: ["HOME", "NOT_A_VARIABLE_OF_ANYONE"] }, "variables"],
+    [{ pages: PAGES_ANSWER.map(([n]) => [n, "opened"] as const) }, "pages"],
+    [{ pages: PAGES_ANSWER.map(([n]) => [n, "ERR_BLOCKED_BY_CLIENT"] as const) }, "pages"],
+    [{ pages: PAGES_ANSWER.slice(1) }, "pages"],
+    [{ pages: PAGES_ANSWER.slice(0, -1) }, "pages"],
     [{ processes: [{ type: "zygote", has: true }, { type: "renderer", has: false }] }, "processes"],
     [{ processes: [{ type: "renderer", has: false }] }, "processes"],
     [{ processes: [{ type: "zygote", has: false }, { type: "renderer", has: false }, { type: "unread gpu-process", has: false }] }, "processes"],
@@ -88,8 +95,14 @@ test("Linux: the executable has the app's name, the manifest is written, and the
   const root = runtime({ electron: "x", "resources/default_app.asar": "x", "resources/app/dist/main.cjs": "x" });
   try {
     name(root);
-    assert.deepEqual(tree(root), [APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
+    assert.deepEqual(tree(root), [UBUNTU_FILE, APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
     assert.equal(readFileSync(join(root, "resources/app/package.json"), "utf8"), manifest(askedFor(RC)));
+    // What Ubuntu needs before the first start: one line, with the commands of the release runbook (#1310).
+    const line = readFileSync(join(root, UBUNTU_FILE), "utf8");
+    assert.match(line, /^Ubuntu 23\.10 or later: [^\n]+\n$/);
+    const commands = "sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox";
+    assert.ok(line.endsWith(`${commands}\n`));
+    assert.ok(readFileSync(join(APP, "..", "..", "docs", "runbooks", "player-release.md"), "utf8").includes(`\`${commands}\``));
     assert.deepEqual(JSON.parse(manifest(askedFor(RC))), { name: "classbeat-player", version: RC, main: "dist/main.cjs" });
   } finally {
     rmSync(root, { recursive: true });
