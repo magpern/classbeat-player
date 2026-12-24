@@ -10,7 +10,7 @@ import { CONFIRM_WORDS } from "../core/account-model.ts";
 import type { Words } from "../core/account-model.ts";
 import { plateWords } from "../core/sign-in-model.ts";
 import type { Plate } from "../core/sign-in-model.ts";
-import { button, plate, small, working } from "../ui/kit.ts";
+import { button, caused, plate, small, working } from "../ui/kit.ts";
 
 /** The plate's state: asking, opening classbeat, or a start that did not work. */
 export type ConfirmView = { readonly kind: "ask" } | { readonly kind: "waiting" } | { readonly kind: "failed"; readonly plate: Plate };
@@ -33,7 +33,7 @@ export function confirmNodes(view: ConfirmView, act: ConfirmActions): Node[] {
   }
   const words = view.kind === "failed" ? plateWords(view.plate) : (act.ask ?? CONFIRM_WORDS);
   const go = button(CONFIRM_WORDS.classbeat, { onPress: act.withClassbeat });
-  const box = plate(words.head, words.detail, go, act.also ? act.also() : null);
+  const box = caused(plate(words.head, words.detail, go, act.also ? act.also() : null), view);
   box.dataset.confirm = view.kind;
   return [box];
 }

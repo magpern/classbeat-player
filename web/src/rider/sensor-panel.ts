@@ -9,7 +9,7 @@ import type { RunMeasure } from "../sensors/core/running.ts";
 import { isIphone } from "../sensors/core/platform.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import type { Effort } from "./core/effort-calc.ts";
-import { heardOf } from "./core/spoken.ts";
+import { heardOf, reconnectFailed } from "./core/spoken.ts";
 import type { Heard } from "./core/spoken.ts";
 import { sensorView, stepShown } from "./core/sensor-view.ts";
 import type { RunShown, SensorView, Shown } from "./core/sensor-view.ts";
@@ -21,6 +21,8 @@ type SensorSheet = "none" | "sensors" | "unsupported";
 
 export class SensorPanel {
   private s: Sensors = NO_SENSORS;
+  /** Reconnects that failed, for what is heard of them. */
+  private again = 0;
   private shown = new Map<Measure, { readonly value: number | null; readonly at: number }>();
   private runShown = new Map<RunMeasure, { readonly value: number | null; readonly at: number }>();
   private open: SensorSheet = "none";
@@ -37,6 +39,7 @@ export class SensorPanel {
     this.changed = changed;
     this.unsupported = unsupported;
     this.unlisten = source.listen((e) => {
+      if (reconnectFailed(this.s, e)) this.again += 1;
       this.s = step(this.s, e);
       this.changed();
     });
@@ -75,7 +78,7 @@ export class SensorPanel {
 
   /** What there is to hear of the sensors (core/spoken.ts). */
   heard(): Heard {
-    return heardOf(this.s);
+    return heardOf(this.s, this.again);
   }
 
   /** The devices' sheet is open and its last sensor was removed: the next drawing closes it. */
@@ -124,6 +127,8 @@ export class SensorPanel {
   stop(): void {
     this.open = "none";
     this.source.disconnectAll();
+    // A connection that could not be made is forgotten with the sensors.
+    this.s = NO_SENSORS;
   }
 
   /** The page is gone for good. */

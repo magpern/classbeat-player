@@ -11,8 +11,11 @@ export const KINDS = ["plate", "note", "working", "count"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Notice {
-  /** The same for as long as the same element stands on the page: a notice put there anew is a new event. */
-  readonly id: number;
+  /**
+   * Which event put it there: it goes up when the notice's cause happens again (a new failed
+   * answer), not when the page draws it again. 0: a standing notice with no such cause.
+   */
+  readonly event: number;
   readonly kind: Kind;
   readonly words: string;
 }
@@ -31,7 +34,7 @@ export interface Told {
 /** A plate's or a note's words: its head, then its detail. */
 export const noticeWords = (head: string, detail: string): string => (!detail ? head : /[.!?]$/.test(head) ? `${head} ${detail}` : `${head}. ${detail}`);
 
-const keyOf = (n: Notice): string => `${n.id} ${n.words}`;
+const keyOf = (n: Notice): string => `${n.kind} ${n.event} ${n.words}`;
 const there = (s: Screen, key: string): boolean => s.notices.some((n) => keyOf(n) === key);
 
 /** The page as it was opened: its notices are not said. */

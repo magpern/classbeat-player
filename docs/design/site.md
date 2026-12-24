@@ -396,8 +396,9 @@ black (S8).
 ## What a screen reader is told
 
 The site has **one** live region (`role="status"`, polite), visually hidden, in the document from
-the start ([index.html](../../web/src/site/index.html)). Every page is put beside it, never in its
-place. No plate, note, working line or count is a live region of its own. The rule is
+the start ([index.html](../../web/src/site/index.html)), and so has the web player page
+([play](../../web/src/play/index.html)), which is built from the same blocks. Every page, and the
+room screen, is put beside it, never in its place. No plate, note, working line or count is a live region of its own. The rule is
 [spoken.ts](../../web/src/site/core/spoken.ts).
 
 | Event | Words |
@@ -410,8 +411,9 @@ place. No plate, note, working line or count is a live region of its own. The ru
 **The order, what matters most first:** a plate (something needs the person), then a note (what
 was done), then a working line (what is under way), then the filter's count.
 
-Each is said once, and again when it is put on the page anew (a second try that fails the same
-way). Nothing is said for what the page shows when it is opened or loaded anew; a page opened
+Each is said once, and again when its cause happens again (a second try that fails the same way),
+never because the page draws it again. A standing note, such as the limit of ten passkeys, is said
+once, when it first applies. Nothing is said for what the page shows when it is opened or loaded anew; a page opened
 within the site is a change, so its working line, plate or note is said. What has gone before its
 turn is not said. Words stay as long as the companion's do (companion.md, "Words have their time").
 A plate or note that also takes the focus may be read by the screen reader as it takes it.

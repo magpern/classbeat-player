@@ -58,6 +58,7 @@
 5 companion-spoken.test.ts
 5 rider-spoken.test.ts
 5 site-spoken.test.ts
+5 play-spoken.test.ts
 5 rider-token.test.ts
 5 rider-leave.test.ts
 5 rider-held-enter.test.ts

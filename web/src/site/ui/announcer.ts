@@ -10,12 +10,9 @@ const LOOK_MS = 250;
 /** Call once, after the first page is drawn. */
 export function announce(): void {
   const region = document.getElementById("spoken")!;
-  const ids = new WeakMap<Element, number>();
-  let last = 0;
-  const idOf = (e: Element): number => ids.get(e) ?? (ids.set(e, ++last), last);
   const screen = (): Screen => ({
     at: performance.now(),
-    notices: [...document.querySelectorAll<HTMLElement>("main [data-say]")].map((e) => ({ id: idOf(e), kind: e.dataset.kind as Kind, words: e.dataset.say! })),
+    notices: [...document.querySelectorAll<HTMLElement>("main [data-say]")].map((e) => ({ event: Number(e.dataset.event ?? 0), kind: e.dataset.kind as Kind, words: e.dataset.say! })),
   });
   let told: Told = opened(screen());
   setInterval(() => {

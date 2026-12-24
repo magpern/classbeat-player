@@ -247,7 +247,7 @@ export class RiderApp {
   /** What a screen reader is told of the page as it now is (core/spoken.ts). */
   private say(): void {
     const view = this.live ? liveView(this.live, now(), this.nickname, this.mine) : null;
-    this.spoken.look({ at: now(), view, form: this.refused ? null : this.form, sensors: this.sensors.heard() });
+    this.spoken.look({ at: now(), view, form: this.refused ? null : this.form, refused: this.refused, sensors: this.sensors.heard() });
   }
 
   private paint(force: boolean): void {

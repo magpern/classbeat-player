@@ -9,7 +9,7 @@ import { noticeWords, opened, tell } from "../../src/site/core/spoken.ts";
 import type { Notice, Told } from "../../src/site/core/spoken.ts";
 import { impurities } from "../lib/core-purity.ts";
 
-const notice = (id: number, kind: Notice["kind"], words: string): Notice => ({ id, kind, words });
+const notice = (event: number, kind: Notice["kind"], words: string): Notice => ({ event, kind, words });
 const PLATE = notice(1, "plate", "You are offline");
 const NOTE = notice(2, "note", "Deleted the class");
 const WORKING = notice(3, "working", "Loading your classes…");
@@ -40,11 +40,12 @@ describe("site spoken", () => {
     assert.equal(look(), null);
   });
 
-  it("says a notice once, and again when it is put there anew", () => {
+  it("says a notice once, and again for a new event, not for the page drawn again", () => {
     const look = page();
     assert.equal(look([PLATE]), PLATE.words);
     assert.equal(look(), null);
-    // Replaced between two looks: the same words are a new event.
+    assert.equal(look([{ ...PLATE }], 100), null, "drawn again");
+    // The same words for a new event, though the old one was never seen to go.
     assert.equal(look([notice(9, "plate", PLATE.words)]), PLATE.words);
     assert.equal(look([]), "", "gone: the region is emptied");
     assert.equal(look([PLATE]), PLATE.words);

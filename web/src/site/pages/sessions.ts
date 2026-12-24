@@ -10,7 +10,7 @@ import type { SiteSession } from "../core/sessions-model.ts";
 import { call } from "../net/api.ts";
 import { dayOf, today } from "../ui/day.ts";
 import { el, t, uid } from "../ui/dom.ts";
-import { button, buttons, h2, note, p } from "../ui/kit.ts";
+import { button, buttons, caused, h2, note, p } from "../ui/kit.ts";
 import { focusMessage, hasMessage, messageNodes, NO_MESSAGES, plateOnly } from "./account-messages.ts";
 import type { Messages } from "./account-messages.ts";
 import { serverFault } from "./errors.ts";
@@ -26,7 +26,8 @@ export function sessionsPage(main: HTMLElement, box: HTMLElement, body: unknown,
   let asking = false;
   let busy = false;
   let messages: Messages = NO_MESSAGES;
-  let ended: string | null = null;
+  // An object for each, so two sessions of one browser's name are two events.
+  let ended: { readonly browser: string } | null = null;
 
   const host = {
     env,
@@ -63,7 +64,7 @@ export function sessionsPage(main: HTMLElement, box: HTMLElement, body: unknown,
     if (o.kind === "gone") return void readAgain(NO_MESSAGES);
     if (o.kind === "plate") return host.set(plateOnly(o.plate));
     list = list.filter((x) => x.id !== s.id);
-    [messages, ended] = [NO_MESSAGES, s.browser];
+    [messages, ended] = [NO_MESSAGES, { browser: s.browser }];
     // Focus goes to the next row, or the one before when the last went (site.md, "Keyboard").
     const next = list[Math.min(at, list.length - 1)];
     draw(next ? `[data-session="${next.id}"]` : "[data-end-all]");
@@ -123,7 +124,7 @@ export function sessionsPage(main: HTMLElement, box: HTMLElement, body: unknown,
 
   function content(): Node[] {
     const out: Node[] = [h2(SESSION_WORDS.heading), ...messageNodes(host)];
-    if (ended !== null) out.push(note(SESSION_WORDS.ended(ended), SESSION_WORDS.endedDetail));
+    if (ended !== null) out.push(caused(note(SESSION_WORDS.ended(ended.browser), SESSION_WORDS.endedDetail), ended));
     if (asking) out.push(panel());
     else if (!hasMessage(messages) && ended === null) out.push(p(SESSION_WORDS.intro));
     const now = today();

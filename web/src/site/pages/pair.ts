@@ -7,7 +7,7 @@ import { afterDecide, afterFind, CODE_ERROR, continueWith, LIMIT_WORDS, NAME_ERR
 import type { PairNext, PairPlate, PairView } from "../core/pairing-model.ts";
 import { call } from "../net/api.ts";
 import { el, t } from "../ui/dom.ts";
-import { button, buttons, field, h1, note, p, plate, working } from "../ui/kit.ts";
+import { button, buttons, caused, field, h1, note, p, plate, working } from "../ui/kit.ts";
 import { linkButton } from "./errors.ts";
 import type { SignedInEnv } from "./signed-in.ts";
 import "./devices.css";
@@ -30,7 +30,7 @@ export function pairPage(main: HTMLElement, env: SignedInEnv, focusHeading: bool
 
   const plateFor = (pl: PairPlate, retry: (() => void) | null): HTMLDivElement => {
     const w = pairPlateWords(pl);
-    return plate(w.head, w.detail, pl.kind !== "not-found" && retry && button("Try again", { quiet: true, onPress: retry }));
+    return caused(plate(w.head, w.detail, pl.kind !== "not-found" && retry && button("Try again", { quiet: true, onPress: retry })), view);
   };
 
   async function find(typed: string): Promise<void> {
@@ -126,13 +126,13 @@ export function pairPage(main: HTMLElement, env: SignedInEnv, focusHeading: bool
       case "found":
         return found(view, waitingWords);
       case "approved":
-        return [h1("Paired"), note(`“${view.name}” is paired`, "The player picks it up within a few seconds. You can close this page."), buttons(toDevices())];
+        return [h1("Paired"), caused(note(`“${view.name}” is paired`, "The player picks it up within a few seconds. You can close this page."), view), buttons(toDevices())];
       case "denied":
-        return [h1("Pairing refused"), note("Nothing was paired", "The player says the pairing was refused."), buttons(toDevices())];
+        return [h1("Pairing refused"), caused(note("Nothing was paired", "The player says the pairing was refused."), view), buttons(toDevices())];
       case "limit": {
         const go = linkButton("Go to devices", "/devices");
         go.classList.add("q");
-        return [h1("Pair this device?"), plate(LIMIT_WORDS.head, LIMIT_WORDS.detail, go)];
+        return [h1("Pair this device?"), caused(plate(LIMIT_WORDS.head, LIMIT_WORDS.detail, go), view)];
       }
     }
   }

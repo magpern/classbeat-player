@@ -8,7 +8,7 @@ import { forgottenForm, initialForm, submit, typed } from "../../src/rider/core/
 import type { Form } from "../../src/rider/core/join.ts";
 import { startLive, step } from "../../src/rider/core/session.ts";
 import type { Event, Live } from "../../src/rider/core/session.ts";
-import { JOINING, NO_SENSORS_HEARD, SENSOR_BACK, heardOf, opened, screenOf, tell } from "../../src/rider/core/spoken.ts";
+import { END_WORDS, JOINING, NO_SENSORS_HEARD, SENSOR_BACK, WAITING_SETTLES_MS, heardOf, opened, reconnectFailed, screenOf, tell } from "../../src/rider/core/spoken.ts";
 import type { Page, Told } from "../../src/rider/core/spoken.ts";
 import { liveView } from "../../src/rider/core/view.ts";
 import type { RiderState } from "../../src/rider/core/wire.ts";
@@ -20,10 +20,11 @@ const RUNNING = examples("rider-state", "valid").map((e) => e.value as RiderStat
 
 /** The page as it goes on: each call looks at it 100 ms later, or as long after as given. */
 function page(start: Partial<Page> = {}) {
-  let p: Page = { at: 0, view: null, form: null, presses: 0, sensors: NO_SENSORS_HEARD, ...start };
+  let p: Page = { at: 0, view: null, form: null, refused: null, presses: 0, sensors: NO_SENSORS_HEARD, ...start };
   let told: Told = opened(screenOf(p));
   let live: Live = startLive();
   let sensors: Sensors = NO_SENSORS;
+  let again = 0;
   const said: string[] = [];
   const look = (change: Partial<Page> = {}, after = 100): string | null => {
     p = { ...p, ...change, at: p.at + after };
@@ -42,14 +43,16 @@ function page(start: Partial<Page> = {}) {
     },
     said,
     look,
+    view,
     wait: (): string | null => look({ view: p.view && view() }, 5000),
     send(e: Event, after = 100): string | null {
       live = step(live, e);
       return look({ view: view(), form: null }, after);
     },
     sensor(e: SensorEvent, after = 100): string | null {
+      if (reconnectFailed(sensors, e)) again += 1;
       sensors = sensorStep(sensors, e);
-      return look({ sensors: heardOf(sensors) }, after);
+      return look({ sensors: heardOf(sensors, again) }, after);
     },
   };
 }
@@ -98,7 +101,7 @@ describe("rider spoken: the class", () => {
 
   it("says nothing for a new interval, zone or cue", () => {
     const r = riding();
-    for (let n = 1; n <= 7; n += 1) assert.equal(r.send(state({ seq: RUNNING.seq + n, now: { ...RUNNING.now, zone: { ...RUNNING.now.zone, number: n }, remainingMs: n * 1000 } }), 5000), null);
+    for (let n = 1; n <= 7; n += 1) assert.ok(!r.send(state({ seq: RUNNING.seq + n, now: { ...RUNNING.now, zone: { ...RUNNING.now.zone, number: n }, remainingMs: n * 1000 } }), 5000), "a region emptied at most");
   });
 
   it("does not say what changed back before it could be said", () => {
@@ -112,15 +115,79 @@ describe("rider spoken: the class", () => {
     assert.deepEqual(r.said, ["Sensor lost"]);
   });
 
-  it("on the waiting page says who joined, once, and Reconnecting", () => {
+  const WAITING_PAGE = "Joined as Anna. Waiting for the instructor";
+
+  it("on the waiting page says who joined and that the instructor is awaited, once, and Reconnecting", () => {
     const r = page();
-    assert.equal(r.send(welcome(false)), "Joined as Anna");
+    assert.equal(r.send(welcome(false)), null, "not before the page has stood");
+    assert.equal(r.look({ view: r.view() }, WAITING_SETTLES_MS), WAITING_PAGE);
     r.wait();
     assert.equal(r.send(closed), "Reconnecting");
     r.wait();
     r.send(welcome(false));
     r.wait();
-    assert.deepEqual(r.said, ["Joined as Anna", "Reconnecting"]);
+    r.wait();
+    assert.deepEqual(r.said, [WAITING_PAGE, "Reconnecting"]);
+    r.send(state(), 5000);
+    r.wait();
+    assert.equal(r.said.length, 2, "not told as joined a second time");
+  });
+
+  it("says who joined after joining, when the class follows at once", () => {
+    const r = page();
+    r.look({ form: { ...initialForm("KXPD-RMTB", true, null), busy: true }, presses: 1 });
+    r.send(welcome());
+    r.send(state(), 20);
+    r.wait();
+    r.wait();
+    assert.deepEqual(r.said, [JOINING, "Joined as Anna"]);
+  });
+});
+
+describe("rider spoken: the pages that end a visit", () => {
+  const busy = (): Rider => {
+    const r = riding();
+    r.sensor(connected("a"));
+    r.sensor({ type: "choosing" });
+    r.sensor({ type: "failed" }, 5000);
+    r.sensor({ type: "lost", id: "a" }, 5000);
+    r.wait();
+    r.said.length = 0;
+    return r;
+  };
+  const ends: readonly [string, Event, string][] = [
+    ["removed", { type: "message", at: 0, msg: { v: 1, type: "ended", reason: "dropped" } } as Event, END_WORDS.removed],
+    ["ended", { type: "message", at: 0, msg: { v: 1, type: "ended", reason: "host_ended" } } as Event, END_WORDS.ended],
+    ["complete", state({ seq: RUNNING.seq + 9, status: "ended" }), END_WORDS.complete],
+  ];
+  for (const [name, event, words] of ends) {
+    it(`${name}: says its own words once and nothing of the sensors or fields after`, () => {
+      const r = busy();
+      r.look({ form: { ...initialForm("KXPD-RMTB", true, null), errors: { ftp: "A number from 50 to 600." } }, presses: 3 }, 0);
+      r.said.length = 0;
+      assert.equal(r.send(event, 5000), words);
+      // The panel lets every sensor go: nothing that was kept back is heard.
+      r.sensor({ type: "removed", id: "a" }, 5000);
+      for (let k = 0; k < 4; k += 1) r.wait();
+      assert.deepEqual(r.said, [words]);
+    });
+  }
+
+  it("says Could not join and No connection as they are reached, and again the next time", () => {
+    for (const kind of ["not_joined", "no_connection"] as const) {
+      const r = page({ form: initialForm("KXPD-RMTB", true, null) });
+      assert.equal(r.look({ refused: kind, form: null }), END_WORDS[kind]);
+      assert.equal(r.look({}, 20_000), "");
+      r.look({ refused: null, form: initialForm("KXPD-RMTB", true, null) }, 5000);
+      assert.equal(r.look({ refused: kind, form: null }, 5000), END_WORDS[kind]);
+    }
+  });
+
+  it("says nothing of a page that opens so", () => {
+    const r = page({ refused: "not_joined" });
+    assert.equal(r.look(), null);
+    const done = page({ view: { kind: "removed" } });
+    assert.equal(done.look({}, 20_000), null);
   });
 });
 
@@ -145,6 +212,44 @@ describe("rider spoken: the sensors", () => {
     r.sensor({ type: "removed", id: "b" }, 5000);
     r.wait();
     assert.deepEqual(r.said, ["Sensor lost", "Sensor lost"]);
+  });
+
+  it("says back only when no sensor is lost any more, and a further loss again", () => {
+    const r = riding();
+    r.sensor(connected("a"));
+    r.sensor(connected("b"));
+    r.sensor({ type: "lost", id: "a" });
+    r.sensor({ type: "lost", id: "b" }, 5000);
+    r.sensor(connected("a"), 5000);
+    r.wait();
+    assert.deepEqual(r.said, ["Sensor lost", "Sensor lost"], "one is still lost");
+    r.sensor({ type: "lost", id: "a" }, 5000);
+    r.sensor(connected("a"), 5000);
+    r.sensor(connected("b"), 5000);
+    r.wait();
+    assert.deepEqual(r.said, ["Sensor lost", "Sensor lost", "Sensor lost", SENSOR_BACK]);
+  });
+
+  it("says Could not connect for a Reconnect that fails, each time", () => {
+    const r = riding();
+    r.sensor(connected("a"));
+    r.sensor({ type: "lost", id: "a" });
+    for (let k = 0; k < 2; k += 1) {
+      r.sensor({ type: "retry", id: "a" }, 5000);
+      r.sensor({ type: "lost", id: "a" }, 5000);
+    }
+    r.wait();
+    assert.deepEqual(r.said, ["Sensor lost", "Could not connect", "Could not connect"]);
+  });
+
+  it("does not say a failed first try while a sensor is lost: the plate shows the loss", () => {
+    const r = riding();
+    r.sensor(connected("a"));
+    r.sensor({ type: "lost", id: "a" });
+    r.sensor({ type: "choosing" }, 5000);
+    r.sensor({ type: "failed" }, 5000);
+    r.wait();
+    assert.deepEqual(r.said, ["Sensor lost"]);
   });
 
   it("says that a sensor could not be connected, without the reason", () => {

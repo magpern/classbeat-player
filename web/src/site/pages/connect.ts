@@ -10,7 +10,7 @@ import { afterApprove, afterCheck, approveBody, askOf, checkBody, SCOPE_WORDS } 
 import type { LinkAsk, LinkPlate } from "../core/source-link-model.ts";
 import { call } from "../net/api.ts";
 import { el, t } from "../ui/dom.ts";
-import { button, buttons, h1, h2, note, p, plate, working } from "../ui/kit.ts";
+import { button, buttons, caused, h1, h2, note, p, plate, working } from "../ui/kit.ts";
 import { linkButton } from "./errors.ts";
 import type { SignedInEnv } from "./signed-in.ts";
 import "./connect.css";
@@ -72,7 +72,7 @@ export function connectPage(main: HTMLElement, env: SignedInEnv): void {
   function plateOf(pl: LinkPlate, retry: (() => void) | null): HTMLDivElement {
     const w = linkPlateWords(pl);
     const action = pl.kind === "not-valid" || pl.kind === "limit" ? toLinkedApps() : retry && button(CONNECT_WORDS.tryAgain, { quiet: true, onPress: retry });
-    return plate(w.head, w.detail, action);
+    return caused(plate(w.head, w.detail, action), view);
   }
 
   function askNodes(v: Extract<View, { screen: "ask" }>): Node[] {
@@ -112,7 +112,7 @@ export function connectPage(main: HTMLElement, env: SignedInEnv): void {
             if (to !== null) location.assign(to);
           },
         });
-        return [h1(CONNECT_WORDS.done), note(CONNECT_WORDS.connected(view.name), CONNECT_WORDS.goingBack(view.name)), buttons(again)];
+        return [h1(CONNECT_WORDS.done), caused(note(CONNECT_WORDS.connected(view.name), CONNECT_WORDS.goingBack(view.name)), view), buttons(again)];
       }
     }
   }

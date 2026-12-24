@@ -80,6 +80,20 @@ export function said<E extends HTMLElement>(e: E, kind: Kind, words: string): E 
   return e;
 }
 
+const events = new WeakMap<object, number>();
+let lastEvent = 0;
+
+/**
+ * Gives a notice the event that put it there: `cause` is what the page draws it from. The same
+ * cause drawn again is the same event and is not said again; a new one (a new answer) is said.
+ */
+export function caused<E extends HTMLElement>(e: E, cause: object): E {
+  const n = events.get(cause) ?? (lastEvent += 1);
+  events.set(cause, n);
+  e.dataset.event = String(n);
+  return e;
+}
+
 /** A plate: white, black text, for what needs the person (a refusal, a limit, an error). */
 export function plate(head: string, detail: string, ...actions: Child[]): HTMLDivElement {
   const box = el("div", { class: "plate" }, [

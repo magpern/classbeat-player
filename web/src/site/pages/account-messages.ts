@@ -5,7 +5,7 @@ import { accountPlateWords } from "../core/account-model.ts";
 import type { AccountPlate } from "../core/account-model.ts";
 import { startReauth } from "../net/classbeat-reauth.ts";
 import { uid } from "../ui/dom.ts";
-import { button, plate } from "../ui/kit.ts";
+import { button, caused, plate } from "../ui/kit.ts";
 import { confirmNodes } from "./confirm.ts";
 import type { ConfirmView } from "./confirm.ts";
 import type { SignedInEnv } from "./signed-in.ts";
@@ -16,8 +16,8 @@ export interface Messages {
 }
 
 export const NO_MESSAGES: Messages = { plate: null, confirm: null };
-export const CONFIRM: Messages = { ...NO_MESSAGES, confirm: { kind: "ask" } };
-export const plateOnly = (p: AccountPlate): Messages => (p.kind === "confirm" ? CONFIRM : { ...NO_MESSAGES, plate: p });
+/** A new object each time: what is shown anew is a new event (ui/kit.ts, `caused`). */
+export const plateOnly = (p: AccountPlate): Messages => (p.kind === "confirm" ? { ...NO_MESSAGES, confirm: { kind: "ask" } } : { ...NO_MESSAGES, plate: p });
 
 export const hasMessage = (m: Messages): boolean => m.plate !== null || m.confirm !== null;
 
@@ -35,7 +35,7 @@ export function messageNodes(host: MessageHost, retry?: { readonly text: string;
   if (m.confirm) return confirmNodes(m.confirm, { withClassbeat: () => void confirmWithClassbeat(host) });
   if (!m.plate) return [];
   const w = accountPlateWords(m.plate);
-  return [plate(w.head, w.detail, retry ? button(retry.text, { quiet: true, onPress: retry.onPress }) : null)];
+  return [caused(plate(w.head, w.detail, retry ? button(retry.text, { quiet: true, onPress: retry.onPress }) : null), m)];
 }
 
 /** "Confirm with classbeat": starts the flow and leaves for classbeat; the change is not made. */

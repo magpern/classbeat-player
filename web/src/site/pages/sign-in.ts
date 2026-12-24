@@ -11,7 +11,7 @@ import { startSignIn } from "../net/classbeat-reauth.ts";
 import { passkeySignIn } from "../net/passkey.ts";
 import { callResendingOnce } from "../net/resend.ts";
 import { el } from "../ui/dom.ts";
-import { button, buttons, field, h1, h2, note, or, p, plate, small, working } from "../ui/kit.ts";
+import { button, buttons, caused, field, h1, h2, note, or, p, plate, small, working } from "../ui/kit.ts";
 
 export interface SignInEnv {
   readonly passkey: boolean;
@@ -45,7 +45,7 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
   function plateFor(pl: Plate): HTMLDivElement {
     const w = plateWords(pl);
     const retry = pl.kind === "passkey-failed" ? usePasskey : pl.kind === "offline" || pl.kind === "server" || pl.kind === "too-many" ? again : null;
-    return plate(w.head, w.detail, retry && button("Try again", { quiet: true, onPress: retry }));
+    return caused(plate(w.head, w.detail, retry && button("Try again", { quiet: true, onPress: retry })), view);
   }
 
   /** "Sign in with classbeat": the start, then classbeat's address. A plate that follows offers this button again, never "Try again". */
@@ -128,7 +128,7 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
   function form(v: Form): Node[] {
     const out: Node[] = [h1("Sign in")];
     if (v.plate) out.push(plateFor(v.plate));
-    else if (v.notice) out.push(note(NOTICE_WORDS[v.notice].head, NOTICE_WORDS[v.notice].detail));
+    else if (v.notice) out.push(caused(note(NOTICE_WORDS[v.notice].head, NOTICE_WORDS[v.notice].detail), v));
     if (v.plate?.kind === "link-refused") out.push(h2("Get a new link"), p("Ask for it in the browser you want to sign in with."));
     if (v.busy === "passkey") out.push(working("Waiting for your passkey. Follow the prompt from your browser or device."));
     if (v.busy === "classbeat") out.push(working(CONFIRM_WORDS.waiting));
@@ -144,7 +144,7 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
   function sent(v: Extract<SignInView, { screen: "sent" }>): Node[] {
     return [
       h1("Check your mail"),
-      note(`A link is on its way if ${v.email} can sign in`),
+      caused(note(`A link is on its way if ${v.email} can sign in`), v),
       p("The link works once, for 15 minutes, and only in this browser. Open it here."),
       small("Nothing arrived in a few minutes? Check the spam folder and the spelling of the address. Only addresses that have been let in can sign in."),
       small(FOLLOWER_WORDS.sentLine),

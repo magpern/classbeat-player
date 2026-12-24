@@ -110,3 +110,27 @@ it("says a field error once for each press of Join, and a plate once", async () 
   assert.deepEqual((await heard(f.page)).filter((w) => w !== "Getting you into the class"), ["Too many tries. Wait a minute and try again."]);
   await close(f);
 });
+
+it("says the errors of My numbers at each press of Done, though they are the same", async () => {
+  const f = await riding();
+  await f.page.click("[data-action=my_numbers]");
+  await f.page.fill("#rider-ftp", "1");
+  for (let k = 0; k < 2; k += 1) {
+    await f.page.click("[data-action=done]");
+    await seconds(f, 6);
+    assert.deepEqual(await heard(f.page), ["FTP is a whole number from 50 to 600."]);
+  }
+  await close(f);
+});
+
+it("says the end once, and nothing of the sensors the page lets go", async () => {
+  const f = await riding();
+  await connect(STRAP)(f);
+  await drop(f.page, STRAP.id);
+  await seconds(f, 8);
+  await heard(f.page);
+  f.live.send({ v: 1, type: "ended", reason: "host_ended" });
+  await run(f, 20_000);
+  assert.deepEqual(await heard(f.page), ["The class has ended. You can close this page."]);
+  await close(f);
+});
