@@ -27,6 +27,7 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
+        if page != nil, window != nil, (testRun?.failureCount ?? 0) > 0 { tell() }
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -36,6 +37,33 @@ final class WebGroundTests: XCTestCase {
         window = nil
         page = nil
         super.tearDown()
+    }
+
+    /// After a failure: what the page and the web view are like at that moment, in the log, and a picture of the
+    /// window with the run's others (issue #1343). Whether a frame the page asks for comes says if it is drawn at all.
+    private func tell() {
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let kept = XCTAttachment(image: picture)
+        kept.name = "ios-web-ground-failed"
+        kept.lifetime = .keepAlways
+        self.add(kept)
+        _ = evaluate("window.askedFrame = 'no frame'; requestAnimationFrame(() => { window.askedFrame = 'a frame' }); ''")
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let script = """
+        [window.askedFrame, document.readyState, document.visibilityState, innerWidth + 'x' + innerHeight,
+         'least height', getComputedStyle(document.querySelector('.page') || document.body).minHeight,
+         'seen', visualViewport.height, 'scrolled', scrollY, 'focus', document.activeElement && document.activeElement.id].join(' ')
+        """
+        let scroll = page.scrollView
+        let state = [
+            "page [\(evaluate(script) ?? "no answer")]",
+            "loading \(page.isLoading)", "hidden \(page.isHidden)", "frame \(page.frame)", "content \(scroll.contentSize)",
+            "offset \(scroll.contentOffset)", "insets \(scroll.adjustedContentInset)", "window \(window.frame)", "key \(window.isKeyWindow)",
+        ]
+        print("web ground, state after a failure:", state.joined(separator: ", "))
+        fflush(stdout)
     }
 
     private func wait(_ done: () -> Bool) {

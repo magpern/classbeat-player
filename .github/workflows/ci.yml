@@ -792,6 +792,17 @@ jobs:
             node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --failures "$log"
           fi
           exit "$status"
+      # WebKit's own words on when it draws and lays out the page, from the simulator's log (#1343). It only tells:
+      # the result stays the test step's.
+      - name: Show what WebKit said of the page after a failed test
+        if: failure()
+        run: |
+          udid=$(xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME (" | head -n 1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}') || exit 0
+          xcrun simctl boot "$udid" 2>/dev/null || true # it may have been shut down after the tests
+          xcrun simctl spawn "$udid" log show --last 20m --style compact \
+            --predicate 'subsystem == "com.apple.WebKit"' \
+            > "$RUNNER_TEMP/webkit.log" 2>&1 || true
+          grep -E 'WebKit:(ViewState|Layers|RemoteLayerBuffers|TextInput)\]' "$RUNNER_TEMP/webkit.log" | head -n 400 | node "$GITHUB_WORKSPACE/scripts/ios-test-log.mjs" --redact
       # The XCTest screenshot attachments named ios-<screen>-<state> (#941), so the Designer can review the iOS
       # screens as it does Android's. always() exports after a red test run too; the script never fails, so an
       # export problem or zero attachments cannot hide a test failure or fail a green run. Only the ios-* PNGs
