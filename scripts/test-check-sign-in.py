@@ -6,76 +6,35 @@ script trusts through `SSL_CERT_FILE`; the script itself has no switch for tests
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import runpy
+import socket
 import ssl
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
-from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "backend/src"))
 from backend_reads import read_settings  # noqa: E402
+from fake_classbeat import Fake, reply  # noqa: E402
+from player_backend.classbeat_settings import _endpoint, _https_origin  # noqa: E402
+from player_backend.settings import SettingsError  # noqa: E402
 
 SCRIPT = HERE.parent / "docker/check-sign-in.py"
 SETTINGS = HERE.parent / "backend/src/player_backend/classbeat_settings.py"
 PREFIX = "PLAYER_CLASSBEAT_"
 SENTINEL = "SENTINEL-never-shown"
+SCRIPT_MODULE = runpy.run_path(str(SCRIPT))
 NAMES = ("ISSUER", "AUTHORIZE_URL", "TOKEN_URL", "KEYS_URL")
-
-type Answer = Callable[[BaseHTTPRequestHandler], None]
-
-
-def reply(status: int, body: bytes, **headers: str) -> Answer:
-    def answer(handler: BaseHTTPRequestHandler) -> None:
-        handler.send_response(status)
-        for name, value in headers.items():
-            handler.send_header(name, value)
-        handler.send_header("Content-Length", str(len(body)))
-        handler.end_headers()
-        handler.wfile.write(body)
-
-    return answer
-
-
-class Fake:
-    """A classbeat on 127.0.0.1 that keeps every request it gets."""
-
-    def __init__(self, context: ssl.SSLContext) -> None:
-        self.requests: list[tuple[str, str]] = []
-        self.answer: Answer = reply(404, b"")
-        fake = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                fake.requests.append((self.path, str(self.headers)))
-                try:
-                    fake.answer(self)
-                except OSError:
-                    pass  # the script gave up first
-
-            def log_message(self, format: str, *args: object) -> None:
-                pass
-
-        class Server(ThreadingHTTPServer):
-            def handle_error(self, request: object, client_address: object) -> None:
-                pass  # a client that refused the certificate or left
-
-        self.server = Server(("127.0.0.1", 0), Handler)
-        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
-        self.origin = f"https://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
 
 
 class CheckSignIn(unittest.TestCase):
@@ -245,8 +204,68 @@ class CheckSignIn(unittest.TestCase):
     def test_a_certificate_that_is_not_trusted(self) -> None:
         code, output = self.run_script(trusted=False)
         self.assertEqual(code, 2, output)
-        self.assertIn("not reached: SSLCertVerificationError", output)
+        self.assertIn("certificate was not accepted: it is not from an authority", output)
         self.assertEqual(self.fake.requests, [])
+
+    def test_a_value_the_backend_refuses_never_agrees(self) -> None:
+        elsewhere = "https://other.example/oidc/token"
+        self.settings["TOKEN_URL"] = elsewhere
+        self.publish({**self.published, "token_endpoint": elsewhere})
+        code, output = self.run_script()
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"REFUSED: {PREFIX}TOKEN_URL", output)
+        self.assertIn("not on the issuer's exact origin", output)
+        self.assertIn("classbeat's own document publishes this value", output)
+        self.assertNotIn(f"agrees: {PREFIX}TOKEN_URL", output)
+
+    def test_the_rules_for_an_address_are_the_backends(self) -> None:
+        issuer = "https://classbeat.example"
+        for url in (
+            issuer + "/oidc/token",
+            issuer + ":8443/oidc/token",
+            "https://Classbeat.example/oidc/token",
+            "HTTPS://classbeat.example/oidc/token",
+            "http://classbeat.example/oidc/token",
+            "https://classbeat.example./oidc/token",
+            "https://u@classbeat.example/oidc/token",
+            "https://[::1]/oidc/token",
+            issuer + "/oidc/token?x=1",
+            issuer + "/oidc/token#x",
+            issuer + "/oidc/ token",
+            "https://other.example/oidc/token",
+        ):
+            with self.subTest(url):
+                try:
+                    _endpoint(url, "TOKEN_URL", _https_origin(issuer, "ISSUER"))
+                    backend = True
+                except SettingsError:
+                    backend = False
+                script = SCRIPT_MODULE["refusal"]("TOKEN_URL", url, issuer)
+                self.assertEqual(script is None, backend, script)
+
+    def test_each_kind_of_failed_connection_has_its_sentence(self) -> None:
+        why = SCRIPT_MODULE["why_not_reached"]
+        address = "10.1.2.3"
+        for error, say in (
+            (socket.gaierror(-2, address), "host name was not found"),
+            (ConnectionRefusedError(errno.ECONNREFUSED, address), "was refused"),
+            (TimeoutError(address), "within 5 seconds"),
+            (OSError(errno.ENETUNREACH, address), "no network route"),
+            (ConnectionResetError(errno.ECONNRESET, address), "closed without an answer"),
+            (ssl.SSLError(1, address), "does that port speak HTTPS"),
+            (ValueError(address), "failed (ValueError)"),
+        ):
+            with self.subTest(say):
+                self.assertIn(say, why(error))
+                self.assertNotIn(address, why(error))
+        for code, say in ((10, "has expired"), (62, "another name"), (18, "authority")):
+            error = ssl.SSLCertVerificationError(1, address)
+            error.verify_code = code
+            self.assertIn(say, why(error))
+
+    def test_nothing_listens(self) -> None:
+        self.settings["ISSUER"] = "https://127.0.0.1:9"
+        self.refused(say="the connection was refused")
 
     def test_an_issuer_that_is_not_asked(self) -> None:
         host = self.fake.origin.removeprefix("https://")

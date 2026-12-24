@@ -10,9 +10,8 @@ so a new setting cannot be forgotten. The values are the examples of docker/.env
 are checked too.
 
 The recording sees only what these two runs reach, so every module is also read by its syntax tree
-(backend_reads.py, #1305): a setting read under a condition is found, and one read straight from the
-process's environment fails. A read that does not name the environment in the backend's own code is
-not seen.
+(backend_reads.py, #1305, whose docstring is the rule): no module may name the environment outside
+the reading functions and the list OWNER_ONLY, and every name asked for under any condition counts.
 """
 
 from __future__ import annotations
@@ -40,14 +39,17 @@ from player_backend.settings import Settings, SettingsError  # noqa: E402
 from player_backend.smtp_settings import SmtpSettings  # noqa: E402
 
 # Every module that reads the process's environment. The first three make the server's settings and
-# are run below; the last two are the operator's commands, whose one address the entrypoint makes.
+# are run below.
 LOADERS = {"settings.py", "smtp_settings.py", "classbeat_settings.py"}
-OWNER_ONLY = {"admin.py", "db/migrate.py"}
+# The short list: modules that must read a name themselves, each with the reason.
+OWNER_ONLY = {
+    # The operator's commands run on their own, with the one address the entrypoint makes for them.
+    "admin.py": {"PLAYER_DATABASE_OWNER_URL"},
+    "db/migrate.py": {"PLAYER_DATABASE_OWNER_URL"},
+}
 # Made by docker/backend-entrypoint.sh from a secret file, and what it makes it from.
 BY_ENTRYPOINT = {"PLAYER_DATABASE_URL"}
 FOR_ENTRYPOINT = {"PLAYER_DB_HOST", "PLAYER_DB_NAME"}
-# The one name the operator's commands may read straight from the process's environment.
-OWNER_URL = {"PLAYER_DATABASE_OWNER_URL"}
 # A secret in a variable: asked for only to refuse it, so it is never passed.
 REFUSED = {"PLAYER_SMTP_PASSWORD", "PLAYER_CLASSBEAT_CLIENT_SECRET"}
 
@@ -115,7 +117,7 @@ readers = {
     if re.search(r"\benviron\b|\bgetenv\b", path.read_text(encoding="utf-8"))
 }
 check(
-    readers == LOADERS | OWNER_ONLY,
+    readers == LOADERS | set(OWNER_ONLY),
     f"the modules that read the environment are the known ones (add a new one here): {sorted(readers)}",
 )
 
@@ -126,7 +128,7 @@ for path in sorted(SOURCE.rglob("*.py")):
     found, wrong = read_settings(
         path.read_text(encoding="utf-8"),
         loader=module in LOADERS,
-        direct=OWNER_URL if module in OWNER_ONLY else (),
+        direct=OWNER_ONLY.get(module, ()),
     )
     for problem in wrong:
         check(False, f"{module} {problem}")

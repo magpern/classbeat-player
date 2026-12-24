@@ -119,10 +119,7 @@ reach their classes, approve a source link, pair a studio computer or start a li
 
 (owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
 its player sign-in provider): choose the client id, give the exact redirect address below, and make
-the client secret there. Also set `CLASSBEAT_PLAYER_BASE_URL` on classbeat's worker to this server's
-`PLAYER_SITE_ORIGIN` (classbeat takes a public DNS name, on port 443; its runbook, "Player events").
-Without it classbeat sends nothing to `/api/classbeat/events`: an account deleted at classbeat, or
-signed out everywhere there, stays as it was here. Then set all seven here:
+the client secret there. Then set all seven here:
 
 | Setting | Value |
 |---|---|
@@ -133,6 +130,15 @@ signed out everywhere there, stays as it was here. Then set all seven here:
 | `PLAYER_CLASSBEAT_AUTHORIZE_URL` | The issuer followed by `/oidc/authorize` |
 | `PLAYER_CLASSBEAT_TOKEN_URL` | The issuer followed by `/oidc/token` |
 | `PLAYER_CLASSBEAT_KEYS_URL` | The issuer followed by `/oidc/jwks` |
+
+(owner) classbeat also tells this server when an account is deleted or signed out everywhere, at
+`/api/classbeat/events`. For that, classbeat's operator sets `CLASSBEAT_PLAYER_BASE_URL` on classbeat's
+worker to this server's `PLAYER_SITE_ORIGIN` (a public DNS name, on port 443), **but only once classbeat's
+own runbook allows it** (`docs/runbooks/oidc-keys.md` there, section 4, "Player events"): the worker
+then also needs `CLASSBEAT_OIDC_PLAYER_CLIENT_ID` set and the `oidc_signing_keys` file mounted, and
+**refuses to start without them**. Until classbeat's deploy files mount its key files, that runbook says
+to leave the address unset in production. Signing in works without it; only those two notices are not
+sent, so an account deleted at classbeat, or signed out everywhere there, stays as it was here.
 
 1. (owner) Write the client secret into the file, in place, so that it keeps its mode and group and the
    secret is in no command line: `cat >/etc/classbeat-player/secrets/classbeat_client_secret`, paste the
@@ -146,9 +152,11 @@ signed out everywhere there, stays as it was here. Then set all seven here:
    ```
    It fetches only classbeat's discovery document and says for `PLAYER_CLASSBEAT_ISSUER`,
    `_AUTHORIZE_URL`, `_TOKEN_URL` and `_KEYS_URL` whether it `agrees` or `DIFFERS`. It ends with 0
-   when all four agree, 1 when one differs or is not set, and 2, with the reason, when it could not
-   check. Do not go on before it ends with 0. The client id, the secret and the redirect address are
-   not in that document, so it does not check them; it never opens the secret's file.
+   when all four agree, 1 when one differs, would be refused by the backend or is not set, and 2, with
+   the reason, when it could not check. Do not go on before it ends with 0. The client id, the secret and the redirect address are
+   not in that document, so it does not check them; it never opens the secret's file. Run before the
+   first start, the command leaves the project's two networks and an empty database volume behind; the
+   first start uses them and creates the database in that volume as usual.
 3. `compose up -d --force-recreate --wait backend`. The backend reads the settings and the file at start
    only, so repeat this after every change, also when the secret is replaced.
 4. Add the instructor's classbeat email address to the allowlist (below), and sign in on the site.
@@ -233,7 +241,11 @@ the run is logged as "FAILED". A database error is shown as its type and SQLSTAT
    `touch classbeat_client_secret; chgrp 10010 classbeat_client_secret; chmod 0440 classbeat_client_secret`
 2. Back up the database first (below).
 3. Check out the new release and build it while the old server still runs: `compose build`. Then run
-   the check of step 2 under "Sign-in with classbeat", so that a wrong setting shows before the stop.
+   the check of step 2 under "Sign-in with classbeat". It shows a wrong issuer or endpoint address
+   before the stop. It does **not** check the client id, the secret or the redirect address: a fault in
+   those shows only after the start. Exit 2 means that nothing was compared. A server without sign-in
+   settings gets it (`PLAYER_CLASSBEAT_ISSUER is not set`), which is then expected; with settings, mend
+   the reason it prints before the stop.
 4. Stop the old server: `compose stop backend`. An old server running against a newer database
    can answer requests wrongly (for example the change of rate-limit counting in migration 0009,
    which an old server reads as an unknown token, and the player then forgets its pairing).
@@ -286,6 +298,7 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
 (`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
-at classbeat, its client secret and classbeat's `CLASSBEAT_PLAYER_BASE_URL`; the check of those
-settings; no query string in the proxy's logs ("What runs"); the mail service and its password
+at classbeat, its client secret and classbeat's `CLASSBEAT_PLAYER_BASE_URL` (when its runbook allows
+it); the check of those settings; no query string in the proxy's logs ("What runs"); the mail service
+and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.

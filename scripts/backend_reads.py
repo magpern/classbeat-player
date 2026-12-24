@@ -1,11 +1,15 @@
 """Reads one module of the backend by its syntax tree: which settings it asks the environment for.
 
-Pure: the text in, names and problems out (used by check-backend-settings.py, #1305). It sees a
-read whatever condition it stands under. A module that makes settings (a loader) may take the
-process's environment only as `os.environ if env is None else env`, and may only ask that mapping
-for a name or test it against None; any other use is a problem. A read straight from the process's
-environment is a problem unless the caller allows that name. A read that does not name the
-environment in the module itself (getattr on `os`, a library, a subprocess) is not seen.
+Pure: the text in, names and problems out (used by check-backend-settings.py, #1305). The rule:
+
+- The module may not name the environment (`environ`, `environb`, `getenv`, `getenvb`, `putenv`) as
+  a name, an attribute or an import, from any module. There are two exceptions. A loader may take it
+  as `x = os.environ if y is None else y`. A module on the caller's short list may call
+  `os.environ.get` for the one name listed for it.
+- In the function that takes it, the mapping (`x` and `y`) may only be asked `.get(name)`, `[name]`
+  or `name in`, tested `is None` or `is not None`, and looked through as
+  `any(key.startswith(prefix) and value.strip() for key, value in x.items())`. A name is a string
+  literal, a module's constant, a `for` over literals, or a sum of these.
 """
 
 from __future__ import annotations
@@ -13,39 +17,55 @@ from __future__ import annotations
 import ast
 from collections.abc import Collection, Iterator
 
-# The members of `os` that give the environment.
-_MAPPINGS = {"environ", "environb"}
-_FUNCTIONS = {"getenv", "getenvb"}
+_WORDS = {"environ", "environb", "getenv", "getenvb", "putenv"}
 
 
 def read_settings(
     source: str, *, loader: bool, direct: Collection[str] = ()
 ) -> tuple[set[str], list[str]]:
-    """The setting names `source` reads, and what is wrong with how it reads them."""
+    """The setting names `source` reads, and what in it breaks the rule. `direct`: the names this
+    module may ask `os.environ.get` for."""
     module = _Module(ast.parse(source))
     # Per function that takes the mapping: the names it has there.
-    aliases: dict[ast.AST, set[str]] = {}
+    mappings: dict[ast.AST, set[str]] = {}
     for node in module.nodes:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            module.imported(node)
-        elif (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id == "os"
-        ):
-            if node.attr in _MAPPINGS:
-                alias = module.default_of(node) if loader else None
-                if alias is not None:
-                    aliases.setdefault(module.function_of(node), set()).update(alias)
-                else:
-                    module.direct_read(node, direct)
-            elif node.attr in _FUNCTIONS:
-                module.direct_call(node, direct)
-    for function, names in aliases.items():
+        word = _word(node)
+        if word is None:
+            continue
+        taken = module.default_of(node) if loader else None
+        if taken is not None:
+            mappings.setdefault(module.function_of(node), set()).update(taken)
+        elif not module.listed_read(node, direct):
+            module.problem(node, f"names the environment (`{word}`)")
+    for function, names in mappings.items():
         for node in ast.walk(function):
             if isinstance(node, ast.Name) and node.id in names and isinstance(node.ctx, ast.Load):
                 module.mapping_use(node)
     return module.names, module.problems
+
+
+def _word(node: ast.AST) -> str | None:
+    """The word for the environment that `node` names, if it names one."""
+    if isinstance(node, ast.Name):
+        words = [node.id]
+    elif isinstance(node, ast.Attribute):
+        words = [node.attr]
+    elif isinstance(node, ast.alias):
+        words = [*node.name.split("."), node.asname or ""]
+    elif isinstance(node, ast.ImportFrom):
+        words = (node.module or "").split(".")
+    else:
+        return None
+    return next((word for word in words if word in _WORDS), None)
+
+
+def _is_environ(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "environ"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "os"
+    )
 
 
 class _Module:
@@ -72,19 +92,12 @@ class _Module:
                 break
         return node
 
-    def imported(self, node: ast.Import | ast.ImportFrom) -> None:
-        if isinstance(node, ast.ImportFrom):
-            taken = {alias.name for alias in node.names} & (_MAPPINGS | _FUNCTIONS | {"*"})
-            if node.module == "os" and taken:
-                self.problem(node, "takes the environment out of `os` by name")
-        elif any(alias.name == "os" and alias.asname not in (None, "os") for alias in node.names):
-            self.problem(node, "imports `os` under another name")
-
-    def default_of(self, node: ast.Attribute) -> set[str] | None:
-        """For `x = os.environ if env is None else env`: the names that then hold the mapping."""
+    def default_of(self, node: ast.AST) -> set[str] | None:
+        """For `x = os.environ if y is None else y`: the names that then hold the mapping."""
         choice = self.parents.get(node)
         if not (
-            isinstance(choice, ast.IfExp)
+            _is_environ(node)
+            and isinstance(choice, ast.IfExp)
             and choice.body is node
             and isinstance(choice.orelse, ast.Name)
         ):
@@ -116,24 +129,19 @@ class _Module:
                 return parent.left, True
         return None, False
 
-    def direct_read(self, node: ast.Attribute, allowed: Collection[str]) -> None:
-        key, asked = self.key_of(node)
-        if asked and key is not None:
-            self.direct(key, allowed)
-        else:
-            self.problem(node, "uses the process's environment in a way this check cannot follow")
-
-    def direct_call(self, node: ast.Attribute, allowed: Collection[str]) -> None:
-        call = self.parents.get(node)
-        if isinstance(call, ast.Call) and call.func is node and call.args:
-            self.direct(call.args[0], allowed)
-        else:
-            self.problem(node, "uses os.getenv in a way this check cannot follow")
-
-    def direct(self, key: ast.expr, allowed: Collection[str]) -> None:
-        for name in self.asked(key):
-            if name not in allowed:
-                self.problem(key, f"reads {name} straight from the process's environment")
+    def listed_read(self, node: ast.AST, allowed: Collection[str]) -> bool:
+        """Whether `node` is the `os.environ` of `os.environ.get(<an allowed name>, ...)`."""
+        attribute = self.parents.get(node)
+        if not (_is_environ(node) and isinstance(attribute, ast.Attribute)):
+            return False
+        call = self.parents.get(attribute)
+        if not (attribute.attr == "get" and isinstance(call, ast.Call) and call.args):
+            return False
+        found = self.text(call.args[0], call)
+        if not found or not found <= set(allowed):
+            return False
+        self.names |= found
+        return True
 
     def mapping_use(self, node: ast.Name) -> None:
         key, asked = self.key_of(node)
@@ -141,14 +149,53 @@ class _Module:
         if asked and key is not None:
             self.asked(key)
         elif not (
-            # The default above, `env is None`, and the look for any setting of a prefix.
+            # The default above, `y is None`, and the look for any setting of a prefix.
             (isinstance(parent, ast.IfExp) and parent.orelse is node)
-            or (isinstance(parent, ast.Compare) and isinstance(parent.ops[0], (ast.Is, ast.IsNot)))
-            or (isinstance(parent, ast.Attribute) and parent.attr == "items")
-        ):
-            self.problem(
-                node, "passes the environment on, or uses it in a way this check cannot follow"
+            or (
+                isinstance(parent, ast.Compare)
+                and isinstance(parent.ops[0], (ast.Is, ast.IsNot))
+                and isinstance(parent.comparators[0], ast.Constant)
+                and parent.comparators[0].value is None
             )
+            or self.prefix_look(node)
+        ):
+            self.problem(node, "uses the environment's mapping in a form the rule does not allow")
+
+    def prefix_look(self, node: ast.Name) -> bool:
+        """`any(k.startswith(prefix) and v.strip() for k, v in <node>.items())`, exactly."""
+        items = self.parents.get(node)
+        call = self.parents.get(items) if items else None
+        part = self.parents.get(call) if call else None
+        loop = self.parents.get(part) if part else None
+        outer = self.parents.get(loop) if loop else None
+        if not (
+            isinstance(items, ast.Attribute)
+            and items.attr == "items"
+            and isinstance(call, ast.Call)
+            and not call.args
+            and isinstance(part, ast.comprehension)
+            and part.iter is call
+            and not part.ifs
+            and isinstance(loop, ast.GeneratorExp)
+            and len(loop.generators) == 1
+            and isinstance(outer, ast.Call)
+            and ast.unparse(outer.func) == "any"
+        ):
+            return False
+        target, test = part.target, loop.elt
+        if not (isinstance(target, ast.Tuple) and len(target.elts) == 2):
+            return False
+        if not (isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And)):
+            return False
+        key, value = (ast.unparse(element) for element in target.elts)
+        first, rest = test.values[0], [ast.unparse(v) for v in test.values[1:]]
+        return (
+            isinstance(first, ast.Call)
+            and ast.unparse(first.func) == f"{key}.startswith"
+            and len(first.args) == 1
+            and self.text(first.args[0], first) is not None
+            and rest == [f"{value}.strip()"]
+        )
 
     def asked(self, key: ast.expr) -> set[str]:
         found = self.text(key, key)

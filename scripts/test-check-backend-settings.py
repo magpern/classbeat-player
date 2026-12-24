@@ -73,12 +73,23 @@ class Reads(unittest.TestCase):
                 self.assertIn("PLAYER_NEWOPT", names, f"{name}: {line}")
                 self.assertEqual(wrong, [], line)
 
-    def test_a_direct_read_fails_in_every_module(self) -> None:
+    def test_naming_the_environment_fails_in_every_module(self) -> None:
         lines = (
             'x = os.environ.get("PLAYER_NEWOPT")',
             'x = os.environ["PLAYER_NEWOPT"]',
             'x = os.getenv("PLAYER_NEWOPT")',
             'x = "PLAYER_NEWOPT" in os.environ',
+            'o = os; x = o.environ.get("PLAYER_NEWOPT")',
+            'o = os; x = o.getenv("PLAYER_NEWOPT")',
+            'x = st.os.environ["PLAYER_NEWOPT"]',
+            'x = posix.environ[b"PLAYER_NEWOPT"]',
+            'x = __import__("os").environ.get("PLAYER_NEWOPT")',
+            "x = dict(os.environ)",
+            'os.putenv("PLAYER_NEWOPT", "1")',
+            "from os import environ",
+            "from posix import environ as e",
+            "from os import getenvb as g",
+            "import os.environ",
         )
         for line in lines:
             changed = [(name, loader(inside(name, line))) for name in LOADERS]
@@ -88,31 +99,31 @@ class Reads(unittest.TestCase):
             changed.append(("a new module", read_settings(f"import os\n{line}\n", loader=False)))
             for name, (_, wrong) in changed:
                 self.assertEqual(len(wrong), 1, f"{name}: {line}: {wrong}")
-                self.assertIn("PLAYER_NEWOPT", wrong[0])
+                self.assertIn("names the environment", wrong[0])
 
-    def test_the_owner_address_is_allowed_only_where_said(self) -> None:
+    def test_the_listed_name_is_allowed_only_where_said(self) -> None:
         text = 'import os\nx = os.environ.get("PLAYER_DATABASE_OWNER_URL")\n'
         self.assertEqual(read_settings(text, loader=False, direct=OWNER_URL)[1], [])
         self.assertEqual(len(read_settings(text, loader=False)[1]), 1)
+        self.assertEqual(len(loader(text)[1]), 1)
 
-    def test_what_cannot_be_followed_fails(self) -> None:
+    def test_other_uses_of_the_mapping_fail(self) -> None:
         for line in (
+            'x = dict(source.items()).get("PLAYER_NEWOPT")',
+            'if False: x = [v for k, v in source.items() if k == "PLAYER_NEWOPT"]',
+            'x = any(k.startswith("PLAYER_") and v == "1" for k, v in source.items())',
+            'x = any(k == "PLAYER_NEWOPT" and v.strip() for k, v in source.items())',
+            'x = [k.startswith("PLAYER_") and v.strip() for k, v in source.items()]',
+            "x = source.items()",
+            "for key in source: pass",
             "helper(source)",
+            "helper(env)",
             "other = source",
-            "x = dict(source)",
             "x = source.copy()",
+            "x = source == {}",
             "x = source.get(site_origin)",
-            "x = dict(os.environ)",
-            "x = os.getenv(site_origin)",
         ):
             self.assertEqual(len(loader(inside("classbeat_settings.py", line))[1]), 1, line)
-        for text in (
-            "from os import environ\n",
-            "from os import getenv as g\n",
-            "import os as system\n",
-            "import os\ny = os.environ\n",
-        ):
-            self.assertEqual(len(read_settings(text, loader=False)[1]), 1, text)
 
 
 if __name__ == "__main__":
