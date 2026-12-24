@@ -44,6 +44,9 @@ export type Range = [number, number];
  * What a source sends to the backend for one class (ADR 0003, section 6): a document, or a removal that carries none.
  */
 export interface Publication {
+  /**
+   * The source's own id for the class: 1 to 100 characters, none of them a control character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It stands in a path when the source reads its numbers, and a path with a control character is not found.
+   */
   source_class_id: string;
   publication_number: number;
   removed?: boolean;
