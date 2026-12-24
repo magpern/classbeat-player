@@ -87,7 +87,7 @@ test("local playback (#921): the room's two <audio> get the snapshot first, and 
 });
 
 test("the room window closes with the class: on the class list unpinned, at the end on the list, with the presenter", () => {
-  assert.match(main, /function showList\(\): void \{\s*showPage\(LIST_FILE\);\s*if \(roomCloses\(true, pinned\(\)\)\) room\.close\(\);/);
+  assert.match(main, /function showList\(\): void \{\s*showPage\(LIST_URL\);\s*if \(roomCloses\(true, pinned\(\)\)\) room\.close\(\);/);
   assert.match(main, /controller\.onEnded\(\(\) => \{\s*if \(roomCloses\(onListPage\(\), pinned\(\)\)\) room\.close\(\);/);
   assert.match(main, /presenter\.on\("closed", \(\) => \{\s*presenter = null;\s*room\.close\(\);/);
 });

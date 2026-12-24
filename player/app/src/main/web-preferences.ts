@@ -1,12 +1,13 @@
 // The hardening settings of every window, kept free of Electron imports so a unit test can check
 // them. The e2e test reads the same values back from the running windows.
+import { isAppFile } from "../core/app-address.ts";
 import { MIX_SCHEME, playIdOf } from "../core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, localPlayIdOf } from "../core/music-files/local-scheme-policy.ts";
 
 /**
  * The presenter page's Content Security Policy; presenter.html carries it as its first meta tag.
  * Style comes only from the application's own style sheet (presenter.css, bundled into dist/; the
- * request filter below confines 'self' to the application's folder): no inline style, no style
+ * request filter below confines 'self' to the application's own files): no inline style, no style
  * attribute, no other origin (#682). Fonts stay off: the page names only the system's faces.
  */
 export const CSP = [
@@ -141,12 +142,12 @@ const liveFor = (id: string | null, webContentsId: number | undefined, live: Liv
 
 /**
  * Exactly three kinds of request load; everything else (http, https, ws, data, other files, ...) is
- * cancelled. The application's own files, from anywhere. A `cbp-mix:` play URL, only from the
+ * cancelled. The application's own files, from anywhere: the exact list of core/app-address.ts. A `cbp-mix:` play URL, only from the
  * renderer the play is bound to (the room window) and only while that play is live. A `cbp-local:`
  * play URL the same way, checked against the local plays only: an id of one scheme is never a
  * play of the other.
  */
 export function isAllowedRequest(url: string, appDirUrl: string, webContentsId?: number, livePlay?: LivePlay, liveLocal?: LivePlay): boolean {
-  if (url.startsWith(appDirUrl)) return true;
+  if (isAppFile(url, appDirUrl)) return true;
   return liveFor(playIdOf(url), webContentsId, livePlay) || liveFor(localPlayIdOf(url), webContentsId, liveLocal);
 }

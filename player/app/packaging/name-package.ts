@@ -1,6 +1,6 @@
 // Gives an unpacked framework runtime the app's names (packaging/names.ts) and version
 // (packaging/version.ts: PLAYER_VERSION, or a development build without it) and writes the app's
-// manifest. scripts/package-desktop.sh runs it on the folder it is about to archive; it works on the
+// manifest, and in the Linux package what Ubuntu needs (packaging/ubuntu.ts). scripts/package-desktop.sh runs it on the folder it is about to archive; it works on the
 // files of any of the three systems, whichever it runs on. Nothing is signed here.
 // Usage: node packaging/name-package.ts <package folder>
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { APP_NAME, FRAMEWORK_NAME, helperPlist, HELPERS, mainPlist, manifest, plistWith, windowsStrings } from "./names.ts";
 import type { PlistStrings } from "./names.ts";
+import { UBUNTU_FILE, UBUNTU_TEXT } from "./ubuntu.ts";
 import { askedFor, VERSION_SETTING } from "./version.ts";
 
 const version = askedFor(process.env[VERSION_SETTING]);
@@ -50,6 +51,7 @@ function nameWindows(root: string): string {
 
 function nameLinux(root: string): string {
   renameSync(join(root, "electron"), join(root, APP_NAME));
+  writeFileSync(join(root, UBUNTU_FILE), UBUNTU_TEXT);
   return join(root, "resources");
 }
 

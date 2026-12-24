@@ -11,6 +11,7 @@ import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, mainPlist, manifest, plistWith } from "../../packaging/names.ts";
 import { executableName, mustFind, problems } from "../../packaging/report.ts";
 import type { Problem, Report } from "../../packaging/report.ts";
+import { UBUNTU_FILE } from "../../packaging/ubuntu.ts";
 import { askedFor } from "../../packaging/version.ts";
 import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
 
@@ -71,8 +72,14 @@ test("Linux: the executable has the app's name, the manifest is written, and the
   const root = runtime({ electron: "x", "resources/default_app.asar": "x", "resources/app/dist/main.cjs": "x" });
   try {
     name(root);
-    assert.deepEqual(tree(root), [APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
+    assert.deepEqual(tree(root), [UBUNTU_FILE, APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
     assert.equal(readFileSync(join(root, "resources/app/package.json"), "utf8"), manifest(askedFor(RC)));
+    // What Ubuntu needs before the first start: one line, with the commands of the release runbook (#1310).
+    const line = readFileSync(join(root, UBUNTU_FILE), "utf8");
+    assert.match(line, /^Ubuntu 23\.10 or later: [^\n]+\n$/);
+    const commands = "sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox";
+    assert.ok(line.endsWith(`${commands}\n`));
+    assert.ok(readFileSync(join(APP, "..", "..", "docs", "runbooks", "player-release.md"), "utf8").includes(`\`${commands}\``));
     assert.deepEqual(JSON.parse(manifest(askedFor(RC))), { name: "classbeat-player", version: RC, main: "dist/main.cjs" });
   } finally {
     rmSync(root, { recursive: true });
