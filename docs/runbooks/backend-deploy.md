@@ -116,9 +116,9 @@ the client secret there. Then set all seven here:
 An incomplete or wrong set stops the backend, which then restarts over and over: the last line of
 `compose logs --tail 1 backend` names the setting or the file to correct (one at a time) and shows no value.
 `classbeat key set not fetched` in the log means that the server runs but could not reach
-`PLAYER_CLASSBEAT_KEYS_URL`; sign-in works as soon as classbeat answers. A sign-in that always comes back to
-the sign-in page with an error can also be a wrong client id or secret, which only classbeat can tell
-(`oidc_client_auth_failed` in its audit log).
+`PLAYER_CLASSBEAT_KEYS_URL`; sign-in works within a few minutes after classbeat answers. A sign-in that always comes back to
+the sign-in page with an error can also be a wrong client id or secret, which only classbeat can
+tell.
 
 ## First start
 
@@ -187,7 +187,7 @@ the run is logged as "FAILED". A database error is shown as its type and SQLSTAT
 ## Upgrades
 
 1. Read the release notes for changes to settings; add new ones to `docker/.env`. A secret file added
-   since (`classbeat_client_secret`, #1297) must exist before the next step 5, empty if it is not used.
+   since (`classbeat_client_secret`, #1297) must exist before step 5, empty if it is not used.
 2. Back up the database first (below).
 3. Check out the new release and build it while the old server still runs: `compose build`.
 4. Stop the old server: `compose stop backend`. An old server running against a newer database

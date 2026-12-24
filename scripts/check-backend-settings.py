@@ -45,9 +45,9 @@ problems: list[str] = []
 
 
 def check(good: bool, text: str) -> None:
-    if good:
-        print("ok: " + text)
-    else:
+    # At once: a loader that refuses what compose passed ends the script after the reason is shown.
+    print(("ok: " if good else "FAIL: ") + text, flush=True)
+    if not good:
         problems.append(text)
 
 
@@ -168,6 +168,4 @@ for name in sorted(classbeat):
         shown = [v for v in (*classbeat.values(), secret) if v in message]
         check(bool(re.search(rf"\b{name}\b", message)) and not shown, f"{label} {name} is refused by name")
 
-if problems:
-    print("\n".join("FAIL: " + text for text in problems))
-    sys.exit(1)
+sys.exit(1 if problems else 0)
