@@ -8,18 +8,25 @@ plugins {
 }
 
 /**
- * The backend the app calls, fixed in the build (ADR 0011 §3): `-Pclassbeat.backendOrigin=…`. A
+ * The backend the app calls, fixed in the build (ADR 0011 §3): `-Pclassbeat.backendOrigin=…` by hand, or
+ * PLAYER_BACKEND_ORIGIN in the environment, which is how a release gives it (#1339), so no shell puts it into
+ * a command. Not both; and one that is there but empty was lost on the way, so it fails the build. A
  * release takes only an HTTPS origin and has none by default, so it pairs with nothing until one
  * is given; a debug build defaults to loopback. Anything else fails the build. OriginPolicy checks
- * the value again at run time.
+ * the value again at run time. The rule for https is also in player/app/packaging/address.ts, which checks a
+ * release's address before any build; scripts/test-release-address.sh holds the two together.
  */
 fun backendOrigin(debug: Boolean): String {
-    val given = providers.gradleProperty("classbeat.backendOrigin").orNull?.trim()
+    val property = providers.gradleProperty("classbeat.backendOrigin").orNull
+    val setting = providers.environmentVariable("PLAYER_BACKEND_ORIGIN").orNull
+    require(property == null || setting == null) { "give classbeat.backendOrigin or PLAYER_BACKEND_ORIGIN, not both" }
+    require(setting == null || setting.isNotBlank()) { "PLAYER_BACKEND_ORIGIN is empty" }
+    val given = (property ?: setting)?.trim()
     val value = given ?: if (debug) "http://127.0.0.1:8000" else ""
     val https = Regex("^https://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[1-9][0-9]{0,4})?$")
     val loopback = Regex("^http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[1-9][0-9]{0,4})?$")
     require(value.isEmpty() || https.matches(value) || (debug && loopback.matches(value))) {
-        "classbeat.backendOrigin must be an https origin (or loopback http in a debug build)"
+        "the backend's address must be an https origin (or loopback http in a debug build)"
     }
     return value
 }

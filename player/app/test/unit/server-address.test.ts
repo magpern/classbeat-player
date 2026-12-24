@@ -137,6 +137,16 @@ test("a package is made with a valid address or with none; a value that is not v
   assert.equal(releaseAddress("false", A), "");
 });
 
+test("a release takes only an address that the phone apps take too; the desktop's own rule stays as it is", () => {
+  for (const host of ["https://*.example.test", "https://my_host.example.test", "https://[::1]"]) {
+    assert.equal(addressFor(host), host);
+    assert.throws(() => releaseAddress("true", host), (e: Error) => /^PLAYER_BACKEND_ORIGIN is not a server's address that the phone apps take/.test(e.message) && !e.message.includes(host));
+    assert.equal(releaseAddress("false", host), "");
+  }
+  assert.equal(releaseAddress("true", `${A}/`), A);
+  assert.equal(releaseAddress("true", "https://a-1.example.test:8443"), "https://a-1.example.test:8443");
+});
+
 test("a package with an address pairs with it, started with no setting, and shows it only as the page to open", async () => {
   const s = await started(release(A));
   const views = [s.view(), s.start()];

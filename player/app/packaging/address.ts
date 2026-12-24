@@ -16,11 +16,21 @@ export function addressFor(setting: string | undefined): string | null {
 }
 
 /**
+ * The phone apps' rule for a release, as the Android build and the iPhone app's guard have it (player/mobile).
+ * Stricter than the desktop's about the host: no `*`, no `_`, no empty part, no address in brackets.
+ * scripts/test-release-address.sh compares the three.
+ */
+const PHONE_ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*(:[1-9][0-9]{0,4})?$/;
+
+/**
  * What the release workflow's first job hands to the builds, before any of them starts (release-address.ts):
- * a release has an address or there is no release; every other build carries none.
+ * a release has an address or there is no release; every other build carries none. One address goes into
+ * the desktop and the phone apps, so it has to pass both rules (#1339).
  */
 export function releaseAddress(publish: string | undefined, setting: string | undefined): string {
   if (publish === "false") return "";
   if (publish !== "true") throw new Error("PUBLISH must be true or false");
-  return addressFor(setting ?? "")!;
+  const address = addressFor(setting ?? "")!;
+  if (!PHONE_ORIGIN.test(address)) throw new Error(`${ADDRESS_SETTING} is not a server's address that the phone apps take: its host must be small letters, digits and hyphens, with dots between them`);
+  return address;
 }

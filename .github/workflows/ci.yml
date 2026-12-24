@@ -120,6 +120,7 @@ jobs:
           bash scripts/test-build-mac.sh
           bash scripts/test-check-apk-manifest.sh
           bash scripts/test-check-apk-version.sh
+          bash scripts/test-check-apk-address.sh
           bash scripts/test-release-player.sh
           bash scripts/test-gradle-resolve-deps.sh
           bash scripts/test-downloads.sh
@@ -644,6 +645,10 @@ jobs:
           bash scripts/check-apk-manifest.sh debug "$debug"
           bash scripts/check-apk-manifest.sh release "$release"
           bash scripts/check-apk-version.sh "$release"
+          DEXDUMP="${ANDROID_HOME}/build-tools/36.0.0/dexdump"
+          export DEXDUMP
+          bash scripts/check-apk-address.sh "$release"
+          PLAYER_BACKEND_ORIGIN=http://127.0.0.1:8000 bash scripts/check-apk-address.sh "$debug"
           # Each check can fail: the same checks run on the wrong build must be refused.
           if bash scripts/check-apk-manifest.sh release "$debug" 2>/dev/null; then
             echo "the debuggable-off check accepted the debug APK" >&2
@@ -651,6 +656,14 @@ jobs:
           fi
           if PLAYER_VERSION=0.0.1 PLAYER_VERSION_CODE=4 bash scripts/check-apk-version.sh "$release" 2>/dev/null; then
             echo "the version check accepted another version" >&2
+            exit 1
+          fi
+          if PLAYER_BACKEND_ORIGIN=https://player.example.com bash scripts/check-apk-address.sh "$release" 2>/dev/null; then
+            echo "the address check accepted an APK without the address" >&2
+            exit 1
+          fi
+          if bash scripts/check-apk-address.sh "$debug" 2>/dev/null; then
+            echo "the address check accepted an address where none is asked for" >&2
             exit 1
           fi
           if bash scripts/check-apk-manifest.sh debug "$release" 2>/dev/null; then
@@ -664,6 +677,10 @@ jobs:
             echo "the release APK is signed" >&2
             exit 1
           fi
+      # Only a release is built with an address (#1339), so this shows that Gradle takes it: a second release APK,
+      # which is checked and removed.
+      - name: An APK built with a server's address carries it
+        run: DEXDUMP="$ANDROID_HOME/build-tools/36.0.0/dexdump" bash scripts/check-apk-address-build.sh player/mobile/android
       - name: Keep the debug APK (test build)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

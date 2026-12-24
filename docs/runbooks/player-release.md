@@ -2,7 +2,7 @@
 
 Files: `.github/workflows/release-player.yml`, `scripts/check-release-tag.sh`,
 `scripts/package-desktop.sh`, `player/app/packaging/`, `scripts/release-player-assets.sh`,
-`scripts/test-release-player.sh`.
+`scripts/test-release-player.sh`, `scripts/test-release-address.sh`, `scripts/check-apk-address.sh`.
 Download page: [docs/design/download.md](../design/download.md). Updater design: ADR 0014
 (accepted; the player only tells of a new version until the builds are signed). The backend's own runbook is [backend-deploy.md](backend-deploy.md).
 
@@ -158,15 +158,18 @@ version and the server's address (section 4c).
 
 ## 4c. The server's address
 
-A released desktop app knows the address of its server: the packaging writes it into the app's own manifest
-(ADR 0014, the amendment for #1335).
+A released app knows the address of its server. For the desktop, the packaging writes it into the app's own
+manifest (ADR 0014, the amendment for #1335). For Android, Gradle writes it into the app as a constant (#1339).
+Both builds are given the same address.
 
 **The owner's step, once, before the first release.** On GitHub: Settings, "Secrets and variables",
 "Actions", the tab "Variables", "New repository variable". Name `PLAYER_BACKEND_ORIGIN`, value the server's
 address, for example `https://player.example.com`. It is not a secret: everyone who has the app can read it.
 Then make a dry run (section 2), which says whether a release would take it.
 
-- It is HTTPS, a host in small letters and perhaps a port, and nothing more: no path and no user name.
+- It is HTTPS, a host in small letters and perhaps a port, and nothing more: no path and no user name. The host is
+  letters, digits and hyphens with dots between them. The desktop app alone would take more (`*`, `_`, an
+  address in brackets), the phone apps do not, so a release takes only what both do.
 - It is the same as the server's `PLAYER_SITE_ORIGIN` ([backend-deploy.md](backend-deploy.md)). The app opens
   a pairing page only on the address that it pairs with, so with another one no computer can pair.
 - If it is missing or not valid, a release stops in the `verify` job, before any build, and says why.
@@ -176,8 +179,10 @@ Then make a dry run (section 2), which says whether a release would take it.
 | A release (a `player-v` tag) | The variable's, as `verify` checked it |
 | A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set" |
 | By hand, with `PLAYER_BACKEND_ORIGIN` set for `scripts/package-desktop.sh` | That one; if it is not valid, no package is made |
+| Android by hand, with `PLAYER_BACKEND_ORIGIN` set for Gradle, or `-Pclassbeat.backendOrigin=https://...` (not both) | That one; if it is empty or not valid, the build fails |
+| iPhone and iPad, by hand | The one that whoever builds it writes into the app: use the same ([ios-on-the-mac.md](ios-on-the-mac.md)) |
 
-**A studio with a server of its own** starts the app with `PLAYER_BACKEND_ORIGIN` set in its environment. The
+**A studio with a server of its own** starts the desktop app with `PLAYER_BACKEND_ORIGIN` set in its environment. The
 setting wins over the address in the build. If it is empty or not valid, the app says that no server
 address is set; it does not go on to the one in the build.
 
@@ -189,7 +194,10 @@ until everyone has moved.
 To check a release's archive by hand, set both: `PLAYER_VERSION=X.Y.Z PLAYER_BACKEND_ORIGIN=https://... node
 packaging/check-package.ts <archive>`.
 
-The variable reaches the desktop builds only. The Android app that this workflow builds carries no address.
+The workflow does so for the Android app with `scripts/check-apk-address.sh`: on the APK as it is built, where a
+dry run must have none, and again on the signed APK, against the address from `verify`. By hand:
+`DEXDUMP=$ANDROID_HOME/build-tools/36.0.0/dexdump PLAYER_BACKEND_ORIGIN=https://... bash
+scripts/check-apk-address.sh <apk>`. An Android phone has no setting that wins over the address in the build.
 
 ## 5. Verify an archive against SHA256SUMS
 
