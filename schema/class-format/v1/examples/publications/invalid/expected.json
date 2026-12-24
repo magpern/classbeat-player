@@ -59,6 +59,42 @@
       "/source_class_id"
     ]
   ],
+  "source-class-id-nul.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
+  "source-class-id-newline.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
+  "source-class-id-trailing-newline.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
+  "source-class-id-tab.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
+  "source-class-id-delete.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
+  "source-class-id-next-line.json": [
+    [
+      "schema",
+      "/source_class_id"
+    ]
+  ],
   "unknown-envelope-field.json": [
     [
       "schema",

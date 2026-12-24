@@ -6,7 +6,7 @@ import { CLASS_STATES } from "./class-states.ts";
 import type { Passkey, Script } from "./site-fake.ts";
 import { DEVICE_STATES } from "./site-device-states.ts";
 import { ACCOUNT_STATES, SESSIONS_LISTED } from "./site-account-states.ts";
-import { LINK_STATES } from "./site-link-states.ts";
+import { CONNECT_PATH, LINK_STATES } from "./site-link-states.ts";
 import { DATA_STATES } from "./site-data-states.ts";
 import { NO_EMAIL_STATES } from "./site-no-email-states.ts";
 import { CLASSBEAT_STATES } from "./site-classbeat-states.ts";
@@ -46,6 +46,15 @@ const askLink = (email: string) => async (page: Page): Promise<void> => {
 const pressText = (text: string) => async (page: Page): Promise<void> => {
   await page.getByRole("button", { name: text }).click();
 };
+const pressLink = (text: string) => async (page: Page): Promise<void> => {
+  await page.getByRole("link", { name: text }).click();
+};
+const viaClassesAndBack = async (page: Page): Promise<void> => {
+  await pressLink("Classes")(page);
+  await page.waitForSelector("nav .a.cur");
+  await page.goBack();
+};
+const NOT_SIGNED_IN = { status: 401, body: { error: "not_signed_in" } };
 const signedInClasses: Script = { "GET classes": { status: 200, body: { classes: [], next: null } } };
 
 export const STATES: readonly State[] = [
@@ -97,7 +106,13 @@ export const STATES: readonly State[] = [
     ready: ".plate",
   },
   ...CLASSBEAT_STATES,
-  { name: "sign-in-session-ended", path: "/classes", script: { "GET classes": { status: 401, body: { error: "not_signed_in" } } }, ready: ".note" },
+  // Never signed in (#1314): `/` goes to Sign in with its ordinary words, no "Your session ended".
+  { name: "sign-in-first-visit", path: "/", script: { "GET classes": NOT_SIGNED_IN }, ready: "input[name=email]" },
+  // Sent here from the two pages a classbeat sign-in does not come back to: the line says what is left (#1314).
+  { name: "sign-in-from-pair", path: "/pair?code=BCDF-GHJK", script: { "GET sessions": NOT_SIGNED_IN }, ready: "input[name=email]" },
+  { name: "sign-in-from-source", path: CONNECT_PATH, script: { "GET sessions": NOT_SIGNED_IN }, ready: "input[name=email]" },
+  // A session the page saw answer, then a 401: the classes load, the devices are refused.
+  { name: "sign-in-session-ended", path: "/classes", script: { ...signedInClasses, "GET devices": NOT_SIGNED_IN }, steps: pressLink("Devices"), ready: ".note" },
   { name: "signed-out", path: "/classes", script: { ...signedInClasses, "POST sign-out": { status: 204 } }, steps: pressText("Sign out"), ready: ".note" },
   { name: "shell-signed-in", path: "/classes", script: signedInClasses, ready: "nav .a.cur", main: true },
   // The two addresses the router sends on (core/routes.ts): opened, so the guards see its replaceState (#441).
@@ -108,7 +123,10 @@ export const STATES: readonly State[] = [
   { name: "error-too-many", path: "/classes", script: { "GET classes": { status: 429, body: { error: "too_many_requests" }, headers: { "Retry-After": "300" } } }, ready: ".plate" },
   { name: "error-offline", path: "/classes", script: { "GET classes": { status: 0, fail: true } }, ready: ".plate" },
   { name: "error-server", path: "/classes", script: { "GET classes": { status: 500, body: { error: "internal" } } }, ready: ".plate" },
+  // Nobody known to be signed in: the header has the name only, and nothing is asked (#1314).
   { name: "error-not-found", path: "/no-such-page", ready: "h1" },
+  // Known to be signed in: the classes answered, then Back to an address the site does not have.
+  { name: "error-not-found-signed-in", path: "/no-such-page", script: signedInClasses, steps: viaClassesAndBack, ready: "h1:has-text('That page is not here')" },
   // The Classes pages (issue #413).
   ...CLASS_STATES,
   ...DEVICE_STATES,
