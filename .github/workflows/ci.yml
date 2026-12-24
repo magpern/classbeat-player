@@ -777,7 +777,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           out="$RUNNER_TEMP/measure"; mkdir -p "$out"
           udid=$(xcrun simctl list devices available "iOS $SIM_OS" | grep -F "$SIM_NAME (" | head -1 | grep -oE '[0-9A-F-]{36}')
           args=(-workspace ios/App/App.xcworkspace -scheme App -derivedDataPath "$RUNNER_TEMP/dd" -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
