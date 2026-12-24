@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
 import { INCOMPLETE_LINE, INCOMPLETE_NO_CLASSES, INCOMPLETE_SOME, INCOMPLETE_WITH_CLASSES, NEEDS_NEWER, STATUS_WORDS, type Status } from "../../src/modes/classes.ts";
-import { buildSite, launchChrome, openPhonePage, type PhonePage, settle, shoot } from "./phone-page.ts";
+import { buildSite, INSIDE_INSETS, launchChrome, openPhonePage, type PhonePage, settle, shoot } from "./phone-page.ts";
 
 const ROW = (n: number, title: string, minutes: number, songs: number) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, title, minutes, songs, source: "none" });
 const ROWS = [ROW(1, "Hill repeats", 50, 12), ROW(2, "Tempo builder", 45, 11), ROW(3, "Thursday threshold", 42, 11)];
-const SIZES: readonly (readonly [number, number])[] = [[390, 844], [844, 390], [360, 640], [360, 780], [640, 360], [768, 1024], [1024, 768]];
+const SIZES: readonly (readonly [number, number])[] = [[390, 844], [844, 390], [360, 640], [360, 780], [640, 360], [768, 1024], [1024, 768], ...INSIDE_INSETS];
 const LISTS = [
   { name: "rows", classes: ROWS, incomplete: false },
   { name: "rows-incomplete", classes: ROWS, incomplete: true },

@@ -81,6 +81,7 @@
 		BAADB4C342D7D79670967C2D /* ModeSeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70967C2D0EA1CEBEE1E31227 /* ModeSeams.swift */; };
 		C18E95A9F5AB5B9B7E86F4B6 /* PairingScreenViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E86F4B6733D1070103CBA72 /* PairingScreenViewTests.swift */; };
 		C0DE12590000000000000003 /* SwitchingScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12590000000000000002 /* SwitchingScreenTests.swift */; };
+		C0DE12870000000000000003 /* WebGroundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12870000000000000002 /* WebGroundTests.swift */; };
 		C0DE12630000000000000003 /* PairingTextSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12630000000000000002 /* PairingTextSizeTests.swift */; };
 		C0DE12710000000000000013 /* OwnLimitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12710000000000000012 /* OwnLimitTests.swift */; };
 		6B312838D25EE7C0EAA531D6 /* PairingUiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAA531D6DAB2940CAA506A19 /* PairingUiTests.swift */; };
@@ -92,6 +93,7 @@
 		C0DE98800000000000000015 /* PairingFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000014 /* PairingFonts.swift */; };
 		C0DE98800000000000000017 /* PairingSizes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE98800000000000000016 /* PairingSizes.swift */; };
 		C0DE12590000000000000001 /* SwitchingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12590000000000000000 /* SwitchingScreen.swift */; };
+		C0DE12870000000000000001 /* WebGround.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12870000000000000000 /* WebGround.swift */; };
 		C0DE12630000000000000001 /* PairingScreenParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12630000000000000000 /* PairingScreenParts.swift */; };
 		C0DE12710000000000000001 /* PairingFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE12710000000000000000 /* PairingFit.swift */; };
 		C0DE12630000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0DE12630000000000000004 /* Assets.xcassets */; };
@@ -249,6 +251,7 @@
 		70967C2D0EA1CEBEE1E31227 /* ModeSeams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeSeams.swift; sourceTree = "<group>"; };
 		7E86F4B6733D1070103CBA72 /* PairingScreenViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingScreenViewTests.swift; sourceTree = "<group>"; };
 		C0DE12590000000000000002 /* SwitchingScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchingScreenTests.swift; sourceTree = "<group>"; };
+		C0DE12870000000000000002 /* WebGroundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGroundTests.swift; sourceTree = "<group>"; };
 		C0DE12630000000000000002 /* PairingTextSizeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingTextSizeTests.swift; sourceTree = "<group>"; };
 		C0DE12710000000000000012 /* OwnLimitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnLimitTests.swift; sourceTree = "<group>"; };
 		EAA531D6DAB2940CAA506A19 /* PairingUiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingUiTests.swift; sourceTree = "<group>"; };
@@ -260,6 +263,7 @@
 		C0DE98800000000000000014 /* PairingFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFonts.swift; sourceTree = "<group>"; };
 		C0DE98800000000000000016 /* PairingSizes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingSizes.swift; sourceTree = "<group>"; };
 		C0DE12590000000000000000 /* SwitchingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchingScreen.swift; sourceTree = "<group>"; };
+		C0DE12870000000000000000 /* WebGround.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGround.swift; sourceTree = "<group>"; };
 		C0DE12630000000000000000 /* PairingScreenParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingScreenParts.swift; sourceTree = "<group>"; };
 		C0DE12710000000000000000 /* PairingFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFit.swift; sourceTree = "<group>"; };
 		C0DE12630000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -410,6 +414,7 @@
 				C0DE98800000000000000014 /* PairingFonts.swift */,
 				C0DE98800000000000000016 /* PairingSizes.swift */,
 				C0DE12590000000000000000 /* SwitchingScreen.swift */,
+				C0DE12870000000000000000 /* WebGround.swift */,
 				C0DE12630000000000000000 /* PairingScreenParts.swift */,
 				C0DE12710000000000000000 /* PairingFit.swift */,
 				C0DE12630000000000000004 /* Assets.xcassets */,
@@ -484,6 +489,7 @@
 				A5D1143B0000000000000004 /* BackendTransportTests.swift */,
 				7E86F4B6733D1070103CBA72 /* PairingScreenViewTests.swift */,
 				C0DE12590000000000000002 /* SwitchingScreenTests.swift */,
+				C0DE12870000000000000002 /* WebGroundTests.swift */,
 				C0DE12630000000000000002 /* PairingTextSizeTests.swift */,
 				C0DE12710000000000000012 /* OwnLimitTests.swift */,
 				EAA531D6DAB2940CAA506A19 /* PairingUiTests.swift */,
@@ -803,6 +809,7 @@
 				A5D1143A0000000000000004 /* BackendTransportTests.swift in Sources */,
 				C18E95A9F5AB5B9B7E86F4B6 /* PairingScreenViewTests.swift in Sources */,
 				C0DE12590000000000000003 /* SwitchingScreenTests.swift in Sources */,
+				C0DE12870000000000000003 /* WebGroundTests.swift in Sources */,
 				C0DE12630000000000000003 /* PairingTextSizeTests.swift in Sources */,
 				C0DE12710000000000000013 /* OwnLimitTests.swift in Sources */,
 				6B312838D25EE7C0EAA531D6 /* PairingUiTests.swift in Sources */,
@@ -888,6 +895,7 @@
 				C0DE98800000000000000015 /* PairingFonts.swift in Sources */,
 				C0DE98800000000000000017 /* PairingSizes.swift in Sources */,
 				C0DE12590000000000000001 /* SwitchingScreen.swift in Sources */,
+				C0DE12870000000000000001 /* WebGround.swift in Sources */,
 				C0DE12630000000000000001 /* PairingScreenParts.swift in Sources */,
 				C0DE12710000000000000001 /* PairingFit.swift in Sources */,
 				0F244C209B245B25AED90244 /* UnpairQuestion.swift in Sources */,

@@ -14,6 +14,8 @@ import { buildOptions } from "../../build-config.mjs";
 import { PAGES, pageHtml, type PageName } from "../../src/page.ts";
 
 export const MOBILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** The space a page has on an iPhone with a notch, inside the status bar, the notch and the home indicator, each way up (issue #1287). */
+export const INSIDE_INSETS = [[393, 759], [734, 372]] as const;
 /** Kept by CI as `app-screenshots` (#875). */
 export const SHOT_DIR = join(MOBILE, "screenshots");
 const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
