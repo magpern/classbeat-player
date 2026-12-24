@@ -9,12 +9,13 @@ import type { Controller } from "../../src/main/controller.ts";
 import { registerHandlers } from "../../src/main/ipc-handlers.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import type { PairingService } from "../../src/main/pairing/service.ts";
+import { originOf } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
+const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
 const event = (over: { id?: number; parent?: unknown; url?: string; noFrame?: boolean } = {}): IpcMainInvokeEvent =>
   ({
     sender: { id: over.id ?? 7 },
-    senderFrame: over.noFrame ? null : { parent: over.parent ?? null, url: over.url ?? TRUSTED.presenterUrl },
+    senderFrame: over.noFrame ? null : { parent: over.parent ?? null, url: over.url ?? TRUSTED.presenterUrl, origin: originOf(over.url ?? TRUSTED.presenterUrl) },
   }) as unknown as IpcMainInvokeEvent;
 
 function rig() {
@@ -62,7 +63,7 @@ function watched(valid: object): { raw: object; reads: () => number } {
 const UNTRUSTED = [
   ["another window", event({ id: 8 })],
   ["a subframe", event({ parent: {} })],
-  ["another page", event({ url: "file:///app/dist/other.html" })],
+  ["another page", event({ url: "cbp-app://list/other.html" })],
   ["a remote page", event({ url: "https://example.invalid/presenter.html" })],
   ["no frame", event({ noFrame: true })],
 ] as const;

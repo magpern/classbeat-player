@@ -2,9 +2,9 @@
 // content, no permissions, and IPC from any other window is refused.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { CSP, secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch, sleep } from "./launch.ts";
 
@@ -67,10 +67,9 @@ test("CSP is present and blocks inline scripts and network requests", T, async (
 
 test("navigation and new windows are denied", T, async () => {
   const url = page.url();
-  assert.match(url, /^file:.*\/dist\/presenter\.html$/);
-  // A URL inside dist/ is app content for loading resources, but the page may not navigate to it.
-  const insideDist = pathToFileURL(join(APP_DIR, "dist", "presenter.js")).href;
-  for (const target of ["https://example.invalid/", "file:///etc/hostname", insideDist]) {
+  assert.match(url, /^cbp-app:\/\/presenter\/presenter\.html$/);
+  // Its own script and the other pages are app content, but the page may not navigate to them.
+  for (const target of ["https://example.invalid/", "file:///etc/hostname", "cbp-app://presenter/presenter.js", PAGE_ADDRESS.list, PAGE_ADDRESS.room]) {
     await page.evaluate((t) => {
       window.location.href = t;
     }, target);
@@ -100,13 +99,12 @@ test("IPC from the wrong window is refused and changes nothing", T, async () => 
   const before = await page.evaluate(() => (window as unknown as { player: { getState(): Promise<unknown> } }).player.getState());
   assert.notEqual(before, null);
   const preload = join(APP_DIR, "dist", "preload.cjs");
-  const presenterFile = join(APP_DIR, "dist", "presenter.html");
   const r = await app.evaluate(
-    async ({ BrowserWindow }, { secure, presenterFile }) => {
+    async ({ BrowserWindow }, { secure, url }) => {
       // Same preload, same page, the same hardening (a loose window is refused before it loads,
       // loose-renderer.e2e.test.ts): only the sender differs from the presenter.
       const w = new BrowserWindow({ show: false, webPreferences: secure });
-      await w.loadFile(presenterFile);
+      await w.loadURL(url);
       // No named helper here: the test runner's transform would rename it out of scope.
       const wc = w.webContents;
       const out = {
@@ -126,7 +124,7 @@ test("IPC from the wrong window is refused and changes nothing", T, async () => 
       w.destroy();
       return out;
     },
-    { secure: secureWebPreferences(preload), presenterFile },
+    { secure: secureWebPreferences(preload), url: PAGE_ADDRESS.presenter },
   );
   assert.deepEqual(r, { state: null, command: null, open: null, pairingState: null, startPairing: null, unpair: null, reopen: null, listView: null, start: null, openFile: null, dismiss: null, back: null });
   const afterState = await page.evaluate(() => (window as unknown as { player: { getState(): Promise<unknown> } }).player.getState());

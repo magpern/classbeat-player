@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import electronPath from "electron";
 import { _electron } from "playwright-core";
 import type { ElectronApplication, Page } from "playwright-core";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 
 export const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -131,7 +132,7 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
     await within(
       app.evaluate(async ({ BrowserWindow }) => {
         const wc = BrowserWindow.getAllWindows()[0]!.webContents;
-        while (wc.isLoading() || !wc.getURL().endsWith("/dist/classlist.html")) {
+        while (wc.isLoading() || !wc.getURL().endsWith("//list/classlist.html")) {
           await new Promise<void>((resolve) => {
             wc.once("did-stop-loading", () => resolve());
             setTimeout(() => resolve(), 200);
@@ -143,9 +144,9 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
     );
     if ((opts.page ?? "presenter") === "presenter") {
       await within(
-        app.evaluate(async ({ app: electron, BrowserWindow }) => {
-          await BrowserWindow.getAllWindows()[0]!.loadFile(`${electron.getAppPath()}/dist/presenter.html`);
-        }),
+        app.evaluate(async ({ BrowserWindow }, url) => {
+          await BrowserWindow.getAllWindows()[0]!.loadURL(url);
+        }, PAGE_ADDRESS.presenter),
         30_000,
         "the presenter page loading",
       );

@@ -10,6 +10,7 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { placeRoom } from "../../src/core/room/placement.ts";
 import type { DisplayFacts } from "../../src/core/room/placement.ts";
 import { ROOM_CSP, secureWebPreferences } from "../../src/main/web-preferences.ts";
@@ -57,7 +58,7 @@ async function waitFor(cond: () => Promise<boolean>, ms: number, what: string): 
 }
 
 const windowCount = (): Promise<number> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
-const roomPage = (): Page | undefined => app.windows().find((w) => !w.isClosed() && w.url().endsWith("/dist/room.html"));
+const roomPage = (): Page | undefined => app.windows().find((w) => !w.isClosed() && w.url().endsWith("//room/room.html"));
 async function theRoom(): Promise<Page> {
   await waitFor(async () => roomPage() !== undefined, 10_000, "the room window");
   const room = roomPage()!;
@@ -75,7 +76,7 @@ const PINNED: Record<string, string> = { "before-start": "remote", finished: "cl
 /** A screenshot of the room window at a room size, for the Designer. Windowed only: a full-screen room keeps its display's size. */
 async function shot(room: Page, name: string): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"));
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("//room/room.html"));
     if (w && !w.isFullScreen()) w.setContentSize(1280, 720);
   });
   // With one display the band is up before the start and on "Class Complete", in a mark of its own, up to 500 ms after the screen (#1160).
@@ -113,7 +114,7 @@ test("the room window is hardened: its own policy and preload, no Node, no netwo
   const room = roomPage()!;
   assert.equal(await room.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")), ROOM_CSP);
   const prefs = await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"))!;
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("//room/room.html"))!;
     const p = (w.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> | null }).getLastWebPreferences() ?? {};
     return { ci: p.contextIsolation, ni: p.nodeIntegration, sb: p.sandbox, wv: p.webviewTag, ws: p.webSecurity };
   });
@@ -142,17 +143,16 @@ test("the room window is hardened: its own policy and preload, no Node, no netwo
 
 test("the room page's channel answers only the room window: the same preload and page elsewhere get null", T, async () => {
   const preload = join(APP_DIR, "dist", "room-preload.cjs");
-  const file = join(APP_DIR, "dist", "room.html");
   const got = await app.evaluate(
-    async ({ BrowserWindow }, { secure, file }) => {
+    async ({ BrowserWindow }, { secure, url }) => {
       // The room's own hardening, so only the sender differs (a loose window is refused anyway).
       const w = new BrowserWindow({ show: false, webPreferences: secure });
-      await w.loadFile(file);
+      await w.loadURL(url);
       const out = await w.webContents.executeJavaScript("window.room.state()");
       w.destroy();
       return out;
     },
-    { secure: secureWebPreferences(preload), file },
+    { secure: secureWebPreferences(preload), url: PAGE_ADDRESS.room },
   );
   assert.equal(got, null);
   const own = await roomPage()!.evaluate(() => (window as unknown as { room: { state(): Promise<{ doc: { class: { title: string } } } | null> } }).room.state());
@@ -163,7 +163,7 @@ test("the room page's channel answers only the room window: the same preload and
 test("the room window is on the display the rule picks, and the presenter keeps its window", T, async () => {
   const facts = await app.evaluate(({ BrowserWindow, screen }) => {
     const all = BrowserWindow.getAllWindows();
-    const room = all.find((x) => x.webContents.getURL().endsWith("/dist/room.html"))!;
+    const room = all.find((x) => x.webContents.getURL().endsWith("//room/room.html"))!;
     const main = all.find((x) => x !== room)!;
     return {
       displays: screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea })),
@@ -176,8 +176,8 @@ test("the room window is on the display the rule picks, and the presenter keeps 
   const want = placeRoom(facts.displays as DisplayFacts[], facts.presenterDisplay, null);
   assert.ok(want);
   assert.equal(facts.roomDisplay, want.displayId);
-  assert.match(facts.mainUrl, /\/dist\/presenter\.html$/);
-  await waitFor(() => app.evaluate(({ BrowserWindow }, full) => BrowserWindow.getAllWindows().some((x) => x.webContents.getURL().endsWith("/dist/room.html") && x.isFullScreen() === full), want.fullScreen), 5000, "full screen as placed");
+  assert.match(facts.mainUrl, /^cbp-app:\/\/presenter\/presenter\.html$/);
+  await waitFor(() => app.evaluate(({ BrowserWindow }, full) => BrowserWindow.getAllWindows().some((x) => x.webContents.getURL().endsWith("//room/room.html") && x.isFullScreen() === full), want.fullScreen), 5000, "full screen as placed");
 });
 
 test("the room screen follows the clock; the class list while the class is pinned keeps it, Back to the class keeps one", T, async () => {
@@ -230,7 +230,7 @@ test("closing the presenter closes the room window, and the application quits", 
   await page.locator('footer [data-action="start"]').click();
   await theRoom();
   const gone = new Promise<void>((r) => app.once("close", () => r()));
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("/dist/room.html"))?.close());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("//room/room.html"))?.close());
   await gone;
   assert.equal(closed, true);
 });

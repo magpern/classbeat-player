@@ -31,11 +31,12 @@ export { EXTRA_KEYS };
 /** Built-in constructors the sources may call `new` on (by their global name only). */
 const GLOBAL_NEW = new Set(["Date", "Error", "Map", "Set", "RegExp", "TextEncoder", "TextDecoder", "URL", "Intl.Collator", "AbortController", "Promise", "WeakMap", "WeakSet", "Uint8Array", "TypeError", "RangeError", "WebSocket", "Response", "ReadableStream"]);
 /** Globals allowed after `new` in exact files only: the live connection (owner, 2026-11-13, #173) and
- * the two scheme answers, `cbp-mix:` (#693) and `cbp-local:` (#921). */
+ * the scheme answers: `cbp-mix:` (#693) and `cbp-local:` (#921), and, with no stream, the app's own (#1329). */
 const SCHEME_RESPONSE = /[\\/]src[\\/]main[\\/](mix[\\/]mix-response|music-files[\\/]local-response)\.ts$/;
+const ANY_RESPONSE = /[\\/]src[\\/]main[\\/](mix[\\/]mix-response|music-files[\\/]local-response|app-pages)\.ts$/;
 const ONE_FILE_NEW: ReadonlyMap<string, RegExp> = new Map([
   ["WebSocket", /[\\/]src[\\/]main[\\/]live[\\/]live-socket\.ts$/],
-  ["Response", SCHEME_RESPONSE],
+  ["Response", ANY_RESPONSE],
   ["ReadableStream", SCHEME_RESPONSE],
 ]);
 const FORBIDDEN_TEXT = /constructor/;

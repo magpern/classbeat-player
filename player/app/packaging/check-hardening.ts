@@ -4,11 +4,12 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FuseV1Options } from "@electron/fuses";
 import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive.ts";
 import type { Package } from "./app-archive.ts";
 import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
-import { MARKER, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, UNKNOWN_VARIABLE } from "./report.ts";
+import { MARKER, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, OTHER_PAGE, problems, UNKNOWN_VARIABLE } from "./report.ts";
 import type { Report } from "./report.ts";
 import { APP_FILES } from "../src/core/app-address.ts";
 import { helperEnvironment } from "../src/core/clean-start.ts";
@@ -44,7 +45,7 @@ export async function probedCopy(p: Package, work: string, version: PackageVersi
   const missing = APP_FILES.filter((f) => !existsSync(join(folder, "dist", f)));
   if (missing.length > 0) throw new Error(`the package has not every file of the app's pages: ${missing.join(", ")}`);
   // A page beside the app's own: it must not open.
-  copyFileSync(join(folder, "dist", "presenter.html"), join(folder, "dist", NOT_PAGES[0]));
+  copyFileSync(join(folder, "dist", "presenter.html"), join(folder, "dist", OTHER_PAGE));
   await putApp(p, folder);
   signAdHoc(p);
   await checkSettings(p);
@@ -96,23 +97,33 @@ export async function givenNothingCounts(p: Package, work: string, start: Start)
   }
 }
 
-/** Must fail: the same package with a file of the app changed, and with a setting that is not a package's. */
+/** Must fail: the same package with a file of the app changed (its script, then a page's), and with settings that are not a package's. */
 export async function withFrameworkSettings(p: Package, work: string, start: Start): Promise<void> {
   // The framework compares the archive with its hash on macOS and Windows only.
   if (p.system !== "linux") {
     const archive = archiveOf(p);
     const was = readFileSync(archive);
-    const changed = Buffer.from(was);
-    changed.write("r", changed.indexOf("Runs the packaged app"));
-    writeFileSync(archive, changed);
-    const said = await start([], {}).then(() => "it started", String);
-    console.log("must fail, with a changed file:", said);
-    if (!said.includes(CHANGED_FILES)) throw new Error("the framework did not refuse a changed file");
+    // The page is read by the app's own handler (src/main/app-pages.ts), once the scripts run.
+    for (const [what, text] of [["script", "Runs the packaged app"], ["page", readFileSync(join(work, "app", "dist", "classlist.html"))]] as const) {
+      const changed = Buffer.from(was);
+      const at = changed.indexOf(text);
+      if (at < 0) throw new Error(`no ${what} to change in the archive`);
+      changed.writeUInt8(changed.readUInt8(at) ^ 1, at);
+      writeFileSync(archive, changed);
+      const said = await start([], {}).then(() => "it started", String);
+      console.log(`must fail, with a changed ${what}:`, said);
+      if (!said.includes(CHANGED_FILES)) throw new Error(`the framework did not refuse a changed ${what}`);
+    }
     writeFileSync(archive, was);
   }
   const file = join(work, "as-node.cjs");
   const plain = script(file);
   writeFileSync(file, `${plain.text}process.exit(3);\n`);
+  // With the rights of file pages back, no page of the app's opens otherwise, so only the setting itself can tell.
+  await writeFuses(p.target, { ...FUSES, [FuseV1Options.GrantFileProtocolExtraPrivileges]: true });
+  const rights = await wrongFuses(p.target);
+  if (rights.join() !== "GrantFileProtocolExtraPrivileges") throw new Error("the check cannot tell a package that gives file pages extra rights");
+  console.log("must fail, with the rights of file pages:", rights.join());
   await writeFuses(p.target, { ...FUSES, 0: true });
   signAdHoc(p);
   const wrong = await wrongFuses(p.target);

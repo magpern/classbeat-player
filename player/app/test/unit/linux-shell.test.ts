@@ -16,6 +16,7 @@ import type { ExecFileFn } from "../../src/main/linux-reader.ts";
 import { selectMusic } from "../../src/main/select-music.ts";
 import { converterExamples, REPO } from "./fixtures.ts";
 import { type Check, differs, forbids, type Mutation, mutationGaps, oldView, slashCode } from "./rule-sources.ts";
+import { originOf } from "./sender-origin.ts";
 
 const SRC = join(REPO, "player", "app", "src");
 const FIXTURES = join(REPO, "player", "app", "test", "fixtures", "linux");
@@ -130,9 +131,9 @@ test("music commands cross the bridge as names only, and reach busctl only while
   const s = shell();
   const handlers = new Map<string, (event: never, raw: unknown) => unknown>();
   const bus: IpcBus = { handle: (channel, listener) => void handlers.set(channel, listener as (event: never, raw: unknown) => unknown) };
-  const trusted = { presenterId: 1, presenterUrl: "file:///app/presenter.html", listUrl: "file:///app/classlist.html" };
+  const trusted = { presenterId: 1, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
   registerHandlers(bus, s.c, () => trusted, {} as PairingService);
-  const event = { sender: { id: 1 }, senderFrame: { parent: null, url: trusted.presenterUrl } } as never;
+  const event = { sender: { id: 1 }, senderFrame: { parent: null, url: trusted.presenterUrl, origin: originOf(trusted.presenterUrl) } } as never;
   const send = (raw: unknown): unknown => handlers.get("player:command")?.(event, raw);
   const sent = (): readonly (readonly string[])[] => s.runs.map((r) => r.args).filter((a) => a !== LINUX_CALLS.read);
 

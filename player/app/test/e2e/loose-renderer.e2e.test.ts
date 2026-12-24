@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch, sleep } from "./launch.ts";
 
@@ -14,7 +15,7 @@ let page: Page;
 /** The presenter's window, found by id: a test never relies on the order of getAllWindows(). */
 let presenterId: number;
 const preload = join(APP_DIR, "dist", "preload.cjs");
-const presenterFile = join(APP_DIR, "dist", "presenter.html");
+const presenterUrl = PAGE_ADDRESS.presenter;
 /** Each test's own limit, so a hang fails that test by name (#156 review, N-3). */
 const T = { timeout: 30_000 };
 // A session preload that tells the main process it ran (#156 review, N-1): registered after a
@@ -59,13 +60,13 @@ after(async () => {
 
 async function makeWindow(webPreferences: Record<string, unknown>): Promise<Seen> {
   return app.evaluate(
-    async ({ BrowserWindow }, { webPreferences, presenterFile }) => {
+    async ({ BrowserWindow }, { webPreferences, presenterUrl }) => {
       const before = BrowserWindow.getAllWindows().length;
       const w = new BrowserWindow({ show: false, webPreferences });
       const id = w.webContents.id;
       let loadFailed = false;
       try {
-        await w.loadFile(presenterFile);
+        await w.loadURL(presenterUrl);
       } catch {
         loadFailed = true;
       }
@@ -78,28 +79,28 @@ async function makeWindow(webPreferences: Record<string, unknown>): Promise<Seen
       if (!w.isDestroyed()) w.destroy();
       return seen;
     },
-    { webPreferences, presenterFile },
+    { webPreferences, presenterUrl },
   );
 }
 
 function assertRefused(s: Seen): void {
   assert.equal(s.destroyed, true, "destroyed");
   assert.equal(s.windows, 0, "no window left");
-  assert.equal(s.loadFailed, true, "loadFile fails");
+  assert.equal(s.loadFailed, true, "loadURL fails");
   for (const ev of ["dom-ready", "did-finish-load", "did-navigate"]) assert.ok(!s.events.includes(ev), `${ev} in ${s.events.join(",")}`);
   assert.ok(s.events.includes("destroyed"));
 }
 
 test("a window with the full hardening loads (control)", T, async () => {
   const s = await app.evaluate(
-    async ({ BrowserWindow }, { webPreferences, presenterFile }) => {
+    async ({ BrowserWindow }, { webPreferences, presenterUrl }) => {
       const w = new BrowserWindow({ show: false, webPreferences });
-      await w.loadFile(presenterFile);
+      await w.loadURL(presenterUrl);
       const ok = await w.webContents.executeJavaScript("typeof window.player");
       w.destroy();
       return ok;
     },
-    { webPreferences: secureWebPreferences(preload) as unknown as Record<string, unknown>, presenterFile },
+    { webPreferences: secureWebPreferences(preload) as unknown as Record<string, unknown>, presenterUrl },
   );
   assert.equal(s, "object");
 });
@@ -131,14 +132,14 @@ test("a window with another preload, or none, is destroyed and never loads", T, 
 
 test("the room preload is allowed, as the room window has it (control)", T, async () => {
   const s = await app.evaluate(
-    async ({ BrowserWindow }, { webPreferences, presenterFile }) => {
+    async ({ BrowserWindow }, { webPreferences, presenterUrl }) => {
       const w = new BrowserWindow({ show: false, webPreferences });
-      await w.loadFile(presenterFile);
+      await w.loadURL(presenterUrl);
       const alive = !w.isDestroyed();
       w.destroy();
       return alive;
     },
-    { webPreferences: secureWebPreferences(join(APP_DIR, "dist", "room-preload.cjs")) as unknown as Record<string, unknown>, presenterFile },
+    { webPreferences: secureWebPreferences(join(APP_DIR, "dist", "room-preload.cjs")) as unknown as Record<string, unknown>, presenterUrl },
   );
   assert.equal(s, true);
 });
@@ -161,13 +162,13 @@ test("with the spell checker back on, or a session preload, a hardened window is
 
 test("a view with loose preferences is destroyed and never loads", T, async () => {
   const s = await app.evaluate(
-    async ({ WebContentsView }, { webPreferences, presenterFile }) => {
+    async ({ WebContentsView }, { webPreferences, presenterUrl }) => {
       const v = new WebContentsView({ webPreferences });
       const wc = v.webContents;
       const id = wc.id;
       let loadFailed = false;
       try {
-        await wc.loadFile(presenterFile);
+        await wc.loadURL(presenterUrl);
       } catch {
         loadFailed = true;
       }
@@ -178,7 +179,7 @@ test("a view with loose preferences is destroyed and never loads", T, async () =
       if (!wc.isDestroyed()) wc.close();
       return seen;
     },
-    { webPreferences: { ...secureWebPreferences(preload), sandbox: false, nodeIntegration: true } as Record<string, unknown>, presenterFile },
+    { webPreferences: { ...secureWebPreferences(preload), sandbox: false, nodeIntegration: true } as Record<string, unknown>, presenterUrl },
   );
   assertRefused(s);
 });
@@ -230,10 +231,10 @@ interface Reloaded {
 }
 async function reloadAfter(change: "spellChecker" | "sessionPreload"): Promise<Reloaded> {
   return app.evaluate(
-    async ({ BrowserWindow, ipcMain, session }, { webPreferences, presenterFile, change, probe, channel }) => {
+    async ({ BrowserWindow, ipcMain, session }, { webPreferences, presenterUrl, change, probe, channel }) => {
       const ses = session.defaultSession;
       const w = new BrowserWindow({ show: false, webPreferences });
-      await w.loadFile(presenterFile);
+      await w.loadURL(presenterUrl);
       const before = !w.isDestroyed();
       let domReady = false;
       let navigated = false;
@@ -246,7 +247,7 @@ async function reloadAfter(change: "spellChecker" | "sessionPreload"): Promise<R
       const id = change === "sessionPreload" ? ses.registerPreloadScript({ type: "frame", filePath: probe }) : null;
       if (change === "spellChecker") ses.setSpellCheckerEnabled(true);
       try {
-        await w.loadFile(presenterFile).catch(() => undefined);
+        await w.loadURL(presenterUrl).catch(() => undefined);
         for (let i = 0; i < 50 && !w.isDestroyed(); i++) await new Promise((r) => setTimeout(r, 20));
         // Time for a preload that did run to be heard.
         await new Promise((r) => setTimeout(r, 300));
@@ -258,7 +259,7 @@ async function reloadAfter(change: "spellChecker" | "sessionPreload"): Promise<R
         if (!w.isDestroyed()) w.destroy();
       }
     },
-    { webPreferences: secureWebPreferences(preload) as unknown as Record<string, unknown>, presenterFile, change, probe, channel: PROBE_CHANNEL },
+    { webPreferences: secureWebPreferences(preload) as unknown as Record<string, unknown>, presenterUrl, change, probe, channel: PROBE_CHANNEL },
   );
 }
 

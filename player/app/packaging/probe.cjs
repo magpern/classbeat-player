@@ -9,6 +9,7 @@ const { readFileSync, renameSync, writeFileSync } = require("node:fs");
 const inspector = require("node:inspector");
 const { Socket } = require("node:net");
 const { basename, join } = require("node:path");
+const { pathToFileURL } = require("node:url");
 const processesWith = require("./children.cjs");
 const { app, BrowserWindow, safeStorage, session, shell } = require("electron");
 
@@ -36,7 +37,7 @@ app.commandLine.appendSwitch("log-net-log", ask.network);
 async function classList() {
   for (;;) {
     const page = BrowserWindow.getAllWindows()[0]?.webContents;
-    if (page && !page.isLoading() && page.getURL().endsWith("/dist/classlist.html")) return page;
+    if (page && !page.isLoading() && page.getURL() === ask.pages[0]) return page;
     await wait(100);
   }
 }
@@ -56,12 +57,12 @@ function keychain() {
 /** The page's styles and fonts are read from the app's archive: [loaded, all]. */
 const fonts = (page) => page.executeJavaScript("Promise.allSettled([...document.fonts].map((f) => f.load())).then((all) => [all.filter((f) => f.status === 'fulfilled').length, all.length])");
 
-/** Which of these files beside the class list open, by their address as the browser writes it. */
+/** Which of these open: an address, or the path of a file in the app's archive, which is opened as a file. */
 async function opened(page, names) {
-  const folder = page.getURL().slice(0, -"classlist.html".length);
   const out = [];
   for (const name of names) {
-    const answer = await page.loadURL(folder + name).then(() => "opened", (e) => e.code ?? String(e));
+    const address = name.includes("://") ? name : pathToFileURL(join(app.getAppPath(), name)).href;
+    const answer = await page.loadURL(address).then(() => "opened", (e) => e.code ?? String(e));
     out.push([name, answer]);
   }
   return out;

@@ -34,7 +34,7 @@ async function openFromMenu(path: string): Promise<void> {
 }
 
 test("the app starts on the class list, hardened: its own policy, its fonts, no Node", T, async () => {
-  assert.match(page.url(), /\/dist\/classlist\.html$/);
+  assert.match(page.url(), /^cbp-app:\/\/list\/classlist\.html$/);
   assert.equal(await page.locator("#app h1").innerText(), "Classes");
   const meta = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"));
   assert.equal(meta, LIST_CSP);

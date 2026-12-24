@@ -11,9 +11,10 @@ import type { UpdateView } from "../../src/core/update/view.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import type { UpdateService } from "../../src/main/update/service.ts";
 import { registerUpdateHandlers } from "../../src/main/update/update-handlers.ts";
+import { originOf } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
 const fromList = event(TRUSTED.listUrl);
 const VIEW: UpdateView = { kind: "up to date", current: "0.1.0", latest: "0.1.0", notice: null, checked: true, auto: true, prereleases: false };
 

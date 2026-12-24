@@ -1,12 +1,14 @@
 // The built app, copied into a folder whose name has every character that addresses write in more than one
 // way (#1310): each of its three pages opens there, runs its own script and style, and is answered by the shell.
-// Nothing beside them opens.
+// Nothing beside them opens, by the app's scheme or as a file.
 import assert from "node:assert/strict";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import type { ElectronApplication, Page } from "playwright-core";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch } from "./launch.ts";
 import { menu, onPage, openClassFile, theRoom, waitFor, windowCount } from "./room-helpers.ts";
@@ -70,6 +72,8 @@ test("the presenter and the room screen open with a class and are answered, and 
 });
 
 test("a page beside the app's own files or above them does not open", T, async () => {
+  const inDist = (name: string): string => pathToFileURL(join(folder, "dist", name)).href;
+  const files = [PAGE_ADDRESS.presenter, "cbp-app://presenter/other.html", inDist("presenter.html"), inDist("other.html"), inDist("../presenter.html")];
   // The preload by its real path, the only one the shell lets a window have: macOS reaches its temporary folder through a link.
   const opened = await app.evaluate(
     async ({ BrowserWindow }, { secure, files }) => {
@@ -81,13 +85,7 @@ test("a page beside the app's own files or above them does not open", T, async (
       }
       return out;
     },
-    { secure: secureWebPreferences(join(realpathSync(folder), "dist", "preload.cjs")), files: await addresses() },
+    { secure: secureWebPreferences(join(realpathSync(folder), "dist", "preload.cjs")), files },
   );
-  assert.deepEqual(opened, ["opened", "ERR_BLOCKED_BY_CLIENT", "ERR_BLOCKED_BY_CLIENT"]);
+  assert.deepEqual(opened, ["opened", ...files.slice(1).map(() => "ERR_BLOCKED_BY_CLIENT")]);
 });
-
-/** The presenter page's address, then those of its copies, made from the one the browser itself shows. */
-async function addresses(): Promise<string[]> {
-  const dist = (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getURL())).replace(/classlist\.html$/, "");
-  return [`${dist}presenter.html`, `${dist}other.html`, `${dist}../presenter.html`];
-}

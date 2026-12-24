@@ -14,9 +14,10 @@ import type { ListController } from "../../src/main/list/list-controller.ts";
 import type { Controller } from "../../src/main/controller.ts";
 import { view } from "./list-fixtures.ts";
 import { ID_A } from "./sync-fixtures.ts";
+import { originOf } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
 const fromList = event(TRUSTED.listUrl);
 const HASH = `sha256:${"1".repeat(64)}`;
 
