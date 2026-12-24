@@ -12,18 +12,18 @@ import { plateEl, statusEl } from "./list-paint.ts";
 import type { Act } from "./list-paint.ts";
 import { mixLineEl, mixPlateEl } from "./mix-paint.ts";
 
-export function slotsPainter(slot: (id: string) => HTMLElement, act: Act): (s: Screen, v: ListView, note: FormNote | null) => void {
+export function slotsPainter(slot: (id: string) => HTMLElement, act: Act): (s: Screen, v: ListView, note: FormNote | null, presses: number) => void {
   const shown = { status: "", mix: "", files: "", file: "" };
   let said = SILENT;
   const heard = pageAnnouncer();
   // The form's note is made anew each time the form says why it stayed open, also with the same words.
   let lastNote: FormNote | null = null;
   let notes = 0;
-  return (s, v, note) => {
+  return (s, v, note, presses) => {
     said = spoken(said, s, v);
     if (note !== null && note !== lastNote) notes += 1;
     lastNote = note;
-    heard.drawn("list", listNotices(s, said.text, { file: v.fileErrorNo ?? 0, form: notes }));
+    heard.drawn("list", listNotices(s, said.text, { file: v.fileErrorNo ?? 0, form: notes, pairing: presses }));
     const status = JSON.stringify([s.status, s.plate, s.second]);
     if (status !== shown.status) {
       shown.status = status;

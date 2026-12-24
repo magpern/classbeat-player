@@ -5,9 +5,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawn, dropped, EMPTY_BOARD, look, muted, notice } from "../../src/core/announce/board.ts";
 import type { Board } from "../../src/core/announce/board.ts";
-import { liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
+import { classNotices, liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
 import { newCodeNotices } from "../../src/core/announce/room-notices.ts";
 import { sensorNotices } from "../../src/core/announce/sensor-notices.ts";
+import { createClock, start } from "../../src/core/clock/index.ts";
+import { createController } from "../../src/main/controller.ts";
+import { classLength, makePlan, play, run as runLink } from "./link-harness.ts";
 import { NO_SHEET } from "../../src/core/room/join-sheet.ts";
 import type { LivePanelView } from "../../src/core/live/panel-view.ts";
 
@@ -83,4 +86,15 @@ test("what a muted area holds or is given is never told, then or when it is back
 
 test("a lost server connection is told by the riders' line alone", () => {
   assert.deepEqual(liveNotices({ ...PANEL, status: "Reconnecting", line: null }).map((n) => n.words), ["Phone 1: free"]);
+});
+
+test("two resyncs with the same words are two events (the link view gives each its own end)", () => {
+  const plan = makePlan(["A", "B", "C", "D"]);
+  const event = (at: number): number => {
+    const t = runLink({ plan, segments: [play(at, "C", 0)], until: at, clock: start(createClock(classLength(plan), 0), 0) });
+    const n = classNotices({ ...createController(() => 1000).snapshot(), link: t.at(at).view }, true).find((x) => x.words.startsWith("resynced"));
+    assert.ok(n, `announced at ${at}`);
+    return n.event;
+  };
+  assert.notEqual(event(21_000), event(41_000));
 });

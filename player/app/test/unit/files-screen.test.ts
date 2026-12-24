@@ -166,7 +166,7 @@ test("Show which files takes the body: the panel in place of the list and footer
 });
 
 test("what a screen reader hears follows the files line", () => {
-  const heard = (s: ReturnType<typeof screen>): string[] => listNotices(s, s.announce, { file: 0, form: 0 }).map((n) => n.words);
+  const heard = (s: ReturnType<typeof screen>): string[] => listNotices(s, s.announce, { file: 0, form: 0, pairing: 0 }).map((n) => n.words);
   assert.ok(heard(screen([filesOf(ROWS[1]!)])).includes("2 music files are missing"));
   assert.ok(heard(screen([filesOf(ROWS[1]!, { phase: "choosing" })])).includes("Choose the folder with your music"));
   const failed = heard(screen([filesOf(ROWS[1]!, { failed: true })]));

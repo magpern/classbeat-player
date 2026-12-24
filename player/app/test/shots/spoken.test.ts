@@ -7,38 +7,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { createController } from "../../src/main/controller.ts";
 import { fieldsView, MIX_DISABLED } from "../../src/core/mix/view.ts";
 import type { MusicNotice } from "../../src/core/music-files/music-notice.ts";
 import type { Snapshot } from "../../src/core/snapshot.ts";
 import { CONVERTER_FIXTURES } from "../unit/fixtures.ts";
 import { SYNCED, row, view } from "../unit/list-fixtures.ts";
-import { APP_DIR, launchChrome, openList } from "./page.ts";
+import { listen, LISTEN, presenter, told } from "./listen.ts";
+import { launchChrome, openList } from "./page.ts";
 import { frameOf, on, openRoom, SITE } from "./room-page.ts";
-
-/** Keeps every non-empty text a live region is given, in order. What the document's HTML holds is in it too, so a test drops what it finds at the opening. */
-const LISTEN = `
-  window.__told = [];
-  const LIVE = "[role=status], [role=alert], [aria-live]:not([aria-live=off]), output:not([role=none]):not([aria-live=off])";
-  const tell = (e) => {
-    if (e.closest("[hidden]")) return;
-    const words = (e.textContent ?? "").replace(/\\u00a0$/, "").trim();
-    if (words !== "") window.__told.push(words);
-  };
-  new MutationObserver((changes) => {
-    const seen = new Set();
-    for (const c of changes) {
-      const t = c.target.nodeType === 1 ? c.target : c.target.parentElement;
-      const region = t?.closest(LIVE);
-      if (region) seen.add(region);
-      for (const n of c.addedNodes) if (n.nodeType === 1) for (const e of [n, ...n.querySelectorAll(LIVE)]) if (e.matches(LIVE)) seen.add(e);
-    }
-    seen.forEach(tell);
-  }).observe(document, { childList: true, characterData: true, subtree: true });
-`;
-const listen = (page: Page): Promise<unknown> => page.addInitScript(LISTEN);
-const told = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __told: string[] }).__told.splice(0));
 
 let browser: Browser;
 before(async () => {
@@ -105,37 +83,8 @@ const snapshot = (music: MusicNotice | null): Snapshot => {
   return { ...c.snapshot(), music, loadId: 1 };
 };
 
-/** The presenter window, its shell answering only the snapshot; `push` is the shell's update. */
-async function presenter(state: Snapshot): Promise<{ page: Page; push(s: Snapshot): Promise<void>; close(): Promise<void> }> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
-  await context.addInitScript("globalThis.__name = (f) => f;");
-  await context.addInitScript(`
-    window.__state = ${JSON.stringify(state)};
-    window.player = new Proxy({}, { get: (_, k) => {
-      if (k === "then") return undefined;
-      if (k === "getState") return () => Promise.resolve(window.__state);
-      if (k === "onUpdate") return (cb) => { window.__push = cb; };
-      return () => new Promise(() => {});
-    } });
-  `);
-  const page = await context.newPage();
-  await page.clock.install();
-  await listen(page);
-  await page.goto(`file://${join(APP_DIR, "dist", "presenter.html")}`);
-  await page.waitForFunction(() => (window as unknown as { __push?: unknown }).__push !== undefined);
-  await page.clock.runFor(500);
-  return {
-    page,
-    push: async (s) => {
-      await page.evaluate((x) => (window as unknown as { __push: (s: unknown) => void }).__push(x), s);
-      await page.clock.runFor(200);
-    },
-    close: () => context.close(),
-  };
-}
-
 test("presenter: the plate of music that stopped is told once however often it is drawn", async () => {
-  const p = await presenter(snapshot(null));
+  const p = await presenter(browser, snapshot(null));
   try {
     await told(p.page);
     assert.equal(await p.page.textContent("#spoken"), "", "nothing for what the window opens on");
@@ -150,7 +99,7 @@ test("presenter: the plate of music that stopped is told once however often it i
 });
 
 test("presenter: a window opened on a stopped song says nothing of it", async () => {
-  const p = await presenter(snapshot(STOPPED));
+  const p = await presenter(browser, snapshot(STOPPED));
   try {
     await told(p.page);
     for (let i = 0; i < 5; i++) await p.push(snapshot(STOPPED));
@@ -261,7 +210,7 @@ test("Settings: a found version is told once, the class list out of sight says n
 test("presenter: a file that fails again, and a second resync with the same words, are told again", async () => {
   const base = snapshot(null);
   const link = (announcementUntil: number) => ({ mode: "following", available: true, unavailable: false, noReading: null, state: "Locked", guessing: false, songIndex: 0, held: false, playing: true, holdRemainingMs: null, candidates: [], announcement: "resynced, 8 s back", announcementUntil, canUndo: true, plannedCrossfadeMs: 0, measuredCrossfadeMs: null, crossfadeDiffers: false, classRemainingMs: 1000, playlistNotLoaded: false }) as Snapshot["link"];
-  const p = await presenter(base);
+  const p = await presenter(browser, base);
   try {
     await told(p.page);
     const next = async (s: Snapshot, words: string): Promise<number> => {

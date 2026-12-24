@@ -10,13 +10,14 @@ import type { Screen } from "../core/list/screen.ts";
 import { FILTER_FROM } from "../core/list/filter.ts";
 import type { ListUi, ListView } from "../core/list/view.ts";
 import type { PairingView } from "../core/pairing/view.ts";
-import { colsEl, footerEl, panelEl, rowEl, shortcut } from "./list-paint.ts";
+import { colsEl, footerEl, rowEl, shortcut } from "./list-paint.ts";
 import { slotsPainter } from "./slots-paint.ts";
+import { bodyPainter } from "./body-paint.ts";
 import type { Act } from "./list-paint.ts";
-import { filesPanelEl, swapFooter } from "./files-paint.ts";
+import { swapFooter } from "./files-paint.ts";
 import { filesFlow } from "./files-flow.ts";
 import { mixFlow } from "./mix-flow.ts";
-import { clearTyped, emptyFields, fitPlate, mixFormEl, takeTyped } from "./mix-paint.ts";
+import { clearTyped, emptyFields, fitPlate, takeTyped } from "./mix-paint.ts";
 import { updatesUi } from "./update-ui.ts";
 
 interface ListApi {
@@ -50,6 +51,8 @@ let screen: Screen | null = null;
 let ui: ListUi = { filter: "", selectedId: null, lastStartedId: null };
 const shown = { body: "", footer: "", rows: "", panel: "" };
 let scrollToSelection = false;
+/** Answered presses of "Pair this computer" or "Pair again": the same failure after another press is said again. */
+let presses = 0;
 
 const listEl = (): HTMLElement | null => document.getElementById("list");
 const rowsOf = (): readonly { id: string; hash: string; title: string }[] => (screen?.body.kind === "list" ? screen.body.rows : []);
@@ -71,7 +74,10 @@ const act: Act = (id) => {
   switch (id) {
     case "pair":
     case "pair-again":
-      return void api.startPairing().then(refresh);
+      return void api.startPairing().then(() => api.listView()).then((v) => {
+        presses += 1;
+        take(v);
+      });
     case "cancel":
       return void api.unpair().then(refresh);
     case "reopen":
@@ -120,6 +126,7 @@ function select(id: string, scroll: boolean): void {
 }
 
 const paintStatus = slotsPainter($, act);
+const paintBody = bodyPainter($, act, shown, files.restoreFocus);
 
 function paintFilter(s: Screen): void {
   $("filter").hidden = s.filter === null;
@@ -172,37 +179,6 @@ function paintList(s: Screen & { body: { kind: "list" } }): void {
   }
 }
 
-function paintPanel(s: Screen & { body: { kind: "panel" } }): void {
-  const sig = JSON.stringify(s.body.panel);
-  if (shown.body === "panel" && sig === shown.panel) return;
-  shown.body = "panel";
-  shown.panel = sig;
-  $("body").replaceChildren(panelEl(s.body.panel, act));
-  // With no list, the primary button of the panel takes the focus, unless the instructor is typing.
-  if (document.activeElement === document.body || document.activeElement === null) ($("body").querySelector("button.primary, button") as HTMLElement | null)?.focus();
-}
-
-function paintFilesList(s: Screen & { body: { kind: "files-list" } }): void {
-  const sig = JSON.stringify(s.body.list);
-  const wasOpen = shown.body === "files-list";
-  if (wasOpen && sig === shown.panel) return;
-  shown.body = "files-list";
-  shown.panel = sig;
-  $("body").replaceChildren(filesPanelEl(s.body.list, act));
-  if (!wasOpen) ($("body").querySelector("button.primary") as HTMLElement | null)?.focus();
-  files.restoreFocus($("body"), null);
-}
-
-function paintForm(s: Screen & { body: { kind: "mix-form" } }): void {
-  const sig = JSON.stringify(s.body.form);
-  if (shown.body === "mix-form" && sig === shown.panel) return;
-  shown.body = "mix-form";
-  shown.panel = sig;
-  $("body").replaceChildren(mixFormEl(s.body.form, act));
-  // The first field has the focus.
-  ($("body").querySelector("input") as HTMLElement | null)?.focus();
-}
-
 function paint(): void {
   if (view === null) return;
   screen = screenOf(view, ui, Date.now());
@@ -210,20 +186,22 @@ function paint(): void {
   $("app").dataset.body = screen.body.kind === "panel" ? screen.body.panel.kind : screen.body.kind === "files-list" ? "files-list" : "list";
   $("count").hidden = screen.count === null;
   $("count").textContent = screen.count ?? "";
-  paintStatus(screen, view, ui.mixNote ?? null);
+  paintStatus(screen, view, ui.mixNote ?? null, presses);
   paintFilter(screen);
   if (screen.body.kind === "list") paintList(screen as Screen & { body: { kind: "list" } });
-  else if (screen.body.kind === "files-list") paintFilesList(screen as Screen & { body: { kind: "files-list" } });
-  else if (screen.body.kind === "mix-form") paintForm(screen as Screen & { body: { kind: "mix-form" } });
-  else paintPanel(screen as Screen & { body: { kind: "panel" } });
+  else paintBody(screen.body);
   // The update notice only on a clear list: a plate or a panel comes first (updates.md, "Priority").
   updates.listPainted(screen.plate === null && screen.filePlate === null && screen.mixPlate === null && screen.filesPlate === null && screen.body.kind === "list");
   fitPlate($("mix-slot"), listEl());
 }
 
 function take(v: ListView | null): void {
+  // A class file that did not open is told where the instructor is: on Settings, the list comes back first.
+  const failed = v !== null && view !== null && v.fileError !== null && v.fileErrorNo !== view.fileErrorNo;
   if (v !== null) view = v;
+  const left = failed && updates.leave();
   paint();
+  if (left) (listEl() ?? $("body").querySelector<HTMLElement>("button.primary") ?? $("body").querySelector("button"))?.focus();
 }
 function refresh(): void {
   void api.listView().then(take);

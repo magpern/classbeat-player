@@ -32,7 +32,9 @@ ever shown or entered.
 - **Settings** is a new page of the player's first window. A key "Settings" (shortcut Ctrl+,
   or Cmd+, on macOS) sits in the class list's header, left of "Open a
   class file…". Settings takes the whole body, as pairing does; "Back to the classes" (Esc)
-  returns to the list as it was. Settings holds only "Updates" in this version; the page is the
+  returns to the list as it was. A class file that does not open while Settings is up also returns
+  to the list, with the file-error plate (class-list.md, "Class file not opened"); focus goes to the
+  list, not to the Settings key. Settings holds only "Updates" in this version; the page is the
   place later sections go, each under its own `h2`.
 - **The notice** is on the class list only, under the sync status line. It is never on the
   presenter, the room screen, the rider's or the instructor's phone pages.

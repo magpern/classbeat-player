@@ -11,6 +11,8 @@ export interface Announcer {
   drop(area: string): void;
   /** The areas out of sight (board.ts, `muted`). */
   mute(areas: readonly string[]): void;
+  /** Hears the words each time they are written to the region. */
+  onWritten(listener: (words: string) => void): void;
 }
 
 let announcer: Announcer | null = null;
@@ -21,12 +23,14 @@ export function pageAnnouncer(): Announcer {
   const region = document.getElementById("spoken");
   let board: Board = EMPTY_BOARD;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const written: ((words: string) => void)[] = [];
   // It looks again only while words are in the region: nothing waits for one that is empty.
   const update = (): void => {
     const r = look(board, performance.now());
     board = r.board;
     if (!region) return;
     if (r.words !== null) say(region, r.words);
+    if (r.words) for (const l of written) l(r.words);
     if (timer === null && region.textContent !== "")
       timer = setTimeout(() => {
         timer = null;
@@ -34,6 +38,9 @@ export function pageAnnouncer(): Announcer {
       }, LOOK_MS);
   };
   announcer = {
+    onWritten(listener) {
+      written.push(listener);
+    },
     drawn(area, notices, quiet) {
       board = drawn(board, area, notices, quiet);
       update();
