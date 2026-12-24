@@ -11,7 +11,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CAPTURE_APIS, LOAD_NAMES, SPEECH_APIS } from "../../../../web/test/lib/rule-names.ts";
 import { BUILDS } from "../../build-config.mjs";
-import { appFiles, BUNDLE_EXCEPTIONS, bundleFindings, bundles, fileFindings, findingsIn, mobileOwnFiles, NATIVE_NAMES } from "./rule-guards-read.ts";
+import { appFiles, BUNDLE_EXCEPTIONS, bundleFindings, bundles, fileFindings, findingsIn, mobileOwnFiles } from "./rule-guards-read.ts";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOBILE = join(APP, "..", "mobile");
@@ -20,9 +20,77 @@ const MOBILE = join(APP, "..", "mobile");
 const SPEECH = ["speechSynthesis", "SpeechSynthesis", "SpeechSynthesisUtterance", "SpeechSynthesisVoice", "SpeechSynthesisEvent", "SpeechSynthesisErrorEvent"];
 const CAPTURE = ["getUserMedia", "webkitGetUserMedia", "mozGetUserMedia", "getDisplayMedia", "MediaRecorder", "ImageCapture", "SpeechRecognition", "webkitSpeechRecognition"];
 const LOADS = ["TSS", "Training Stress Score", "Normalized Power", "Intensity Factor"];
-const NATIVE = [
-  "speech synthesizer", "Windows speech", "Android speech", "a script that speaks", "a speaking program", "speech recognition",
-  "Apple capture", "Android capture", "Windows capture", "Electron capture", "a capturing program",
+// A line for each native name, pinned here, so an entry taken off or narrowed fails.
+const NATIVE: readonly (readonly [string, string])[] = [
+  ["SpeechSynthesizer", "let s = AVSpeechSynthesizer()"],
+  ["SpeechUtterance", "let u = AVSpeechUtterance(string: cue)"],
+  ["System.Speech", "Add-Type -AssemblyName System.Speech"],
+  ["SpVoice", "New-Object -ComObject SpVoice"],
+  ["SAPI", "$v = New-Object -ComObject SAPI.Voice"],
+  ["TextToSpeech", "val t = TextToSpeech(context, null)"],
+  ["UtteranceProgressListener", "object : UtteranceProgressListener() {}"],
+  ["espeak", "espeak-ng go"],
+  ["spd-say", "spd-say go"],
+  ["SFSpeech", "SFSpeechRecognizer()"],
+  ["SpeechRecognizer", "SpeechRecognizer.createSpeechRecognizer(context)"],
+  ["RecognizerIntent", "Intent(RecognizerIntent.EXTRA_LANGUAGE)"],
+  ["ACTION_RECOGNIZE_SPEECH", "Intent(ACTION_RECOGNIZE_SPEECH)"],
+  ["AVCapture", "AVCaptureSession()"],
+  ["AVAudioRecorder", "AVAudioRecorder(url: u, settings: [:])"],
+  ["AVAudioEngine input", "let e = AVAudioEngine(); e.inputNode.installTap()"],
+  ["UIImagePickerController", "UIImagePickerController()"],
+  ["DataScannerViewController", "DataScannerViewController(recognizedDataTypes: [])"],
+  ["RPScreenRecorder", "RPScreenRecorder.shared()"],
+  ["SCStream", "SCStream(filter: f, configuration: c, delegate: nil)"],
+  ["ARSession", "let s = ARSession()"],
+  ["ARView", "let v = ARView(frame: .zero)"],
+  ["camera2", "import android.hardware.camera2.CameraDevice"],
+  ["android.hardware.Camera", "import android.hardware.Camera"],
+  ["androidx.camera", "import androidx.camera.view.PreviewView"],
+  ["CameraManager", "val m: CameraManager"],
+  ["CAMERA_SERVICE", "getSystemService(Context.CAMERA_SERVICE)"],
+  ["ProcessCameraProvider", "ProcessCameraProvider.getInstance(context)"],
+  ["AudioRecord", "val r = AudioRecord(source, rate, channels, format, size)"],
+  ["MediaProjection", "val p: MediaProjectionManager"],
+  ["TakePicture", "registerForActivityResult(ActivityResultContracts.TakePicturePreview()) {}"],
+  ["TakeVideo", "registerForActivityResult(ActivityResultContracts.TakeVideo()) {}"],
+  ["CaptureVideo", "registerForActivityResult(ActivityResultContracts.CaptureVideo()) {}"],
+  ["IMAGE_CAPTURE", "Intent(MediaStore.ACTION_IMAGE_CAPTURE)"],
+  ["VIDEO_CAPTURE", "Intent(MediaStore.ACTION_VIDEO_CAPTURE)"],
+  ["a page's video capture granted on Android", "request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))"],
+  ["a page's audio capture granted on Android", "request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))"],
+  ["a page's capture granted on iOS", "func webView(requestMediaCapturePermissionFor o: O) { decisionHandler(.grant) }"],
+  ["Windows.Media.Capture", "using namespace Windows.Media.Capture"],
+  ["MediaCapture", "$c = New-Object MediaCapture"],
+  ["desktopCapturer", 'import { desktopCapturer } from "electron";'],
+  ["screencapture", "screencapture x.png"],
+  ["imagesnap", "imagesnap x.jpg"],
+  ["arecord", "arecord -d 1 x.wav"],
+  ["parecord", "parecord x.wav"],
+  ["pw-record", "pw-record x.wav"],
+];
+
+// Speaking commands, each in a line of code.
+const COMMAND_LINES: readonly (readonly [string, string])[] = [
+  ["say by its path", 'const bin = "/usr/bin/say";'],
+  ["say as a call's program", 'run("say", [cue]);'],
+  ["say as a call's program", 'const child = nodeSpawn("say", [cue], {});'],
+  ["say at the start of a string", 'const lines = ["say playlistUriText"];'],
+  ["say at the start of a string", "exec(`say ${cue}`);"],
+  ["say at the start of a string", 'execSync("say go");'],
+  ["say at the start of a string", 'const line = "say (item 1 of argv)";'],
+  ["say at the start of a script line", "const script = `on run argv\n  say (item 1 of argv)\nend run`;"],
+  ["say at the start of a script line", "const script = `on run\n\tsay \"go\"\nend run`;"],
+  ["to say in a script", 'const s = "tell application \\"System Events\\" to say cue";'],
+  ["say from a JavaScript for Automation script", 'const s = "app.includeStandardAdditions = true; app.say(cue)";'],
+  ["the say package", 'import say from "say";'],
+  ["the say package", 'import "say";'],
+  ["say as a call's program", 'const say = require("say");'],
+];
+
+const BUNDLES = [
+  "dist/classlist.css", "dist/classlist.js", "dist/main.cjs", "dist/preload.cjs", "dist/presenter.css", "dist/presenter.js",
+  "dist/room-preload.cjs", "dist/room-scene.css", "dist/room-scene.js", "dist/room.css", "dist/room.js",
 ];
 
 describe("rules 9, 10 and 12 in the desktop and phone apps", () => {
@@ -35,12 +103,14 @@ describe("rules 9, 10 and 12 in the desktop and phone apps", () => {
     assert.deepEqual(fileFindings(APP, files), []);
   });
 
-  it("the built bundles break none", async () => {
+  it("the built bundles break none, and each of them is read", async () => {
     const outputs = await bundles(APP, BUILDS);
-    for (const out of ["dist/main.cjs", "dist/preload.cjs", "dist/room-preload.cjs", "dist/presenter.js", "dist/classlist.js", "dist/room.js", "dist/room-scene.js", "dist/presenter.css"]) {
-      assert.ok(outputs.some((o) => o.path === out), out);
-    }
+    assert.deepEqual(outputs.map((o) => o.path).sort(), BUNDLES);
     assert.deepEqual(bundleFindings(outputs), []);
+    for (const path of BUNDLES) {
+      const planted = outputs.map((o) => (o.path === path ? { path, text: `${o.text}\nx = "Intensity Factor";` } : o));
+      assert.ok(bundleFindings(planted).some((f) => f.startsWith(`${path}: "Intensity Factor"`)), path);
+    }
   });
 
   it("the one exception is a shader variable of three.js in the room's scene", async () => {
@@ -61,11 +131,10 @@ describe("rules 9, 10 and 12 in the desktop and phone apps", () => {
     assert.deepEqual(fileFindings(MOBILE, files), []);
   });
 
-  it("the lists hold the names of the rules", () => {
+  it("the web's lists hold the names of the rules", () => {
     for (const name of SPEECH) assert.ok(SPEECH_APIS.includes(name), name);
     for (const name of CAPTURE) assert.ok(CAPTURE_APIS.includes(name), name);
     assert.deepEqual(LOAD_NAMES.map(([name]) => name), LOADS);
-    assert.deepEqual(NATIVE_NAMES.map(([label]) => label).filter((l) => NATIVE.includes(l)), NATIVE);
   });
 });
 
@@ -83,7 +152,7 @@ describe("the guard of rules 9, 10 and 12 fails on each kind", () => {
     ["page.html", "<p>Training Stress Score</p>", /rule 9/],
     ["page.css", '.x::after { content: "Normalized Power"; }', /rule 9/],
     ["script.ts", 'export const js = "speechSynthesis.cancel()";', /speechSynthesis \(rule 10/],
-    ["helper.ts", "export const ps = `Add-Type -AssemblyName System.Speech`;", /Windows speech/],
+    ["helper.ts", "export const ps = `Add-Type -AssemblyName System.Speech`;", /System\.Speech/],
   ];
 
   it("a file planted in every folder of the app, a new one included, is found by its path", () => {
@@ -105,11 +174,11 @@ describe("the guard of rules 9, 10 and 12 fails on each kind", () => {
 
   it("the phone app's Kotlin, Swift, XML and pages", () => {
     const planted: readonly (readonly [string, string, RegExp])[] = [
-      ["android/app/src/main/kotlin/P.kt", "val t = TextToSpeech(context, null)", /Android speech/],
+      ["android/app/src/main/kotlin/P.kt", "val t = TextToSpeech(context, null)", /TextToSpeech/],
       ["android/app/src/main/kotlin/L.kt", 'val label = "Normalized Power"', /rule 9/],
       ["android/app/src/main/res/values/s.xml", '<resources><string name="a">Intensity Factor</string></resources>', /rule 9/],
-      ["ios/App/App/S.swift", "let s = AVSpeechSynthesizer()", /speech synthesizer/],
-      ["ios/App/App/C.swift", 'let url = "https://x"; let c = AVCaptureSession()', /Apple capture/],
+      ["ios/App/App/S.swift", "let s = AVSpeechSynthesizer()", /SpeechSynthesizer/],
+      ["ios/App/App/C.swift", 'let url = "https://x"; let c = AVCaptureSession()', /AVCapture/],
       ["src/page.ts", 'document.title = "TSS";', /rule 9/],
     ];
     for (const [file, source] of planted) write(`phone/${file}`, source);
@@ -118,16 +187,27 @@ describe("the guard of rules 9, 10 and 12 fails on each kind", () => {
     for (const [file, , what] of planted) assert.ok(found.some((f) => f.startsWith(`${file}: `) && what.test(f)), file);
   });
 
-  it("every API of the list and every native name", () => {
+  it("every API of the list", () => {
     for (const name of [...SPEECH, ...CAPTURE]) {
       for (const source of [`const x = navigator.${name};`, `const x = window["${name}"];`, `const js = "new ${name}()";`]) assert.ok(findingsIn("m.ts", source).length > 0, source);
     }
-    for (const [label, , sample] of NATIVE_NAMES) {
-      for (const path of ["m.ts", "m.kt", "m.swift"]) {
-        const source = path === "m.ts" ? `export const s = ${JSON.stringify(sample)};` : sample;
-        assert.ok(findingsIn(path, source).includes(`${label} (rule 10 or 12)`), `${path}: ${source}`);
+  });
+
+  it("every native name", () => {
+    for (const [name, line] of NATIVE) {
+      for (const path of ["m.kt", "m.swift"]) assert.ok(findingsIn(path, line).includes(`${name} (rule 10 or 12)`), `${path}: ${line}`);
+      const inString = `export const s = ${JSON.stringify(line)};`;
+      assert.ok(findingsIn("m.ts", inString).includes(`${name} (rule 10 or 12)`), inString);
+    }
+  });
+
+  it("a speaking command in a script or a call", () => {
+    for (const [name, line] of COMMAND_LINES) {
+      for (const [path, source] of [["m.ts", line], ["p.html", `<p>x</p><script>${line}</script>`]] as const) {
+        assert.ok(findingsIn(path, source).includes(`${name} (rule 10 or 12)`), `${path}: ${source}`);
       }
     }
+    assert.ok(findingsIn("package.json", '{ "dependencies": { "say": "0.16.0" } }').includes("the say package (rule 10 or 12)"));
   });
 
   it("every load name", () => {
@@ -152,6 +232,13 @@ describe("the guard of rules 9, 10 and 12 fails on each kind", () => {
       ["m.ts", 'const say = (failed: boolean): void => {}; say(true); x = "Windows cannot say where a folder is";'],
       ["m.kt", '// no TextToSpeech\n/* AVCapture */ val words = "Intensity zone"'],
       ["m.swift", "// AVSpeechSynthesizer is not used\nlet a = 1"],
+      ["m.ts", 'x = \'The screen will say "Paused"\';'],
+      ["p.html", '<p>The screen will say "Paused"</p>\n<p>\nsay it again</p>'],
+      ["p.html", "<script>// speechSynthesis, say and TSS\n/* getUserMedia */ const a = 1;</script><style>/* AVCapture */</style>"],
+      ["m.xml", '<string name="a">Tap to say yes</string>'],
+      ["m.ts", "app.includeStandardAdditions = true; app.doShellScript(x);"],
+      ["m.kt", "when (r) { PermissionRequest.RESOURCE_VIDEO_CAPTURE -> request.deny() }"],
+      ["m.swift", "let engine = AVAudioEngine()"],
     ];
     for (const [file, source] of allowed) assert.deepEqual(findingsIn(file, source), [], source);
   });

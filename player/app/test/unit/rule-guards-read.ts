@@ -1,12 +1,13 @@
 // What the guard of rules 9, 10 and 12 reads for the desktop and phone apps (rule-guards.test.ts). The names
 // and the readers of TypeScript, markup, CSS and JSON are the web lane's (web/test/lib), imported, so there is
-// one list. Added here: the native ways to speak or capture, which the shell's helpers and the phone's code
-// could use and a web page cannot.
+// one list. Added here (rule-guards-native.ts): the native ways to speak or capture, which the shell's helpers
+// and the phone's code could use and a web page cannot.
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, relative, sep } from "node:path";
 import { build, type BuildOptions } from "esbuild";
 import { CAPTURE_APIS, loadNamesIn, SPEECH_APIS } from "../../../../web/test/lib/rule-names.ts";
+import { COMMANDS, NATIVE_NAMES, nativeHits, SAY_DEPENDENCY } from "./rule-guards-native.ts";
 import { ktViews, MOBILE_SKIP, sourceOf } from "./rule-sources.ts";
 
 // The web's readers import `typescript`. From web/ it would resolve to the web package's installed modules,
@@ -19,39 +20,41 @@ registerHooks({
 type WebScan = { BINARY: RegExp; ruleFindings: (fileName: string, source: string) => string[] };
 const { BINARY, ruleFindings } = (await import(new URL("../../../../web/test/lib/rule-scan.ts", import.meta.url).href)) as WebScan;
 
-/** Native speech and capture, each with a line that must be caught. Only ever added to. */
-export const NATIVE_NAMES: readonly (readonly [label: string, re: RegExp, sample: string])[] = [
-  ["speech synthesizer", /SpeechSynthesi[sz]|SpeechUtterance/i, "new-object System.Speech.Synthesis.SpeechSynthesizer"],
-  ["Windows speech", /System\.Speech|\bSpVoice\b|\bSAPI\b/i, "New-Object -ComObject SAPI.SpVoice"],
-  ["Android speech", /\bTextToSpeech\b|UtteranceProgressListener/i, "import android.speech.tts.TextToSpeech"],
-  ["a script that speaks", /includeStandardAdditions|\bsay\s+\\?["']|usr\/bin\/say\b|\b(?:spawn|execFile)\w*\(\s*["']say["']/, 'tell application "System Events" to say "go"'],
-  ["a speaking program", /\bespeak(?:-ng)?\b|\bspd-say\b/, "spd-say go"],
-  ["speech recognition", /SFSpeech|SpeechRecogni[sz]/i, "SFSpeechRecognizer()"],
-  ["Apple capture", /AVCapture|AVAudioRecorder|UIImagePickerController|RPScreenRecorder|\bARSession\b/, "AVCaptureSession()"],
-  ["Android capture", /android\.hardware\.(?:camera2|Camera)\b|androidx\.camera|\bCameraManager\b|\bAudioRecord\b|\bMediaProjection|(?:IMAGE|VIDEO)_CAPTURE\b/, "import android.hardware.camera2.CameraManager"],
-  ["Windows capture", /Windows\.Media\.Capture|(?<![A-Za-z])MediaCapture(?![A-Za-z])/, "[Windows.Media.Capture.MediaCapture]::new()"],
-  ["Electron capture", /\bdesktopCapturer\b/, 'import { desktopCapturer } from "electron";'],
-  ["a capturing program", /\b(?:screencapture|imagesnap|arecord|parecord|pw-record)\b/, "arecord -d 1 x.wav"],
-];
-
 const API = new RegExp(`\\b(?:${[...SPEECH_APIS, ...CAPTURE_APIS].join("|")})\\b`, "g");
 const NATIVE_CODE = /\.(kt|kts|java|swift)$/;
 
-/** The file without its comments, in each way it is read. */
-function views(path: string, text: string): string[] {
-  if (NATIVE_CODE.test(path)) return ktViews(text);
-  return [sourceOf(/\.(svg|plist)$/.test(path) ? "x.xml" : path)(text)];
+const PAGE = /\.(html|svg)$/;
+/** Files that hold code a machine runs: elsewhere a sentence about saying something is text for people. */
+const RUNS = /\.([cm]?ts|[cm]?js|kt|kts|java|swift|sh)$/;
+const SCRIPT = /(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi;
+
+/** The file without its comments, in each way it is read, and the parts of it that are run. */
+function views(path: string, text: string): { all: string[]; run: string[] } {
+  if (NATIVE_CODE.test(path)) return { all: ktViews(text), run: ktViews(text) };
+  if (PAGE.test(path)) {
+    // A script and a style in a page have their own comments, as the web's reader reads them.
+    const scripts: string[] = [];
+    const page = sourceOf("x.html")(text).replace(SCRIPT, (_, open: string, tag: string, body: string, close: string) => {
+      const code = sourceOf(tag.toLowerCase() === "style" ? "x.css" : "x.js")(body);
+      if (tag.toLowerCase() === "script") scripts.push(code);
+      return open + code + close;
+    });
+    return { all: [page], run: scripts };
+  }
+  const code = sourceOf(/\.plist$/.test(path) ? "x.xml" : path)(text);
+  return { all: [code], run: RUNS.test(path) || /(^|\/)package\.json$/.test(path) ? [code] : [] };
 }
 
 /** What one file holds that rules 9, 10 and 12 forbid; empty when it holds nothing. */
 export function findingsIn(path: string, text: string): string[] {
-  const code = views(path, text);
+  const { all, run } = views(path, text);
   // Speech and capture, also inside a string that holds a script for a page or a helper.
-  const apis = code.flatMap((v) => [...v.matchAll(API)].map((m) => `${m[0]} (rule 10 or 12)`));
-  const natives = NATIVE_NAMES.filter(([, re]) => code.some((v) => re.test(v))).map(([label]) => `${label} (rule 10 or 12)`);
+  const apis = all.flatMap((v) => [...v.matchAll(API)].map((m) => `${m[0]} (rule 10 or 12)`));
+  const manifest = /(^|\/)package\.json$/.test(path) ? nativeHits([SAY_DEPENDENCY], all) : [];
+  const natives = [...nativeHits(NATIVE_NAMES, all), ...nativeHits(COMMANDS, run), ...manifest].map((name) => `${name} (rule 10 or 12)`);
   // Kotlin and Swift have no syntax reader here; the rest goes to the web's readers by its kind.
   const read = NATIVE_CODE.test(path)
-    ? code.flatMap((v) => loadNamesIn(v).map((name) => `"${name}" (rule 9, a load name)`))
+    ? all.flatMap((v) => loadNamesIn(v).map((name) => `"${name}" (rule 9, a load name)`))
     : ruleFindings(/\.(xml|plist)$/.test(path) ? `${path}.svg` : /(^|\/)\.(npmrc|gitattributes)$/.test(path) ? `${path}.txt` : path, text);
   return [...new Set([...read, ...apis, ...natives])];
 }
