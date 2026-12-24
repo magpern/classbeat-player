@@ -124,11 +124,11 @@ test("the framework makes no request of its own: no host for it, and no language
   const main = readFileSync(join(APP, "src", "main", "main.ts"), "utf8");
   const hardening = readFileSync(join(APP, "src", "main", "hardening.ts"), "utf8");
   const body = /^export function keepFrameworkOffline\(\): void \{\n([^]*?)^\}$/m.exec(hardening)?.[1] ?? "";
-  assert.match(body, /^ {2}app\.commandLine\.appendSwitch\("host-resolver-rules", "MAP \* ~NOTFOUND"\);$/m);
+  assert.match(body, /^ {2}app\.commandLine\.appendSwitch\("host-resolver-rules", "MAP \* ~NOTFOUND"\);\n {2}app\.commandLine\.appendSwitch\("no-proxy-server"\);$/m);
   assert.match(body, /^ {2}app\.on\("session-created", \(ses\) => \{\n {4}ses\.setSpellCheckerLanguages\(\[\]\);\n {4}ses\.setSpellCheckerEnabled\(false\);\n {2}\}\);$/m);
   const call = main.indexOf("\nkeepFrameworkOffline();\n");
   assert.ok(call > 0 && call < main.indexOf("app.whenReady"), "before the app is ready");
-  // The one switch that the app sets itself.
+  // The only switches that the app sets itself.
   assert.equal(walk(join(APP, "src")).filter((f) => /appendSwitch|appendArgument/.test(readFileSync(f, "utf8"))).length, 1);
 });
 

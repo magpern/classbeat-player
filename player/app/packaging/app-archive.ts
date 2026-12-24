@@ -72,12 +72,15 @@ export async function putApp(p: Package, folder: string): Promise<void> {
 export const takeApp = (p: Package, folder: string): void => extractAll(archiveOf(p), folder);
 
 /**
- * macOS: signs the app without an identity, as the framework's own build is. An arm64 Mac starts no
- * program whose file was changed after it was signed. Signing with an identity replaces this signature,
- * and goes last too: after the names, the archive's hash and the framework's settings.
+ * macOS: signs the framework again without an identity, as its own build is. The settings are in that
+ * one file, and an arm64 Mac runs no file that was changed after it was signed. The executable itself is
+ * unchanged and keeps its signature: the keychain knows the app by it, and would ask the person again
+ * after each update if it were a new one. Signing with an identity replaces all of these, and goes last
+ * too: after the names, the archive's hash and the framework's settings.
  */
 export function signAdHoc(p: Package): void {
   if (p.system !== "darwin" || process.platform !== "darwin") return;
-  execFileSync("codesign", ["--sign", "-", "--force", "--deep", "--preserve-metadata=entitlements,flags,runtime", p.target], { stdio: "inherit" });
-  execFileSync("codesign", ["--verify", "--deep", "--strict", p.target], { stdio: "inherit" });
+  const framework = join(p.target, "Contents", "Frameworks", "Electron Framework.framework");
+  execFileSync("codesign", ["--sign", "-", "--force", "--preserve-metadata=entitlements,flags,runtime", framework], { stdio: "inherit" });
+  execFileSync("codesign", ["--verify", "--strict", framework], { stdio: "inherit" });
 }

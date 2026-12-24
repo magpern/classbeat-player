@@ -47,11 +47,13 @@ export function enableSandboxUnlessTest(): void {
 
 /**
  * Call before the app is ready. The framework makes no request of its own: the app's calls go through
- * Node (pairing/http.ts, update/feed-fetch.ts, live/live-socket.ts), so the framework's own network can
- * reach no host, with a proxy or without, and the spell checker has no language to fetch a dictionary for.
+ * Node (pairing/http.ts, update/feed-fetch.ts, live/live-socket.ts), which never used the framework's
+ * proxy. So the framework's own network can reach no host and looks for no proxy, and the spell checker
+ * has no language to fetch a dictionary for.
  */
 export function keepFrameworkOffline(): void {
   app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+  app.commandLine.appendSwitch("no-proxy-server");
   // As the session is made: the dictionary is asked for before the app is told that it is ready.
   app.on("session-created", (ses) => {
     ses.setSpellCheckerLanguages([]);
