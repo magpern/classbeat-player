@@ -508,7 +508,8 @@ libraries that the Android build fetched while it ran, and GitHub did not store 
 #1288 fixed the first (#1285): after its download step, the phone app's Android build runs offline, in CI and in
 the release. The `android` job of the spike still builds online.
 
-On 2026-12-24 the run on `main` failed for e2b8961: two iPhone tests found the page drawn black. The same two failed
+On 2026-12-24 the run on `main` failed for e2b8961: two iPhone tests failed, one with the page
+drawn black and one with a wrong page height. The same two failed
 once before on a branch, and more than 300 starts in CI did not bring it back. The cause is not known, and it may be a
 fault of the app: #1343 stays open, and the next failure keeps a picture and WebKit's log (#1344). No test asks for an
 address outside the machine any more, and one that does fails (#1332, #1338).

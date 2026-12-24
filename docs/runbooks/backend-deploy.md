@@ -144,8 +144,9 @@ server's `PLAYER_SITE_ORIGIN` (a public DNS name, on port 443) as the last step,
 in works without it; only those two notices are not sent, so an account deleted at classbeat, or signed out
 everywhere there, stays as it was here.
 
-If classbeat's signing key ever leaks, its operator asks for one step here, at once: `compose restart backend`.
-The server holds classbeat's keys in memory and drops them then.
+If classbeat's signing key ever leaks, its operator first switches the sign-in off there (classbeat's
+`oidc-keys.md`, section 2) and then asks for one step here, at once: `compose restart backend`. The server holds
+classbeat's keys in memory and drops them then; restarted earlier, it would fetch the leaked key again.
 
 1. (owner) Write the client secret into the file, in place, so that it keeps its mode and group and the
    secret is in no command line: `cat >/etc/classbeat-player/secrets/classbeat_client_secret`, paste the
