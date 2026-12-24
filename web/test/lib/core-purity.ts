@@ -4,8 +4,8 @@
 // must be on the allowed list, and it may not use `import.meta` or name a DOM or I/O global.
 import ts from "typescript";
 
-/** Other core modules, the room's pure formatting, and the contract's generated types. */
-const ALLOWED = /^(\.\/[\w-]+\.ts|\.\.\/\.\.\/room\/format\.ts|(\.\.\/){4}schema\/generated\/ts\/[\w-]+\.d\.ts)$/;
+/** Other core modules, the room's pure formatting, the announcements' queue (itself checked), and the contract's generated types. */
+const ALLOWED = /^(\.\/[\w-]+\.ts|\.\.\/\.\.\/room\/format\.ts|\.\.\/\.\.\/announce\/queue\.ts|(\.\.\/){4}schema\/generated\/ts\/[\w-]+\.d\.ts)$/;
 /** The rider's core: as the companion's, plus the companion's pure code, shape and answer modules and the sensors' pure core. */
 export const RIDER_ALLOWED = /^(\.\/[\w-]+\.ts|\.\.\/\.\.\/room\/format\.ts|\.\.\/\.\.\/companion\/core\/(codes|shape|answer)\.ts|\.\.\/\.\.\/sensors\/core\/[\w-]+\.ts|(\.\.\/){4}schema\/generated\/ts\/[\w-]+\.d\.ts)$/;
 

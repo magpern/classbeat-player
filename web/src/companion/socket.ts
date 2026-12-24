@@ -43,16 +43,20 @@ export class LiveSocket {
     this.connect();
   }
 
+  /** "Try again now" was pressed within the last 5 s, the longest wait: its key reads "Trying…". */
+  trying(): boolean {
+    return this.askedAt !== null && this.now() - this.askedAt < RETRY_AFTER_MS;
+  }
+
   /**
    * "Try again now": a new try at once; an open connection (a quiet one) is dropped first, as lost.
-   * A try under way is left alone, and presses make at most one try each 5 s, the longest wait.
+   * A try under way is left alone, and a press does nothing while `trying`.
    */
   retryNow(): void {
+    if (this.stopped || this.trying()) return;
+    this.askedAt = this.now();
     const ws = this.ws;
-    if (this.stopped || (ws && ws.readyState !== WebSocket.OPEN)) return;
-    const at = this.now();
-    if (this.askedAt !== null && at - this.askedAt < RETRY_AFTER_MS) return;
-    this.askedAt = at;
+    if (ws && ws.readyState !== WebSocket.OPEN) return;
     if (ws) this.restart();
     this.clearTimer();
     this.connect();
