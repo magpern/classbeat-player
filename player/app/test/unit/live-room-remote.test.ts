@@ -13,10 +13,10 @@ import { liveRoomRemote } from "../../src/main/live/room-remote.ts";
 import { registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
 import { CONTROL_CODE, DEVICE_TOKEN, HOST_TOKEN, JOIN_CODE, ORIGIN, rig, SESSION_ID } from "./live-relay.ts";
 import type { Rig } from "./live-relay.ts";
-import { originOf } from "./sender-origin.ts";
+import { originOf, ROOM_URL } from "./sender-origin.ts";
 
-const ROOM = { roomId: 9, roomUrl: "cbp-app://room/room.html" };
-const ev = { sender: { id: 9 }, senderFrame: { parent: null, url: ROOM.roomUrl, origin: originOf(ROOM.roomUrl) } } as unknown as IpcMainInvokeEvent;
+const ROOM = { roomId: 9 };
+const ev = { sender: { id: 9 }, senderFrame: { parent: null, url: ROOM_URL, origin: originOf(ROOM_URL) } } as unknown as IpcMainInvokeEvent;
 
 function roomRig(r: Rig = rig()) {
   const handlers = new Map<string, (e: IpcMainInvokeEvent, raw: unknown) => unknown>();

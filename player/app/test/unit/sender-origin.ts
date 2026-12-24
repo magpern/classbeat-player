@@ -4,3 +4,8 @@ export function originOf(url: string): string {
   const at = /^([a-z-]+:\/\/[^/?#]+)(?:[/?#]|$)/.exec(url);
   return at === null || url.startsWith("file:") ? "null" : at[1]!;
 }
+
+/** Each shipped page's address, written out for the tests that make a sender by hand. */
+export const PRESENTER_URL = "cbp-app://presenter/presenter.html";
+export const LIST_URL = "cbp-app://list/classlist.html";
+export const ROOM_URL = "cbp-app://room/room.html";
