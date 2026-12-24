@@ -16,12 +16,21 @@ use the compose file as `docker compose -f docker/compose.backend.yml ...`, writ
 |---|---|---|
 | `db` | `postgres` image, PostgreSQL 17 | The database, on an internal network with no route out and no published port |
 | `migrate` | role `player_owner` | Applies the migrations, then exits. The server starts only after it succeeded |
-| `backend` | role `player_app` | The web server: one process, published on `127.0.0.1:8000` only |
+| `backend` | role `player_app` | The web server: the website and the API, one process, published on `127.0.0.1:8000` only |
 | `purge` | role `player_owner` | The hourly purge (see "The purge"). Never serves a request |
 
 The server is **one process** and must stay one: live sessions keep their state in the memory of one
 process (plan, section 5). Never add `--workers`, `deploy.replicas` or `--scale backend=2`; a CI
 test fails on it.
+
+**The website is served by `backend`.** The image is built with the site inside
+(`web/dist/site/`), and the server answers every page address of
+[site.md](../design/site.md) (`/sign-in`, `/classes`, `/pair` and the rest), `/download`, the web
+player at `/play`, the companion at `/control` and the rider page at `/j`, each with its own
+headers. So the reverse proxy forwards **every** path of the site's domain to `backend`, serves no
+file itself and adds or replaces no `Content-Security-Policy`, `Referrer-Policy` or
+`Cache-Control`. A change to the site reaches people with a new image (see "Upgrades"). After a
+start, `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/sign-in` prints `200`.
 
 ## Settings
 

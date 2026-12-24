@@ -356,6 +356,22 @@ default: no source can be linked.
   WebSocket. The join code is in the address's fragment (`/j#<code>`), which no request
   carries.
 
+## The website and `/play` (docs/design/site.md; ADR 0008)
+
+- `site_pages.py` serves the web lane's `web/dist/site/` by the same code and the same file rule
+  as the two pages above, from tables filled once when the app is made. `create_app(...,
+  site_dir=...)` points it elsewhere.
+- `index.html` answers the addresses of site.md's table (`site_page_policy.ADDRESSES`,
+  `/classes/<class id>` with a canonical id, and `/download`); its script draws the page. The
+  web player page, `web/dist/site/play/`, answers at `/play` and `/play/`, its files under it.
+  Every other path is a 404: there is no fallback for unknown addresses. A path with a `/` too
+  many is a 404 as well (`redirect_slashes=False`), never a redirect.
+- Every answer has the site's page headers (`request_policy.response_headers`), and the pages and
+  their files `Cache-Control: no-cache`. GET and HEAD; any other method is a 405.
+- `tests/sitewalk.py` reads what the served pages load and asks for each file. The tests run it on
+  a small build; `scripts/test-backend-deploy.sh` runs it inside the backend image, with the list
+  of files the image's web stage built.
+
 ## No SQL built from strings (ADR 0002, section 9, item 1)
 
 Two layers.

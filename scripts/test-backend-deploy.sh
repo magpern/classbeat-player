@@ -223,20 +223,19 @@ if grep -Eq '^COPY schema/live/v1 schema/live/v1$' "$root/docker/backend.Dockerf
 else
   bad "the Dockerfile does not copy schema/live/v1"
 fi
-# The pages' build stage (issues #277, #387): pinned Node, and only the two pages the backend serves.
-# Every `COPY --from=web` line is compared with one exact list, so a third directory of web/dist
-# (or the whole of it) fails, and an image without web/dist/j fails here before it is built.
+# The pages' build stage (issues #277, #387): pinned Node, and only the pages the backend serves.
+# Every `COPY --from=web` line is compared with one exact list, so another directory of web/dist
+# (or the whole of it) fails, and an image without one of them fails here before it is built.
 got_web_copies="$(grep -E '^COPY --from=' "$root/docker/backend.Dockerfile" || true)"
 want_web_copies='COPY --from=web /web/dist/control web/dist/control
 COPY --from=web /web/dist/j web/dist/j
-COPY --from=web /web/dist/site/index.html /web/dist/site/releases.json /web/dist/site/site.js /web/dist/site/site.css web/dist/site/
-COPY --from=web /web/dist/site/fonts/atkinson-hyperlegible-latin-400-normal.woff2 /web/dist/site/fonts/atkinson-hyperlegible-latin-700-normal.woff2 /web/dist/site/fonts/big-shoulders-display-latin-600-normal.woff2 /web/dist/site/fonts/big-shoulders-display-latin-800-normal.woff2 web/dist/site/fonts/'
+COPY --from=web /web/dist/site web/dist/site'
 if [ "$got_web_copies" != "$want_web_copies" ]; then
-  bad "the Dockerfile's COPY --from lines are not exactly web/dist/control, web/dist/j and the site's eight files: $(printf '%s' "$got_web_copies" | tr '\n' ' ')"
+  bad "the Dockerfile's COPY --from lines are not exactly web/dist/control, web/dist/j and web/dist/site: $(printf '%s' "$got_web_copies" | tr '\n' ' ')"
 elif ! grep -Eq '^FROM node:[0-9]+[^ ]*@sha256:[0-9a-f]{64} AS web$' "$root/docker/backend.Dockerfile"; then
   bad "the Dockerfile's web stage is not a pinned Node image"
 else
-  ok "the Dockerfile builds the pages in a pinned Node stage and copies only web/dist/control, web/dist/j and the site's eight files"
+  ok "the Dockerfile builds the pages in a pinned Node stage and copies only web/dist/control, web/dist/j and web/dist/site"
 fi
 # The whole dockerignore is compared, in order, with one exact list (issues #289, #294, #298). In a
 # dockerignore the later rule wins, so order matters: the catch-all `*` must come first (without it
@@ -349,6 +348,8 @@ if docker info >/dev/null 2>&1; then
     else
       bad "the web stage's /player is not exactly the four named files: $(printf '%s' "$got_player" | tr '\n' ' ')"
     fi
+    # What the site's build wrote, for the check of the final image below (issue #1298).
+    built_site="$(docker run --rm --entrypoint sh "$image-web" -c 'cd /web/dist/site && find . -type f | cut -c3- | sort')"
     docker rmi -f "$image-web" >/dev/null 2>&1 || true
   else
     bad "the web stage did not build: $(tail -c 400 "$tmp/web.log")"
@@ -427,7 +428,7 @@ assert headers["cache-control"] == "no-store"
       bad "the image does not serve /control as expected: $(tail -c 400 "$tmp/control.log")"
     fi
     # The rider page (issue #387): the image holds web/dist/j with its index.html and assets, and
-    # web/dist holds exactly control, j and site (index.html, releases.json, site.js, site.css), nothing else.
+    # web/dist holds exactly control, j and site, nothing else.
     if docker run --rm --entrypoint python "$image" -I -c '
 from pathlib import Path
 
@@ -439,12 +440,36 @@ assert (RIDER_DIR / "index.html").is_file(), "no rider page"
 assert any(p.suffix == ".js" for p in RIDER_DIR.iterdir()), "no rider script"
 names = sorted(p.name for p in dist.iterdir())
 assert names == ["control", "j", "site"], names
-assert sorted(p.name for p in (dist / "site").iterdir()) == ["fonts", "index.html", "releases.json", "site.css", "site.js"]
-assert len(list((dist / "site" / "fonts").glob("*.woff2"))) == 4
 ' >"$tmp/rider.log" 2>&1; then
-      ok "the image holds web/dist/j (index.html and assets) and web/dist holds only control, j and the site's eight files"
+      ok "the image holds web/dist/j (index.html and assets) and web/dist holds only control, j and site"
     else
       bad "the image lacks the rider page or holds more of web/dist: $(tail -c 400 "$tmp/rider.log")"
+    fi
+    # The website and /play (issue #1298): in the image, every address of site.md's table answers its
+    # page with the site's headers, and so does every file those pages load (found by reading them) and
+    # every file the web stage built (backend/tests/sitewalk.py). Then the same with the
+    # player page's fonts hidden, which must fail and name one.
+    site_walk() { # site_walk <log> [docker run arguments...]
+      local log="$1"
+      shift
+      docker run --rm --entrypoint python \
+        -e PLAYER_DATABASE_URL=postgresql://player_app:x@db/player \
+        -e PLAYER_SITE_ORIGIN=https://player.example.com -e PLAYER_LOG_LEVEL=ERROR \
+        -v "$root/backend/tests/sitewalk.py:/check/sitewalk.py:ro" \
+        -v "$root/docs/design/site.md:/check/site.md:ro" \
+        "$@" "$image" -I /check/sitewalk.py /check/site.md "${built_site:-}" >"$log" 2>&1
+    }
+    if site_walk "$tmp/site.log"; then
+      ok "the image serves the website and /play whole: $(tail -n 1 "$tmp/site.log")"
+    else
+      bad "the image does not serve the website whole: $(tail -c 800 "$tmp/site.log")"
+    fi
+    if site_walk "$tmp/site.log" --tmpfs /srv/classbeat-player/web/dist/site/play/fonts; then
+      bad "an image without the player page's fonts passes the website check"
+    elif grep -Eq '^/play/fonts/[a-z0-9-]+\.woff2: 404$' "$tmp/site.log"; then
+      ok "an image without the player page's fonts is rejected"
+    else
+      bad "the website check failed for another reason: $(tail -c 400 "$tmp/site.log")"
     fi
   else
     bad "the backend image did not build: $(tail -c 400 "$tmp/build.log")"
