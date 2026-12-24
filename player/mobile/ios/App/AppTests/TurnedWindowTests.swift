@@ -21,6 +21,8 @@ final class TurnedWindowTests: TurnCase {
         window.rootViewController = host
         if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
         window.isHidden = false
+        // The page behind has the keyboard up, and an alert makes room for it.
+        scenes.flatMap { $0.windows }.forEach { $0.endEditing(true) }
         self.window = window
         become(size, insets)
     }
@@ -69,6 +71,9 @@ final class TurnedWindowTests: TurnCase {
 
     /// The question that shows, once the system has put it up.
     private func question(_ put: () -> Void) throws -> UIAlertController {
+        let guide = host.view.keyboardLayoutGuide
+        window?.layoutIfNeeded()
+        wait { guide.layoutFrame.height <= self.host.view.safeAreaInsets.bottom + 1 }
         put()
         let alert = try XCTUnwrap(host.presentedViewController as? UIAlertController)
         wait { alert.view.window != nil && !alert.isBeingPresented }
@@ -78,6 +83,7 @@ final class TurnedWindowTests: TurnCase {
 
     /// The questions are the system's alerts: right already, and still open after a turn.
     func testTheQuestionsAreAsOnesOpenedThatWayAndStayOpen() throws {
+        continueAfterFailure = false
         UIView.setAnimationsEnabled(false)
         defer { UIView.setAnimationsEnabled(true) }
         let asks: [(String, () -> Void)] = [

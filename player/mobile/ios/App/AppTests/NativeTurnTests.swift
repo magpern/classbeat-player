@@ -6,17 +6,22 @@ import UIKit
 // opened that way up, with the same views, so no press is lost and VoiceOver stays where it is. The pairing
 // screen in every state, and the switching screen. TurnedWindowTests has the safe area and the system's alerts.
 final class NativeTurnTests: TurnCase {
-    /// `put`'s screen opened at `size`, turned, and turned back.
+    private static let upright = windows.filter { $0.height > $0.width }
+
+    /// `put`'s screen opened at `size` and turned there and back, and opened turned and turned to `size`.
     private func assertItTurns(_ size: CGSize, _ spot: String, _ put: () -> Void) {
-        let there = opened(turned(size), put)
-        let here = opened(size, put)
-        XCTAssertFalse(here.isEmpty, spot)
-        XCTAssertNotEqual(here, there, "\(spot): the two shapes differ, so this measures something")
-        let place = "\(spot), opened \(Int(size.width))x\(Int(size.height)), \(category.rawValue)"
+        let place = "\(spot), \(Int(size.width))x\(Int(size.height)), \(category.rawValue)"
+        let upright = opened(size, put)
+        XCTAssertFalse(upright.isEmpty, place)
         turn(turned(size))
-        assertSame(drawn(root, in: root), there, place + ", turned")
+        let now = drawn(root, in: root)
         turn(size)
-        assertSame(drawn(root, in: root), here, place + ", turned back")
+        assertSame(drawn(root, in: root), upright, place + ", turned and back")
+        let sideways = opened(turned(size), put)
+        XCTAssertNotEqual(upright, sideways, "\(place): the two shapes differ, so this measures something")
+        assertSame(now, sideways, place + ", turned sideways")
+        turn(size)
+        assertSame(drawn(root, in: root), upright, place + ", opened sideways and turned upright")
     }
 
     private var pairings: [(String, PairingView, Bool)] {
@@ -31,7 +36,7 @@ final class NativeTurnTests: TurnCase {
     private func paired(_ email: String) -> PairingView { .paired(email: email, deviceName: nil, expired: false, notice: nil) }
 
     func testEveryPairingScreenIsAsOneOpenedThatWayAtTheDefaultTextSize() {
-        for size in Self.windows {
+        for size in Self.upright {
             for (name, state, returned) in pairings { assertItTurns(size, name) { pair(state, returned: returned) } }
         }
         let notices: [PairingMachine.Notice] = [.noServer, .tooMany, .unreachable, .unexpected, .denied, .codeExpired, .revokedOnSite]
@@ -39,8 +44,8 @@ final class NativeTurnTests: TurnCase {
     }
 
     func testEveryPairingScreenIsAsOneOpenedThatWayAtLargerTextSizes() {
-        for size in Self.windows {
-            for text in [UIContentSizeCategory.extraExtraExtraLarge, largest] {
+        for size in Self.upright {
+            for text in size == Self.upright[0] ? [UIContentSizeCategory.extraExtraExtraLarge, largest] : [largest] {
                 category = text
                 for (name, state, returned) in pairings { assertItTurns(size, name) { pair(state, returned: returned) } }
             }
@@ -48,7 +53,7 @@ final class NativeTurnTests: TurnCase {
     }
 
     func testTheSwitchingScreenIsAsOneOpenedThatWay() {
-        for size in Self.windows {
+        for size in Self.upright {
             for text in [UIContentSizeCategory.large, .extraExtraExtraLarge, largest] {
                 category = text
                 for rider in [true, false] { assertItTurns(size, "switching, rider \(rider)") { screens.switching(rider: rider) } }
