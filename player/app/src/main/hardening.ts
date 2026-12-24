@@ -4,6 +4,7 @@ import { app, protocol, session } from "electron";
 import type { WebContents } from "electron";
 import { MIX_SCHEME, MIX_SCHEME_PRIVILEGES } from "../core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, LOCAL_SCHEME_PRIVILEGES } from "../core/music-files/local-scheme-policy.ts";
+import { NO_SANDBOX_SWITCH, sandboxStart } from "../core/sandbox-start.ts";
 import { answerMixRequest } from "./mix/mix-response.ts";
 import type { MixResponseDeps } from "./mix/mix-response.ts";
 import { refuse, refuseLoose } from "./refuse-loose.ts";
@@ -37,9 +38,17 @@ function guardContents(contents: WebContents): void {
   contents.on("will-attach-webview", (e) => e.preventDefault());
 }
 
-/** Call before the app is ready. A package always runs sandboxed; the test switch counts only in an unpackaged build. */
-export function enableSandboxUnlessTest(): void {
-  if (app.isPackaged || !app.commandLine.hasSwitch("no-sandbox")) app.enableSandbox();
+/**
+ * Call before the app is ready. A package always runs sandboxed; the test switch counts only in an
+ * unpackaged build (core/sandbox-start.ts). False: this process ends, so start nothing.
+ */
+export function enableSandboxUnlessTest(): boolean {
+  const start = sandboxStart(app.isPackaged, app.commandLine.hasSwitch(NO_SANDBOX_SWITCH), process.argv.slice(1));
+  if (start.do === "sandbox") app.enableSandbox();
+  if (start.do !== "again") return true;
+  if (start.args !== null) app.relaunch({ args: [...start.args] });
+  app.exit(start.args === null ? 1 : 0);
+  return false;
 }
 
 /**

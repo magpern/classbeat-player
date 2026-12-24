@@ -199,12 +199,12 @@ function createPresenter(): void {
 
 // Chromium's sandbox for every renderer, unless an unpackaged build has the test-only --no-sandbox
 // switch (the e2e tests run without the sandbox helper). Must run before the app is ready.
-enableSandboxUnlessTest();
+const goesOn = enableSandboxUnlessTest();
 // The mix and local schemes' privileges are fixed before the app is ready (core/mix/scheme-policy.ts,
 // core/music-files/local-scheme-policy.ts).
 registerSchemes();
 
-if (!app.requestSingleInstanceLock()) {
+if (!goesOn || !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   const quit = quitAfterLive({

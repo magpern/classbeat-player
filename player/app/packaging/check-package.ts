@@ -100,13 +100,17 @@ async function shipped(work: string, exe: string): Promise<void> {
 async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY): Promise<Report> {
   const file = join(work, `report-${runs + 1}.json`);
   const https = origin.replace("http:", "https:");
-  const { child } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, PACKAGE_CHECK_HTTPS: https, PACKAGE_CHECK_REPORT: file });
+  const { child, userData } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, PACKAGE_CHECK_HTTPS: https, PACKAGE_CHECK_REPORT: file });
   try {
-    await until("the app's report", () => !alive(child));
+    // The report can come from a process that the first one started in its place.
+    await until("the app's report", () => {
+      if (!alive(child) && child.exitCode !== 0) throw new Error(`the app ended with no report: ${child.exitCode ?? child.signalCode}`);
+      return existsSync(file);
+    });
+    await until("the app ending", () => !commandLines().some((c) => c.includes(userData)));
   } finally {
     if (alive(child)) child.kill("SIGKILL");
   }
-  if (!existsSync(file)) throw new Error(`the app ended with no report: ${child.exitCode ?? child.signalCode}`);
   return JSON.parse(readFileSync(file, "utf8")) as Report;
 }
 

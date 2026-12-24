@@ -3,7 +3,7 @@
 // carries it, so a released app has no switch and no setting that asks for this report.
 /* global require, setTimeout */
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { readFileSync, writeFileSync } = require("node:fs");
+const { readFileSync, renameSync, writeFileSync } = require("node:fs");
 const { basename } = require("node:path");
 const { app, BrowserWindow, safeStorage, shell } = require("electron");
 
@@ -56,7 +56,10 @@ async function report() {
 require("./dist/main.cjs");
 void app.whenReady().then(report).then(
   (r) => {
-    writeFileSync(process.env.PACKAGE_CHECK_REPORT, JSON.stringify(r));
+    const file = process.env.PACKAGE_CHECK_REPORT;
+    writeFileSync(`${file}.tmp`, JSON.stringify(r));
+    // Whole or not there at all: the check waits for it.
+    renameSync(`${file}.tmp`, file);
     app.exit(0);
   },
   (e) => {

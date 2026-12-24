@@ -176,7 +176,7 @@ Section 2 will pin the identity of an installed build, so a package has one from
 2. **A package knows that it is one.** Electron decides that by the executable's name. In a package
    nothing that is meant for development and tests has an effect: the backend's address is HTTPS only,
    the pairing is kept in the system's keychain only, there is no test mix source, and every renderer
-   is sandboxed. A new switch or setting of that kind is honoured only when `app.isPackaged` is false,
+   is sandboxed (a package started with `--no-sandbox` starts again without it). A new switch or setting of that kind is honoured only when `app.isPackaged` is false,
    and is added to `player/app/packaging/report.ts`.
 3. **Every package is started before it is kept**, by CI and by the release workflow
    (`player/app/packaging/check-package.ts`; the release runbook, section 4a). The app has no switch for
