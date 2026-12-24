@@ -24,6 +24,8 @@ import { ADDRESS_SETTING, addressFor } from "./address.ts";
 import { packageAt } from "./app-archive.ts";
 import { localServer, startedAsBuilt } from "./check-address.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
+import { letGo, noReport, thenEnd } from "./ended.ts";
+import { processes } from "./holders.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, PAGES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
@@ -49,15 +51,6 @@ async function unpack(archive: string, to: string): Promise<string> {
   const folders = readdirSync(to);
   if (folders.length !== 1) throw new Error(`the archive holds ${folders.length} folders`);
   return join(to, folders[0]!);
-}
-
-/** The command line of every running process, the system's own listing. */
-function commandLines(): string[] {
-  const listed =
-    platform === "win32"
-      ? execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"], { encoding: "utf8", maxBuffer: 1 << 26 })
-      : execFileSync("ps", ["-axww", "-o", "args="], { encoding: "utf8", maxBuffer: 1 << 26 });
-  return listed.split(/\r?\n/);
 }
 
 /** The names as the system itself reads them from the package. Linux has none beside the executable's. */
@@ -89,14 +82,17 @@ function start(work: string, exe: string, args: readonly string[], env: Readonly
   return { child, userData, said: () => said };
 }
 
+/** Every start is over only when its processes are gone and the files that a later case writes are free, however it ended (ended.ts). */
+const over = (work: string, exe: string): Promise<void> => letGo(work, [exe, join(dirname(exe), platform === "darwin" ? "../Resources" : "resources", "app.asar")]);
+
 async function shipped(work: string, exe: string): Promise<void> {
   const first = start(work, exe, [], {});
-  try {
+  await thenEnd(async () => {
     // macOS runs the pages in a helper app; elsewhere every process is the executable itself.
     const page = platform === "darwin" ? `/${APP_NAME} Helper (Renderer)` : exe;
     await until("the class list's process, under the app's name", () => {
       if (!alive(first.child)) throw new Error(`the app ended at its start: ${first.child.exitCode ?? first.child.signalCode}`);
-      return commandLines().some((c) => c.includes(page) && c.includes("--type=renderer"));
+      return processes().some((c) => c.includes(page) && c.includes("--type=renderer"));
     });
     const second = start(work, exe, [], {}, first.userData);
     await until("the second start ending by itself", () => !alive(second.child));
@@ -104,10 +100,11 @@ async function shipped(work: string, exe: string): Promise<void> {
     await sleep(1000);
     if (!alive(first.child)) throw new Error("the first start ended with the second");
     if (first.said().includes("Failed to load URL")) throw new Error("the class list did not load");
-  } finally {
+  }, async () => {
     first.child.kill();
     await until("the app ending", () => !alive(first.child));
-  }
+    await over(work, exe);
+  });
 }
 
 async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY, env: Readonly<Record<string, string>> = {}, recorder = false, asStarted = false): Promise<Report & VersionReport> {
@@ -120,12 +117,14 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   const { child, said } = start(work, exe, args, { ...(asStarted ? {} : { [ADDRESS_SETTING]: origin }), ...env }, data);
   try {
     // The report can come from a process that the first one started in its place.
-    await until("the app's report", () => {
-      if (!alive(child) && child.exitCode !== 0) throw new Error(`the app ended with no report: ${/integrity violation/i.test(said()) ? CHANGED_FILES : (child.exitCode ?? child.signalCode)}`);
+    await thenEnd(() => until("the app's report", () => {
+      if (!alive(child) && child.exitCode !== 0) throw noReport(/integrity violation/i.test(said()) ? CHANGED_FILES : (child.exitCode ?? child.signalCode));
       return existsSync(file);
+    }), async (failed) => {
+      // With its report written the app ends by itself; every process of it, those that carry no data folder too.
+      if (failed && alive(child)) child.kill("SIGKILL");
+      await over(work, exe);
     });
-    // Every process of it, those that carry no data folder too.
-    await until("the app ending", () => !commandLines().some((c) => c.includes(work)));
   } finally {
     if (alive(child)) child.kill("SIGKILL");
   }
