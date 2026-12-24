@@ -124,8 +124,9 @@ line and "Playlist not loaded. Start played what Spotify had loaded"; the plate 
 stopped (heading and body); the pairing's state and why it failed; the phone remote's status, its
 code note, each phone's line and each phone command; the riders' line; the sensors' state, line and
 failure. A file that fails again, or the same phone command again, is another event and is said
-again. A redraw says nothing, and nothing is said for what the window opens on. No time, count,
-code or reading is ever said. Once the class has ended nothing about the sensors is said.
+again. A redraw says nothing, and nothing is said for what the window opens on. No time left,
+count, pairing or control code or sensor reading is ever said; the riders' line about a new join
+code is said as it is written. Once the class has ended nothing about the sensors is said.
 
 ## Controls
 
