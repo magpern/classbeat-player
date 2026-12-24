@@ -116,8 +116,7 @@ export function renderKey(k: KeyModel, h: KeyHandlers): HTMLButtonElement {
 }
 
 function renderNotice(n: NoticeModel, h: KeyHandlers): HTMLElement {
-  const nt = el("div", { class: "nt" }, [el("span", { class: "h", tier: "minor", lines: 3, text: n.head }), ...(n.detail ? [el("span", { class: "dt", tier: "label", lines: 3, text: n.detail })] : [])]);
-  return el("div", { class: "notice" }, [nt, ...(n.undo ? [renderKey(n.undo, h)] : [])]);
+  return el("div", { class: "notice" }, [el("span", { class: "h", tier: "minor", lines: 3, text: n.head }), ...(n.undo ? [renderKey(n.undo, h)] : [])]);
 }
 
 export function renderKeys(m: KeysModel, h: KeyHandlers): HTMLElement {

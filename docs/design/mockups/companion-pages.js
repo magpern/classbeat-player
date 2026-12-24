@@ -45,7 +45,7 @@ add('paused', 'Companion: paused', 'State: status paused, link following, state 
 
 add('resynced', 'Companion: resynced', 'State: link.announcement resynced_back, seconds 30, canUndo true; allowed holds undo_resync. One-touch Undo in skip\'s row.',
   run(FOLLOW + GEL4 + clock('1:40', { when: 'in 1:52', title: 'Pulse Theory', artist: 'Neon Avenue' }) + cue(CUE) + coming(NEXT3)
-    + runKeys({ follow: true, notice: notice('Resynced, 30 s back', 'Undo goes back and stops following.') })));
+    + runKeys({ follow: true, notice: notice('Resynced, 30 s back', '') })));
 
 add('refused', 'Companion: refused', 'State: ack refused, reason would_stop_following (the music app could not be sent the next song). Shown 4 s in skip\'s row.',
   run(FOLLOW + GEL4 + CLOCK + cue(CUE) + coming(NEXT3)
@@ -101,7 +101,7 @@ const NEXT80 = [[6, NAME80, '20:00'], [7, NAME80, '20:00']];
 add('worst', 'Companion: worst case', 'Worst case: 80-character zone name, 58:58, class time 1:58:58, a 120-character cue of long words, 80-character next names, 200-character song title and artist, estimated. Fitting step "tight": one next row.',
   run(WORST() + cue(LONG_CUE) + coming(NEXT80.slice(0, 1)) + runKeys({ follow: true }), 'tight'));
 add('worst-notice', 'Companion: worst case with a notice', 'Worst case with the longest resync announcement in skip\'s row.',
-  run(WORST() + cue(LONG_CUE) + coming(NEXT80.slice(0, 1)) + runKeys({ follow: true, notice: notice('Resynced, 1:05 forward', 'Undo goes back and stops following.') }), 'tight'));
+  run(WORST() + cue(LONG_CUE) + coming(NEXT80.slice(0, 1)) + runKeys({ follow: true, notice: notice('Resynced, 1:05 forward', '') }), 'tight'));
 add('worst-wide', 'Companion: worst case, wide cue', 'Worst case by width: a 120-character cue all in capitals. Last fitting step "tighter": the next rows go.',
   run(WORST() + cue(WIDE_CUE) + runKeys({ follow: true }), 'tighter'));
 

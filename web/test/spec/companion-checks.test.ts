@@ -42,6 +42,8 @@ const WORST = variant(MANUAL, {
   nextSong: { atMs: 830000, title: long("An Extremely Long Song Title (Extended Club Remix) ", 200), artist: long("The Featured Artist and Orchestra ", 200) },
 });
 
+const cueOf = (s: State, cue: string): State => variant(s, { now: { ...(s.now as object), cue } });
+
 type Stage = (f: Fake) => Promise<void>;
 const at = (f: Fake, sel: string): Promise<unknown> => f.page.waitForSelector(sel);
 const inState = (state: State, then?: Stage): Stage => async (f) => {
@@ -199,6 +201,9 @@ const STATES: Readonly<Record<string, StateDef>> = {
   },
   worst: { open: live, stage: inState(WORST) },
   "worst-notice": { open: live, stage: inState(WORST, refused) },
+  // Cues that take the last fitting step: all in capitals, and of the widest letters under a notice.
+  "worst-wide": { open: live, stage: inState(cueOf(WORST, "STAND UP NOW: HEAVY GEARS, PUSH THROUGH THE ENTIRE CHORUS, NO SITTING DOWN UNTIL THE DROP. BREATHE, HOLD IT, KEEP SMOOTH")) },
+  "resynced-wide": { open: live, stage: inState(cueOf(recorded("resync-announced"), "Mmmmmm Wwwwwww ".repeat(8).slice(0, 120).trimEnd())) },
 };
 
 interface Shot {

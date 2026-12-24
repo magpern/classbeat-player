@@ -1,7 +1,6 @@
 // The keys with the phone's text above its ordinary size (issue #1340; companion.md, "Large text").
 // No word above the keys moves a key: a key's words grow only as far as the box it has at the
-// ordinary size holds them. The notice in the keys' place is held the same way. With the resync
-// notice on an upright phone the keys sit lower than at 100 %, as its detail line is gone.
+// ordinary size holds them. The notice in the keys' place is held the same way.
 import { fitKey, fitKeys } from "./key-words.ts";
 import { STEPS } from "./large-steps.ts";
 
