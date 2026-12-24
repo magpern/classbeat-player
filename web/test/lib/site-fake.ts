@@ -133,7 +133,8 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   site.release = async () => {
     for (const r of held.splice(0)) await r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   };
-  await page.route("**/*", async (route: Route, request: Request) => {
+  // On the context, not the page: a popup the page opens is answered too.
+  await context.route("**/*", async (route: Route, request: Request) => {
     const url = new URL(request.url());
     site.urls.push(request.url());
     if (url.origin === SOURCE_ORIGIN && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
