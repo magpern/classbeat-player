@@ -12,7 +12,8 @@ const TOKEN = `cbp_ctl_${SECRET43}`;
 export type State = Record<string, unknown>;
 export const recorded = (name: string): State => examples("companion-state", "valid").find((e) => e.name.endsWith(`/${name}.json`))?.value as State;
 
-export const MANUAL: State = { ...recorded("following-locked"), link: { mode: "manual", state: "manual", canUndo: false, announcement: null }, allowed: ["pause", "skip", "nudge"] };
+export const FOLLOWING: State = recorded("following-locked");
+export const MANUAL: State = { ...FOLLOWING, link: { mode: "manual", state: "manual", canUndo: false, announcement: null }, allowed: ["pause", "skip", "nudge"] };
 export const NOTICE: State = recorded("resync-announced");
 export const cue = (s: State, text: string): State => ({ ...s, now: { ...(s.now as object), cue: text } });
 
