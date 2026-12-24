@@ -5,7 +5,6 @@ import XCTest
 // nothing the first account cached is ever served under the second, wherever the app stopped in between. The
 // real pairing, sync, intents and file cache, over a fake backend.
 final class AccountChangeTests: XCTestCase {
-    override class func setUp() { super.setUp(); PageWatch.start(); PageWatch.look("start") }
     private typealias F = FakeClasses
 
     /// An account as the backend answers it: what is shown, and what tells it apart.

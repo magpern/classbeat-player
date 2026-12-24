@@ -14,7 +14,6 @@ final class WebGroundTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        PageWatch.look("before " + name)
         wait {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             self.shell = scenes.flatMap { $0.windows }.compactMap { $0.rootViewController as? ShellViewController }.first
@@ -28,7 +27,6 @@ final class WebGroundTests: XCTestCase {
     }
 
     override func tearDown() {
-        PageWatch.look("end " + name)
         if let window, let shell {
             window.frame = before
             shell.additionalSafeAreaInsets = .zero
@@ -166,40 +164,77 @@ final class WebGroundTests: XCTestCase {
 }
 
 // TEMPORARY MEASUREMENT (issue #1343), removed before the review.
-final class PageWatch: NSObject, XCTestObservation {
-    static let shared = PageWatch()
-    static var on = false
-    static func start() {
-        guard !on else { return }
-        on = true
-        XCTestObservationCenter.shared.addTestObserver(shared)
+final class PageWatch: XCTestCase {
+    private var page: WKWebView!
+    private var window: UIWindow!
+    private var began = Date()
+    private var links = 0
+    private var link: CADisplayLink?
+    @objc private func tick() { links += 1 }
+    private func turn(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+
+    private func ask(_ script: String) -> String {
+        var got: String?
+        page.evaluateJavaScript(script) { value, error in got = (value as? String) ?? "error \(String(describing: error))" }
+        let end = Date().addingTimeInterval(5)
+        while Date() < end, got == nil { turn(0.01) }
+        return got ?? "no answer"
     }
 
-    func testSuiteDidFinish(_ testSuite: XCTestSuite) { PageWatch.look("after " + testSuite.name) }
-
-    static func look(_ label: String) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let shell = scenes.flatMap({ $0.windows }).compactMap({ $0.rootViewController as? ShellViewController }).first,
-              let page = shell.webView, let window = shell.view.window else { print("PAGEWATCH \(label): no shell"); return }
-        func ask(_ script: String) -> String {
-            var got: String?
-            page.evaluateJavaScript(script) { value, error in got = (value as? String) ?? "error \(String(describing: error))" }
-            let end = Date().addingTimeInterval(5)
-            while Date() < end, got == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-            return got ?? "no answer"
-        }
-        let bright = brightest(window)
-        let ticks = Ticks()
-        _ = ask("window.__n = 0; if (!window.__on) { window.__on = 1; (function f() { window.__n++; requestAnimationFrame(f) })() }; ''")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-        ticks.link?.invalidate()
-        let state = ask("""
-        [location.pathname, document.visibilityState, document.hasFocus(), document.activeElement && document.activeElement.id, 'raf', window.__n,
-         innerWidth, innerHeight, 'dvh', getComputedStyle(document.querySelector('.page') || document.body).minHeight, visualViewport.height, visualViewport.scale, scrollY].join(' ')
+    /// Asks for one frame, waits, and says whether it came.
+    @discardableResult private func look(_ label: String, draw: Bool = false) -> Bool {
+        _ = ask("window.__f = 'NOFRAME'; requestAnimationFrame(() => { window.__f = 'frame' }); ''")
+        links = 0
+        turn(0.4)
+        let got = ask("""
+        [window.__f, location.pathname, innerWidth + 'x' + innerHeight, 'dvh', getComputedStyle(document.querySelector('.page') || document.body).minHeight,
+         'seen', visualViewport.height, 'focus', document.activeElement && document.activeElement.id, 'y', scrollY].join(' ')
         """)
-        let others = scenes.flatMap { $0.windows }.map { "\(type(of: $0)):\($0.isHidden):\($0.isKeyWindow):\($0.frame)" }
-        print("PAGEWATCH \(label): bright \(bright) links \(ticks.count) js[\(state)] app \(UIApplication.shared.applicationState.rawValue) scene \(scenes.map { $0.activationState.rawValue }) loading \(page.isLoading) page \(page.frame) hidden \(page.isHidden) offset \(page.scrollView.contentOffset) content \(page.scrollView.contentSize) inset \(page.scrollView.adjustedContentInset) animations \(UIView.areAnimationsEnabled) windows \(others)")
+        print("WATCH \(String(format: "%.1f", Date().timeIntervalSince(began))) \(label): \(got) links \(links) inset \(page.scrollView.adjustedContentInset.bottom) offset \(page.scrollView.contentOffset.y) page \(page.frame.size) first \(window.isKeyWindow)\(draw ? " bright \(Self.brightest(window))" : "")")
         fflush(stdout)
+        return got.hasPrefix("frame")
+    }
+
+    func testWatch() {
+        link = CADisplayLink(target: self, selector: #selector(tick))
+        link?.add(to: .main, forMode: .common)
+        defer { link?.invalidate() }
+        let center = NotificationCenter.default
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification] {
+            center.addObserver(forName: name, object: nil, queue: nil) { _ in print("WATCH \(name.rawValue) \(Date().timeIntervalSince(self.began))") }
+        }
+        while Date().timeIntervalSince(began) < 50 {
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+            if let shell = windows.compactMap({ $0.rootViewController as? ShellViewController }).first, shell.mode == .rider, shell.webView?.url?.path == "/rider.html" {
+                page = shell.webView
+                window = shell.view.window
+                break
+            }
+            turn(0.02)
+        }
+        let end = Date().addingTimeInterval(50)
+        while Date() < end, ask("String(document.querySelector('#rider-code') !== null)") != "true" { turn(0.02) }
+        var still = 0, most = 0
+        for n in 0..<8 {
+            still = look("up \(n)") ? 0 : still + 1
+            most = max(most, still)
+        }
+        while still > 0, still < 40 { still = look("still \(still)") ? 0 : still + 1; most = max(most, still) }
+        if most > 1 { print("WATCH STALLED \(most)") }
+        if still > 0 {
+            look("drawn", draw: true)
+            let shapes = [("smaller", CGSize(width: 375, height: 667)), ("turned", CGSize(width: 667, height: 375)), ("back", CGSize(width: 393, height: 852)), ("larger", CGSize(width: 820, height: 1180))]
+            for (name, size) in shapes {
+                window.frame = CGRect(origin: .zero, size: size)
+                window.layoutIfNeeded()
+                for _ in 0..<4 { look(name, draw: true) }
+            }
+            window.endEditing(true)
+            look("ended", draw: true)
+        } else {
+            look("end", draw: true)
+        }
+        XCTAssertLessThan(most, 2)
     }
 
     static func brightest(_ window: UIWindow) -> UInt8 {
@@ -216,16 +251,5 @@ final class PageWatch: NSObject, XCTestObservation {
         }
         // Below the status bar, whose clock is light.
         return bytes.enumerated().filter { $0.offset >= row * 70 && $0.offset % 4 != 3 }.map { $0.element }.max() ?? 1
-    }
-
-    private final class Ticks: NSObject {
-        var link: CADisplayLink?
-        var count = 0
-        override init() {
-            super.init()
-            link = CADisplayLink(target: self, selector: #selector(tick))
-            link?.add(to: .main, forMode: .common)
-        }
-        @objc func tick() { count += 1 }
     }
 }
