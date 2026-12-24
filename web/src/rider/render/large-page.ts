@@ -1,0 +1,86 @@
+// The rider's pages without the class, with the phone's text above its ordinary size (issue #1363;
+// docs/design/rider.md, "Large text"). They are drawn at the phone's size and may scroll down. Only a
+// text with a word too wide for its place is held by itself, in steps, never below its ordinary size.
+// Nothing runs at 100 %. The phone apps patch a page in place (player/mobile, rider/patch.ts), which
+// takes off what is set here, so a page fits itself again after any change made to it.
+import { STEPS } from "../../room/held-text.ts";
+import { fitAgainOnTextSize } from "../../room/text-refit.ts";
+import { lettersOf, wordsOver } from "./letters.ts";
+
+/** What a text must stay inside: a word that reaches past one of these is too wide. */
+const PLACES = ".key, .plate, .dev, .dev .who, .field, .lead, .act";
+const NAMES = ".dev .who > :first-child";
+
+function innerWidth(place: HTMLElement): number {
+  const s = getComputedStyle(place);
+  const edges = [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((sum, v) => sum + parseFloat(v), 0);
+  return place.getBoundingClientRect().width - edges;
+}
+
+/** Whether a word of `e` is too wide for a place it is in, with what stands beside it there. */
+function tooWide(e: HTMLElement): boolean {
+  for (let place = e.parentElement?.closest<HTMLElement>(PLACES); place; place = place.parentElement?.closest<HTMLElement>(PLACES)) {
+    if (place.scrollWidth > place.clientWidth + 1 || wordsOver(e, innerWidth(place)) > 0.1) return true;
+  }
+  return false;
+}
+
+/** Draws `e` at `step` times its ordinary size. A size set here is enlarged with the phone's text. */
+function draw(e: HTMLElement, step: number, scale: number): void {
+  e.style.removeProperty("font-size");
+  e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * step) / scale / scale}px`;
+}
+
+function fitPage(root: HTMLElement, scale: number): void {
+  const steps = STEPS.filter((s) => s < scale);
+  // The devices of the sensors sheet: their keys go under the names, where a name would show less, or a word of its state is too wide.
+  const names = [...root.querySelectorAll<HTMLElement>(NAMES)];
+  const row = [...root.querySelectorAll<HTMLElement>(".dev [data-tier]")];
+  for (const e of row) draw(e, 1, scale);
+  const ordinary = names.map(lettersOf);
+  for (const e of row) e.style.removeProperty("font-size");
+  root.classList.add("large");
+  const less = (e: HTMLElement, i: number): boolean => lettersOf(e) < ordinary[i];
+  root.classList.add("whole");
+  if (names.some(less) || [...root.querySelectorAll<HTMLElement>(".dev .st")].some(tooWide)) root.querySelector(".devs")?.classList.add("under");
+  for (const [i, e] of names.entries()) for (const step of steps) if (less(e, i)) draw(e, step, scale);
+  for (const e of root.querySelectorAll<HTMLElement>("[data-tier]:not(input)")) {
+    if (names.includes(e)) continue;
+    for (const step of steps) if (tooWide(e)) draw(e, step, scale);
+  }
+  root.classList.remove("whole");
+}
+
+function release(root: HTMLElement): void {
+  root.classList.remove("large", "whole");
+  root.querySelector(".devs")?.classList.remove("under");
+  for (const e of root.querySelectorAll<HTMLElement>("[data-tier]")) e.style.removeProperty("font-size");
+}
+
+/**
+ * Fits `root` now that it is on the page, and again when the text size, the window, a font or the
+ * page itself changes. What it sets up watches this page alone, and is gone with it.
+ */
+export function fitsItself(root: HTMLElement): HTMLElement {
+  if (typeof ResizeObserver !== "function") return root;
+  let width = 0;
+  const fit = (): void => {
+    if (!root.isConnected) return;
+    size.fitted();
+    width = root.clientWidth;
+    const scale = size.scale();
+    if (scale > 1 || root.classList.contains("large")) release(root);
+    if (scale > 1) fitPage(root, scale);
+    changes.takeRecords();
+  };
+  const size = fitAgainOnTextSize(root, fit);
+  const changes = new MutationObserver(fit);
+  changes.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "style"] });
+  let first = true;
+  new ResizeObserver(() => {
+    if (root.clientWidth !== width) fit();
+    if (first) void document.fonts.ready.then(fit);
+    first = false;
+  }).observe(root);
+  return root;
+}

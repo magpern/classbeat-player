@@ -6,6 +6,7 @@ import { shownWhileTyping } from "../../companion/core/codes.ts";
 import type { FieldName, Form } from "../core/join.ts";
 import { PLATE_WORDS } from "../core/join.ts";
 import { NICKNAME_MAX } from "../core/fields.ts";
+import { fitsItself } from "./large-page.ts";
 import { h1, leaveKey, pageKey, para, plate } from "./parts.ts";
 
 export const PRIVACY = "Your instructor sees your nickname. FTP and max heart rate stay on this phone and are never sent.";
@@ -116,7 +117,7 @@ function codeLine(code: string): HTMLElement {
   return el("p", { class: "code-line" }, [el("span", { tier: "label" }, ["Class code ", el("span", { class: "v n", text: code })])]);
 }
 
-export const page = (lead: Node[], act: Node[]): HTMLElement => el("main", { class: "page form" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]);
+export const page = (lead: Node[], act: Node[]): HTMLElement => fitsItself(el("main", { class: "page form" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]));
 
 /** The join form: plain, remembered, with errors, with no code, with a plate, and while joining. */
 export function joinPage(f: Form, h: FormHandlers): HTMLElement {

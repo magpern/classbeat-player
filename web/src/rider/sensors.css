@@ -23,8 +23,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .effort.sens .gauge.none { visibility: hidden; }
 .effort.sens .rd { grid-column: 3; display: flex; align-items: baseline; gap: 0.3em; justify-content: flex-end; white-space: nowrap; margin-bottom: 0.9dvh; }
 .effort.sens .rd.solo { grid-column: 1 / -1; justify-content: flex-start; gap: 3vw; margin-bottom: 0; }
-.effort.sens .rd .n { font-size: var(--c-read); line-height: 0.9; }
-.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: var(--c-minor); color: var(--light-2); line-height: 1; }
+.effort.sens .rd .n { font-size: calc(var(--c-read) * min(var(--hold-effort, 1), var(--wide-number, 1))); line-height: 0.9; }
+.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-label, 1), var(--wide-unit, 1))); color: var(--light-2); line-height: 1; }
 .effort.sens .rd.none .n { color: var(--light-2); }
 .effort.sens > .hint, .effort.sens > .splate { grid-column: 1 / -1; }
 @media (orientation: landscape) {
@@ -64,9 +64,9 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 
 /* A sensor plate: white, with a square marker, like every other plate of the page. */
 .splate { background: var(--light-1); color: var(--ink); border-radius: 6px; padding: 1dvh 3vw; display: flex; flex-direction: column; gap: 0.4dvh; }
-.splate .h { font-size: var(--c-minor); font-weight: 700; display: flex; gap: 0.5em; align-items: baseline; line-height: 1.1; }
+.splate .h { font-size: calc(var(--c-minor) * var(--hold-rest, 1)); font-weight: 700; display: flex; gap: 0.5em; align-items: baseline; line-height: 1.1; }
 .splate .h::before { content: ""; width: 0.7em; height: 0.7em; flex: none; border: 2px solid currentColor; }
-.splate .dt { font-size: var(--c-label); line-height: 1.15; }
+.splate .dt { font-size: calc(var(--c-label) * var(--hold-detail, 1)); line-height: 1.15; }
 
 /* The sensors sheet. */
 .devs { display: flex; flex-direction: column; gap: max(12px, 1.4dvh); }
@@ -83,3 +83,16 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
    must (the worst case at 390 x 844), not only the short one the mock-up's query names. */
 @media (orientation: landscape) { .fit-L1 > :nth-child(n+3) { display: none; } .fit-L2 > :nth-child(n+5) { display: none; } }
 @media (orientation: portrait) { .fit-P1 > :nth-child(n+3) { display: none; } .fit-P2 > :nth-child(n+5) { display: none; } }
+
+/* Large text (render/large-text.ts): a reading too wide for its row overflows to the right, where it is
+   seen; a gauge keeps half its width; without its gauge a reading stands beside its plan. */
+.large .effort.sens .rd:not(.solo, .line) { justify-content: safe flex-end; }
+.large:not(.no-gauges) .gauge { min-width: var(--gauge-least, 0); }
+@media (orientation: landscape) {
+  .large:not(.no-gauges) .effort.sens { grid-template-columns: auto auto minmax(var(--gauge-least, 0), 1fr) auto; }
+}
+@media (orientation: portrait) {
+  .no-gauges .effort.sens { column-gap: 1.5vw; }
+  .large .effort.sens .rd.line { justify-content: safe flex-end; }
+  .no-gauges .effort.sens .m:has(.gauge) > .ev { grid-column: 2; }
+}

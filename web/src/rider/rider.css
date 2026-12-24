@@ -33,14 +33,20 @@
   }
 }
 .rider .keys { grid-template-columns: 1fr; }
-.rider .keys .key { grid-column: 1; }
+/* A key's box depends on the window alone, never on its words (issue #1363): "Connect a sensor" takes
+   two lines in the box of the shorter words. The space over and under a word gives way to it, and is
+   what the companion's keys have as padding. */
+.rider .keys .key { grid-column: 1; height: var(--c-key-h); padding-block: 0; gap: 0; }
+.rider .keys .key::before, .rider .keys .key::after { content: ""; flex: 0 1 12px; }
+.rider .keys .key::before { flex-basis: 0.6dvh; }
+.rider .keys .kl { flex: none; }
 
 /* The nickname in the top line ends in an ellipsis (24 characters can be wide). */
 .rider .top { flex-wrap: wrap; row-gap: 0.4dvh; }
 .link { min-width: 0; }
 .who-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Where the browser cannot keep the screen on: one line under the top line. */
-.wake-l { flex-basis: 100%; color: var(--light-2); }
+.wake-l { flex-basis: 100%; color: var(--light-2); font-size: calc(var(--c-label) * var(--hold-label, 1)); }
 
 /* The position beside the countdown (under it in landscape), in the song block's place. */
 .rider .song .when { white-space: nowrap; }
@@ -49,13 +55,14 @@
 .effort { grid-area: effort; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 3vw; row-gap: 1.1dvh; align-content: start; align-items: baseline; min-width: 0; }
 @media (orientation: landscape) { .effort { column-gap: 1.6vw; row-gap: 1.4dvh; } }
 .effort > .lbl { grid-column: 1; white-space: nowrap; }
+.effort > .lbl, .effort .m > .lbl { font-size: calc(var(--c-label) * min(var(--hold-label, 1), var(--wide-effort-label, 1))); }
 .ev { grid-column: 2; display: flex; align-items: baseline; gap: 0.35em; white-space: nowrap; min-width: 0; }
-.ev .n { font-size: var(--c-value); line-height: 1; color: var(--light-1); }
-.ev .u { font-family: var(--face-number); font-weight: 600; font-size: var(--c-minor); line-height: 1; color: var(--light-2); }
-.effort .hint { grid-column: 1 / -1; color: var(--light-2); font-size: var(--c-label); line-height: 1.2; white-space: normal; }
+.ev .n { font-size: calc(var(--c-value) * min(var(--hold-effort, 1), var(--wide-number, 1))); line-height: 1; color: var(--light-1); }
+.ev .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-label, 1), var(--wide-unit, 1))); line-height: 1; color: var(--light-2); }
+.effort .hint { grid-column: 1 / -1; color: var(--light-2); font-size: calc(var(--c-label) * var(--hold-line, 1)); line-height: 1.2; white-space: normal; }
 
 /* Class complete: the thank-you line takes the effort's place. */
-.run.rider > .done { grid-area: effort; font-size: var(--c-minor); line-height: 1.2; }
+.run.rider > .done { grid-area: effort; font-size: calc(var(--c-minor) * var(--hold-rest, 1)); line-height: 1.2; }
 
 /* A switch that says its state in words. */
 .key.sw { flex-direction: row; justify-content: space-between; gap: 3vw; padding: 0 4vw; width: 100%; }
@@ -78,3 +85,25 @@ body:has(> .page.form) { overflow-y: auto; }
 /* The nickname and the numbers are typed as they are: only the class code is shown in capitals. */
 .input.plain { text-transform: none; letter-spacing: 0; }
 .input { min-width: 0; text-overflow: ellipsis; }
+
+/* Large text (render/large-text.ts). --hold-* holds a group of texts below the phone's size and --wide-*
+   one text that is too wide; all are unset at 100 %. */
+.run.rider .next ~ .next .chip, .run.rider .next ~ .next .v { font-size: calc(var(--c-minor) * min(var(--hold-more, 1), var(--wide-more, 1))); }
+.rider .gel-num { font-size: calc(var(--c-gel) * min(var(--hold-rest, 1), var(--wide-num, 1))); }
+.coming > .lbl { font-size: calc(var(--c-label) * min(var(--hold-label, 1), var(--wide-next-label, 1))); }
+/* A name on two lines: its last line's tails stay clear of the line under it. */
+.large .gel-name + .gel-tg { margin-top: 0.15em; }
+.no-hint .hint, .no-detail .dt, .no-gauges .gauge { display: none; }
+
+/* The pages at large text (render/large-page.ts): a page is as high as its text and scrolls down. What
+   stands side by side goes one under the other where a word would not fit beside the other. */
+.page.large { height: auto; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body:has(.page.large) { overflow-y: auto; }
+.page.large .code-line .v { white-space: nowrap; }
+.page.whole { overflow-wrap: normal; }
+.page.large .pair, .page.large .duo:not(.solo, .trio) { display: flex; flex-wrap: wrap; }
+.page.large .pair > *, .page.large .duo:not(.solo, .trio) > * { flex: 1 1 0; min-width: min-content; }
+.page.large .duo:not(.solo, .trio) > :last-child { flex-grow: 2; }
+.page.large .key.sw { flex-wrap: wrap; justify-content: center; padding-block: 8px; }
+.page.large .key.sw .kl { flex: 1 1 min-content; }
+.page.large .devs.under .dev { flex-direction: column; align-items: stretch; }

@@ -3,9 +3,10 @@
 // about why a join was refused (ADR 0007 sections 3 and 5). Text only ever set with textContent.
 import { el } from "../../room/dom.ts";
 import { RECONNECTING } from "../core/view.ts";
+import { fitsItself } from "./large-page.ts";
 import { h1, leaveKey, pageKey, para, plate } from "./parts.ts";
 
-const page = (lead: Node[], act: Node[]): HTMLElement => el("main", { class: "page" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]);
+const page = (lead: Node[], act: Node[]): HTMLElement => fitsItself(el("main", { class: "page" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]));
 
 function codeLine(code: string): HTMLElement {
   return el("p", { class: "code-line" }, [el("span", { tier: "label" }, ["Class code ", el("span", { class: "v n", text: code })])]);

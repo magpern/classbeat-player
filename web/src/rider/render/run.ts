@@ -12,6 +12,8 @@ import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
+import { fitLargeText, releaseLargeText } from "./large-text.ts";
+import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
 import { leaveKey, pageKey, rename } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
@@ -78,8 +80,6 @@ function nav(keys: Node[]): HTMLElement {
   return n;
 }
 
-const FITS = [["fit-L2", "fit-P2"], ["fit-L1", "fit-P1"]] as const;
-
 type Part = "top" | "gel" | "clock" | "effort" | "done" | "coming" | "keys";
 const ORDER: readonly Part[] = ["top", "gel", "clock", "effort", "done", "coming", "keys"];
 
@@ -94,6 +94,8 @@ export class RiderRun {
   private readonly leave: (() => void) | null;
   private readonly quiet: boolean;
   private readonly textSize: TextSizeRefit;
+  /** What the view showed when large text was last fitted, the values of the running numbers aside. */
+  private fittedWords = "";
   /** What the top line shows but its time. */
   private topWords = "";
 
@@ -180,24 +182,35 @@ export class RiderRun {
    * The next rows give way when the readings need the height (docs/design/sensors.md, "Fitting"):
    * three rows, then two, then one; the effort and the readings never do. The page calls it again when
    * the screen is resized or turned, since the room the readings have changes with it, and the view calls
-   * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts).
+   * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts). Above the ordinary
+   * text size more gives way, in an order of its own (large-text.ts).
    */
   fit(): void {
     this.textSize.fitted();
+    const scale = this.textSize.scale();
+    this.fittedWords = this.words();
+    if (scale > 1) return fitLargeText(this.root, scale);
+    releaseLargeText(this.root);
     const coming = this.shown.get("coming")?.node;
-    if (!coming) return;
-    coming.classList.remove(...FITS.flat());
     const effort = this.shown.get("effort")?.node;
-    if (!effort?.classList.contains("sens")) return;
+    if (!coming || !effort?.classList.contains("sens")) return;
     // A plate in landscape moves the next rows under the countdown (sensors.css): hiding them frees nothing for the effort.
     if (effort.querySelector(".splate") && matchMedia("(orientation: landscape)").matches) return;
     // The effort sits in a track that may shrink to nothing, so its readings can spill over the next
     // rows without the page growing: either overflow makes the next rows give way.
     const over = (): boolean => this.root.scrollHeight > this.root.clientHeight || effort.scrollHeight > effort.clientHeight;
-    for (const step of FITS) {
-      if (!over()) return;
-      coming.classList.add(...step);
-    }
+    for (let step = 1; step <= ROW_STEPS && over(); step += 1) dropNextRows(coming, step);
+  }
+
+  /**
+   * All words of the view. Of a running time and of a reading only the number of characters counts:
+   * the times' digits stand in cells of one width, and a reading is fitted with the widest digit.
+   */
+  private words(): string {
+    const still = ".count, .ct .val, .rd .n";
+    return [...this.shown.values()]
+      .map(({ node }) => [...node.querySelectorAll<HTMLElement>("[data-tier], .gauge:not(.none)")].map((e) => (e.matches(still) ? e.textContent?.replace(/\d/g, "0") : e.textContent)).join("|"))
+      .join("||");
   }
 
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
@@ -214,6 +227,8 @@ export class RiderRun {
     // Class complete has no sensors key, so a late change of it draws nothing again.
     const k = this.sensors && sv && !v.done ? sv.key : null;
     this.putKeys(v.done, k);
-    if (before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key) this.fit();
+    // Above the ordinary text size any other word can take other room; the running numbers alone take none.
+    const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
+    if (other) this.fit();
   }
 }
