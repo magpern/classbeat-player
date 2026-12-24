@@ -13,7 +13,8 @@ from player_backend.rider_page_policy import rider_headers
 from player_backend.route_path_policy import routed_path
 
 ORIGIN = "https://player.test"
-PAGE = response_headers("/healthz")
+NOSNIFF = {"X-Content-Type-Options": "nosniff"}
+PAGE = {**response_headers("/healthz"), **NOSNIFF}
 
 
 @pytest.mark.parametrize("prefix", NEVER_STORED)
@@ -21,6 +22,20 @@ PAGE = response_headers("/healthz")
 def test_an_api_path_is_never_stored_whatever_the_prefix(prefix: str, root_path: str) -> None:
     path = prefix + "nothing"
     assert headers_for(path, root_path, ORIGIN) == {**PAGE, "Cache-Control": "no-store"}
+
+
+@pytest.mark.parametrize("path", ["/", "/healthz", "/api/site/me", "/control", "/j/rider.js"])
+def test_every_path_gets_nosniff_from_the_one_place(
+    path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whichever branch chose the rest, and also when that branch names no header at all."""
+
+    def none(*_args: str) -> dict[str, str]:
+        return {}
+
+    for branch in ("response_headers", "control_headers", "rider_headers"):
+        monkeypatch.setattr(response_header_policy, branch, none)
+    assert headers_for(path, "", ORIGIN).items() >= NOSNIFF.items()
 
 
 @pytest.mark.parametrize("prefix", NEVER_STORED)

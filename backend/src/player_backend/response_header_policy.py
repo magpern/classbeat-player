@@ -3,6 +3,8 @@ section 5; ADR 0005, section 8; ADR 0007, section 5; #284, #290). Pure: strings 
 
 - The headers follow the path the router matched (route_path_policy.py): the companion page's
   own under `/control`, the rider page's under `/j`, the page headers everywhere else.
+- `X-Content-Type-Options: nosniff` on every answer, set here whatever branch chose the rest
+  (#1331). The phone pages' own table names it too, with the same value; it is sent once.
 - `Cache-Control: no-store` when the routed path or the full path is a never-stored path, so a
   prefix that is itself the start of an API path (`root_path="/api"`) cannot take it off.
   It only ever replaces a weaker cache rule; nothing here removes a header.
@@ -19,6 +21,8 @@ from player_backend.request_policy import NEVER_STORED, response_headers
 from player_backend.rider_page_policy import is_rider_path, rider_headers
 from player_backend.route_path_policy import routed_path
 
+# A browser takes an answer for what its content type says, and for nothing else.
+EVERY_ANSWER: Final = {"X-Content-Type-Options": "nosniff"}
 PAGE_TYPES: Final = frozenset({"text/html", "application/xhtml+xml"})
 
 
@@ -40,4 +44,4 @@ def headers_for(path: str, root_path: str, site_origin: str) -> dict[str, str]:
     # Either path is enough, whichever branch chose the rest (#339).
     if path.startswith(NEVER_STORED) or routed.startswith(NEVER_STORED):
         headers["Cache-Control"] = "no-store"
-    return headers
+    return {**headers, **EVERY_ANSWER}

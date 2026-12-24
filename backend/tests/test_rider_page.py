@@ -25,6 +25,7 @@ from player_backend.rider_page_policy import (
 )
 from player_backend.settings import Settings
 from tests.pagehelp import send
+from tests.sitewalk import asgi_fetch, phone_faults
 
 ORIGIN = "https://player.test"
 SETTINGS = Settings(
@@ -312,7 +313,8 @@ def test_the_default_folder_is_the_web_lanes_build() -> None:
 
 
 def test_the_real_build_is_served_whole() -> None:
-    """When the web lane's rider page is built here, every file its build writes is served."""
+    """When the web lane's rider page is built here, every file its build writes is served,
+    each with its own type (#1331). In CI the image check does this (sitewalk.main)."""
     if not (RIDER_DIR / "index.html").is_file():
         pytest.skip("web/dist/j is not built (npm run build in web/)")
     app = create_app(SETTINGS, live_recheck=None)
@@ -322,3 +324,4 @@ def test_the_real_build_is_served_whole() -> None:
         answer = send(app, "GET", path)
         assert answer.status_code == 200, name
         assert answer.content == (RIDER_DIR / name).read_bytes()
+    assert phone_faults(asgi_fetch(app), "/j", files) == []
