@@ -21,7 +21,7 @@ import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import { refusalLine, registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
 import { REPO } from "./fixtures.ts";
 import { type Check, differs, forbids, type Mutation, mutationGaps, oldView, slashCode } from "./rule-sources.ts";
-import { originOf } from "./sender-origin.ts";
+import { originOf, ROOM_URL } from "./sender-origin.ts";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (...p: string[]): string => readFileSync(join(APP, ...p), "utf8");
@@ -68,7 +68,7 @@ test("anything else is refused by the room's parser", () => {
   for (const [label, v] of REFUSED) assert.equal(parseRoomCommand(v), null, label);
 });
 
-const ROOM = { roomId: 9, roomUrl: "cbp-app://room/room.html" };
+const ROOM = { roomId: 9 };
 const SNAP = { loadId: 1, fileName: "f.json", doc: { d: 1 }, view: { v: 1 }, link: { l: 1 }, controls: { c: 1 }, error: null } as unknown as Snapshot;
 
 function rig(remoteView: () => RemoteView = () => REMOTE_ABSENT, snap: Snapshot = SNAP) {
@@ -79,7 +79,7 @@ function rig(remoteView: () => RemoteView = () => REMOTE_ABSENT, snap: Snapshot 
   const logs: string[] = [];
   const remote: RoomRemote = { view: remoteView, start: () => void acts.push("start"), stop: () => void acts.push("stop"), watch: () => undefined };
   registerRoomHandlers(bus, () => ROOM, { snapshot: () => snap, command: (c) => (commands.push(c), snap) }, { endClass: () => void acts.push("end"), remote, log: (l) => void logs.push(l) });
-  const ev = (id = 9, url = ROOM.roomUrl, parent: unknown = null): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
+  const ev = (id = 9, url = ROOM_URL, parent: unknown = null): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
   const call = (ch: string, raw?: unknown, e = ev()): unknown => handlers.get(ch)!(e, raw);
   return { handlers, commands, acts, logs, ev, call };
 }
@@ -112,7 +112,7 @@ test("End class and the phone remote's channels take no argument: anything sent 
 
 test("a message from anything but the room window's top frame is refused on every new channel and logged by its reason", () => {
   const r = rig();
-  const others = [r.ev(7), r.ev(9, "cbp-app://presenter/presenter.html"), r.ev(9, ROOM.roomUrl, {})];
+  const others = [r.ev(7), r.ev(9, "cbp-app://presenter/presenter.html"), r.ev(9, ROOM_URL, {})];
   for (const ch of [CH_ROOM_COMMAND, CH_ROOM_END, CH_ROOM_REMOTE_STATE, CH_ROOM_REMOTE_START, CH_ROOM_REMOTE_STOP]) {
     for (const e of others) assert.equal(r.call(ch, ch === CH_ROOM_COMMAND ? { type: "start" } : undefined, e), null, ch);
   }

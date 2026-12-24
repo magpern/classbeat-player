@@ -11,11 +11,11 @@ import type { UpdateView } from "../../src/core/update/view.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import type { UpdateService } from "../../src/main/update/service.ts";
 import { registerUpdateHandlers } from "../../src/main/update/update-handlers.ts";
-import { originOf } from "./sender-origin.ts";
+import { LIST_URL, originOf, PRESENTER_URL } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const TRUSTED = { presenterId: 7 };
 const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
-const fromList = event(TRUSTED.listUrl);
+const fromList = event(LIST_URL);
 const VIEW: UpdateView = { kind: "up to date", current: "0.1.0", latest: "0.1.0", notice: null, checked: true, auto: true, prereleases: false };
 
 function rig() {
@@ -54,7 +54,7 @@ test("the list page gets the status, Check now, Open release page and the two sw
 
 test("every sender but the list page's top frame is refused before anything is read", () => {
   const r = rig();
-  const wrong: IpcMainInvokeEvent[] = [event(TRUSTED.presenterUrl), event(TRUSTED.listUrl, { parent: {} }), event(TRUSTED.listUrl, { id: 8 }), event("file:///etc/hostname"), event(`${TRUSTED.listUrl}x`), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
+  const wrong: IpcMainInvokeEvent[] = [event(PRESENTER_URL), event(LIST_URL, { parent: {} }), event(LIST_URL, { id: 8 }), event("file:///etc/hostname"), event(`${LIST_URL}x`), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
   let read = 0;
   const watched = new Proxy({}, { get: (t, k) => (read++, Reflect.get(t, k)) });
   for (const e of wrong) {
