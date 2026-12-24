@@ -40,7 +40,7 @@ export function releaseCue(run: HTMLElement): void {
   for (const e of run.querySelectorAll(".cut")) e.classList.remove("cut");
   const cue = run.querySelector<HTMLElement>(".cue");
   cue?.classList.remove("clamped");
-  for (const p of ["-webkit-line-clamp", "height"]) cue?.style.removeProperty(p);
+  cue?.style.removeProperty("-webkit-line-clamp");
 }
 
 /** Whole lines only: as many as the cue's box holds, the last one ending in an ellipsis. */
@@ -49,7 +49,6 @@ function clamp(cue: HTMLElement): void {
   const lines = Math.max(1, Math.floor(cue.clientHeight / line));
   cue.classList.add("clamped");
   cue.style.setProperty("-webkit-line-clamp", String(lines));
-  cue.style.setProperty("height", `${lines * line}px`);
 }
 
 export function fitCue(run: HTMLElement): void {

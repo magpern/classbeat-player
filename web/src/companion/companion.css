@@ -232,7 +232,7 @@ body {
 .run.tight .song .sa { display: none; }
 /* small: the cue takes the type of a long one (.cue.long). tighter: the last next row goes too. */
 .run.tighter .coming { display: none; }
-/* What no step makes whole: whole lines and an ellipsis; fit.ts sets the lines and the height. */
+/* What no step makes whole: whole lines and an ellipsis; fit.ts sets the lines. */
 .cue.clamped { display: -webkit-box; -webkit-box-orient: vertical; align-self: start; }
 
 /* Large text (render/large-text.ts). --hold-* holds a group of texts below the phone's size and
