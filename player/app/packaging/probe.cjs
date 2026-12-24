@@ -81,7 +81,7 @@ async function report() {
     variables: Object.keys(process.env),
     inspector: inspector.url() !== undefined,
     fonts: await fonts(page),
-    processes: processesWith(ask.marker),
+    processes: await processesWith(ask.marker),
   };
   // The must-fail case: a request by each of the two ways, which the check has to see. The app's own session refuses one.
   if (ask.recorder) {

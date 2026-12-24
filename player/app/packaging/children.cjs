@@ -5,6 +5,7 @@
 /* global require, module */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { Buffer } = require("node:buffer");
+const { setTimeout: sleep } = require("node:timers/promises");
 const { execFileSync } = require("node:child_process");
 const { closeSync, openSync, readdirSync, readFileSync, readSync } = require("node:fs");
 
@@ -70,18 +71,18 @@ function macRows() {
 /** Whether each text is in the environment that `ps` shows of the process. */
 function macHas(pid, texts) {
   const shown = execFileSync("/bin/ps", ["-Eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", maxBuffer: 1 << 26 });
-  return texts.map((t) => shown.includes(t));
+  return [...texts.map((t) => shown.includes(t)), shown];
 }
 
 /** The variable that every process has is looked for too: where it is not found, the environment was not looked at. */
 function unix(rowsNow, hasEach, text) {
   return below(rowsNow()).flatMap(({ pid, type }) => {
     try {
-      const [shown, has] = hasEach(pid, [`PATH=${process.env.PATH}`, text]);
-      return [{ type: shown ? type : `unread ${type}`, has }];
-    } catch {
+      const [read, has, shown] = hasEach(pid, [`PATH=${process.env.PATH}`, text]);
+      return [{ type: read ? type : `unread ${type} (${(shown ?? "").slice(0, 300)})`, has }];
+    } catch (e) {
       // Ended since, or not to be read.
-      return rowsNow().some((r) => r.pid === pid) ? [{ type: `unread ${type}`, has: false }] : [];
+      return rowsNow().some((r) => r.pid === pid) ? [{ type: `unread ${type} (${String(e.message).slice(0, 300)})`, has: false }] : [];
     }
   });
 }
@@ -112,7 +113,7 @@ public static class Env {
 '@
 $all = @(Get-CimInstance Win32_Process | ForEach-Object {
   $shown = ''
-  if ($_.ExecutablePath -eq $env:CHECKED_EXE) { try { $shown = [Env]::Of($_.ProcessId) } catch { $shown = '' } }
+  if ($_.ExecutablePath -eq $env:CHECKED_EXE) { try { $shown = [Env]::Of($_.ProcessId) } catch { $shown = 'not read: ' + $_.Exception.Message } }
   @{ pid = $_.ProcessId; parent = $_.ParentProcessId; command = [string]$_.CommandLine; shown = $shown; ours = ($_.ExecutablePath -eq $env:CHECKED_EXE) }
 })
 ConvertTo-Json -Compress $all`;
@@ -121,9 +122,26 @@ function windows(text) {
   const exe = `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
   const encoded = Buffer.from(WINDOWS, "utf16le").toString("base64");
   const out = execFileSync(exe, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], { encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, CHECKED_EXE: process.execPath }, stdio: ["ignore", "pipe", "inherit"] });
-  return below(JSON.parse(out)).filter((r) => r.ours).map((r) => ({ type: /(?:^|\0)PATH=/i.test(r.shown) ? typeOf(r.command) : `unread ${typeOf(r.command)}`, has: r.shown.includes(text) }));
+  // The framework itself gives a page's process a few of the system's variables only, without PATH.
+  return below(JSON.parse(out)).filter((r) => r.ours).map((r) => {
+    const type = typeOf(r.command);
+    const shown = /(?:^|\0)SystemRoot=/i.test(r.shown);
+    return { type: shown ? type : `unread ${type} (${r.shown.split("\0").map((v) => v.split("=", 1)[0]).join(" ")})`, has: r.shown.includes(text) };
+  });
 }
 
-/** [{ type, has }] of every process below this one, the text being in its environment or not. A type that starts
- * with "unread" could not be looked at. */
-module.exports = (text) => (process.platform === "win32" ? windows(text) : process.platform === "darwin" ? unix(macRows, macHas, text) : unix(linuxRows, linuxHas, text));
+const look = (text) => (process.platform === "win32" ? windows(text) : process.platform === "darwin" ? unix(macRows, macHas, text) : unix(linuxRows, linuxHas, text));
+
+/**
+ * [{ type, has }] of every process below this one, the text being in its environment or not. A process that
+ * is just being started shows none yet, so the system is asked until each one shows its own, for 15 s at the
+ * most; a type that then starts with "unread" could not be looked at. Whatever had the text at any time counts.
+ */
+module.exports = async (text) => {
+  const had = [];
+  for (const end = Date.now() + 15_000; ; await sleep(500)) {
+    const now = look(text);
+    if (Date.now() > end || !now.some((p) => p.type.startsWith("unread"))) return [...had, ...now];
+    had.push(...now.filter((p) => p.has));
+  }
+};
