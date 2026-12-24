@@ -11,6 +11,8 @@ import { shownByAccountPage } from "./account.ts";
 import type { View } from "./view.ts";
 
 export interface SignedInEnv {
+  /** A signed-in route answered: someone is signed in. */
+  readonly signedInSeen: () => void;
   readonly sessionEnded: () => void;
   /** Whether this page is still the one shown (the person may have moved on while it loaded). */
   readonly current: () => boolean;
@@ -67,6 +69,7 @@ export function signedInPage(main: HTMLElement, page: SignedInPage, env: SignedI
         serverFault(main, () => void load());
         break;
       default:
+        env.signedInSeen();
         if (view) view.show(main, answer.body, () => void load());
         else if (shown(answer.body)) return;
     }
