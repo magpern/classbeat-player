@@ -64,11 +64,16 @@ function systemNames(exe: string): void {
 }
 
 let runs = 0;
-function start(work: string, exe: string, args: readonly string[], env: Readonly<Record<string, string>>, userData = join(work, `data-${++runs}`)): { child: ChildProcess; userData: string } {
+function start(work: string, exe: string, args: readonly string[], env: Readonly<Record<string, string>>, userData = join(work, `data-${++runs}`)): { child: ChildProcess; userData: string; said: () => string } {
   mkdirSync(userData, { recursive: true });
   writeFileSync(join(userData, "update-settings.json"), JSON.stringify({ automaticChecks: false, prereleases: false, feed: "" }));
-  const child = spawn(exe, [`--user-data-dir=${userData}`, "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...args], { stdio: "inherit", env: { ...process.env, ...env } });
-  return { child, userData };
+  const child = spawn(exe, [`--user-data-dir=${userData}`, "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...args], { stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...env } });
+  let said = "";
+  child.stderr!.on("data", (c: Buffer) => {
+    said += c.toString();
+    process.stderr.write(c);
+  });
+  return { child, userData, said: () => said };
 }
 
 async function shipped(work: string, exe: string): Promise<void> {
@@ -85,16 +90,17 @@ async function shipped(work: string, exe: string): Promise<void> {
     if (second.child.exitCode !== 0) throw new Error(`the second start ended with ${second.child.exitCode ?? second.child.signalCode}`);
     await sleep(1000);
     if (!alive(first.child)) throw new Error("the first start ended with the second");
+    if (first.said().includes("Failed to load URL")) throw new Error("the class list did not load");
   } finally {
     first.child.kill();
     await until("the app ending", () => !alive(first.child));
   }
 }
 
-async function probed(work: string, exe: string, origin: string): Promise<Report> {
+async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY): Promise<Report> {
   const file = join(work, `report-${runs + 1}.json`);
   const https = origin.replace("http:", "https:");
-  const { child } = start(work, exe, DEVELOPMENT_ONLY, { PLAYER_BACKEND_ORIGIN: origin, PACKAGE_CHECK_HTTPS: https, PACKAGE_CHECK_REPORT: file });
+  const { child } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, PACKAGE_CHECK_HTTPS: https, PACKAGE_CHECK_REPORT: file });
   try {
     await until("the app's report", () => !alive(child));
   } finally {
@@ -117,7 +123,8 @@ function underFrameworkName(exe: string): string {
 
 const archive = process.argv[2];
 if (archive === undefined) throw new Error("usage: check-package.ts <archive.tar.gz>");
-const work = realpathSync(mkdtempSync(join(tmpdir(), "package-check-")));
+// The folder's long name: Windows may give the temporary folder's short one.
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), "package-check-")));
 const server = createServer((_q, s) => void s.writeHead(500).end());
 try {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -137,10 +144,13 @@ try {
 
   copyFileSync(join(import.meta.dirname, "probe.cjs"), join(app, "probe.cjs"));
   writeFileSync(join(app, "package.json"), manifest("probe.cjs"));
-  const report = await probed(work, exe, origin);
-  console.log("the app says:", JSON.stringify(report));
-  const found = problems(report, platform);
-  if (found.length > 0) throw new Error(`not as a package must be: ${found.join(", ")}`);
+  // With none of the switches, then with each alone, so that a failure names its cause.
+  for (const args of [[], ...DEVELOPMENT_ONLY.map((s) => [s])]) {
+    const report = await probed(work, exe, origin, args);
+    console.log("the app says, started with", args.join(" ") || "no switch", JSON.stringify(report));
+    const found = problems(report, platform);
+    if (found.length > 0) throw new Error(`not as a package must be: ${found.join(", ")}`);
+  }
 
   const other = await probed(work, underFrameworkName(exe), origin);
   console.log("must fail, under the framework's name:", JSON.stringify(other));
