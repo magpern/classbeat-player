@@ -63,15 +63,14 @@ def test_the_served_addresses_are_the_specs() -> None:
 @pytest.mark.parametrize("address", PAGES)
 def test_every_address_is_its_page_with_the_sites_headers(app: FastAPI, address: str) -> None:
     page = BUILD["play/index.html" if address == "/play" else "index.html"]
-    for method in ("GET", "HEAD"):
-        answer = send(app, method, address)
-        assert answer.status_code == 200
-        assert answer.content == page
-        assert answer.headers["content-type"] == "text/html; charset=utf-8"
-        for name, value in HEADERS.items():
-            assert answer.headers.get_list(name) == [value]
-        assert "set-cookie" not in answer.headers
-    for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+    answer = send(app, "GET", address)
+    assert answer.status_code == 200
+    assert answer.content == page
+    assert answer.headers["content-type"] == "text/html; charset=utf-8"
+    for name, value in HEADERS.items():
+        assert answer.headers.get_list(name) == [value]
+    assert "set-cookie" not in answer.headers
+    for method in ("HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
         assert send(app, method, address).status_code == 405, method
 
 

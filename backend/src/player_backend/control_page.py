@@ -13,7 +13,7 @@ The headers are set for every answer under `/control` and `/j` by the app's midd
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -97,16 +97,16 @@ def answer(served: Served | None) -> Response:
     return _answer(served)
 
 
-def page_router(base: str, files: PageFiles, methods: Sequence[str] = ("GET",)) -> APIRouter:
-    """The page at `base` and its files under `base/`: any method but `methods` is a 405."""
+def page_router(base: str, files: PageFiles) -> APIRouter:
+    """The page at `base` and its files under `base/`, GET only: any other method is a 405."""
     router = APIRouter()
 
-    @router.api_route(base, methods=list(methods))
+    @router.api_route(base, methods=["GET"])
     def page() -> Response:  # pyright: ignore[reportUnusedFunction]
         return _answer(files.page)
 
     # Every other path under the page ends here, found or not: it never reaches another route.
-    @router.api_route(base + "/{name:path}", methods=list(methods))
+    @router.api_route(base + "/{name:path}", methods=["GET"])
     def asset(name: str) -> Response:  # pyright: ignore[reportUnusedFunction]
         return _answer(files.page if name == "" else files.assets.get(name))
 

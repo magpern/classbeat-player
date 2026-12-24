@@ -113,8 +113,27 @@ NO_CREDENTIAL_ROUTES = frozenset(
 # The phone pages' built files (control_page.py): the companion's (#266) and the rider's (#360).
 # No credential, no dependency, no body; the path parameter is a file name looked up in a fixed
 # table, never a credential. The rider page's join code is in the fragment, never the path.
+# The website's addresses (docs/design/site.md, #1298): each answers the same built page to
+# everyone; what a person may see comes from the API.
+SITE_ADDRESSES = frozenset(
+    {
+        "/",
+        "/sign-in",
+        "/classes",
+        "/classes/{class_id}",
+        "/devices",
+        "/pair",
+        "/account",
+        "/account/sessions",
+        "/account/passkeys",
+        "/account/links",
+        "/account/data",
+        "/link/source",
+    }
+)
 PAGE_ROUTES = frozenset(
     {
+        *(("GET", address) for address in SITE_ADDRESSES),
         ("GET", "/control"),
         ("GET", "/control/{name:path}"),
         ("GET", "/j"),
@@ -124,10 +143,10 @@ PAGE_ROUTES = frozenset(
         ("GET", "/releases.json"),
         ("GET", "/site.js"),
         ("GET", "/site.css"),
-        ("GET", "/fonts/atkinson-hyperlegible-latin-400-normal.woff2"),
-        ("GET", "/fonts/atkinson-hyperlegible-latin-700-normal.woff2"),
-        ("GET", "/fonts/big-shoulders-display-latin-600-normal.woff2"),
-        ("GET", "/fonts/big-shoulders-display-latin-800-normal.woff2"),
+        ("GET", "/fonts/{name}"),
+        # The web player page (#1298, ADR 0008): fixed files, public.
+        ("GET", "/play"),
+        ("GET", "/play/{name:path}"),
     }
 )
 # Section 5 (#427): a sign-in ends the session the browser held. These routes read the
@@ -288,8 +307,20 @@ def test_the_page_routes_take_no_dependency_and_only_read() -> None:
     assert all(not r.dependencies for r in pages)
     assert all(
         r.method == "GET"
-        and r.path.startswith(
-            ("/control", "/j", "/download", "/releases.json", "/site.js", "/site.css", "/fonts/")
+        and (
+            r.path in SITE_ADDRESSES
+            or r.path.startswith(
+                (
+                    "/control",
+                    "/j",
+                    "/play",
+                    "/download",
+                    "/releases.json",
+                    "/site.js",
+                    "/site.css",
+                    "/fonts/",
+                )
+            )
         )
         for r in pages
     )
@@ -315,7 +346,7 @@ def test_every_cookie_route_applies_the_origin_check() -> None:
 def test_no_route_takes_a_token_in_its_path() -> None:
     # Principle 3. The path parameters are a session's, a device's and a link's id, a
     # source's own class id, a class row's id and a passkey row's id, and a file name of the
-    # companion page or the rider page: not credentials.
+    # companion page, the rider page, the player page or the site's fonts: not credentials.
     parameters = {r.path for r in _routes() if "{" in r.path}
     assert parameters == {
         "/api/site/sessions/{session_id}",
@@ -327,6 +358,9 @@ def test_no_route_takes_a_token_in_its_path() -> None:
         "/api/site/passkeys/{passkey_id}",
         "/control/{name:path}",
         "/j/{name:path}",
+        "/classes/{class_id}",
+        "/fonts/{name}",
+        "/play/{name:path}",
     }
 
 

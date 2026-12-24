@@ -28,10 +28,10 @@ from player_backend.site_page_policy import (
     CACHE,
     CLASS_ADDRESS,
     DATA_TYPES,
-    METHODS,
+    FILES,
+    FONT_FOLDER,
     PLAY_FOLDER,
     PLAY_PATH,
-    asset_address,
     is_class_id,
 )
 
@@ -42,7 +42,7 @@ def _add(router: APIRouter, address: str, served: Served | None) -> None:
     def file() -> Response:
         return answer(served)
 
-    router.add_api_route(address, file, methods=list(METHODS))
+    router.add_api_route(address, file, methods=["GET"])
 
 
 def _play_files(folder: Path) -> PageFiles:
@@ -52,21 +52,25 @@ def _play_files(folder: Path) -> PageFiles:
 
 
 def site_router(folder: Path = SITE_DIR) -> APIRouter:
-    """GET and HEAD: any other method is a 405. A page that is not built answers 404."""
+    """GET only: any other method is a 405. What is not built answers 404. The routes are the
+    same whatever the build holds, so the guard tests see every one."""
     files = load_files(folder, "site", also=DATA_TYPES, cache=CACHE)
     router = APIRouter()
     for address in ADDRESSES:
         _add(router, address, files.page)
 
-    @router.api_route(CLASS_ADDRESS, methods=list(METHODS))
+    @router.api_route(CLASS_ADDRESS, methods=["GET"])
     def class_page(class_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
         if not is_class_id(class_id):
             raise ApiError(404, "not_found")
         return answer(files.page)
 
-    for name, served in files.assets.items():
-        address = asset_address(name)
-        if address is not None:
-            _add(router, address, served)
-    router.include_router(page_router(PLAY_PATH, _play_files(folder), METHODS))
+    for name in FILES:
+        _add(router, "/" + name, files.assets.get(name))
+
+    @router.api_route(f"/{FONT_FOLDER}/{{name}}", methods=["GET"])
+    def font(name: str) -> Response:  # pyright: ignore[reportUnusedFunction]
+        return answer(files.assets.get(f"{FONT_FOLDER}/{name}"))
+
+    router.include_router(page_router(PLAY_PATH, _play_files(folder)))
     return router
