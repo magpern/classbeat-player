@@ -115,6 +115,18 @@ note never scroll, and the window never grows. Without this, 60 riders (ADR 0002
 status line and the transport controls about 1500 px down the window, out of reach while a class
 runs. PL5's layout keeps the drawer a fixed share of the window and gives the list the rest.
 
+## What a screen reader is told
+
+The window has one live region (`role="status"`, whole words at once), in the document from the
+start and never seen. No other element is live, the `output`s included. Said once when it comes, in
+the visible words: a file error; the class's state word; the music link's state, its reason, "resynced"
+line and "Playlist not loaded. Start played what Spotify had loaded"; the plate of music that
+stopped (heading and body); the pairing's state and why it failed; the phone remote's status, its
+code note, each phone's line and each phone command; the riders' line; the sensors' state, line and
+failure. A file that fails again, or the same phone command again, is another event and is said
+again. A redraw says nothing, and nothing is said for what the window opens on. No time, count,
+code or reading is ever said. Once the class has ended nothing about the sensors is said.
+
 ## Controls
 
 **A control that cannot act** (as built). The presenter's clock buttons stay visible and are never

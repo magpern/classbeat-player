@@ -145,6 +145,10 @@ when a good one could be shown.
 - The control code, if the presenter was showing one, ends with the old join code. It was never on
   this screen, so nothing here changes for it.
 
+The room window has one live region, hidden, and "New code" is said through it once for each new
+code, never the code itself. The plate on screen is not a live region. The phone's room screen has
+no sheet and no region.
+
 ## States
 
 | State | When | What the screen shows | Mock-up |

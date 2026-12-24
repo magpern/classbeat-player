@@ -38,7 +38,7 @@ async function pairAgain(result: string): Promise<{ calls: unknown[]; text: stri
     await key.click();
     await p.page.waitForFunction((n) => (window as unknown as { __native: unknown[][] }).__native.slice(n).some((c) => c[1] === "listClasses"), before);
     if (result === "paired") {
-      assert.equal(await p.page.locator(".status [role=status]").textContent(), "Syncing");
+      assert.equal(await p.page.locator(".status > span").textContent(), "Syncing");
       await p.page.evaluate(() => (window as unknown as { __held: (() => void)[] }).__held.forEach((release) => release()));
     }
     // Every answer of the stand-in settles in microtasks: one more turn shows all of them.

@@ -255,9 +255,10 @@ selected class.
 - **Esc.** Where: the presenter's plate. Close.
 
 Initial focus in the list panel is "Find music files". Focus returns to where it was after a find
-ends: to the same key if it is still there, else to the list. The files line is a polite live
-region (`role="status"`): a screen reader hears "Finding music files…" and then the result. The
-presenter's plate is `role="status"` as the resync notice is.
+ends: to the same key if it is still there, else to the list. The files line is said through
+the page's one live region (class-list.md, "What a screen reader is told"): a screen reader hears
+"Finding music files…" and then the result. The presenter's plate is said through that window's
+region, as the resync notice is (presenter.md).
 
 ## Motion
 

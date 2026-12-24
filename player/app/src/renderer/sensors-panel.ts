@@ -3,6 +3,7 @@
 // The renderer holds the readings in memory only: nothing is stored, sent, logged or passed to the
 // clock, the timing, a target or the music link, and this file never calls the shell's bridge.
 // The shipped source is the "unavailable" stand-in (WAITING FOR THE OWNER, section 6).
+import { sensorNotices } from "../core/announce/sensor-notices.ts";
 import { NO_NUMBERS, numbersFrom } from "../core/sensors/plan.ts";
 import type { Numbers } from "../core/sensors/plan.ts";
 import { NO_PLAN } from "../core/sensors/plan-input.ts";
@@ -12,6 +13,7 @@ import { TEXT } from "../core/sensors/strings.ts";
 import type { SensorSource } from "../core/sensors/types.ts";
 import { buildView, freshValues } from "../core/sensors/view.ts";
 import type { PlanInput } from "../core/sensors/view.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import { announceDrawer, onDrawerOpened } from "./drawers.ts";
 import { deviceItem, liveText, measureItem, nearbyItem } from "./sensors-draw.ts";
 
@@ -35,6 +37,8 @@ const shown = (id: string, t: string | null): void => {
 export interface Sensors {
   /** The open class's current interval, for the plan each reading is set against. */
   setPlan(p: PlanInput): void;
+  /** The class is over: nothing of the sensors is told any more. */
+  classOver(over: boolean): void;
 }
 
 export function mountSensors(source: SensorSource, now: () => number = () => performance.now()): Sensors {
@@ -45,12 +49,15 @@ export function mountSensors(source: SensorSource, now: () => number = () => per
   let lastKey = "";
   let planKey = JSON.stringify([null, null]);
   let wasOpen = false;
+  let over = false;
+  const heard = pageAnnouncer();
 
   const render = (): void => {
     const snap = source.snapshot();
     const t = now();
     held = step(held, freshValues(snap, t), t);
     const v = buildView(snap, held.values, plan, numbers);
+    heard.drawn("sensors", sensorNotices(v), over);
     $("sensors").dataset.state = snap.state;
     text($("sensors-state"), v.state);
     shown("sensors-line", v.line);
@@ -111,6 +118,11 @@ export function mountSensors(source: SensorSource, now: () => number = () => per
   setInterval(render, CHECK_MS);
   render();
   return {
+    classOver(o) {
+      if (o === over) return;
+      over = o;
+      render();
+    },
     setPlan(p) {
       // By value: the shell sends a fresh copy of the snapshot every 100 ms, and a rebuilt list loses
       // the focus and drops a press on Reconnect, Disconnect or Connect.

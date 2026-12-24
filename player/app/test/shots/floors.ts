@@ -73,6 +73,8 @@ export const measure = (page: Page): Promise<Floors> =>
       const out = { cap: [] as string[], contrast: [] as string[], cut: [] as string[], hue: [] as string[], short: [] as string[] };
       for (const el of document.querySelectorAll("body *")) {
         if (!shown(el) || el.closest("svg")) continue;
+        // The page's live region is never seen: it is left out only while it is that one pixel.
+        if (el.id === "spoken" && el.getBoundingClientRect().width <= 1 && el.getBoundingClientRect().height <= 1) continue;
         const cs = getComputedStyle(el);
         for (const c of [cs.color, cs.backgroundColor, cs.borderTopColor]) {
           const m = rgb(c);

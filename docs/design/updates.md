@@ -187,8 +187,9 @@ its neighbours everywhere. Nothing changes focus by itself: a result arriving ne
 
 ## Accessibility
 
-- The status line and the notice are `role="status"` (polite): the words are said once per change,
-  "Newer version available, 0.2.0". Neither is an alert; nothing here interrupts.
+- The status line and the notice are said once per change through the page's one live region
+  (class-list.md, "What a screen reader is told"), the notice as "Newer version available, 0.2.0".
+  A notice already there as the page opens is not said. Nothing here interrupts.
 - Every marker has its words beside it; the shape is not the only carrier. The version and the
   Pre-release tag are text.
 - "Open release page" has the accessible name "Open release page" (the visible words), with no

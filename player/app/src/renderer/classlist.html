@@ -18,14 +18,13 @@
   <div id="files-slot" class="slot"></div>
   <div id="file-slot" class="slot"></div>
   <!-- The update notice (docs/design/updates.md): only for a newer version, only with no plate or panel. -->
-  <div class="notice" id="update-notice" role="status" hidden></div>
+  <div class="notice" id="update-notice" hidden></div>
   <div class="filter" id="filter" hidden>
     <label for="filter-input" class="lbl">Find a class</label>
     <div class="box"><input id="filter-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type to filter"><span class="kbd slash" id="filter-key" aria-hidden="true">/</span></div>
     <span class="of" id="filter-of"></span>
   </div>
   <div id="body" class="slot"></div>
-  <p id="live" role="status" class="visually-hidden"></p>
 </div>
 <!-- Settings (docs/design/updates.md): replaces the class list; Esc goes back. No link and no address. -->
 <div class="app" id="settings-app" hidden>
@@ -35,7 +34,7 @@
   </header>
   <main class="settings">
     <h2>Updates</h2>
-    <div class="s-status" id="u-status" role="status"><div class="what"><span class="mark" id="u-mark" aria-hidden="true"></span><div><span class="st" id="u-st"></span><span class="dt" id="u-dt"></span></div></div></div>
+    <div class="s-status" id="u-status"><div class="what"><span class="mark" id="u-mark" aria-hidden="true"></span><div><span class="st" id="u-st"></span><span class="dt" id="u-dt"></span></div></div></div>
     <div class="facts"><span class="lbl">Current version</span><span class="v n" id="u-current"></span><span class="lbl">Latest version</span><span class="v n" id="u-latest"></span></div>
     <div class="actions"><button type="button" id="u-check"><span>Check now</span></button></div>
     <div class="switches">
@@ -44,6 +43,8 @@
     </div>
   </main>
 </div>
+<!-- The one live region, read by a screen reader and never seen. Outside both pages, as one of them is hidden. -->
+<p id="spoken" role="status" aria-atomic="true" class="visually-hidden"></p>
 <!-- A Swedebeat sign-in field (docs/design/swedebeat.md, "The form"): nothing the browser keeps, suggests or checks. -->
 <template id="mix-field"><input class="in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256"></template>
 </body>

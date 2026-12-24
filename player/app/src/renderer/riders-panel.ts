@@ -4,6 +4,8 @@
 // number, no time, no colour and no figure per rider, and rows are never sorted or numbered. The
 // drawer opens and closes on the instructor's press only. This panel is the presenter window's
 // alone; the room window has no part of it.
+import { ridersNotices } from "../core/announce/presenter-notices.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import { announceDrawer, onDrawerOpened } from "./drawers.ts";
 import type { LivePanelView } from "../core/live/panel-view.ts";
 import { RIDERS_EMPTY, RIDERS_NOTE } from "../core/live/riders-view.ts";
@@ -165,6 +167,7 @@ export function render(v: RidersView | null): void {
   text($("riders-note"), RIDERS_NOTE);
   shown("riders-empty", v.on && v.rows.length === 0 ? RIDERS_EMPTY : null);
   renderRows(v, current);
+  pageAnnouncer().drawn("riders", ridersNotices(v));
 }
 
 export function mountRiders(api: RidersApi): void {

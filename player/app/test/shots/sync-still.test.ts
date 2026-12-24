@@ -28,7 +28,6 @@ after(async () => {
 });
 
 const TWELVE = rows(["Beginners: find your legs", "Friday party ride", "FTP test", "Hill repeats", "Late summer long ride", "Monday morning endurance", "Pyramid intervals", "Recovery spin", "Short and sharp", "Sweet spot builder", "Tempo and tension", "Thursday threshold"]);
-const SENTENCE = "List incomplete. Not every class could be loaded.";
 /** 'Paired as' long enough to take two lines at 1000 px. */
 const LONG: ListView["pairing"] = { ...PAIRED, email: "ana.margareta.lindqvist-bergstrom@spinning.studios.example.com", deviceName: "The studio computer by the window in the upper room of the Kungsholmen club" };
 
@@ -60,17 +59,21 @@ const places = (page: Page): Promise<string[]> =>
       }),
   );
 
-/** Remembers what has the focus and every line the live region says from now on. */
+/** Remembers what has the focus and every word the live region is given from now on. */
 const watch = (page: Page): Promise<void> =>
   page.evaluate(() => {
     const w = window as unknown as { __focus: Element | null; __said: string[] };
-    const live = document.getElementById("live")!;
+    const live = document.getElementById("spoken")!;
     w.__focus = document.activeElement;
     w.__said = [live.textContent ?? ""];
-    new MutationObserver(() => void w.__said.push(live.textContent ?? "")).observe(live, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => void w.__said.push((live.textContent ?? "").replace(/\u00a0$/, ""))).observe(live, { childList: true, characterData: true, subtree: true });
   });
 const focusStayed = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement === (window as unknown as { __focus: Element }).__focus && document.activeElement !== document.body);
-const said = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((t) => t !== ""));
+/** What was said, once every word waiting for the region has had its turn. */
+async function said(page: Page): Promise<string[]> {
+  await page.clock.runFor(6000);
+  return page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((t) => t !== ""));
+}
 
 /** The next view reaches the page at its next poll, which the fake clock brings. */
 async function show(o: Opened, v: ListView): Promise<void> {
@@ -118,11 +121,13 @@ async function sync({ size, c, status, shot }: Run): Promise<{ said: string[]; r
   }
 }
 
+// What the page opens on is not said ("Nothing is said for the state a page opens on"): the region is
+// empty as the watch starts, and holds only what comes after.
 const CASES: readonly (readonly [name: string, c: Case, synced: readonly string[], offline: readonly string[]])[] = [
-  ["rows-incomplete", { rows: TWELVE, incomplete: true }, [SENTENCE, "Syncing"], [`Offline. ${SENTENCE}`, "Syncing", "Offline"]],
-  ["rows-complete", { rows: TWELVE, incomplete: false }, ["Up to date", "Syncing", "Up to date"], ["Offline", "Syncing", "Offline"]],
-  ["empty-incomplete", { rows: [], incomplete: true }, [SENTENCE, "Syncing"], [`Offline. ${SENTENCE}`, "Syncing", "Offline"]],
-  ["empty-complete", { rows: [], incomplete: false }, ["Up to date", "Syncing", "Up to date"], ["Offline", "Syncing", "Offline"]],
+  ["rows-incomplete", { rows: TWELVE, incomplete: true }, ["Syncing"], ["Syncing", "Offline"]],
+  ["rows-complete", { rows: TWELVE, incomplete: false }, ["Syncing", "Up to date"], ["Syncing", "Offline"]],
+  ["empty-incomplete", { rows: [], incomplete: true }, ["Syncing"], ["Syncing", "Offline"]],
+  ["empty-complete", { rows: [], incomplete: false }, ["Syncing", "Up to date"], ["Syncing", "Offline"]],
 ];
 
 for (const [name, c, synced, offline] of CASES) {
@@ -176,7 +181,7 @@ test("with a row that cannot be started and with the file-error plate nothing mo
   }
 });
 
-test("a sync at the app's start over an incomplete list with no rows: the panel stays, and both are said once", async () => {
+test("a sync at the app's start over an incomplete list with no rows: the panel stays, and what it opened on is not said", async () => {
   for (const size of SIZES) {
     const during = view({ sync: { status: "syncing", incomplete: true } });
     const o = await openList(browser, size, during, "no-preference", null, (page) => page.clock.install());
@@ -187,7 +192,8 @@ test("a sync at the app's start over an incomplete list with no rows: the panel 
       await show(o, { ...done, lastSync: lastSync(null, done) });
       assert.deepEqual(await places(o.page), at);
       assert.ok(await focusStayed(o.page));
-      assert.deepEqual(await said(o.page), [`${SENTENCE} Syncing.`]);
+      assert.equal(await o.page.locator("#status-slot .st").first().innerText(), "List incomplete");
+      assert.deepEqual(await said(o.page), []);
     } finally {
       await o.close();
     }

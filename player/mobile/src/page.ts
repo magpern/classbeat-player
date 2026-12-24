@@ -42,6 +42,8 @@ export function pageHtml(name: PageName): string {
     ...(bundle ? [`<link rel="stylesheet" href="${bundle}.css">`, `<script src="${bundle}.js" defer></script>`] : []),
     "</head>",
     room ? '<body data-band="hidden" data-join="closed">' : "<body>",
+    // The one live region of the two modes' start pages, there before anything is told.
+    ...(bundle === "rider" || bundle === "instructor" ? ['<div id="spoken" role="status" aria-atomic="true"></div>'] : []),
     ...(name in IDLE_LINES ? [`<main class="idle"><span data-tier="text" data-lines="2">${IDLE_LINES[name as keyof typeof IDLE_LINES]}</span></main>`] : []),
     "</body>",
     "</html>",

@@ -12,7 +12,6 @@ export const modeTag = (name: string): HTMLElement => el("p", { class: "mode" },
 export function plate(head: string, detail: string): HTMLElement {
   const p = el("div", { class: "plate" }, [el("span", { class: "h", tier: "minor", lines: 2, text: head })]);
   if (detail !== "") p.append(el("span", { class: "dt", tier: "label", lines: 4, text: detail }));
-  p.setAttribute("role", "alert");
   return p;
 }
 

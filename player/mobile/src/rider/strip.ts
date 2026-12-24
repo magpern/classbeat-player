@@ -2,6 +2,7 @@
 // the key that asks native code for the switch, and the "Still in rider mode" plate when the
 // screen lock was not confirmed. A switch replaces this page; any other end leaves rider mode as it
 // was. The plate goes when the user types or presses anything ("States").
+import { noticeWords } from "../../../../web/src/site/core/spoken.ts";
 import { strip } from "../modes/view.ts";
 import { parseAnswer, parseWay, RIDER } from "../modes/words.ts";
 import type { Way } from "../modes/words.ts";
@@ -36,6 +37,11 @@ export class ModeStrip {
   /** What step 1 shows of the strip, so the page is drawn again when it changes. */
   get key(): string {
     return JSON.stringify([this.way, this.notConfirmed]);
+  }
+
+  /** The plate's words, while it shows. */
+  get words(): string | null {
+    return this.notConfirmed ? noticeWords(RIDER.notConfirmed.head, RIDER.notConfirmed.detail) : null;
   }
 
   plates(): HTMLElement[] {

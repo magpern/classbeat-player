@@ -16,6 +16,7 @@ import { RiderRun } from "../../../../web/src/rider/render/run.ts";
 import { SensorPanel } from "../../../../web/src/rider/sensor-panel.ts";
 import type { SensorSource } from "../../../../web/src/sensors/source.ts";
 import type { RiderModePlugin } from "../modes/bridge.ts";
+import { Announcer } from "./announcer.ts";
 import { endIfOver } from "./ending.ts";
 import { ENDING_WORDS, askLeave, backToCode, complete, continueCode, ended, joinAnswered, joinPressed, keepRiding, livePlate, onEvent, retry, start } from "./flow.ts";
 import type { Flow } from "./flow.ts";
@@ -41,8 +42,7 @@ export class RiderModeApp {
   private runDone = false;
   /** Counts the joins and the leaves: an answer to a join from before the last one changes nothing. */
   private attempt = 0;
-  /** The plate last put on a joining or waiting page: it is an alert once, not again when the page comes back. */
-  private heard: string | null = null;
+  private readonly spoken: Announcer;
   private readonly stage: Stage;
   private readonly guard: LeaveGuard;
   private readonly strip: ModeStrip;
@@ -56,6 +56,7 @@ export class RiderModeApp {
   constructor(native: RiderModePlugin, host: HTMLElement, source: SensorSource) {
     this.native = native;
     this.stage = new Stage(host);
+    this.spoken = new Announcer(host.querySelector<HTMLElement>("#spoken")!);
     this.guard = new LeaveGuard(host, now);
     this.wake = new ScreenWake(() => this.draw());
     this.sensors = new SensorPanel(source, () => this.draw(), NO_SENSORS);
@@ -68,6 +69,7 @@ export class RiderModeApp {
       forget: () => this.forget(),
       done: () => this.done(),
       leave: () => this.leavePressed(),
+      quiet: true, // the one live region says the plates and the errors
     };
     this.strip = new ModeStrip(native, () => this.draw());
     setInterval(() => this.tick(), TICK_MS);
@@ -102,6 +104,7 @@ export class RiderModeApp {
   }
 
   private async join(): Promise<void> {
+    this.spoken.pressed();
     const r = joinPressed(this.flow);
     this.flow = r.flow;
     if (!r.send) return this.drawErrors();
@@ -157,6 +160,7 @@ export class RiderModeApp {
   }
 
   private done(): void {
+    this.spoken.pressed();
     const { flow, ok } = donePressed(this.flow);
     this.flow = ok ? this.kept(flow) : flow;
     if (!ok) return this.drawErrors();
@@ -165,7 +169,12 @@ export class RiderModeApp {
   }
 
   private tick(): void {
-    if (this.flow.screen === "live") this.draw();
+    if (this.flow.screen === "live") this.draw(); // else the page is still, but words may wait
+    else this.tell();
+  }
+
+  private tell(): void {
+    this.spoken.look({ flow: this.flow, at: now(), sheet: this.sheet, strip: this.strip.words, sensors: this.sensors.heard() });
   }
 
   private drawErrors(): void {
@@ -177,6 +186,7 @@ export class RiderModeApp {
     const f = this.flow;
     const words = f.ending ? ENDING_WORDS[f.ending] : null;
     const next = (): void => {
+      this.spoken.pressed();
       this.set(continueCode(this.flow));
       this.stage.focusError();
     };
@@ -191,7 +201,6 @@ export class RiderModeApp {
     const f = this.flow;
     const form = f.form;
     const plate = livePlate(f, now());
-    if (plate !== this.heard) this.heard = null;
     // Which "Leave" on the page leaves at once, if one does (leave-guard.ts).
     let atOnce: string | null = null;
     switch (f.screen) {
@@ -216,21 +225,15 @@ export class RiderModeApp {
         atOnce = this.drawLive(plate);
     }
     this.guard.shows(atOnce);
+    this.tell();
   }
 
   /** Joining is one page, before and after the join is answered. */
   private joining(plate: string | null): string {
     const busy = { ...this.flow.form, busy: true };
-    const build = (): HTMLElement => this.said(plate, detailsPage(busy, this.handlers, () => undefined, plate));
+    const build = (): HTMLElement => detailsPage(busy, this.handlers, () => undefined, plate);
     this.stage.show("joining", JSON.stringify([formKey(this.flow.form), plate]), HEADING, build);
     return "joining";
-  }
-
-  /** `root` with `plate` on it, an alert only the first time it is put on a page. */
-  private said(plate: string | null, root: HTMLElement): HTMLElement {
-    if (plate !== null && plate === this.heard) root.querySelector(".plate")?.removeAttribute("role");
-    this.heard = plate;
-    return root;
   }
 
   /** The class, or the page that stands in for it. Answers which "Leave" on it leaves at once, if one does. */
@@ -243,7 +246,7 @@ export class RiderModeApp {
         return this.joining(plate);
       case "waiting": {
         const { works } = this.wake;
-        this.stage.show("waiting", JSON.stringify([v, works]), HEADING, () => this.said(plate, waitingPage(v.who, v.down, works, () => this.leavePressed())));
+        this.stage.show("waiting", JSON.stringify([v, works]), HEADING, () => waitingPage(v.who, v.down, works, () => this.leavePressed(), true));
         return "waiting";
       }
       case "removed":
@@ -273,7 +276,7 @@ export class RiderModeApp {
     const completes = v.done && !this.runDone;
     this.runDone = v.done;
     if (!this.run || from !== "run") {
-      const run = new RiderRun(() => this.openSheet(), () => this.sensors.press(), () => this.leavePressed());
+      const run = new RiderRun(() => this.openSheet(), () => this.sensors.press(), () => this.leavePressed(), true);
       const { root, release } = run;
       this.stage.view("run", root, release);
       this.run = run;

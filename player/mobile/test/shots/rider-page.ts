@@ -45,11 +45,15 @@ const SETUP = `
       return own.call(this, type, ...rest);
     };
   }
-  // What a screen reader is told: each alert and status put into the page, and new words in one.
+  // What a screen reader is told: the words put into any live region, by its role. The page has one, #spoken,
+  // a status; any other would show here as a second saying. Emptying a region tells nothing.
   window.__said = [];
   new MutationObserver((changes) => {
     const LIVE = "[role=alert], [role=status]";
-    const say = (e) => window.__said.push(e.getAttribute("role") + ": " + e.textContent);
+    const say = (e) => {
+      const words = e.textContent.replace(/\u00a0$/, "");
+      if (words !== "") window.__said.push(e.getAttribute("role") + ": " + words);
+    };
     const regions = new Set();
     for (const c of changes) {
       const around = (c.target instanceof Element ? c.target : c.target.parentElement)?.closest(LIVE);

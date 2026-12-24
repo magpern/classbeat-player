@@ -1,8 +1,10 @@
 // The pairing panel of the presenter: "Pair this computer", the code to type on the website, and
 // Unpair. It only ever holds a PairingView (core/pairing/view.ts): no device code, no token. Text
 // only through textContent.
+import { pairingNotices } from "../core/announce/presenter-notices.ts";
 import { clockText } from "../core/format.ts";
 import type { PairingView } from "../core/pairing/view.ts";
+import { pageAnnouncer } from "./announcer.ts";
 
 interface PairingApi {
   startPairing(): Promise<PairingView | null>;
@@ -46,6 +48,7 @@ function render(v: PairingView | null): void {
   $("pair").hidden = !(v.state === "unpaired" || (v.state === "paired" && v.pairAgain));
   $("pairing-cancel").hidden = v.state !== "starting" && v.state !== "waiting";
   $("unpair").hidden = v.state !== "paired";
+  pageAnnouncer().drawn("pairing", pairingNotices(statusOf(v), message));
 }
 
 export function mountPairing(api: PairingApi): void {

@@ -8,6 +8,8 @@ import type { PatternSnapshot } from "./pattern-snapshot.ts";
 import type { BandRoutes } from "./room/band-routes.ts";
 
 export interface FileError {
+  /** From the second failure that follows one still shown: the same words are another event. */
+  readonly nth?: number;
   readonly message: string;
   readonly details: readonly string[];
 }

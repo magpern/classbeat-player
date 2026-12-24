@@ -46,6 +46,7 @@ export function createListController(d: ListDeps): ListController {
   let cached: readonly ClassRow[] = [];
   let snapshot: RowSnapshot | null = null;
   let fileError: FileErrorView | null = null;
+  let fileErrorNo = 0;
   let who = "";
   let lastKey: string | null = null;
   let listNo = 0;
@@ -91,7 +92,7 @@ export function createListController(d: ListDeps): ListController {
     // It lives only while the class is being played, and not while the cache is being wiped.
     if (sync.pinned === null || sync.wiping) snapshot = null;
     remember(sync, pairing);
-    return { sync, pairing, listNo, lastSync: last, rows: listRows(cached, sync.pinned, snapshot), fileError, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
+    return { sync, pairing, listNo, lastSync: last, rows: listRows(cached, sync.pinned, snapshot), fileError, fileErrorNo, mix: d.mix(), files: sync.pinned === null ? (d.files?.view(cached) ?? []) : [] };
   };
 
   return {
@@ -126,6 +127,7 @@ export function createListController(d: ListDeps): ListController {
     },
     fileFailed(error) {
       fileError = error;
+      fileErrorNo += 1;
     },
     dismissFileError() {
       fileError = null;

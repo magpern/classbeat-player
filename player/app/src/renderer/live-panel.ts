@@ -3,7 +3,9 @@
 // two phones' places with Drop, and the "Phone 1: pause" line. It only ever holds a LivePanelView
 // (core/live/panel-view.ts): no host token. This panel is the presenter window's alone; the room
 // window has no part of it. Text only through textContent.
+import { liveNotices } from "../core/announce/presenter-notices.ts";
 import type { LivePanelView } from "../core/live/panel-view.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import { renderQr } from "./live-qr.ts";
 
 export interface LiveApi {
@@ -52,6 +54,7 @@ export function renderLive(v: LivePanelView | null): void {
   const end = $("live-end");
   end.hidden = !v.canEnd;
   if (end.textContent !== v.endText) end.textContent = v.endText;
+  pageAnnouncer().drawn("live", liveNotices(v));
 }
 
 export function mountLive(api: LiveApi): void {

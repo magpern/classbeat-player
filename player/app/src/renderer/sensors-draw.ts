@@ -61,6 +61,8 @@ export function measureItem(m: MeasureView): HTMLLIElement {
   const g = drawGauge(m);
   if (g) read.append(g, " ");
   const num = el("output", valueText(m));
+  // A reading is never said.
+  num.setAttribute("role", "none");
   num.dataset.part = "value";
   read.append(num, " ", el("span", m.unit));
   li.append(head, read);

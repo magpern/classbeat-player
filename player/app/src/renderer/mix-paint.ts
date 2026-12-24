@@ -22,7 +22,6 @@ export function mixLineEl(l: MixLine, act: Act): HTMLElement {
 
 export function mixPlateEl(p: MixPlate, act: Act): HTMLElement {
   const box = h("div", "plate second mix");
-  box.setAttribute("role", "alert");
   const words = h("div", null);
   words.append(h("span", "st", p.headline), h("span", "dt", p.detail));
   box.append(words);

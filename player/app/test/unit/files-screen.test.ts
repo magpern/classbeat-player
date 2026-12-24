@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { filesLineOf, filesListOf, filesPlateOf, rowFilesOf } from "../../src/core/list/files-screen.ts";
 import { screenOf } from "../../src/core/list/screen.ts";
 import type { FilesView, MissingSong } from "../../src/core/music-files/files-view.ts";
+import { listNotices } from "../../src/core/announce/list-notices.ts";
 import { NOW, row, SYNCED, view } from "./list-fixtures.ts";
 
 const song = (k: number): MissingSong => ({ title: `Song ${k}`, artist: `Artist ${k}`, fileName: `f${k}.mp3` });
@@ -165,7 +166,10 @@ test("Show which files takes the body: the panel in place of the list and footer
 });
 
 test("what a screen reader hears follows the files line", () => {
-  assert.equal(screen([filesOf(ROWS[1]!)]).announce, "2 music files are missing");
-  assert.equal(screen([filesOf(ROWS[1]!, { phase: "choosing" })]).announce, "Choose the folder with your music");
-  assert.equal(screen([filesOf(ROWS[1]!, { failed: true })]).announce, "The music files could not be searched");
+  const heard = (s: ReturnType<typeof screen>): string[] => listNotices(s, s.announce, { file: 0, form: 0 }).map((n) => n.words);
+  assert.ok(heard(screen([filesOf(ROWS[1]!)])).includes("2 music files are missing"));
+  assert.ok(heard(screen([filesOf(ROWS[1]!, { phase: "choosing" })])).includes("Choose the folder with your music"));
+  const failed = heard(screen([filesOf(ROWS[1]!, { failed: true })]));
+  assert.equal(failed.filter((w) => w.startsWith("The music files could not be searched. ")).length, 1, "the plate, once");
+  assert.ok(!failed.includes("The music files could not be searched"), "and not again as a line");
 });
