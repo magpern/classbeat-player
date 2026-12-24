@@ -527,6 +527,16 @@ describe("companion spoken: results that wait (issue #1302)", () => {
     assert.equal(p.tick(free(words)), null);
   });
 
+  it("another press answered before the state does not lose a skip's zone", () => {
+    const p = new Page(manual, true);
+    p.press("skip", 1100);
+    p.ack(1200);
+    p.press("nudge", 1300, ID2);
+    assert.equal(p.ack(1400, "applied", ID2), "Back 5\u00a0s");
+    p.state({ now: next }, 1500);
+    assert.equal(p.tick(1400 + leastMs("Back 5\u00a0s")), "Next interval: 2 Endurance");
+  });
+
   it("equal refusals that wait are said once", () => {
     const p = new Page(manual, true);
     const words = p.state(stopped, 2000);

@@ -157,6 +157,8 @@ function run(seed: number): void {
       worked.push({ pressAt: p.at, at });
       if (p.action !== "pause" && p.action !== "resume") {
         count(happened, "note");
+        // A second skip to the next interval before a state: the first one's interval is never shown.
+        if (p.action === "skip" && p.skipTo === "interval") for (const d of results) if (d.words === null && d.press.action === "skip" && d.press.skipTo === "interval") d.so = false;
         results.push({ press: p, seq: onScreen, run: now!.run, at, words: null, index: -1, so: true, live: 0 });
       }
     }
