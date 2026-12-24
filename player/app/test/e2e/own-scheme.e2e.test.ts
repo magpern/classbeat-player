@@ -11,7 +11,7 @@ import type { ElectronApplication, Page } from "playwright-core";
 import { APP_FILES, PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch } from "./launch.ts";
-import { menu, onPage, openClassFile, theRoom } from "./room-helpers.ts";
+import { menu, onPage, openClassFile, theRoom, waitFor, windowCount } from "./room-helpers.ts";
 
 const T = { timeout: 90_000 };
 const BLOCKED = "ERR_BLOCKED_BY_CLIENT";
@@ -67,14 +67,18 @@ test("each page has an origin of its own, with its own address, styles and fonts
   assert.equal(await readdress(page, PAGE_ADDRESS.list), "SecurityError");
   const room = await theRoom(app);
   assert.deepEqual(await says(room), { origin: "cbp-app://room", sheets: [true, true], fonts: 4 });
+  // The frames as the shell's sender check sees them; the order of getAllWindows() is the system's.
+  const frames = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .map((w) => [w.webContents.mainFrame.url, w.webContents.mainFrame.origin])
+        .sort(),
+    );
+  assert.deepEqual(await frames(), [[PAGE_ADDRESS.presenter, "cbp-app://presenter"], [PAGE_ADDRESS.room, "cbp-app://room"]]);
   await menu(app, "class-list");
   await onPage(page, "classlist.html");
-  // The frame as the shell's sender check sees it.
-  const frame = await app.evaluate(({ BrowserWindow }) => {
-    const { url, origin } = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame;
-    return { url, origin };
-  });
-  assert.deepEqual(frame, { url: PAGE_ADDRESS.list, origin: "cbp-app://list" });
+  await waitFor(async () => (await windowCount(app)) === 1, 10_000, "the room window closing with the class");
+  assert.deepEqual(await frames(), [[PAGE_ADDRESS.list, "cbp-app://list"]]);
 });
 
 test("inside its own origin a page's other address is no page to the shell", T, async () => {
