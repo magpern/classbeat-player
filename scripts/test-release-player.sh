@@ -67,6 +67,8 @@ tag_check pass player-v1.0.0+build-5 "$on_main" 1.0.0+build-5 false
 tag_check pass player-v1.0.0-rc.1+b7 "$on_main" 1.0.0-rc.1+b7 true
 # The version code (#1309): a pre-release's is one below its release's, and the next version's is higher.
 tag_check pass player-v0.0.0-rc.1 "$on_main" 0.0.0-rc.1 true 1
+# As the workflow's dry run writes them.
+tag_check pass player-v0.0.1-dry-run.g0123456789ab "$on_main" 0.0.1-dry-run.g0123456789ab true 3
 tag_check pass player-v0.1.0-rc.1 "$on_main" 0.1.0-rc.1 true 2001
 tag_check pass player-v0.1.0 "$on_main" 0.1.0 false 2002
 tag_check pass player-v0.1.1-0 "$on_main" 0.1.1-0 true 2003
@@ -356,8 +358,12 @@ builds_have_version() {
     grep -qxF '      version: ${{ steps.mode.outputs.version }}' "$wf" &&
     grep -qxF '      version_code: ${{ steps.mode.outputs.version_code }}' "$wf"
 }
-# A dry run has a version too, so it shows all of it; it is a pre-release below every release.
-dry_run_version() { [ "$(grep -c 'echo "version=0.0.0-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ]; }
+# A dry run has a version too, so it shows all of it. Its numbers and its code are not those of a
+# development build, or a build that lost one of them would pass.
+dry_run_version() {
+  [ "$(grep -c 'echo "version=0.0.1-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ] &&
+    [ "$(grep -c 'echo "version_code=3" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ]
+}
 # Nothing creates, moves or deletes a tag or a release, or pushes; no shell tracing that could echo values.
 no_tag_changes() { ! grep -Eq 'git (push|tag)|--delete|release (delete|edit)|--clobber|set -x|--force' "$wf"; }
 # Values a pusher controls reach scripts only through env:, never pasted into a run: script.

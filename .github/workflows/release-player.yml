@@ -109,10 +109,11 @@ jobs:
               git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
             bash scripts/check-release-tag.sh "$TAG" "$COMMIT" refs/remotes/origin/main
           else
-            # A pre-release below every release. The g keeps a commit of digits with a leading zero a SemVer version.
-            echo "version=0.0.0-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"
+            # A pre-release of 0.0.1, so that no number or code is a development build's and a lost one shows.
+            # The g keeps a commit of digits with a leading zero a SemVer version.
+            echo "version=0.0.1-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"
             echo "prerelease=true" >>"$GITHUB_OUTPUT"
-            echo "version_code=1" >>"$GITHUB_OUTPUT"
+            echo "version_code=3" >>"$GITHUB_OUTPUT"
           fi
           echo "publish=$publish" >>"$GITHUB_OUTPUT"
           echo "publish: $publish"

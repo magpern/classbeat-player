@@ -108,7 +108,7 @@ test("a setting that is there but is no version makes no package", () => {
 });
 
 test("the package check tells every version from another with the same numbers", () => {
-  for (const setting of ["1.2.3", "1.2.3-rc.1", "0.0.0-dry-run.g0123456789ab", undefined]) {
+  for (const setting of ["1.2.3", "1.2.3-rc.1", "0.0.1-dry-run.g0123456789ab", undefined]) {
     const want = askedFor(setting);
     const other = otherThan(want);
     const says = (app: string, updates: string) => ({ versions: { app, updates } });

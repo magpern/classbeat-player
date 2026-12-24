@@ -128,7 +128,7 @@ what the update check compares, and what the system shows:
 | iPhone and iPad | Not built by this workflow. Whoever builds a release gives `MARKETING_VERSION=X.Y.Z` and a higher `CURRENT_PROJECT_VERSION` to the build | `0.0.0`, build 1 |
 
 A build with no version is one made by `ci.yml`, by `scripts/build-mac.sh` or by hand. A dry run carries
-`0.0.0-dry-run.g<commit>`, which is below every release.
+`0.0.1-dry-run.g<commit>`, which is below release 0.0.1.
 
 The package check compares the version in each archive with the one asked for, and
 `scripts/check-apk-version.sh` does so for the Android app. To check a release's archive by hand, set the
