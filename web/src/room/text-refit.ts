@@ -10,6 +10,8 @@ const UNSEEN = { position: "absolute", top: "0", left: "0", visibility: "hidden"
 export interface TextSizeRefit {
   /** The view's fit calls this first: what it measures is at the text size of this moment. */
   fitted(): void;
+  /** How large the text is drawn now, as a share of its ordinary size: 1, or 2 at 200 %. */
+  scale(): number;
   /** Call this when the view is done with. */
   release(): void;
 }
@@ -21,7 +23,7 @@ export interface TextSizeRefit {
  * gets one more child, out of the layout.
  */
 export function fitAgainOnTextSize(view: Element, fit: () => void): TextSizeRefit {
-  if (typeof ResizeObserver !== "function") return { fitted: () => undefined, release: () => undefined };
+  if (typeof ResizeObserver !== "function") return { fitted: () => undefined, scale: () => 1, release: () => undefined };
   const space = el("span", { text: "\u00a0", style: UNSEEN });
   space.setAttribute("aria-hidden", "true");
   view.append(space);
@@ -37,5 +39,6 @@ export function fitAgainOnTextSize(view: Element, fit: () => void): TextSizeRefi
     fit();
   });
   watch.observe(space);
-  return { fitted: () => void (size = box()), release: () => watch.disconnect() };
+  const scale = (): number => (space.isConnected ? parseFloat(getComputedStyle(space).fontSize) / 100 || 1 : 1);
+  return { fitted: () => void (size = box()), scale, release: () => watch.disconnect() };
 }

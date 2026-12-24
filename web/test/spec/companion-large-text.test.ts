@@ -15,7 +15,6 @@ import { launchOffline, openCompanion } from "../lib/companion-fake.ts";
 import { checkCompanion } from "../lib/companion-measure.ts";
 import { largeText, measureLargeText, problemsOf } from "../lib/companion-large-text.ts";
 import { SECRET43, examples } from "../lib/live-examples.ts";
-import { observed } from "../lib/text-size.ts";
 
 const SIZES = [[390, 844], [844, 390], [360, 640], [640, 360]] as const;
 /** The larger text sizes; each is compared with 100 %. */

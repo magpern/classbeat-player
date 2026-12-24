@@ -15,6 +15,8 @@ export interface Text {
   readonly size: number;
   /** Cut: by an ellipsis, a clamp, a box that clips or the edge of the screen. */
   readonly cut: boolean;
+  /** The K1 tier it is in, where the element steps down to another one. */
+  readonly tier: string;
 }
 
 export interface Measure {
@@ -29,6 +31,8 @@ export interface Measure {
   readonly broken: readonly string[];
   readonly width: number;
   readonly height: number;
+  /** The parts that are wider than the screen's room for them when nothing in them is held. */
+  readonly wide: readonly string[];
 }
 
 /** The page's text at `percent`, and every view fitted to it. */
@@ -71,11 +75,11 @@ export function measureLargeText(page: Page): Promise<Measure> {
       r.left < b.left - by || r.right > b.right + by || r.top < b.top - by || r.bottom > b.bottom + by;
     const screen = { left: 0, top: 0, right: width, bottom: height };
 
-    const texts: Record<string, { cap: number; size: number; cut: boolean }> = {};
+    const texts: Record<string, { cap: number; size: number; cut: boolean; tier: string }> = {};
     for (const [name, selector] of Object.entries(selectors)) {
       const e = document.querySelector<HTMLElement>(selector);
       if (!e || !shown(e)) {
-        texts[name] = { cap: 0, size: 0, cut: false };
+        texts[name] = { cap: 0, size: 0, cut: false, tier: "" };
         continue;
       }
       const s = getComputedStyle(e);
@@ -91,7 +95,7 @@ export function measureLargeText(page: Page): Promise<Measure> {
       for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
         if (getComputedStyle(a).overflow !== "visible") cut ||= outside(box, a.getBoundingClientRect(), 1);
       }
-      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut };
+      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut, tier: s.getPropertyValue("--tier").trim() };
     }
 
     const keys: string[] = [];
@@ -145,12 +149,22 @@ export function measureLargeText(page: Page): Promise<Measure> {
         if (found.length && Math.max(...found) - Math.min(...found) > line) broken.push(`"${word[0]}" is broken`);
       }
     }
-    return { texts, keys, cells, cue, broken, width, height };
+    // With every hold off for a moment: what is too wide by itself is held for its width, which is
+    // not the height running out.
+    const kept = [run.style.cssText, run.className];
+    const scale = run.style.getPropertyValue("--text-scale");
+    run.style.cssText = scale ? `--text-scale: ${scale}` : "";
+    run.className = "run whole";
+    const wide = [".top", ".gel", ".clock", ".coming"].filter((q) => [...document.querySelectorAll(`${q}, ${q} .gel-name, ${q} .when`)].some((e) => e.scrollWidth > e.clientWidth + 1));
+    [run.style.cssText, run.className] = kept;
+    return { texts, keys, cells, cue, broken, width, height, wide };
   }, TEXTS);
 }
 
 /** The order in which text is held below the phone's size (AC6): the first gives way first. */
 const ORDER: readonly (readonly string[])[] = [["song title", "artist"], ["second next row"], ["interval label", "music link"], ["zone number", "zone name", "time left", "next name", "time to the song"], ["cue"]];
+/** The part each text is in, for the texts whose part can be too wide. */
+const PART: Readonly<Record<string, string>> = { "music link": ".top", "zone number": ".gel", "zone name": ".gel", "time left": ".clock", "interval label": ".clock", "time to the song": ".clock", "next name": ".coming", "second next row": ".coming" };
 /** AC5: visible at once, no smaller than at 100 % and no lower than its K1 floor with 5 %. */
 const AT_ONCE: Readonly<Record<string, keyof typeof FLOORS>> = { "zone number": "gel", "zone name": "value", "time left": "hero", cue: "text", "next zone": "minor", "next name": "minor", "key label": "minor" };
 
@@ -171,7 +185,7 @@ export function problemsOf(ordinary: Measure, at: Measure, rows: readonly Row[],
     else {
       if (is.cut) out.push(`AC5: the ${name} is cut`);
       if (is.size < was.size - 0.05) out.push(`AC5: the ${name} is ${is.size} px, ${was.size} at 100 %`);
-      const [portrait, landscape, px] = FLOORS[tier];
+      const [portrait, landscape, px] = FLOORS[(is.tier || tier) as keyof typeof FLOORS];
       const floor = Math.max((land ? landscape : portrait) * at.height, px) * 1.05;
       if (is.cap < floor - 0.05) out.push(`AC5: the ${name} has a cap of ${is.cap} px, under ${floor.toFixed(1)}`);
     }
@@ -180,7 +194,7 @@ export function problemsOf(ordinary: Measure, at: Measure, rows: readonly Row[],
   const grew = (name: string): number | null => (ordinary.texts[name].size ? (at.texts[name].size ? at.texts[name].size / ordinary.texts[name].size : 1) : null);
   for (const [i, group] of ORDER.entries()) {
     for (const first of group) {
-      for (const later of ORDER.slice(i + 1).flat()) {
+      for (const later of ORDER.slice(i + 1).flat().filter((name) => !at.wide.includes(PART[name]))) {
         const [a, b] = [grew(first), grew(later)];
         if (a !== null && b !== null && a > b + 0.02) out.push(`AC6: the ${later} is held (${b.toFixed(2)}) before the ${first} (${a.toFixed(2)}) at ${percent} %`);
       }
