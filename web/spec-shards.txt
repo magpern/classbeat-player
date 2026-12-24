@@ -83,3 +83,8 @@
 5 site-first-visit.test.ts
 5 site-brought-back.test.ts
 5 companion-brought-back.test.ts
+1 rider-large-text.test.ts -640x360$
+2 rider-large-text.test.ts -360x640$
+4 rider-large-text.test.ts -844x390$
+5 rider-large-text.test.ts *
+3 rider-large-changes.test.ts
