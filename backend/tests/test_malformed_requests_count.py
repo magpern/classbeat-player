@@ -92,7 +92,7 @@ def test_a_malformed_request_without_a_session_is_not_signed_in(
 
 SOURCE_CASES = [
     Malformed("GET", f"{sh.CLASSES}/{'x' * 101}"),
-    Malformed("GET", f"{sh.CLASSES}/c%00"),
+    Malformed("GET", f"{sh.CLASSES}/{'%C3%A5' * 101}"),
     Malformed("POST", sh.PUBLICATIONS, b"not json", JSON),
 ]
 
@@ -114,3 +114,18 @@ def test_malformed_requests_count_towards_the_source_tokens_limit(site: Site) ->
     for case in SOURCE_CASES[:2]:
         over = server.get(case.path, headers=sh.bearer(token))
         assert over.status_code == 429 and over.json() == {"error": "too_many_requests"}
+
+
+def test_a_class_key_with_a_control_character_never_reaches_the_route(site: Site) -> None:
+    """The rule before the routes (path_check.py) answers it, whatever token it carries, so it
+    is not one of the token's requests: neither counted nor "last used"."""
+    site.allow(EMAIL)
+    token = sh.link(site, site.sign_in(EMAIL))
+    before = site.su.execute("SELECT last_used_at FROM player.source_links").fetchall()
+    counted = "SELECT coalesce(sum(hits), 0) FROM player.rate_limits"
+    count = site.su.execute(counted).fetchall()
+    for control in ("%00", "%0A"):
+        answer = sh.server(site).get(f"{sh.CLASSES}/c{control}", headers=sh.bearer(token))
+        assert answer.status_code == 404 and answer.json() == {"error": "not_found"}
+    assert site.su.execute("SELECT last_used_at FROM player.source_links").fetchall() == before
+    assert site.su.execute(counted).fetchall() == count
