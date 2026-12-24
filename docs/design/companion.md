@@ -185,7 +185,10 @@ way round; both are first-class.
   below); longer at `--c-text-min`. A word longer than a line breaks rather than being cut.
 - **Zone name** on the gel (`zone.name`, up to 80): two lines at `--c-value`. A name that needs
   more steps down to `--c-minor` (the mock-ups do this over 24 characters): two lines, then an
-  ellipsis. The presenter shows it whole.
+  ellipsis. The presenter shows it whole. Its letters are whole, the lowest and the accents of
+  capitals: the name's box takes more room than its lines, a margin takes it back so that nothing
+  moves, and the lines past the clamp are drawn in no colour. The next rows' names likewise, and
+  the zone names and the class title on the room screen.
 - **Next rows**: chip and length always show; the name takes the rest and ends in an ellipsis.
 - **Song** (`title`, `artist`, up to 200 each): one line each, ending in an ellipsis.
 - **Notice**: its heading, on up to three lines, and Undo, at every size. The detail ("Undo goes
@@ -268,9 +271,11 @@ The steps:
 
 Each is held by a fixed list of steps, 150 %, 125 % and the ordinary size, so at worst the view is
 the view at 100 %. The zone name and the cue stop at 105 %: on the smallest screens they are under
-their floor's 5 % margin at the ordinary size. The view is fitted again when what is shown can take
-another size (new words, a row's length, the size of the screen, a font, the text size), never for
-the running clock alone. At 100 % none of this applies.
+their floor's 5 % margin at the ordinary size. At 100 % none of this applies.
+
+**When the view is fitted again**, at every text size: when what is shown can take another size
+(new words, a row's length, the size of the screen, a font, the text size), never for the running
+clock alone, which measures nothing. The time to the next song is fitted with its widest digit.
 
 ## Keys
 
