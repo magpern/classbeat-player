@@ -131,7 +131,7 @@ body[data-band="hidden"], body[data-band="fading"] { cursor: none; }
   /* Before the start and "Class Complete". */
   .play .intro { left: 30vw; right: 4vw; top: calc(9 * var(--dh)); }
   /* The title's box holds its lowest and highest letters and the margins take the room back
-     (past-lines.ts draws a line past the clamp unpainted). */
+     (past-lines.ts leaves a line past the clamp unfilled). */
   .play .intro h1, .play .intro h1.long { font-size: var(--l-value); line-height: 0.95; -webkit-line-clamp: 1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; --up: calc(0.17em + 3px); --down: calc(0.13em + 3px); padding: var(--up) 0 var(--down); margin: calc(-1 * var(--up)) 0 calc(-1 * var(--down)); }
   .play .facts { gap: 3vw; margin-top: calc(2 * var(--dh)); }
   .play .facts .v { font-size: var(--l-value); }

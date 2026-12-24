@@ -10,7 +10,7 @@
   font-size: var(--t-value); line-height: 0.95;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
   /* The box holds the lowest and highest letters, and the margins take the room back
-     (past-lines.ts leaves a line past the clamp unpainted). */
+     (past-lines.ts leaves a line past the clamp unfilled). */
   --up: calc(0.17em + 3px); --down: calc(0.13em + 3px); padding: var(--up) 0 var(--down); margin: calc(-1 * var(--up)) 0 calc(-1 * var(--down));
 }
 .facts { display: flex; gap: 3.4vw; margin-top: 2.6vh; }

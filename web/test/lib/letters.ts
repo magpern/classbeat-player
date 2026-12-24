@@ -28,7 +28,7 @@ export const cutLetters = (page: Page, names = NAMES): Promise<string[]> =>
       const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (getComputedStyle(node.parentElement!).opacity === "0") continue;
+        if (getComputedStyle(node.parentElement!).getPropertyValue("-webkit-text-fill-color") === "rgba(0, 0, 0, 0)") continue;
         range.selectNodeContents(node);
         rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
       }
