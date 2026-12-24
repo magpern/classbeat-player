@@ -1,6 +1,7 @@
 // The part of check-package.ts that holds a package's hardening (issue #1308): the framework's build
 // settings as they are in the finished archive, and what they and core/clean-start.ts do when the
 // package is started with everything that it does not take.
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive.ts";
@@ -9,6 +10,10 @@ import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
 import { NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems } from "./report.ts";
 import type { Report } from "./report.ts";
+import { helperEnvironment } from "../src/core/clean-start.ts";
+import { BUSCTL } from "../src/core/link/linux-calls.ts";
+import { OSASCRIPT } from "../src/core/link/macos-scripts.ts";
+import { powershellPath } from "../src/main/readers/windows-script.ts";
 
 export type Start = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<Report>;
 
@@ -41,6 +46,19 @@ export async function probedCopy(p: Package, work: string, shipped: string): Pro
 function script(file: string): { readonly ran: () => boolean; readonly text: string } {
   const mark = `${file}.ran`;
   return { ran: () => existsSync(mark), text: `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "");\n` };
+}
+
+/**
+ * The program that reads the music state runs with the only variables it is given, and has what the
+ * reader's script uses. No music app is asked: none is here.
+ */
+export function readersStart(system: Package["system"]): void {
+  const env = helperEnvironment(system, process.env);
+  const run = (file: string, ...args: string[]): string => execFileSync(file, args, { env, encoding: "utf8", timeout: 60_000 });
+  const script = "Add-Type -AssemblyName System.Runtime.WindowsRuntime; $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]; @((New-Object System.Text.UTF8Encoding $false).WebName) | Where-Object { $_ } | ForEach-Object { 'ready ' + (@{ a = 1 } | ConvertTo-Json -Compress) }";
+  const said = system === "win32" ? run(powershellPath(process.env), "-NoProfile", "-NonInteractive", "-Command", script) : system === "darwin" ? run(OSASCRIPT, "-e", 'return "ready"') : existsSync(BUSCTL) ? run(BUSCTL, "--version") : "ready: no busctl here";
+  if (!/^(?:ready|systemd)/.test(said)) throw new Error(`the music reader's program does not start: ${said}`);
+  console.log("the music reader's program starts:", said.split(/\r?\n/)[0]);
 }
 
 /** Started with everything that a package does not take, it says what it says without. */

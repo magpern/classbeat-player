@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { takesVariable } from "../src/core/clean-start.ts";
 import { packageAt } from "./app-archive.ts";
-import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, withFrameworkSettings } from "./check-hardening.ts";
+import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
@@ -150,6 +150,7 @@ try {
   const p = packageAt(root);
   const exe = p.executable;
   await checkSettings(p);
+  readersStart(p.system);
 
   process.env.PACKAGE_CHECK_EXE = exe;
   systemNames(exe);
