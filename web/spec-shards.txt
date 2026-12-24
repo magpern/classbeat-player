@@ -69,6 +69,7 @@
 5 companion-key-words.test.ts
 3 companion-large-text.test.ts
 3 companion-large-text-changes.test.ts
+3 companion-keys-stay.test.ts
 5 companion-asking.test.ts
 5 site-link-return.test.ts
 5 site-signed-in.test.ts
