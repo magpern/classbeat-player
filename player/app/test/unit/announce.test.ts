@@ -6,6 +6,9 @@ import { test } from "node:test";
 import { drawn, dropped, EMPTY_BOARD, look, muted, notice } from "../../src/core/announce/board.ts";
 import type { Board } from "../../src/core/announce/board.ts";
 import { classNotices, liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
+import { listNotices } from "../../src/core/announce/list-notices.ts";
+import { screenOf } from "../../src/core/list/screen.ts";
+import { SYNCED, row, view } from "./list-fixtures.ts";
 import { newCodeNotices } from "../../src/core/announce/room-notices.ts";
 import { sensorNotices } from "../../src/core/announce/sensor-notices.ts";
 import { createClock, start } from "../../src/core/clock/index.ts";
@@ -97,4 +100,14 @@ test("two resyncs with the same words are two events (the link view gives each i
     return n.event;
   };
   assert.notEqual(event(21_000), event(41_000));
+});
+
+test("the count of pairing presses is the event of a plate in the status line's place, never of the status line", () => {
+  const event = (v: ReturnType<typeof view>): number => {
+    const s = screenOf(v, { filter: "", selectedId: null, lastStartedId: null }, 0);
+    return listNotices(s, s.announce, { file: 0, form: 0, pairing: 3 }).find((n) => n.words === s.announce)!.event;
+  };
+  const rows = [row("Hill repeats", 1)];
+  assert.equal(event(view({ rows, sync: SYNCED })), 0, "the status line: a press says nothing of it again");
+  assert.equal(event(view({ rows: [], pairing: { state: "unpaired", message: "The server could not be reached." } })), 3);
 });

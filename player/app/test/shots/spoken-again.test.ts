@@ -69,6 +69,35 @@ for (const [name, first, key, words] of [
   });
 }
 
+test("class list: a pairing refused at once is said once, also when the page's own look lands before the press's", async () => {
+  const before = view({ rows: [], pairing: { state: "unpaired", message: null } });
+  const o = await open(before);
+  try {
+    // The refusal is there as soon as the press is answered, and the list view asked for then is held
+    // back: the look the page takes every 0.5 s answers first.
+    await o.page.evaluate((refused) => {
+      const w = window as unknown as { player: { startPairing(): Promise<unknown>; listView(): Promise<unknown> }; __view: unknown; __release(): void };
+      const look = w.player.listView;
+      w.player.startPairing = () => {
+        w.__view = refused;
+        w.player.listView = () => {
+          w.player.listView = look;
+          return new Promise((done) => (w.__release = () => done(look())));
+        };
+        return Promise.resolve(null);
+      };
+    }, notPaired);
+    await run(o.page);
+    await o.page.click('[data-action="pair"]');
+    const said = await run(o.page);
+    await o.page.evaluate(() => (window as unknown as { __release(): void }).__release());
+    assert.deepEqual([...said, ...(await run(o.page))], [UNREACHABLE]);
+    assert.deepEqual(o.errors, []);
+  } finally {
+    await o.close();
+  }
+});
+
 const failed = (base: ListView, fileErrorNo: number): ListView => ({ ...base, fileError: { message: "This class file is not valid.", fileName: "monday.json", details: ["One thing is wrong"] }, fileErrorNo });
 const FILE_WORDS = "This class file is not valid. monday.json was not opened.";
 const UPDATE = { kind: "up to date", current: "0.1.0", latest: "0.1.0", notice: null, checked: true, auto: true, prereleases: false };

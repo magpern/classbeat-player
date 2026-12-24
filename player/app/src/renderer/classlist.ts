@@ -74,9 +74,10 @@ const act: Act = (id) => {
   switch (id) {
     case "pair":
     case "pair-again":
-      return void api.startPairing().then(() => api.listView()).then((v) => {
+      // Counted when the press is answered, before the next look: one painted in between has it.
+      return void api.startPairing().then(() => {
         presses += 1;
-        take(v);
+        refresh();
       });
     case "cancel":
       return void api.unpair().then(refresh);
