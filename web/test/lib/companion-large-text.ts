@@ -61,7 +61,7 @@ const TEXTS: Readonly<Record<string, string>> = {
   "forward word": '[data-delta="5000"] .kl',
   artist: ".song .sa",
   "second next row": ".next ~ .next .nm",
-  "interval label": ".cl .lbl > span:last-child",
+  "interval label": ".cl .lbl",
   "music link": ".top .link",
   "time to the song": ".song .when",
 };
@@ -183,12 +183,17 @@ export function measureLargeText(page: Page): Promise<Measure> {
     const dropped: string[] = [];
     const row = run.querySelector<HTMLElement>(".coming > .next.cut");
     if (row && !run.classList.contains("tight")) {
+      // With the widest time to the song: what fits must not change as it counts down.
+      const when = run.querySelector<HTMLElement>(".song .when");
+      const words = when?.textContent ?? "";
+      if (when) when.textContent = words.replace(/\d/g, "5");
       const both = [row, row.previousElementSibling as HTMLElement];
       for (const e of both) e.classList.remove("cut");
       const foot = run.getBoundingClientRect().bottom - parseFloat(getComputedStyle(run).paddingBottom);
       const short = c.scrollHeight > c.clientHeight + 1 || run.querySelector(".keys")!.getBoundingClientRect().bottom > foot + 1;
       if (!short) dropped.push(`"${row.textContent}" is dropped and has room`);
       for (const e of both) e.classList.add("cut");
+      if (when) when.textContent = words;
     }
     return { texts, keys, cells, cue, broken, width, height, dropped };
   }, TEXTS);
@@ -235,7 +240,10 @@ export function problemsOf(ordinary: Measure, at: Measure, rows: readonly Row[],
     for (const first of group) {
       for (const later of ORDER.slice(i + 1).flat().filter((name) => !at.texts[name].full)) {
         const [a, b] = [grew(first), grew(later)];
-        if (a !== null && b !== null && a > b + 0.02) out.push(`AC6: the ${later} is held (${b.toFixed(2)}) before the ${first} (${a.toFixed(2)}) at ${percent} %`);
+        // The zone name and the cue stop at 105 % (companion.md): there they are held as far as
+        // they are ever held.
+        const floored = (first === "zone name" || first === "cue") && a !== null && a <= 1.07;
+        if (a !== null && b !== null && a > b + 0.02 && !floored) out.push(`AC6: the ${later} is held (${b.toFixed(2)}) before the ${first} (${a.toFixed(2)}) at ${percent} %`);
       }
     }
   }

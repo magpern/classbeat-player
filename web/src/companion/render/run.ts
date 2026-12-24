@@ -69,16 +69,40 @@ export class RunScreen {
   readonly release: () => void;
   private readonly handlers: KeyHandlers;
   private readonly textSize: TextSizeRefit;
-  /** The words above the keys at the last fit of large text, their digits aside. */
+  /** The words above the keys at the last fit of large text, the running times aside. */
   private fittedWords = "";
+  /** A finger is down on the keys; `held`: a fit since then left the notice's detail line as it was. */
+  private pressed = false;
+  private held = false;
 
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
     const offFonts = fitAgainOnFonts(this.root, () => this.fit());
     this.textSize = fitAgainOnTextSize(this.root, () => this.fit());
+    const offPress = this.watchPress();
     this.release = () => {
       offFonts();
+      offPress();
       this.textSize.release();
+    };
+  }
+
+  /** From a press on the keys to its release. Returns what ends the watching. */
+  private watchPress(): () => void {
+    const down = (e: PointerEvent): void => {
+      if (e.button === 0 && (e.target as Element).closest(".keys")) this.pressed = true;
+    };
+    const up = (): void => {
+      this.pressed = false;
+      // After the click that the release makes.
+      if (this.held) setTimeout(() => this.root.isConnected && this.fit(), 0);
+    };
+    this.root.addEventListener("pointerdown", down, true);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+    return () => {
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
     };
   }
 
@@ -126,16 +150,26 @@ export class RunScreen {
   }
 
   /**
-   * After a part above the keys is drawn anew. Large text is fitted again only when the words have
-   * changed: digits stand in cells of one width, so the running clock moves nothing.
+   * After a part above the keys is drawn anew. Large text is fitted again whenever what is shown can
+   * take another size, and not for the running times alone.
    */
   private fitWords(): void {
     if (this.textSize.scale() <= 1) fitCue(this.root);
     else if (this.words() !== this.fittedWords) this.fit();
   }
 
+  /**
+   * The words above the keys, as written. In a running time only the number of characters counts:
+   * the countdown's and the class time's digits stand in cells of one width, and the time to the
+   * song is fitted with the widest digit.
+   */
   private words(): string {
-    return [...this.shown].flatMap(([part, s]) => (part === "keys" ? [] : [`${part} ${s.node.textContent?.replace(/\d/g, "0") ?? ""}`])).sort().join("|");
+    const read = (node: Element): string => {
+      let text = node.textContent ?? "";
+      for (const time of node.querySelectorAll(".count, .ct .val, .song .when")) text = text.replace(time.textContent ?? "", (t) => t.replace(/\d/g, "0"));
+      return text;
+    };
+    return [...this.shown].flatMap(([part, s]) => (part === "keys" ? [] : [`${part} ${read(s.node)}`])).sort().join("|");
   }
 
   /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
@@ -143,7 +177,19 @@ export class RunScreen {
     this.textSize.fitted();
     const scale = this.textSize.scale();
     this.fittedWords = this.words();
-    if (scale > 1) return fitLargeText(this.root, scale);
+    this.held = false;
+    const detail = this.root.querySelector<HTMLElement>(".notice .dt");
+    detail?.style.removeProperty("display");
+    if (scale > 1) {
+      // The notice's detail line is all that the words above can change in the keys' size: while a
+      // finger is down on a key it stays as it was.
+      const was = this.pressed && detail ? detail.getClientRects().length > 0 : null;
+      fitLargeText(this.root, scale);
+      if (was === null || !detail || was === detail.getClientRects().length > 0) return;
+      detail.style.display = was ? "block" : "none";
+      this.held = true;
+      return;
+    }
     releaseText(this.root);
     // The keys first: their height is what is left for the cue.
     fitKeys(this.root);

@@ -218,23 +218,38 @@ All pass at all four sizes.
 The sizes above are for the phone's ordinary text size. With a larger one (up to 200 %) the class
 view draws the text that large as long as it fits, on one screen and never scrolled. Every key is
 wholly on the screen, no texts overlap, the cue is whole, no word or time breaks inside itself and
-the digit cells grow with their digits. Where something does not fit, text is held below the
-phone's size ([large-text.ts](../../web/src/companion/render/large-text.ts)):
+the digit cells grow with their digits.
 
-1. **Too wide.** A part that is wider than its room is held by itself: the top line, the gel (also
-   for a zone name that would end in an ellipsis), the clock row, the next rows, the keys. This is
-   not the height running out, so it does not wait for the order below.
-2. **Too high.** The groups are held one after another, each as far as it goes before the next
+**The keys come first** ([large-keys.ts](../../web/src/companion/render/large-keys.ts)). A key has
+the size and place it has at the phone's ordinary size, whatever the text size and whatever the
+words above it say: they depend only on the window and on which keys there are, so no new cue or
+next row moves a key from under a thumb. A key's word and hint grow only as far as that box holds
+them (the hint is held before the word), so a key's words can be held while texts above are not.
+"Back 5 s" and "Forward 5 s" have the same size. The notice in the keys' place is held the same
+way. While a key is pressed, the notice keeps what it shows and the view is not fitted again until
+the release.
+
+**The words fit into what is left**
+([large-text.ts](../../web/src/companion/render/large-text.ts)). Where something does not fit, text
+is held below the phone's size:
+
+1. **A song title or artist** shows no less of itself than at the ordinary size. What takes its room
+   is held for it: the title and artist themselves, then the clock row (countdown, labels, time to
+   the song).
+2. **Too wide.** A text that is wider than its room is held by itself: the link line, the class
+   time, the gel (also for a zone name that would end in an ellipsis), the clock row, the first next
+   row. Neither this nor rule 1 is the height running out, so they do not wait for the order below.
+3. **Too high.** The groups are held one after another, each as far as it goes before the next
    starts: the song title and artist; the further next rows, which then go if room is still short;
-   the labels, hints and link words; the rest (zone, countdown, class time, time to the song, first
-   next row, notice); last the keys' words and the cue. A dropped next row comes back if a later
-   step freed its room.
+   the labels and link words; the rest (zone, countdown, class time, time to the song, first next
+   row); last the cue. A group, and a text held by itself, gets back what a later step left free,
+   and a dropped next row comes back where there is room for it.
 
 Each is held by a fixed list of steps, 150 %, 125 % and the ordinary size, so at worst the view is
 the view at 100 %. The zone name and the cue stop at 105 %: on the smallest screens they are under
-their floor's 5 % margin at the ordinary size. A key's row grows to hold its words. The view is
-fitted again when its words, the size of the screen, a font or the text size change, not as the
-digits of a running time change. At 100 % none of this applies.
+their floor's 5 % margin at the ordinary size. The view is fitted again when what is shown can take
+another size (new words, a row's length, the size of the screen, a font, the text size), never for
+the running clock alone. At 100 % none of this applies.
 
 ## Keys
 
@@ -279,8 +294,8 @@ sizes up to 200 %, and **a key keeps its size and place when its word changes** 
 "Trying…", "Keep holding", the hint of a short tap). The key is sized by its own word. A word too
 wide for it is set in Big Shoulders Display 800 (the condensed face), and then smaller if it must,
 never under its K1 floor with the 5 % margin. So on an upright phone "Sending…" and "Keep holding"
-on a narrow key read in the condensed face. At large text sizes a key's row grows to hold its own
-words, and the thick outline of a held key takes its pixel from the padding.
+on a narrow key read in the condensed face. At large text sizes a key keeps the box of the ordinary
+size ("Large text"), and the thick outline of a held key takes its pixel from the padding.
 
 **After a press** (ADR 0005, section 5). Each tap is one `command` with a new `id`, the current
 `run` and `basis`, the `seq` of the state on screen.
