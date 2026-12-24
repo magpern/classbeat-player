@@ -166,6 +166,14 @@ const STATES: Readonly<Record<string, StateDef>> = {
     }),
   },
   refused: { open: live, stage: inState(MANUAL, refused) },
+  sending: {
+    open: live,
+    stage: inState(MANUAL, async (f) => {
+      await f.page.click("[data-action=pause]");
+      await at(f, "[data-action=pause][aria-busy=true]");
+    }),
+  },
+  asking: { open: { sessionsAfter: new Promise<void>(() => undefined) }, stage: (f) => at(f, "text=Loading…").then(() => undefined) },
   reconnecting: { open: live, stage: inState(FOLLOWING, dropPhone) },
   lost: {
     open: live,

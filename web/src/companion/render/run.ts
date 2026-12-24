@@ -9,6 +9,7 @@ import type { TextSizeRefit } from "../../room/text-refit.ts";
 import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
+import { fitKeys } from "./key-words.ts";
 import { renderKeys } from "./keys.ts";
 import type { KeyHandlers } from "./keys.ts";
 
@@ -123,6 +124,8 @@ export class RunScreen {
   /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
   fit(): void {
     this.textSize.fitted();
+    // The keys first: their height is what is left for the cue.
+    fitKeys(this.root);
     fitCue(this.root);
   }
 }

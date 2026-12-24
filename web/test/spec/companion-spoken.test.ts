@@ -356,6 +356,8 @@ describe("companion spoken: the one region", () => {
     const sessionsAfter = new Promise<void>((r) => (signedInAnswers = r));
     const f = await openCompanion(browser, { width: 390, height: 844, clock: true, signedIn: true, sessionsAfter });
     await listen(f);
+    // With no answer the form for someone signed out shows after 3 s (issue #1311).
+    await f.page.clock.runFor(3100);
     await f.page.fill("#class-code", "KXPD");
     await f.page.click("[data-action=control]");
     await f.page.waitForSelector("#class-code-error");

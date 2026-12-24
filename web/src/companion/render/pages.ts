@@ -6,16 +6,20 @@ import { el } from "../../room/dom.ts";
 import { shownWhileTyping } from "../core/codes.ts";
 import type { Entry, Field, Way } from "../core/entry.ts";
 import { SENDING } from "../core/keys.ts";
-import { CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, TRYING, TRY_AGAIN, lostWords } from "../core/words.ts";
+import { ASKING, CONNECTING, DROPPED_TITLE, ENDED_TITLE, FULL_TITLE, TRYING, TRY_AGAIN, lostWords } from "../core/words.ts";
 import type { LostView } from "../core/view.ts";
+import { setWord } from "./key-words.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
+export const ENTRY_TITLE = "Steer the class from this phone";
 export const SIGNED_IN_WORDS = "Signed in on this phone";
 const SECOND_DISPLAY = "Second display? The presenter window shows a control code and its QR code: scan it, or type the code here.";
 
 /** A page key: it sends no command, only moves the page (K5). */
 function pageKey(action: string, label: string, o: { main?: boolean; busy?: boolean } = {}, onPress?: () => void): HTMLButtonElement {
-  const b = el("button", { class: `key full${o.main ? " main" : ""}` }, [el("span", { class: "kl", tier: "minor", lines: 2, text: o.busy ? SENDING : label })]);
+  const word = el("span", { class: "kl", tier: "minor", lines: 2, text: o.busy ? SENDING : label });
+  word.dataset.own = label;
+  const b = el("button", { class: `key full${o.main ? " main" : ""}` }, [word]);
   b.type = "button";
   b.dataset.action = action;
   if (o.busy) b.setAttribute("aria-busy", "true");
@@ -86,7 +90,7 @@ export function entryPage(e: Entry, wakeWorks: boolean, h: EntryHandlers): HTMLE
     if (e.signedIn === true) return page([title, para("The class goes on. Drop a phone on the computer, then tap Steer this class.", true)], [classField("sign_in"), steer(true), ...wake]);
     return page([title, para("The class goes on. Drop a phone on the computer, then ask it for a new control code.", true)], [classField("code"), field(e, "control", "Control code", "New code, 8 letters", h, "code"), getControl(true), ...wake]);
   }
-  const title = h1("Steer the class from this phone");
+  const title = h1(ENTRY_TITLE);
   if (e.signedIn === true) {
     const who = el("span", { class: "who", tier: "label", lines: 2, text: SIGNED_IN_WORDS });
     return page([title, who], [classField("sign_in"), steer(true), para("The class code is on the room screen. Control needs the account that runs the class.", true), ...wake]);
@@ -95,6 +99,12 @@ export function entryPage(e: Entry, wakeWorks: boolean, h: EntryHandlers): HTMLE
     [title, para("Sign in with the account that runs the class, and type the class code from the room screen.", true), classField("sign_in"), pageKey("sign_in", "Sign in to steer", { main: true }, () => h.submit("sign_in"))],
     [para(SECOND_DISPLAY, true), field(e, "control", "Control code", "8 letters", h, "code"), getControl(false), ...wake],
   );
+}
+
+/** While the site has not yet said who is signed in: no form, so none flashes by (issue #1311). */
+export function askingPage(): HTMLElement {
+  const work = el("div", { class: "work" }, [el("span", { tier: "minor", lines: 2, text: ASKING })]);
+  return page([h1(ENTRY_TITLE), work], []);
 }
 
 export function connectingPage(cancel: () => void): HTMLElement {
@@ -116,11 +126,9 @@ export function showLastSeen(root: ParentNode, ago: string): void {
  * reads and looks as a sending key does. The computer's page has no such key.
  */
 export function showTrying(root: ParentNode, trying: boolean): void {
-  const b = root.querySelector("[data-action=reconnect]");
-  const words = b?.querySelector(".kl");
-  const now = trying ? TRYING : TRY_AGAIN;
-  if (!b || !words || words.textContent === now) return;
-  words.textContent = now;
+  const b = root.querySelector<HTMLElement>("[data-action=reconnect]");
+  if (!b) return;
+  setWord(b, ".kl", trying ? TRYING : TRY_AGAIN);
   if (trying) b.setAttribute("aria-busy", "true");
   else b.removeAttribute("aria-busy");
 }
