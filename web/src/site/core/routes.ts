@@ -20,34 +20,37 @@ export type Page =
   | { readonly kind: "not-found" };
 
 const CLASS_ID = /^\/classes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-const ACCOUNT: Readonly<Record<string, readonly [string, string]>> = {
-  sessions: ["Account", "sessions"],
-  passkeys: ["Account", "passkeys"],
-  links: ["Account", "source-links"],
-  data: ["Account", "me"],
-};
 
 const signedIn = (title: string, nav: Nav, load: string): SignedInPage => ({ kind: "signed-in", title, nav, load });
 
+/** Every fixed address of the site and its page. */
+const PAGES: Readonly<Record<string, Page>> = {
+  "/": { kind: "redirect", to: "/classes" },
+  "/sign-in": { kind: "sign-in" },
+  // The one public page besides sign-in: the player's download page, for anyone (docs/design/download.md).
+  "/download": { kind: "download" },
+  "/classes": signedIn("Classes", "classes", "classes"),
+  "/devices": signedIn("Devices", "devices", "devices"),
+  "/pair": signedIn("Pair a device", "devices", "sessions"),
+  "/link/source": signedIn("Connect an app", "account", "sessions"),
+  "/account": { kind: "redirect", to: "/account/sessions" },
+  "/account/sessions": signedIn("Account", "account", "sessions"),
+  "/account/passkeys": signedIn("Account", "account", "passkeys"),
+  "/account/links": signedIn("Account", "account", "source-links"),
+  "/account/data": signedIn("Account", "account", "me"),
+};
+
+/**
+ * Every address the site has, a class's with `{id}` for its id. The check of the backend's image
+ * (scripts/test-backend-deploy.sh) compares it with the addresses the backend serves the site at.
+ */
+export const ADDRESSES: readonly string[] = [...Object.keys(PAGES), "/classes/{id}"];
+
 /** The page for a path. Only the exact addresses of the table are pages; anything else is "not found". */
 export function pageOf(path: string): Page {
-  if (path === "/sign-in") return { kind: "sign-in" };
-  // The one public page besides sign-in: the player's download page, for anyone (docs/design/download.md).
-  if (path === "/download") return { kind: "download" };
-  if (path === "/") return { kind: "redirect", to: "/classes" };
-  if (path === "/account") return { kind: "redirect", to: "/account/sessions" };
-  if (path === "/classes") return signedIn("Classes", "classes", "classes");
+  if (Object.hasOwn(PAGES, path)) return PAGES[path];
   const cls = CLASS_ID.exec(path);
-  if (cls) return signedIn("Class details", "classes", `classes/${cls[1]}`);
-  if (path === "/devices") return signedIn("Devices", "devices", "devices");
-  if (path === "/pair") return signedIn("Pair a device", "devices", "sessions");
-  if (path === "/link/source") return signedIn("Connect an app", "account", "sessions");
-  const acct = /^\/account\/([a-z]+)$/.exec(path);
-  if (acct && Object.hasOwn(ACCOUNT, acct[1])) {
-    const [title, load] = ACCOUNT[acct[1]];
-    return signedIn(title, "account", load);
-  }
-  return { kind: "not-found" };
+  return cls ? signedIn("Class details", "classes", `classes/${cls[1]}`) : { kind: "not-found" };
 }
 
 // The two pages whose query is kept on the way back (the app and the source open them with one).

@@ -2,7 +2,7 @@
 // addresses"): only a path of this site is ever returned to; no open redirect.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { RETURN_ENTRIES, pageOf, returnEntryOf, returnPathOf, signInAddressFor } from "../../src/site/core/routes.ts";
+import { ADDRESSES, RETURN_ENTRIES, pageOf, returnEntryOf, returnPathOf, signInAddressFor } from "../../src/site/core/routes.ts";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -17,6 +17,11 @@ describe("site addresses", () => {
     for (const p of ["/classes/", "/classes/x", `/classes/${ID.toUpperCase()}`, "/account/other", "/account/constructor", "/account/__proto__", "/sign-in/", "/admin", "//classes"]) {
       assert.equal(pageOf(p).kind, "not-found", p);
     }
+  });
+
+  it("lists every address it has", () => {
+    assert.equal(ADDRESSES.length, 13);
+    for (const a of ADDRESSES) assert.notEqual(pageOf(a.replace("{id}", ID)).kind, "not-found", a);
   });
 
   it("each signed-in page reads its own route first", () => {

@@ -29,6 +29,7 @@ def _calls(site: Site) -> list[tuple[str, str]]:
         path = path.replace("{class_id}", str(uuid.uuid4()))
         path = path.replace("{passkey_id}", str(uuid.uuid4()))
         path = path.replace("{name:path}", "companion.js")
+        path = path.replace("{name}", "font.woff2")
         assert "{" not in path, "a new path parameter needs a value here"
         found.append((route.method, path))
     return found

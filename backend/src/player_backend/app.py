@@ -25,7 +25,6 @@ from player_backend.control_page import (
     rider_router,
 )
 from player_backend.db.executor import open_pool
-from player_backend.download_page import SITE_DIR, download_router
 from player_backend.health import router as health_router
 from player_backend.http_errors import error_response, install_error_handlers
 from player_backend.live import router as live_router
@@ -36,11 +35,13 @@ from player_backend.live.service import LiveService
 from player_backend.logging_setup import configure_logging
 from player_backend.mail import Mailer
 from player_backend.no_mailer import NoMailer
+from player_backend.path_check import install_path_check
 from player_backend.player_api import router as player_router
 from player_backend.response_header_policy import headers_for
 from player_backend.settings import Settings
 from player_backend.site import router as site_router
 from player_backend.site.state import SiteState
+from player_backend.site_pages import SITE_DIR, install_site
 from player_backend.smtp_mailer import mailer_from_env
 from player_backend.source_api import router as source_router
 
@@ -63,7 +64,7 @@ def create_app(
     """`live_recheck` None runs no re-check loop: for tests that drive the re-check by hand.
 
     `control_dir` is the built companion page and `rider_dir` the built rider page
-    (control_page.py), and `site_dir` the built site (download_page.py), each read once, here.
+    (control_page.py), and `site_dir` the built site (site_pages.py), each read once, here.
     `classbeat` None: no sign-in with classbeat.
     """
     configure_logging(settings.log_level)
@@ -102,6 +103,9 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        # A path with a `/` too many is a 404, not a redirect: its address would take the request's
+        # own scheme, `http` behind the TLS proxy, and carry the query (a pairing code).
+        redirect_slashes=False,
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -110,7 +114,7 @@ def create_app(
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(site_router)
-    app.include_router(download_router(site_dir))
+    install_site(app, site_dir)
     app.include_router(player_router)
     app.include_router(source_router)
     app.include_router(live_router)
@@ -119,6 +123,7 @@ def create_app(
     app.include_router(rider_router(load_files(rider_dir, "rider")))
     # Before the access log: a middleware added later runs outside it.
     install_body_cap(app)
+    install_path_check(app)
 
     @app.middleware("http")
     async def access_log(  # pyright: ignore[reportUnusedFunction]
