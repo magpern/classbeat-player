@@ -109,10 +109,10 @@ test("presenter.html carries exactly that CSP, before any script", () => {
   assert.deepEqual(sheets, ['<link rel="stylesheet" href="presenter.css">'], "one bundled style sheet");
 });
 
-test("production enables Chromium's sandbox unless the test-only --no-sandbox switch is present", () => {
+test("production enables Chromium's sandbox unless an unpackaged build has the test-only --no-sandbox switch", () => {
   const main = readFileSync(join(APP, "src", "main", "main.ts"), "utf8");
   const hardening = readFileSync(join(APP, "src", "main", "hardening.ts"), "utf8");
-  assert.match(hardening, /if \(!app\.commandLine\.hasSwitch\("no-sandbox"\)\) app\.enableSandbox\(\);/);
+  assert.match(hardening, /^ {2}if \(app\.isPackaged \|\| !app\.commandLine\.hasSwitch\("no-sandbox"\)\) app\.enableSandbox\(\);$/m);
   const call = main.indexOf("enableSandboxUnlessTest();");
   assert.ok(call > 0, "main.ts does not call it");
   assert.ok(call < main.indexOf("app.whenReady"), "it must run before the app is ready");

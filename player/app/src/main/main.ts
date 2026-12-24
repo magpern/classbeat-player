@@ -197,8 +197,8 @@ function createPresenter(): void {
   void presenter.loadFile(LIST_FILE);
 }
 
-// Chromium's sandbox for every renderer, unless the test-only --no-sandbox switch is present
-// (CI runs without the sandbox helper). Must run before the app is ready.
+// Chromium's sandbox for every renderer, unless an unpackaged build has the test-only --no-sandbox
+// switch (the e2e tests run without the sandbox helper). Must run before the app is ready.
 enableSandboxUnlessTest();
 // The mix and local schemes' privileges are fixed before the app is ready (core/mix/scheme-policy.ts,
 // core/music-files/local-scheme-policy.ts).

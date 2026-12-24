@@ -37,9 +37,9 @@ function guardContents(contents: WebContents): void {
   contents.on("will-attach-webview", (e) => e.preventDefault());
 }
 
-/** Call before the app is ready. Production always runs sandboxed; only the test switch turns it off. */
+/** Call before the app is ready. A package always runs sandboxed; the test switch counts only in an unpackaged build. */
 export function enableSandboxUnlessTest(): void {
-  if (!app.commandLine.hasSwitch("no-sandbox")) app.enableSandbox();
+  if (app.isPackaged || !app.commandLine.hasSwitch("no-sandbox")) app.enableSandbox();
 }
 
 /**

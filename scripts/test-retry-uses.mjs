@@ -22,6 +22,7 @@ const LISTED = [
   // Reads of apt, with --download-only: the install after it runs once.
   [ci, `sudo bash scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" ${apt}`],
   [ci, `sudo bash ../../scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" ${apt}`],
+  [release, `sudo bash ../../scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" ${apt}`],
   [ci, `bash scripts/retry-download.sh "dl.google.com, Android SDK platform 35 and build tools 34.0.0" ${sdk} "platforms;android-35" "build-tools;34.0.0"`],
   [ci, `bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" ${sdk} "platforms;android-36" "build-tools;36.0.0"`],
   [release, `bash scripts/retry-download.sh "dl.google.com, Android SDK platform 36 and build tools 36.0.0" ${sdk} "platforms;android-36" "build-tools;36.0.0"`],
