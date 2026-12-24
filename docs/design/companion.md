@@ -226,12 +226,16 @@ words above it say: they depend only on the window and on which keys there are, 
 next row moves a key from under a thumb. A key's word and hint grow only as far as that box holds
 them (the hint is held before the word), so a key's words can be held while texts above are not.
 "Back 5 s" and "Forward 5 s" have the same size. The notice in the keys' place is held the same
-way. While a key is pressed, the notice keeps what it shows and the view is not fitted again until
-the release.
+way, and at a larger text size it has no detail line, whatever the cue says: a long cue needs that
+room, and a notice that changed its height with the cue would move the keys. A number in its
+heading stays on one line with its unit ("30 s").
 
 **The words fit into what is left**
 ([large-text.ts](../../web/src/companion/render/large-text.ts)). Where something does not fit, text
-is held below the phone's size:
+is held below the phone's size, never below the ordinary size. A cue that is cut at the ordinary
+size on a small screen is cut here too.
+
+The steps:
 
 1. **A song title or artist** shows no less of itself than at the ordinary size. What takes its room
    is held for it: the title and artist themselves, then the clock row (countdown, labels, time to

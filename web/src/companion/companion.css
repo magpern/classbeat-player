@@ -229,6 +229,9 @@ body {
 /* tight: the cue needs the room, so one next row is left (the mock-ups leave out the others),
    and the notice's detail line goes (the presenter has it). */
 .run.tight .notice .dt { display: none; }
+/* Large text: the notice's height may not follow the cue, or the keys would move under a thumb. A
+   cue can need the room of the detail line, so it goes whatever the cue says. */
+.run.large .notice .dt { display: none; }
 /* tighter: only a cue all in capitals needs it. The next rows go. */
 .run.tighter .coming { display: none; }
 

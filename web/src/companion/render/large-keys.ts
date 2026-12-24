@@ -2,7 +2,7 @@
 // A key has the box it has at the ordinary size, so that no word above the keys, and no text size,
 // moves a key: a key's words grow only as far as that box holds them. The notice in the keys' place
 // is held the same way.
-import { fitKeys } from "./key-words.ts";
+import { fitKey, fitKeys } from "./key-words.ts";
 import { STEPS } from "./large-steps.ts";
 
 const places = (run: HTMLElement): string =>
@@ -29,8 +29,19 @@ function pair(run: HTMLElement): void {
 /** What can take a step of its own in the keys' place. */
 const PARTS = ".keys .notice, .keys .key, .keys .msg";
 
+/**
+ * The space between a number and its unit in the notice's heading: at large text one that does not
+ * break. Written only when it changes.
+ */
+function unitSpace(run: HTMLElement, space: " " | "\u00a0"): void {
+  const head = run.querySelector<HTMLElement>(".notice .h");
+  const text = head?.textContent?.replace(/(\d)[ \u00a0]s\b/g, `$1${space}s`);
+  if (head && text !== undefined && text !== head.textContent) head.textContent = text;
+}
+
 /** Takes the parts' own holds off again. */
 export function releaseKeys(run: HTMLElement): void {
+  unitSpace(run, " ");
   for (const part of run.querySelectorAll<HTMLElement>(PARTS)) for (const p of ["--hold-keys", "--hold-hint"]) part.style.removeProperty(p);
 }
 
@@ -40,6 +51,7 @@ export function releaseKeys(run: HTMLElement): void {
  */
 export function fitLargeKeys(run: HTMLElement, scale: number): void {
   releaseKeys(run);
+  unitSpace(run, "\u00a0");
   run.style.setProperty("--hold-keys", String(1 / scale));
   run.style.setProperty("--hold-hint", String(1 / scale));
   fitKeys(run);
@@ -50,7 +62,9 @@ export function fitLargeKeys(run: HTMLElement, scale: number): void {
     const kept = (word: number, hint: number): boolean => {
       part.style.setProperty("--hold-keys", String(word / scale));
       part.style.setProperty("--hold-hint", String(hint / scale));
-      fitKeys(run);
+      // Only this part's words changed: the other keys keep their fit, so it takes fewer layouts.
+      if (part.matches(".key")) fitKey(part);
+      else fitKeys(part);
       return places(run) === ordinary && excess(part) <= before;
     };
     for (const step of [scale, ...STEPS.filter((s) => s < scale)]) {

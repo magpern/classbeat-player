@@ -71,38 +71,13 @@ export class RunScreen {
   private readonly textSize: TextSizeRefit;
   /** The words above the keys at the last fit of large text, the running times aside. */
   private fittedWords = "";
-  /** A finger is down on the keys; `held`: a fit since then left the notice's detail line as it was. */
-  private pressed = false;
-  private held = false;
-
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
     const offFonts = fitAgainOnFonts(this.root, () => this.fit());
     this.textSize = fitAgainOnTextSize(this.root, () => this.fit());
-    const offPress = this.watchPress();
     this.release = () => {
       offFonts();
-      offPress();
       this.textSize.release();
-    };
-  }
-
-  /** From a press on the keys to its release. Returns what ends the watching. */
-  private watchPress(): () => void {
-    const down = (e: PointerEvent): void => {
-      if (e.button === 0 && (e.target as Element).closest(".keys")) this.pressed = true;
-    };
-    const up = (): void => {
-      this.pressed = false;
-      // After the click that the release makes.
-      if (this.held) setTimeout(() => this.root.isConnected && this.fit(), 0);
-    };
-    this.root.addEventListener("pointerdown", down, true);
-    addEventListener("pointerup", up);
-    addEventListener("pointercancel", up);
-    return () => {
-      removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", up);
     };
   }
 
@@ -177,19 +152,7 @@ export class RunScreen {
     this.textSize.fitted();
     const scale = this.textSize.scale();
     this.fittedWords = this.words();
-    this.held = false;
-    const detail = this.root.querySelector<HTMLElement>(".notice .dt");
-    detail?.style.removeProperty("display");
-    if (scale > 1) {
-      // The notice's detail line is all that the words above can change in the keys' size: while a
-      // finger is down on a key it stays as it was.
-      const was = this.pressed && detail ? detail.getClientRects().length > 0 : null;
-      fitLargeText(this.root, scale);
-      if (was === null || !detail || was === detail.getClientRects().length > 0) return;
-      detail.style.display = was ? "block" : "none";
-      this.held = true;
-      return;
-    }
+    if (scale > 1) return fitLargeText(this.root, scale);
     releaseText(this.root);
     // The keys first: their height is what is left for the cue.
     fitKeys(this.root);

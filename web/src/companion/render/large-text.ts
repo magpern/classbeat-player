@@ -67,6 +67,7 @@ function clamped(run: HTMLElement): boolean {
 /** Takes every hold off again. */
 export function releaseText(run: HTMLElement): void {
   releaseKeys(run);
+  run.classList.remove("large");
   for (const p of ["--text-scale", "--least", "--hold-keys", "--hold-hint", ...ORDER, ...WIDE.map(([v]) => v)]) run.style.removeProperty(p);
 }
 
@@ -143,6 +144,7 @@ export function fitLargeText(run: HTMLElement, scale: number): void {
   releaseText(run);
   run.classList.remove("tight", "tighter");
   for (const e of run.querySelectorAll(".cut")) e.classList.remove("cut");
+  run.classList.add("large");
   run.style.setProperty("--text-scale", String(scale));
   run.style.setProperty("--least", String(Math.min(1, LEAST / scale)));
   // A word that is too wide shows as overflow while the view is fitted, instead of breaking.
