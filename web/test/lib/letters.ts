@@ -23,12 +23,12 @@ export const cutLetters = (page: Page, names = NAMES): Promise<string[]> =>
       canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
       const face = canvas.measureText("H").fontBoundingBoxAscent;
       const box = e.getBoundingClientRect();
-      // The lines the text is laid out in, but not those drawn in no colour.
+      // The lines the text is laid out in, but not those that are not painted.
       const rects: DOMRect[] = [];
       const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (getComputedStyle(node.parentElement!).color === "rgba(0, 0, 0, 0)") continue;
+        if (getComputedStyle(node.parentElement!).opacity === "0") continue;
         range.selectNodeContents(node);
         rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
       }

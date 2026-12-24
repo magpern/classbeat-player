@@ -1,13 +1,15 @@
 // The letters of a zone name, a next zone's name and a class title are whole where the box cuts
 // them (issue #1359): descenders and the rings of accented capitals, on the companion's class view
-// at every text size, on the rider page and on the room screen. Nothing of a line past the clamp
-// shows either. The pages on their fake processes and the room screen's fixtures, offline.
+// at every text size, on the rider page, on the room screen and on the web player page. Nothing of a
+// line past the clamp shows either. The pages on their fakes and the room screen's fixtures, offline.
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser } from "playwright-core";
 import { harnessUrl, newPage, settle } from "../lib/browser.ts";
 import { MANUAL, openAt, send } from "../lib/companion-changes.ts";
 import { launchOffline } from "../lib/companion-fake.ts";
+import { CLASS_ID, classScript, openPlay } from "../lib/play-fake.ts";
+import { WORST_DOC, opened } from "../lib/play-states.ts";
 import { cutLetters } from "../lib/letters.ts";
 import { openRider } from "../lib/rider-fake.ts";
 import { JOINED, RUN, inClass, variant } from "../lib/rider-stages.ts";
@@ -35,6 +37,10 @@ describe("the letters of a name are whole where its box cuts them", () => {
           await send(f, { ...MANUAL, now: { ...(MANUAL.now as object), zone }, next });
           problems.push(...(await cutLetters(f.page)));
         }
+        // "Class complete" has descenders too.
+        f.live.send({ ...MANUAL, seq: 100_000, status: "ended", allowed: [] });
+        await f.page.waitForSelector(".gel.blank");
+        problems.push(...(await cutLetters(f.page)));
         assert.deepEqual(problems, []);
         await f.context.close();
       });
@@ -49,6 +55,20 @@ describe("the letters of a name are whole where its box cuts them", () => {
         await inClass(variant(RUN, { now: { ...(RUN.now as object), zone }, next }))(f);
         problems.push(...(await cutLetters(f.page)));
         await f.context.close();
+      }
+      assert.deepEqual(problems, []);
+    });
+  }
+
+  for (const [width, height] of [[390, 844], [844, 390]] as const) {
+    it(`the web player page before the start, ${width}x${height}`, async () => {
+      const problems: string[] = [];
+      for (const name of NAMES) {
+        const doc = { ...WORST_DOC, class: { ...WORST_DOC.class, title: name }, zone_scale: WORST_DOC.zone_scale.map((z) => ({ ...z, name })) };
+        const site = await openPlay(browser, { width, height, hash: `#${CLASS_ID}`, script: classScript(doc as typeof WORST_DOC) });
+        await opened(site.page);
+        problems.push(...(await cutLetters(site.page)));
+        await site.context.close();
       }
       assert.deepEqual(problems, []);
     });
