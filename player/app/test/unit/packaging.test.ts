@@ -9,12 +9,12 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, MAIN_PLIST, manifest, plistWith } from "../../packaging/names.ts";
-import { executableName, mustFind, problems } from "../../packaging/report.ts";
+import { executableName, hostsIn, mustFind, problems } from "../../packaging/report.ts";
 import type { Problem, Report } from "../../packaging/report.ts";
 import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
 
 const APP = join(import.meta.dirname, "..", "..");
-const good: Report = { isPackaged: true, name: "classbeat-player", executable: "classbeat-player", sandboxed: true, loopbackHttp: NOTICE_TEXT.no_server, https: NOTICE_TEXT.no_keychain, keychain: false, mix: "disabled" };
+const good: Report = { isPackaged: true, name: "classbeat-player", executable: "classbeat-player", sandboxed: true, loopbackHttp: NOTICE_TEXT.no_server, https: NOTICE_TEXT.no_keychain, keychain: false, mix: "disabled", args: ["--user-data-dir=/x", "--started-again"], variablesAtStart: ["HOME", "NOT_A_VARIABLE_OF_ANYONE"], variables: ["HOME"], inspector: false, fonts: [4, 4], hosts: ["localhost"] };
 
 test("a package that says all it must passes, with and without a keychain", () => {
   for (const platform of ["linux", "darwin"]) assert.deepEqual(problems(good, platform), []);
@@ -31,15 +31,28 @@ test("each thing a package must not say is a problem of its own", () => {
     [{ loopbackHttp: "starting" }, "loopback"],
     [{ https: "starting" }, "keychain"],
     [{ mix: "signed_in" }, "mix"],
+    [{ args: ["--user-data-dir=/x", "--no-sandbox"] }, "arguments"],
+    [{ variablesAtStart: ["HOME", "NODE_TLS_REJECT_UNAUTHORIZED"] }, "variables"],
+    [{ variables: ["HOME", "NOT_A_VARIABLE_OF_ANYONE"] }, "variables"],
+    [{ inspector: true }, "inspector"],
+    [{ fonts: [3, 4] }, "fonts"],
+    [{ fonts: [0, 0] }, "fonts"],
+    [{ hosts: ["localhost", "example.invalid"] }, "hosts"],
   ];
   for (const [bad, problem] of cases) assert.deepEqual(problems({ ...good, ...bad }, "linux"), [problem]);
   // An answer that is missing is no pass.
-  assert.deepEqual(problems({} as Report, "linux"), cases.map(([, p]) => p));
+  assert.deepEqual(problems({} as Report, "linux"), [...new Set(cases.map(([, p]) => p))]);
 });
 
 test("the must-fail case asks for every rule but the app's name", () => {
-  assert.deepEqual(mustFind(good), ["packaged", "executable", "sandbox", "loopback", "keychain", "mix"]);
-  assert.deepEqual(mustFind({ ...good, keychain: true }), ["packaged", "executable", "sandbox", "loopback", "mix"]);
+  assert.deepEqual(mustFind(good), ["packaged", "executable", "sandbox", "loopback", "keychain", "mix", "arguments", "variables", "inspector", "hosts"]);
+  assert.deepEqual(mustFind({ ...good, keychain: true }), ["packaged", "executable", "sandbox", "loopback", "mix", "arguments", "variables", "inspector", "hosts"]);
+});
+
+test("the framework's network log: every host in it, and a log that is not one is refused", () => {
+  const log = '{"constants":{},\n"events": [\n{"params":{"url":"https://a.invalid:8/x?y"}},\n{"params":{"host":"b.invalid"}},{"params":{"host":"https://c.invalid"}},{"params":{"url":"wss://a.invalid/"}}';
+  assert.deepEqual(hostsIn(log), ["a.invalid", "b.invalid", "c.invalid"]);
+  assert.throws(() => hostsIn(""), /no network log/);
 });
 
 const plist = (strings: Record<string, string>): string =>

@@ -4,7 +4,6 @@ import { app, protocol, session } from "electron";
 import type { WebContents } from "electron";
 import { MIX_SCHEME, MIX_SCHEME_PRIVILEGES } from "../core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, LOCAL_SCHEME_PRIVILEGES } from "../core/music-files/local-scheme-policy.ts";
-import { NO_SANDBOX_SWITCH, sandboxStart } from "../core/sandbox-start.ts";
 import { answerMixRequest } from "./mix/mix-response.ts";
 import type { MixResponseDeps } from "./mix/mix-response.ts";
 import { refuse, refuseLoose } from "./refuse-loose.ts";
@@ -39,16 +38,25 @@ function guardContents(contents: WebContents): void {
 }
 
 /**
- * Call before the app is ready. A package always runs sandboxed; the test switch counts only in an
- * unpackaged build (core/sandbox-start.ts). False: this process ends, so start nothing.
+ * Call before the app is ready. A package always runs sandboxed: one that was started without the
+ * sandbox does not get here (clean-start.ts). The test switch counts only in an unpackaged build.
  */
-export function enableSandboxUnlessTest(): boolean {
-  const start = sandboxStart(app.isPackaged, app.commandLine.hasSwitch(NO_SANDBOX_SWITCH), process.argv.slice(1));
-  if (start.do === "sandbox") app.enableSandbox();
-  if (start.do !== "again") return true;
-  if (start.args !== null) app.relaunch({ args: [...start.args] });
-  app.exit(start.args === null ? 1 : 0);
-  return false;
+export function enableSandboxUnlessTest(): void {
+  if (app.isPackaged || !app.commandLine.hasSwitch("no-sandbox")) app.enableSandbox();
+}
+
+/**
+ * Call before the app is ready. The framework makes no request of its own: the app's calls go through
+ * Node (pairing/http.ts, update/feed-fetch.ts, live/live-socket.ts), so the framework's own network can
+ * reach no host, with a proxy or without, and the spell checker has no language to fetch a dictionary for.
+ */
+export function keepFrameworkOffline(): void {
+  app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+  // As the session is made: the dictionary is asked for before the app is told that it is ready.
+  app.on("session-created", (ses) => {
+    ses.setSpellCheckerLanguages([]);
+    ses.setSpellCheckerEnabled(false);
+  });
 }
 
 /**

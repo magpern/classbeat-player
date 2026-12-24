@@ -197,7 +197,10 @@ test("the calls are constants: no template text, no joining with data, and one p
   assert.ok(!C.spreads(CALLS, raw(CALLS)));
   assert.match(calls, /return isOtherPlayer\(name\) \? Object\.freeze\(\[\.\.\.CALL, name, PATH, \.\.\.GET_ALL\]\) : null;/);
   assert.match(calls, /const uri = playlistUri\(id\);\n {2}return uri === null \? null : Object\.freeze\(\[\.\.\.BASE, PLAYER, "OpenUri", "s", uri\]\);/);
-  assert.deepEqual(holders(C.names), [CALLS]);
+  // The list of the environment names the bus's two variables, which busctl finds it by, and nothing else of it.
+  const list = "core/clean-start.ts";
+  assert.deepEqual(holders(C.names), [list, CALLS]);
+  assert.deepEqual(src(list).match(/[\w./-]*(?:busctl"|mpris|freedesktop|--user\b(?!-data-dir)|--auto-start|dbus)[\w./-]*/gi), ["DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"]);
   assert.ok(!C.mpris(CALLS, raw(CALLS)));
 });
 

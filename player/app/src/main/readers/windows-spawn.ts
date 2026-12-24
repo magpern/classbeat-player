@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import type { HelperChild, SupervisorDeps } from "./helper-supervisor.ts";
 import { powershellPath, systemRoot, WINDOWS_HELPER_ARGS } from "./windows-script.ts";
+import { forHelper } from "../helper-start.ts";
 
 export interface HelperSpawnOptions {
   readonly shell: false;
@@ -30,7 +31,7 @@ export interface RawChild extends Emitter {
 
 export type SpawnFn = (file: string, args: readonly string[], options: HelperSpawnOptions) => RawChild;
 
-const nodeSpawn: SpawnFn = (file, args, options) => spawn(file, [...args], { ...options });
+const nodeSpawn: SpawnFn = (file, args, options) => spawn(file, [...args], forHelper(options));
 
 const quietly = (fn: () => unknown): void => {
   try {

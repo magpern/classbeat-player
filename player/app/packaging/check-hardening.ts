@@ -1,0 +1,89 @@
+// The part of check-package.ts that holds a package's hardening (issue #1308): the framework's build
+// settings as they are in the finished archive, and what they and core/clean-start.ts do when the
+// package is started with everything that it does not take.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive.ts";
+import type { Package } from "./app-archive.ts";
+import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
+import { manifest } from "./names.ts";
+import { NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems } from "./report.ts";
+import type { Report } from "./report.ts";
+
+export type Start = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<Report>;
+
+/** The settings, and the archive's hash where the framework looks for it, read from the files as they are. */
+export async function checkSettings(p: Package): Promise<void> {
+  const wrong = await wrongFuses(p.target);
+  if (wrong.length > 0) throw new Error(`the framework's settings are not a package's: ${wrong.join(", ")}`);
+  if (existsSync(join(p.resources, "app"))) throw new Error("the package has an app folder beside its archive");
+  const holder = p.system === "darwin" ? join(p.target, "Contents", "Info.plist") : p.system === "win32" ? p.executable : null;
+  if (holder !== null && !readFileSync(holder).includes(headerHash(archiveOf(p)))) throw new Error("the archive's hash is not in the package");
+  console.log(`the framework's ${Object.keys(FUSES).length} settings are a package's`);
+}
+
+/** Makes the check's own copy start with packaging/probe.cjs, and nothing else about it different. */
+export async function probedCopy(p: Package, work: string, shipped: string): Promise<void> {
+  const folder = join(work, "app");
+  takeApp(p, folder);
+  if (readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own");
+  copyFileSync(join(import.meta.dirname, "probe.cjs"), join(folder, "probe.cjs"));
+  writeFileSync(join(folder, "package.json"), manifest("probe.cjs"));
+  await putApp(p, folder);
+  signAdHoc(p);
+  await checkSettings(p);
+}
+
+/** A script that says that it ran, by a file. */
+function script(file: string): { readonly ran: () => boolean; readonly text: string } {
+  const mark = `${file}.ran`;
+  return { ran: () => existsSync(mark), text: `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "");\n` };
+}
+
+/** Started with everything that a package does not take, it says what it says without. */
+export async function givenNothingCounts(p: Package, work: string, start: Start): Promise<void> {
+  const plain = script(join(work, "plain.cjs"));
+  writeFileSync(join(work, "plain.cjs"), plain.text);
+  // An app folder beside the archive.
+  const beside = join(p.resources, "app");
+  const other = script(join(work, "beside"));
+  mkdirSync(beside);
+  writeFileSync(join(beside, "package.json"), manifest("main.cjs"));
+  writeFileSync(join(beside, "main.cjs"), other.text);
+  try {
+    const report = await start([join(work, "plain.cjs"), ...NOT_TAKEN_SWITCHES], { ...NOT_TAKEN_VARIABLES, ELECTRON_RUN_AS_NODE: "1" });
+    console.log("the app says, started with what a package does not take", JSON.stringify(report));
+    const found = problems(report, process.platform);
+    if (plain.ran()) found.push("executable");
+    if (other.ran()) throw new Error("the package ran an app that is not its own");
+    if (found.length > 0) throw new Error(`a package took what it must not: ${found.join(", ")}`);
+  } finally {
+    rmSync(beside, { recursive: true });
+  }
+}
+
+/** Must fail: the same package with a file of the app changed, and with a setting that is not a package's. */
+export async function withFrameworkSettings(p: Package, work: string, start: Start): Promise<void> {
+  // The framework compares the archive with its hash on macOS and Windows only.
+  if (p.system !== "linux") {
+    const archive = archiveOf(p);
+    const was = readFileSync(archive);
+    const changed = Buffer.from(was);
+    changed.write("r", changed.indexOf("Runs the packaged app"));
+    writeFileSync(archive, changed);
+    const started = await start([], {}).then(() => true, (e: unknown) => void console.log("must fail, with a changed file:", String(e)));
+    if (started) throw new Error("the package started with a changed file");
+    writeFileSync(archive, was);
+  }
+  const file = join(work, "as-node.cjs");
+  const plain = script(file);
+  writeFileSync(file, `${plain.text}process.exit(3);\n`);
+  await writeFuses(p.target, { ...FUSES, 0: true });
+  signAdHoc(p);
+  const wrong = await wrongFuses(p.target);
+  await start([file], { ELECTRON_RUN_AS_NODE: "1" }).catch(() => undefined);
+  if (wrong.join() !== "RunAsNode" || !plain.ran()) throw new Error("the check cannot tell a setting that is not a package's");
+  console.log("must fail, with another setting:", wrong.join());
+  await writeFuses(p.target);
+  signAdHoc(p);
+}

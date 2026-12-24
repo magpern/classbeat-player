@@ -1,12 +1,14 @@
 // The desktop shell's entry point: one instance, one hardened presenter window, the room screen's
 // window while a class is open, the File menu and the IPC. The shell owns the class clock (ADR 0001); the presenter only shows it.
+// First, before any other module runs: a package goes on only with the switches and variables that it takes.
+import { goesOn } from "./clean-start.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain } from "electron";
 import type { Trusted } from "../core/ipc-policy.ts";
 import { accountForClass, watchClassAccount } from "./class-account.ts";
 import { createController } from "./controller.ts";
-import { enableSandboxUnlessTest, handleLocalScheme, hardenSession, registerSchemes } from "./hardening.ts";
+import { enableSandboxUnlessTest, handleLocalScheme, hardenSession, keepFrameworkOffline, registerSchemes } from "./hardening.ts";
 import { registerIpc } from "./ipc.ts";
 import { createListController } from "./list/list-controller.ts";
 import type { ListController } from "./list/list-controller.ts";
@@ -197,11 +199,9 @@ function createPresenter(): void {
   void presenter.loadFile(LIST_FILE);
 }
 
-// Chromium's sandbox for every renderer, unless an unpackaged build has the test-only --no-sandbox
-// switch (the e2e tests run without the sandbox helper). Must run before the app is ready.
-const goesOn = enableSandboxUnlessTest();
-// The mix and local schemes' privileges are fixed before the app is ready (core/mix/scheme-policy.ts,
-// core/music-files/local-scheme-policy.ts).
+// Before the app is ready: the sandbox (off only in an unpackaged test), no network for the framework, the schemes' fixed privileges.
+enableSandboxUnlessTest();
+keepFrameworkOffline();
 registerSchemes();
 
 if (!goesOn || !app.requestSingleInstanceLock()) {

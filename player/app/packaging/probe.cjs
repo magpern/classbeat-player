@@ -1,15 +1,36 @@
 // Runs the packaged app and writes what it says of itself (packaging/report.ts). check-package.ts puts
 // this file into its own unpacked copy of a package and makes it that copy's entry point; no archive
-// carries it, so a released app has no switch and no setting that asks for this report.
-/* global require, setTimeout */
+// carries it, so a released app has no switch and no setting that asks for this report. What it needs
+// to know is in package-check.json in the data folder, because a package takes no variable for it.
+/* global require, setTimeout, fetch */
 /* eslint-disable @typescript-eslint/no-require-imports */
+const dns = require("node:dns");
 const { readFileSync, renameSync, writeFileSync } = require("node:fs");
-const { basename } = require("node:path");
-const { app, BrowserWindow, safeStorage, shell } = require("electron");
+const inspector = require("node:inspector");
+const { Socket } = require("node:net");
+const { basename, join } = require("node:path");
+const { app, BrowserWindow, safeStorage, session, shell } = require("electron");
 
+const ask = JSON.parse(readFileSync(join(app.getPath("userData"), "package-check.json"), "utf8"));
+const atStart = Object.keys(process.env);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // No browser starts from a check.
 shell.openExternal = async () => undefined;
+
+// Every host that this process asks for or connects to; the framework's own network is in its log.
+const hosts = new Set();
+const lookup = dns.lookup;
+dns.lookup = (host, ...rest) => {
+  hosts.add(host);
+  return lookup(host, ...rest);
+};
+const connect = Socket.prototype.connect;
+Socket.prototype.connect = function (...args) {
+  const [to] = Array.isArray(args[0]) ? args[0] : args;
+  if (to && typeof to === "object" && to.path == null) hosts.add(to.host ?? "localhost");
+  return connect.apply(this, args);
+};
+app.commandLine.appendSwitch("log-net-log", ask.network);
 
 async function classList() {
   for (;;) {
@@ -31,36 +52,51 @@ function keychain() {
   return process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend());
 }
 
+/** The page's styles and fonts are read from the app's archive: [loaded, all]. */
+const fonts = (page) => page.executeJavaScript("Promise.allSettled([...document.fonts].map((f) => f.load())).then((all) => [all.filter((f) => f.status === 'fulfilled').length, all.length])");
+
 async function report() {
   const page = await classList();
-  const ask = (call) => page.executeJavaScript(`window.player.${call}()`);
+  const call = (name) => page.executeJavaScript(`window.player.${name}()`);
   const pair = async (origin) => {
     process.env.PLAYER_BACKEND_ORIGIN = origin;
-    const { state, message } = await ask("startPairing");
+    const { state, message } = await call("startPairing");
     // An attempt that did start is over before the next one: the check's server answers at once.
-    while ((await ask("pairingState")).state === "starting") await wait(100);
+    while ((await call("pairingState")).state === "starting") await wait(100);
     return message ?? state;
   };
-  return {
+  const said = {
     isPackaged: app.isPackaged,
     name: app.getName(),
     executable: basename(process.execPath),
     sandboxed: sandboxed(page),
-    loopbackHttp: await pair(process.env.PLAYER_BACKEND_ORIGIN),
-    https: await pair(process.env.PACKAGE_CHECK_HTTPS),
+    loopbackHttp: await pair(ask.http),
+    https: await pair(ask.https),
     keychain: keychain(),
-    mix: (await ask("listView")).mix.state,
+    mix: (await call("listView")).mix.state,
+    args: process.argv.slice(1),
+    variablesAtStart: atStart,
+    variables: Object.keys(process.env),
+    inspector: inspector.url() !== undefined,
+    fonts: await fonts(page),
   };
+  // The must-fail case: a request by each of the two ways, which the check has to see. The app's own session refuses one.
+  if (ask.recorder) {
+    await session.fromPartition("recorder").fetch("https://recorder-framework.invalid/").catch(() => undefined);
+    await fetch("https://recorder-node.invalid/").catch(() => undefined);
+  }
+  // The framework's own services ask soon after the start, if they do.
+  await wait(2000);
+  return { ...said, hosts: [...hosts] };
 }
 
 require("./dist/main.cjs");
 void app.whenReady().then(report).then(
   (r) => {
-    const file = process.env.PACKAGE_CHECK_REPORT;
-    writeFileSync(`${file}.tmp`, JSON.stringify(r));
+    writeFileSync(`${ask.report}.tmp`, JSON.stringify(r));
     // Whole or not there at all: the check waits for it.
-    renameSync(`${file}.tmp`, file);
-    app.exit(0);
+    renameSync(`${ask.report}.tmp`, ask.report);
+    app.quit();
   },
   (e) => {
     console.error(e);
