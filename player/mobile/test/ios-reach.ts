@@ -192,6 +192,9 @@ export const TEST_LINES: Readonly<Record<string, readonly string[]>> = {
     "opener.open(.rider)",
     "opener.open(.rider)",
   ],
+  "TurnedWindowTests.swift": [
+    "let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }",
+  ],
   "PairingUiTests.swift": [
     "ui.open(instructor: instructor) { [unowned self] made in self.left.append(made) }",
     "open(instructor: instructor)",

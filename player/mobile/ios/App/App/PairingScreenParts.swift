@@ -9,6 +9,14 @@ extension PairingScreenView {
         return screen.keys.count == 2 && !plate
     }
 
+    /// Upright the page is one column, the steps right after the time left and the keys after the steps; sideways it
+    /// is two, both from the top of the safe area.
+    static func shape(_ page: UIStackView, landscape: Bool) {
+        page.axis = landscape ? .horizontal : .vertical
+        page.distribution = landscape ? .fillEqually : .fill
+        page.alignment = landscape ? .top : .fill
+    }
+
     func column() -> UIStackView {
         let column = UIStackView()
         column.axis = .vertical
@@ -21,10 +29,9 @@ extension PairingScreenView {
         switch line {
         case let .code(code):
             let box = panel(Self.stageRaised)
-            box.addArrangedSubview(text("Code", size.label, Self.light2, bold: true))
+            box.addArrangedSubview(text("Code", size, Self.light2) { PairingFonts.text($0.label, bold: true) })
             // The largest text on the screen, never wrapped, read letter by letter by VoiceOver.
-            let label = text(code, size.value * Sizes.codeScale, Self.light1, bold: true)
-            label.font = PairingFonts.number(size.value * Sizes.codeScale)
+            let label = text(code, size, Self.light1) { PairingFonts.number($0.value * Sizes.codeScale) }
             label.numberOfLines = 1
             label.adjustsFontSizeToFitWidth = false
             label.accessibilityIdentifier = "pairing.code"
@@ -34,14 +41,15 @@ extension PairingScreenView {
                 Self.spell(label, code)
             }
             Self.spell(label, code)
+            sizers.append { [weak label] _ in Self.spell(label, label?.text ?? "") }
             ownSizes.append { [weak label] usual in
                 if let label { Self.keepOnOneLine(label, usual.value * Sizes.codeScale) }
             }
             return box
         case let .plate(head, body):
             let box = panel(Self.light1)
-            let top = text(head, size.status, Self.ink, bold: true)
-            let rest = text(body, size.status, Self.ink, bold: false)
+            let top = text(head, size, Self.ink) { PairingFonts.text($0.status, bold: true) }
+            let rest = text(body, size, Self.ink) { PairingFonts.text($0.status, bold: false) }
             box.addArrangedSubview(top)
             box.addArrangedSubview(rest)
             setters.append { [weak top, weak rest] line in
@@ -52,14 +60,16 @@ extension PairingScreenView {
             return box
         case let .step(number, words):
             // The numeral in the number face, the words in the text face, side by side (app.css .steps).
-            let numeral = text("\(number)", size.status, Self.light1, bold: true)
-            numeral.font = PairingFonts.number(size.status)
+            let numeral = text("\(number)", size, Self.light1) { PairingFonts.number($0.status) }
             numeral.setContentHuggingPriority(.required, for: .horizontal)
             numeral.setContentCompressionResistancePriority(.required, for: .horizontal)
             // One width for every numeral, so the three steps' words start at the same x (the digits differ in width).
-            let widest = (0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: numeral.font as Any]).width }.max() ?? 0
-            numeral.widthAnchor.constraint(equalToConstant: ceil(widest)).isActive = true
-            let said = text(words, size.status, Self.light1, bold: false)
+            let width = numeral.widthAnchor.constraint(equalToConstant: Self.widestNumeral(numeral.font))
+            width.isActive = true
+            sizers.append { [weak numeral, weak width] _ in
+                if let numeral { width?.constant = Self.widestNumeral(numeral.font) }
+            }
+            let said = text(words, size, Self.light1) { PairingFonts.text($0.status, bold: false) }
             let row = UIStackView(arrangedSubviews: [numeral, said])
             row.axis = .horizontal
             row.alignment = .firstBaseline
@@ -77,10 +87,10 @@ extension PairingScreenView {
             return row
         case let .working(words):
             // The still marker and the words side by side, so a wrapped second line hangs under the words.
-            let marker = text("\u{25CB}", size.status, Self.light1, bold: false)
+            let marker = text("\u{25CB}", size, Self.light1) { PairingFonts.text($0.status, bold: false) }
             marker.setContentHuggingPriority(.required, for: .horizontal)
             marker.setContentCompressionResistancePriority(.required, for: .horizontal)
-            let said = text(words, size.status, Self.light1, bold: false)
+            let said = text(words, size, Self.light1) { PairingFonts.text($0.status, bold: false) }
             let row = UIStackView(arrangedSubviews: [marker, said])
             row.axis = .horizontal
             row.alignment = .firstBaseline
@@ -96,10 +106,10 @@ extension PairingScreenView {
             return row
         case let .tag(words) where size.grown:
             // Grown, the dot has a column of its own, so it never stands alone on a line.
-            let dot = text("\u{25CF}", size.tag, Self.light2, bold: true)
+            let dot = text("\u{25CF}", size, Self.light2) { PairingFonts.text($0.tag, bold: true) }
             dot.setContentHuggingPriority(.required, for: .horizontal)
             dot.setContentCompressionResistancePriority(.required, for: .horizontal)
-            let said = text(words, size.tag, Self.light2, bold: true)
+            let said = text(words, size, Self.light2) { PairingFonts.text($0.tag, bold: true) }
             let row = UIStackView(arrangedSubviews: [dot, said])
             row.axis = .horizontal
             row.alignment = .firstBaseline
@@ -118,13 +128,12 @@ extension PairingScreenView {
         default:
             let label: UILabel
             switch line {
-            case .tag: label = text(line.words, size.tag, Self.light2, bold: true)
-            case .note: label = text(line.words, size.label, Self.light2, bold: false)
+            case .tag: label = text(line.words, size, Self.light2) { PairingFonts.text($0.tag, bold: true) }
+            case .note: label = text(line.words, size, Self.light2) { PairingFonts.text($0.label, bold: false) }
             case .title:
-                label = text(line.words, size.value, Self.light1, bold: true)
-                label.font = PairingFonts.number(size.value)
+                label = text(line.words, size, Self.light1) { PairingFonts.number($0.value) }
                 label.accessibilityTraits = .header
-            default: label = text(line.words, size.status, Self.light1, bold: false)
+            default: label = text(line.words, size, Self.light1) { PairingFonts.text($0.status, bold: false) }
             }
             setters.append { [weak label] line in label?.text = line.words }
             return label
@@ -141,10 +150,17 @@ extension PairingScreenView {
         label?.accessibilityAttributedLabel = NSAttributedString(string: code, attributes: [.accessibilitySpeechSpellOut: true])
     }
 
-    func text(_ words: String, _ points: CGFloat, _ color: UIColor, bold: Bool) -> UILabel {
+    /// The width of the widest digit in `font`.
+    private static func widestNumeral(_ font: UIFont) -> CGFloat {
+        ceil((0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: font as Any]).width }.max() ?? 0)
+    }
+
+    /// A label in `font` for the page's sizes, now and when the page is laid out for others.
+    func text(_ words: String, _ size: Sizes, _ color: UIColor, _ font: @escaping (Sizes) -> UIFont) -> UILabel {
         let label = UILabel()
         label.text = words
-        label.font = PairingFonts.text(points, bold: bold)
+        label.font = font(size)
+        sizers.append { [weak label] size in label?.font = font(size) }
         label.textColor = color
         label.numberOfLines = 0
         label.lineBreakMode = .byWordWrapping
@@ -165,6 +181,7 @@ extension PairingScreenView {
         button.setTitle(key.label, for: .normal)
         button.setTitleColor(key.main ? Self.ink : Self.light1, for: .normal)
         button.titleLabel?.font = PairingFonts.text(size.status, bold: true)
+        sizers.append { [weak button] size in button?.titleLabel?.font = PairingFonts.text(size.status, bold: true) }
         // At most two lines (the arrangement settled on #989); both keys of a row grow together.
         button.titleLabel?.numberOfLines = 2
         button.titleLabel?.lineBreakMode = .byWordWrapping
