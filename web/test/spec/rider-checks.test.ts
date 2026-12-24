@@ -24,7 +24,8 @@ const STATES: Readonly<Record<string, StateDef>> = {
   // Refused, and the ending pages (all sizes).
   "not-joined": { open: { answers: [{ status: 403, body: { error: "cannot_join" } }] }, stage: then(joinWith(), (f) => at(f, "[data-action=retry]"), words(["Could not join", "Check the code with your instructor.", "KXPD-RMTB", "Try again"])) },
   "no-connection": { open: { answers: [{ status: 0, fail: true }] }, stage: then(joinWith(), (f) => at(f, "[data-action=retry]"), words(["No connection", "Check your phone's network, then try again."])) },
-  waiting: { open: { ...IN, welcome: false }, stage: then(inClass(null), (f) => at(f, ".work"), words(["Waiting for the instructor", "You are in. The class shows here when the instructor is back.", "Joined as Anna"])) },
+  // The join form has its own work line while it is joining.
+  waiting: { open: { ...IN, welcome: false }, stage: then(inClass(null), (f) => at(f, "main:not(:has(#rider-nickname)) .work"), words(["Waiting for the instructor", "You are in. The class shows here when the instructor is back.", "Joined as Anna"])) },
   removed: { open: IN, stage: then(inClass(RUN), send({ v: 1, type: "ended", reason: "dropped" }, "h1"), words(["The instructor removed you from this class", "To join again, scan the code on the room screen."], ["Try again", "Join the class"])) },
   ended: { open: IN, stage: then(inClass(RUN), send({ v: 1, type: "ended", reason: "host_ended" }, "h1"), words(["The class has ended", "You can close this page."])) },
   // In the class (all sizes).
