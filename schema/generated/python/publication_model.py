@@ -311,7 +311,15 @@ class Publication(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    source_class_id: Annotated[str, Field(max_length=100, min_length=1)]
+    source_class_id: Annotated[
+        str,
+        Field(
+            description="The source's own id for the class: 1 to 100 characters, none of them a control character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It stands in a path when the source reads its numbers, and a path with a control character is not found.",
+            max_length=100,
+            min_length=1,
+            pattern='^[^\\u0000-\\u001f\\u007f-\\u009f]+$',
+        ),
+    ]
     publication_number: Annotated[int, Field(ge=1)]
     removed: bool | None = None
     content_hash: Annotated[str | None, Field(pattern='^sha256:[0-9a-f]{64}$')] = None
