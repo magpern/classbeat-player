@@ -17,6 +17,7 @@ import { normaliseCode } from "./core/codes.ts";
 import type { Fragment } from "./core/codes.ts";
 import { say } from "../announce/region.ts";
 import { signInAddressFor } from "../site/core/routes.ts";
+import { onBroughtBack } from "../site/ui/brought-back.ts";
 import { post, signedIn } from "./net.ts";
 import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen, showTrying } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
@@ -52,6 +53,10 @@ export class CompanionApp {
     this.entry = initialEntry(fragment.join);
     setInterval(() => this.tick(), TICK_MS);
     addEventListener("resize", () => this.run?.fit());
+    onBroughtBack(
+      () => this.broughtBack(),
+      () => this.left(),
+    );
     const token = loadToken();
     if (fragment.join && fragment.control) {
       // The presenter window's QR code: class code and control code, sent at once.
@@ -60,6 +65,28 @@ export class CompanionApp {
     } else if (token && !fragment.join) this.connect(token);
     this.draw();
     if (!this.live) void this.probe();
+  }
+
+  /** The page is left: only the class code is kept. The connection ends, and what a screen reader was told, or was still to be told, goes. */
+  private left(): void {
+    this.socket?.stop();
+    this.socket = null;
+    this.live = null;
+    this.entry = initialEntry(this.entry.classCode || null);
+    this.told = NOTHING_TOLD;
+    say(this.spoken, "");
+  }
+
+  /** The browser brought the page back: the site is asked again, with the token if there is one. */
+  private broughtBack(): void {
+    this.shown = "";
+    const token = loadToken();
+    if (token) this.connect(token);
+    else {
+      this.wake.want(false);
+      void this.probe();
+    }
+    this.draw();
   }
 
   /** Asks the site whether this browser is signed in; the answer picks the entry page's form. */

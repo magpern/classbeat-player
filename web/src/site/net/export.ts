@@ -5,6 +5,7 @@
 // A file that arrives after the person left the page or signed out is dropped, not saved.
 import type { Answer } from "../core/answer.ts";
 import { EXPORT_FILE } from "../core/data-model.ts";
+import { whileHere } from "../core/page-life.ts";
 import { answerOfResponse, send } from "./api.ts";
 
 /** How long the link to the file lives after the click: long enough for the browser to start reading it. */
@@ -21,7 +22,7 @@ export async function exportAccount(current: () => boolean): Promise<"saved" | "
   if (res.type === "opaqueredirect" || res.status < 200 || res.status > 299) return answerOfResponse(res);
   let file: Blob;
   try {
-    file = await res.blob();
+    file = await whileHere(res.blob());
   } catch {
     // The answer stopped on the way: nothing to save.
     return { kind: "offline" };

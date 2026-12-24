@@ -115,6 +115,8 @@ export interface OpenOptions {
   /** Answer `hello` with this welcome's hostConnected; null: no welcome. */
   readonly welcome?: boolean | null;
   readonly reducedMotion?: boolean;
+  /** The page is served without `no-store`: a browser that keeps pages then keeps it. */
+  readonly kept?: boolean;
   /** A phone's view (`isMobile`): only there does the text size change as Android's does (text-size.ts). */
   readonly mobile?: boolean;
   /** Install Playwright's clock, paused, before the page loads. */
@@ -212,7 +214,7 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
     if (url.pathname.startsWith("/api/")) {
       api.push({ method: req.method(), url: req.url(), body: req.postData(), headers: await req.allHeaders() });
       if (url.pathname === "/api/site/sessions") await o.sessionsAfter;
-      if (url.pathname === "/api/site/sessions") return route.fulfill({ status: o.signedIn ? 200 : 401, contentType: "application/json", body: JSON.stringify(o.signedIn ? { sessions: [] } : { error: "not_signed_in" }) });
+      if (url.pathname === "/api/site/sessions") return route.fulfill({ status: o.signedIn ? 200 : 401, contentType: "application/json", headers: { "Cache-Control": "no-store" }, body: JSON.stringify(o.signedIn ? { sessions: [] } : { error: "not_signed_in" }) });
       const which = url.pathname === "/api/live/controller" ? "controller" : url.pathname === "/api/live/control" ? "control" : null;
       const list = which ? o.answers?.[which] : undefined;
       if (!which || !list?.length) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
@@ -222,7 +224,7 @@ export async function openCompanion(browser: Browser, o: OpenOptions): Promise<F
     }
     const f = serveFile(url.pathname);
     const onControl = url.pathname === "/control" || url.pathname.startsWith("/control/");
-    const headers = onControl ? controlHeaders(url.pathname) : { "Content-Security-Policy": SITE_CSP, "Referrer-Policy": "no-referrer" };
+    const headers: Record<string, string> = onControl ? { ...controlHeaders(url.pathname), ...(o.kept ? { "Cache-Control": "no-cache" } : {}) } : { "Content-Security-Policy": SITE_CSP, "Referrer-Policy": "no-referrer" };
     if (o.css && url.pathname.endsWith(".css")) f.body = `${String(f.body)}\n${o.css}`;
     if (o.font && url.pathname.endsWith(".woff2")) return route.fulfill(answerFont(await o.font(), f, headers));
     return route.fulfill({ status: f.status, contentType: f.contentType, body: f.body, headers });

@@ -3,7 +3,7 @@
 // "GET releases.json" like an API route: a body (a string is sent as it is, anything else as JSON),
 // a status, no answer (`fail`) or a read that never ends (`hold`). With no entry the built file is served.
 import type { Route } from "playwright-core";
-import type { Reply, Script } from "./site-fake.ts";
+import type { Held, Reply, Script } from "./site-fake.ts";
 import { withCsp } from "./site-files.ts";
 
 export const RELEASES_KEY = "GET releases.json";
@@ -15,10 +15,10 @@ export const scriptedReleases = (script: Script | undefined): Reply | null => {
 };
 
 /** Answers the release file's request from the script. A held read stays in `held` until the test releases it. */
-export function answerReleases(route: Route, reply: Reply, csp: string, held: Route[]): Promise<void> {
+export function answerReleases(route: Route, reply: Reply, csp: string, held: Held[]): Promise<void> {
   if (reply.fail) return route.abort("internetdisconnected");
   if (reply.hold) {
-    held.push(route);
+    held.push({ route, status: 200, body: {} });
     return Promise.resolve();
   }
   const body = reply.body === undefined ? "" : typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);

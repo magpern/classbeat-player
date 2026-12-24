@@ -56,6 +56,9 @@ too. The room screen shows the class code alone.
   `too_many_requests` says "Too many tries. Wait a minute and try again."
 - The controller token lives in `sessionStorage` only and is sent in `hello`. It is never in the
   address, never logged, never shown.
+- **A page that the browser brings back** (Back and Forward) is hidden until it is drawn anew, and
+  asks everything again: site.md, "A page that the browser brings back". Leaving while a control
+  code is being answered means that a new code is needed.
 - **For the presenter window (PL5 spec):** besides the QR code it must show both codes as text,
   labelled "Class code" and "Control code", so the typed way works. When the app offers no
   control code (one display), the phone uses sign-in.
