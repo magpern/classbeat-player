@@ -51,9 +51,8 @@ const pressLink = (text: string) => async (page: Page): Promise<void> => {
 };
 const viaClassesAndBack = async (page: Page): Promise<void> => {
   await pressLink("Classes")(page);
-  await page.waitForSelector("nav .a.cur");
-  // The header is there before the answer; only the answer says that someone is signed in.
-  await page.waitForSelector("main .status", { state: "detached" });
+  // Drawn from the classes answer, so the page knows by then that someone is signed in.
+  await page.waitForSelector("main .btns a");
   await page.goBack();
 };
 const NOT_SIGNED_IN = { status: 401, body: { error: "not_signed_in" } };

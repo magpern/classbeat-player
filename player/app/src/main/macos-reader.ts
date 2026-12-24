@@ -14,6 +14,7 @@ import type { MusicReader, NoReadingReason } from "../core/link/reader.ts";
 import type { MusicTransport } from "../core/link/transport.ts";
 import { callWith, createPolledReader, systemEvery, systemNow } from "./polled-reader.ts";
 import type { ExecFileFn, ExecOptions, Killable, PollDeps } from "./polled-reader.ts";
+import { forHelper } from "./helper-start.ts";
 
 export type { ExecFileFn, ExecOptions } from "./polled-reader.ts";
 
@@ -35,7 +36,7 @@ export const FIRST_READ_OPTIONS: ExecOptions = Object.freeze({ ...EXEC_OPTIONS, 
 export const FIRST_GIVE_UP_MS = MAC_FIRST_READ_MS + 1000;
 
 const systemExec: ExecFileFn = (file, args, options, done) => {
-  return execFile(file, [...args], options, (error, stdout) => done(error, stdout));
+  return execFile(file, [...args], forHelper(options), (error, stdout) => done(error, stdout));
 };
 
 export type MacDeps = PollDeps;

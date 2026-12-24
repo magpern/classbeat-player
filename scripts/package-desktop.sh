@@ -33,6 +33,8 @@ cp -a "$app/dist/." "$resources/dist/"
 # and helpers, Windows version resource) with the app's own, so the app knows that it is packaged.
 # player/app/packaging/check-package.ts starts the archive and checks that.
 node "$app/packaging/name-package.ts" "$pkg"
+# Then the app folder becomes one archive, and the framework's build settings are the strict ones.
+node "$app/packaging/harden-package.ts" "$pkg"
 
 mkdir -p "$out"
 # Piped, because GNU tar on Windows reads "D:" in an output path as a remote host.

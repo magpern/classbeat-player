@@ -1,6 +1,6 @@
 # 0014. The desktop player's updater
 
-Status: Accepted (#792; built in PL7, amended as built 2026-11-25 and 2026-12-24).
+Status: Accepted (#792; built in PL7, amended as built 2026-11-25 and three times on 2026-12-24).
 Installing updates by itself waits for the owner's signing identities (docs/owner.md); until then the
 player only says that a new version exists.
 
@@ -176,7 +176,7 @@ Section 2 will pin the identity of an installed build, so a package has one from
 2. **A package knows that it is one.** Electron decides that by the executable's name. In a package
    nothing that is meant for development and tests has an effect: the backend's address is HTTPS only,
    the pairing is kept in the system's keychain only, there is no test mix source, and every renderer
-   is sandboxed (a package started with `--no-sandbox` starts again without it). A new switch or setting of that kind is honoured only when `app.isPackaged` is false,
+   is sandboxed (a package started with `--no-sandbox` starts again without it; the next amendment makes that the rule for every switch). A new switch or setting of that kind is honoured only when `app.isPackaged` is false,
    and is added to `player/app/packaging/report.ts`.
 3. **Every package is started before it is kept**, by CI and by the release workflow
    (`player/app/packaging/check-package.ts`; the release runbook, section 4a). The app has no switch for
@@ -208,3 +208,45 @@ Section 1 compares the feed with the running player's version, so a package has 
 4. **Checked in every archive** before it is kept, against the version asked for: in the app, in the update
    check, and as macOS and Windows read it; the same copy with another version must fail. The runbook,
    section 4b, lists where each system keeps it.
+
+## Amendment, 2026-12-24: a hardened package (#1308)
+
+An installed build has one identity (above) and from now on one behaviour, whatever it is started with.
+
+1. **The framework's build settings ("fuses")** are written into every package, all of them, from one
+   list with the reason for each: `player/app/packaging/fuses.ts`. Whatever serves developing is off. A
+   framework version with a setting that is not in the list fails packaging, so each one is decided.
+2. **The app's files are one archive** (`app.asar`) and the app is loaded from nowhere else. Its hash is in
+   the macOS property list and in the Windows executable, and the framework compares each file with it
+   there; it has no such check on Linux.
+3. **One setting stays as the framework has it although a stricter value exists:** the extra rights of
+   `file:` pages. Without them the framework reads no page out of an archive. The app gives those rights no
+   use: each page's policy allows no request, frame or worker, and the session cancels every request but
+   the app's own files. Turning it off means serving the pages from a scheme of the app's own.
+4. **What a package takes** from the command line and the environment is a list with the reason for each
+   entry, `player/app/src/core/clean-start.ts`, applied by the first module that the app loads. With a
+   switch that is not listed the package starts again without it, once: the second start carries a mark
+   and ends instead of starting a third. For a variable that is not listed:
+   - **Linux:** the package starts again, whichever variable it is. The framework starts the helpers that
+     its page and graphics processes come from before the app's first line, so taking a variable out of
+     the app's own process is not enough there. Most desktops set some variable that is not listed, so two
+     starts are the usual case; the first one costs about a ninth of a second. The list does not grow to
+     save it.
+   - **macOS and Windows:** every other process is started after the app's first line and gets what the
+     app's own process has then. The variable is taken out there, and the package starts again only for the
+     kinds that the framework or the system's loader reads before that line.
+
+   The package check looks at the environment of every process that the app runs, on each system. The
+   programs that read the music state get the system's own variables only. An unpackaged build is not touched.
+5. **Requests.** The framework makes none of its own: it has no host that it can reach and no dictionary to
+   fetch. The app's calls are made by Node, as before. They have never used the system's proxy setting, and
+   still do not; a studio that needs a proxy sets `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY` (and `NO_PROXY`),
+   which are on the list. Certificates are checked through a proxy as without one.
+6. **Signing.** On macOS the framework's file changes, so it gets a new signature without an identity
+   where it had one (arm64); the executable's own is left alone, because the keychain knows the app by it.
+   Signing with an identity goes last, after the names, the hash and the settings, and replaces them.
+7. **Tools.** `@electron/fuses` and `@electron/asar`, the framework's own, are development dependencies
+   pinned in the lockfile. They run only while packaging and checking, and nothing of them is in a package.
+
+`player/app/packaging/check-package.ts` holds all of this on every finished archive (the release runbook,
+section 4a).

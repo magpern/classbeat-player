@@ -19,11 +19,11 @@ export const WAKE_WORDS = "Set your screen to stay on";
 
 const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });
 
-function renderTop(t: TopView, wake: boolean): HTMLElement {
+function renderTop(t: TopView, wake: boolean, quiet: boolean): HTMLElement {
   const first = t.alert
     ? el("span", { class: "link alert", tier: "label", lines: 2, text: t.alert })
     : el("span", { class: "link" }, [el("span", { class: "who-t", tier: "label", clamp: 1, text: t.who })]);
-  if (t.alert) first.setAttribute("role", "status");
+  if (t.alert && !quiet) first.setAttribute("role", "status");
   const time = el("span", { class: "ct" }, [el("span", { class: "val", tier: "minor" }, digits(t.time)), label(t.timeLabel, "")]);
   // Where the browser cannot keep the screen on, one line under the top line says so.
   return el("header", { class: "top" }, wake ? [first, time] : [first, time, label(WAKE_WORDS, "wake-l", 2)]);
@@ -92,6 +92,7 @@ export class RiderRun {
   private readonly myNumbers: () => void;
   private readonly sensors: (() => void) | null;
   private readonly leave: (() => void) | null;
+  private readonly quiet: boolean;
   private readonly textSize: TextSizeRefit;
   /** What the top line shows but its time. */
   private topWords = "";
@@ -99,8 +100,10 @@ export class RiderRun {
   /**
    * `sensors`: the second key's press; null where the page has no sensors key. `leave`: the press of
    * "Leave", which Class complete shows where My numbers was; null (the browser page): no such key.
+   * `quiet`: the browser page, whose one live region says the top line's plate and the sensors'.
    */
-  constructor(myNumbers: () => void, sensors: (() => void) | null = null, leave: (() => void) | null = null) {
+  constructor(myNumbers: () => void, sensors: (() => void) | null = null, leave: (() => void) | null = null, quiet = false) {
+    this.quiet = quiet;
     this.myNumbers = myNumbers;
     this.sensors = sensors;
     this.leave = leave;
@@ -143,7 +146,7 @@ export class RiderRun {
       return;
     }
     this.topWords = words;
-    this.put("top", [t, wake], () => renderTop(t, wake));
+    this.put("top", [t, wake], () => renderTop(t, wake, this.quiet));
   }
 
   /** The foot row. New words of the sensors key are written on it, so either key keeps the focus and the finger on it. */
@@ -205,7 +208,7 @@ export class RiderRun {
     this.put("clock", v.clock, () => (v.clock ? renderClock(v.clock) : null));
     const block = v.effort ? (sv?.block ?? null) : null;
     const zone = v.gel.blank ? null : v.gel.zone;
-    this.put("effort", [v.effort, block, block && zone], () => (block ? renderSensorBlock(block, zone) : v.effort ? renderEffort(v.effort) : null));
+    this.put("effort", [v.effort, block, block && zone], () => (block ? renderSensorBlock(block, zone, this.quiet) : v.effort ? renderEffort(v.effort) : null));
     this.put("done", v.done, () => (v.done ? el("p", {}, [el("span", { tier: "minor", lines: 2, text: "Thank you for riding." })]) : null));
     this.put("coming", v.coming, () => (v.coming ? renderComing(v.coming) : null));
     // Class complete has no sensors key, so a late change of it draws nothing again.

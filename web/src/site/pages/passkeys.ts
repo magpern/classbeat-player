@@ -14,7 +14,7 @@ import { call } from "../net/api.ts";
 import { addPasskey, passkeyCreateSupported } from "../net/passkey-add.ts";
 import { dayOf, today } from "../ui/day.ts";
 import { el, uid } from "../ui/dom.ts";
-import { button, buttons, h2, note, p, reason, small, working } from "../ui/kit.ts";
+import { button, buttons, caused, h2, note, p, reason, small, working } from "../ui/kit.ts";
 import { focusMessage, hasMessage, idOfPlate, messageNodes, NO_MESSAGES, plateOnly } from "./account-messages.ts";
 import type { Messages } from "./account-messages.ts";
 import { serverFault } from "./errors.ts";
@@ -199,8 +199,8 @@ export function passkeysPage(main: HTMLElement, box: HTMLElement, body: unknown,
     const out: Node[] = [h2(PASSKEY_WORDS.heading)];
     const notAdded = messages.plate?.kind === "not-added";
     out.push(...messageNodes(host, notAdded && supported && !closed ? { text: PASSKEY_WORDS.tryAgain, onPress: openAdd } : undefined));
-    if (done?.kind === "added") out.push(note(PASSKEY_WORDS.added, PASSKEY_WORDS.addedDetail));
-    if (done?.kind === "removed") out.push(note(PASSKEY_WORDS.removed(done.name), PASSKEY_WORDS.removedDetail));
+    if (done?.kind === "added") out.push(caused(note(PASSKEY_WORDS.added, PASSKEY_WORDS.addedDetail), done));
+    if (done?.kind === "removed") out.push(caused(note(PASSKEY_WORDS.removed(done.name), PASSKEY_WORDS.removedDetail), done));
     if (mode.kind === "add") {
       const waiting = mode.busy ? working(PASSKEY_WORDS.waiting) : null;
       // "You are offline" is described to the add button, as the export's plate is to its button.

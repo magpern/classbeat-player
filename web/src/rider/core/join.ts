@@ -121,5 +121,16 @@ export function answered(f: Form, o: Outcome): { form: Form; next: Next } {
   return { form: { ...idle, plate: "went_wrong" }, next: "form" };
 }
 
+/** What the form's page shows, as one text: the page is built again when it changes. */
+export const formKey = (kind: string, f: Form): string => JSON.stringify([kind, f.code, f.errors, f.remember, f.remembered, f.storage, f.plate, f.busy]);
+
+/** After Forget: the two numbers are no longer remembered, their fields are empty and have no error. */
+export function forgottenForm(f: Form): Form {
+  const errors = { ...f.errors };
+  delete errors.ftp;
+  delete errors.hrmax;
+  return { ...f, remember: false, remembered: false, typed: { ...f.typed, ftp: "", hrmax: "" }, errors };
+}
+
 /** Back to the form after the token lapsed: what was typed in this tab is kept, in memory only. */
 export const awayForm = (f: Form): Form => ({ ...f, busy: false, errors: {}, plate: "away" });

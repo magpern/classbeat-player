@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxStart } from "../../src/core/sandbox-start.ts";
 import { CSP, LIST_CSP, ROOM_CSP, isAllowedRequest, secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { MIX_SCHEME, MIX_SCHEME_PRIVILEGES } from "../../src/core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, LOCAL_SCHEME_PRIVILEGES } from "../../src/core/music-files/local-scheme-policy.ts";
@@ -113,20 +112,24 @@ test("presenter.html carries exactly that CSP, before any script", () => {
 test("production enables Chromium's sandbox unless an unpackaged build has the test-only --no-sandbox switch", () => {
   const main = readFileSync(join(APP, "src", "main", "main.ts"), "utf8");
   const hardening = readFileSync(join(APP, "src", "main", "hardening.ts"), "utf8");
-  assert.match(hardening, /^ {2}const start = sandboxStart\(app\.isPackaged, app\.commandLine\.hasSwitch\(NO_SANDBOX_SWITCH\), process\.argv\.slice\(1\)\);\n {2}if \(start\.do === "sandbox"\) app\.enableSandbox\(\);\n {2}if \(start\.do !== "again"\) return true;$/m);
-  assert.match(main, /^const goesOn = enableSandboxUnlessTest\(\);$/m);
+  assert.match(hardening, /^export function enableSandboxUnlessTest\(\): void \{\n {2}if \(app\.isPackaged \|\| !app\.commandLine\.hasSwitch\("no-sandbox"\)\) app\.enableSandbox\(\);\n\}$/m);
   assert.match(main, /^if \(!goesOn \|\| !app\.requestSingleInstanceLock\(\)\) \{\n {2}app\.quit\(\);\n\} else \{$/m, "a process that ends starts nothing");
-  // The rule itself: only an unpackaged build with the switch goes on without the sandbox.
-  assert.deepEqual(sandboxStart(false, true, ["--no-sandbox"]), { do: "without" });
-  for (const packaged of [true, false]) assert.deepEqual(sandboxStart(packaged, false, ["--x"]), { do: "sandbox" });
-  for (const form of ["--no-sandbox", "-no-sandbox", "/no-sandbox", "--NO-SANDBOX", "--no-sandbox=1"]) {
-    assert.deepEqual(sandboxStart(true, true, ["--a", form, "b"]), { do: "again", args: ["--a", "b"] }, form);
-  }
-  assert.deepEqual(sandboxStart(true, true, ["--no-sandbox-x"]), { do: "again", args: null }, "never round and round");
-  const call = main.indexOf("enableSandboxUnlessTest();");
+  const call = main.indexOf("\nenableSandboxUnlessTest();\n");
   assert.ok(call > 0, "main.ts does not call it");
   assert.ok(call < main.indexOf("app.whenReady"), "it must run before the app is ready");
   assert.doesNotMatch(main + hardening, /commandLine\.appendSwitch\(["']no-sandbox/, "the app never turns the sandbox off itself");
+});
+
+test("the framework makes no request of its own: no host for it, and no language for its spell checker", () => {
+  const main = readFileSync(join(APP, "src", "main", "main.ts"), "utf8");
+  const hardening = readFileSync(join(APP, "src", "main", "hardening.ts"), "utf8");
+  const body = /^export function keepFrameworkOffline\(\): void \{\n([^]*?)^\}$/m.exec(hardening)?.[1] ?? "";
+  assert.match(body, /^ {2}app\.commandLine\.appendSwitch\("host-resolver-rules", "MAP \* ~NOTFOUND"\);\n {2}app\.commandLine\.appendSwitch\("no-proxy-server"\);$/m);
+  assert.match(body, /^ {2}app\.on\("session-created", \(ses\) => \{\n {4}ses\.setSpellCheckerLanguages\(\[\]\);\n {4}ses\.setSpellCheckerEnabled\(false\);\n {2}\}\);$/m);
+  const call = main.indexOf("\nkeepFrameworkOffline();\n");
+  assert.ok(call > 0 && call < main.indexOf("app.whenReady"), "before the app is ready");
+  // The only switches that the app sets itself.
+  assert.equal(walk(join(APP, "src")).filter((f) => /appendSwitch|appendArgument/.test(readFileSync(f, "utf8"))).length, 1);
 });
 
 test("requests: only the application's own files, and a live play from its own renderer", () => {

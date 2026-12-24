@@ -89,18 +89,25 @@ gh release view player-vX.Y.Z --repo magpern/classbeat-player
 
 `scripts/package-desktop.sh` gives the runtime the app's own names with
 `player/app/packaging/name-package.ts`; the names are in `player/app/packaging/names.ts` and nowhere
-else (ADR 0014, amendment of 2026-12-24).
+else (ADR 0014, amendment of 2026-12-24). Then `packaging/harden-package.ts` puts the app's files into one
+archive, writes the framework's build settings (`packaging/fuses.ts`) and signs what that changed on macOS
+(ADR 0014, the amendment for #1308). Real signing goes after both.
 
 CI starts every archive it builds, in the `desktop-app` job of each pull request that touches the player
 and in this workflow's `build` job, before the archive is kept. `check-package.ts` unpacks it into a folder
-with an awkward name (section 5) and:
+with an awkward name (section 5), reads the framework's settings back from it, and:
 
 1. starts it as shipped: it runs under its own process names, and a second start ends by itself and
    leaves the first running;
 2. starts it again with `packaging/probe.cjs` as its entry point, a file that exists only in the
    check's own copy. The app must say that it is packaged, and nothing meant for development and tests
-   may have an effect;
-3. renames the executable of that copy back to the framework's name, where the same check must fail.
+   may have an effect. Nor may a switch or a variable that a package does not take: the environment of every
+   process that the app runs is looked at. Neither the app nor the framework may ask for any host but the
+   configured backend (the app's own update check is off in this run). Its three pages open out of the
+   archive, and no other file there does;
+3. on macOS and Windows, changes one of the app's files in that copy, which must then not start; and gives
+   the copy one other build setting, which the check must see;
+4. renames the executable of that copy back to the framework's name, where the same check must fail.
 
 It also compares the version, in the app and as the system reads it, with the one asked for (section 4b).
 The same copy with another version must fail.
@@ -113,6 +120,13 @@ node packaging/check-package.ts /path/to/classbeat-player-<system>-unsigned.tar.
 ```
 
 A red check means that the archive must not be released: fix the packaging, never the check.
+
+A new version of the framework may bring a new build setting. Packaging then fails until it is decided in
+`packaging/fuses.ts`. A switch or a variable that a studio needs is added, with its reason, to
+`player/app/src/core/clean-start.ts`; everything else has no effect in a package.
+
+**A studio behind a proxy** starts the player with `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY=http://<proxy>:<port>`
+in its environment (and `NO_PROXY` for what goes direct). The player does not read the system's proxy setting.
 
 ## 4b. The version
 
@@ -181,7 +195,9 @@ instead: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
 so in its `README.txt` (`player/app/packaging/ubuntu.ts`).
 
 The folder may be anywhere and have any name, on all three systems (#1310): the app compares its pages'
-addresses by the file they mean (`player/app/src/core/app-address.ts`). One limit is Electron's own: on
+addresses by the file they mean (`player/app/src/core/app-address.ts`). The exception is a Windows network
+path through this computer's own name `localhost` (`\\localhost\share`): use the drive's path, or the
+computer's name, there. One limit is Electron's own: on
 Linux with no language set (`LANG` empty or `C`, which a desktop session does not have) a folder whose path
 has letters outside ASCII cannot be used, and the app closes its window.
 

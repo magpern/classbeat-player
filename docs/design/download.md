@@ -67,7 +67,7 @@ would hide the other rows. All four rows are shown, in a fixed order, the same s
 - **Every row carries its own label**, a hollow square and the word "Unsigned" (or a filled circle
   and "Signed"), in a bordered tag beside the system's name. Never colour; the page has none.
 - **The notice** is a plate (white, black text, as site.md) above the list whenever at least one
-  listed build is unsigned. It is part of the page, so it has no `role="alert"`. Its head says
+  listed build is unsigned. It is part of the page, so it is not told to a screen reader as a plate. Its head says
   "These builds are unsigned" (or "Some builds are unsigned" when the release mixes signed and
   unsigned ones; the unsigned rows are the ones labelled). Under it: "macOS and Windows will warn
   you when you open them." and a second line that is a placeholder, `[Owner wording: how to open
@@ -114,10 +114,13 @@ No hue anywhere (S4 of site.md); the page uses tokens only and no font is fetche
 
 | State | When | What it shows |
 |---|---|---|
-| **Loading** | From the first paint until the release data has been read | The heading; the line "Looking for the latest release" with a hollow circle (`role="status"`); the four systems' rows with their names and the word "Loading" in place of the tag, file, checksum and button. The system names are fixed in the page, so the rows keep their height and nothing jumps when the data arrives. No spinner animation |
+| **Loading** | From the first paint until the release data has been read | The heading; the line "Looking for the latest release" with a hollow circle; the four systems' rows with their names and the word "Loading" in place of the tag, file, checksum and button. The system names are fixed in the page, so the rows keep their height and nothing jumps when the data arrives. No spinner animation |
 | **Latest found** | The data holds a release with at least one asset | Everything under "Content" above |
-| **No release yet** | The data holds no release (nothing published, or only drafts) | The heading and a note (outlined, `role="status"`): "No release yet" and "No version of the player has been published. It will be listed here when there is one." No list, no notice, no button, no empty rows |
-| Could not read the list (a fourth state, beyond the three the issue names) | The release data is missing or does not parse | The heading and a plate (`role="alert"`): "The list of releases could not be read", "Reload the page. If it happens again, the page is at fault, not your computer.", and a "Reload" button |
+| **No release yet** | The data holds no release (nothing published, or only drafts) | The heading and a note (outlined): "No release yet" and "No version of the player has been published. It will be listed here when there is one." No list, no notice, no button, no empty rows |
+| Could not read the list (a fourth state, beyond the three the issue names) | The release data is missing or does not parse | The heading and a plate: "The list of releases could not be read", "Reload the page. If it happens again, the page is at fault, not your computer.", and a "Reload" button |
+
+The working line, the note and the plate are told through the site's one live region (site.md,
+"What a screen reader is told").
 
 Loading is brief by design (the data is in the bundle), but it is a real state: the page is
 shown before its code has read the data, and a test holds it there. The loading state needs no

@@ -22,6 +22,7 @@ import type { MusicTransport } from "../core/link/transport.ts";
 import type { Observation } from "../core/link/types.ts";
 import { callWith, createPolledReader, midpoint, systemEvery, systemNow } from "./polled-reader.ts";
 import type { Called, ExecFileFn, ExecOptions, PollDeps } from "./polled-reader.ts";
+import { forHelper } from "./helper-start.ts";
 
 export type { ExecFileFn, ExecOptions } from "./polled-reader.ts";
 
@@ -38,7 +39,7 @@ export const EXEC_OPTIONS: ExecOptions = Object.freeze({
 export const GIVE_UP_MS = 2 * LINUX_TIMEOUT_MS;
 
 const systemExec: ExecFileFn = (file, args, options, done) => {
-  execFile(file, [...args], options, (error, stdout) => done(error, stdout));
+  execFile(file, [...args], forHelper(options), (error, stdout) => done(error, stdout));
 };
 
 export type LinuxDeps = PollDeps;

@@ -8,7 +8,7 @@ import { pairPlateWords } from "../core/pairing-model.ts";
 import { call } from "../net/api.ts";
 import { dayOf, today } from "../ui/day.ts";
 import { el, t, uid } from "../ui/dom.ts";
-import { button, buttons, h2, note, p, plate } from "../ui/kit.ts";
+import { button, buttons, caused, h2, note, p, plate } from "../ui/kit.ts";
 import { linkButton, serverFault } from "./errors.ts";
 import type { SignedInEnv } from "./signed-in.ts";
 import "./devices.css";
@@ -23,7 +23,8 @@ export function devicesPage(main: HTMLElement, body: unknown, env: SignedInEnv, 
   let open: string | null = null;
   let busy = false;
   let shownPlate: DevicePlate | null = null;
-  let revoked: string | null = null;
+  // An object for each revoke, so two devices of one name are two events.
+  let revoked: { readonly name: string } | null = null;
 
   async function revoke(d: Device): Promise<void> {
     if (busy) return;
@@ -36,10 +37,10 @@ export function devicesPage(main: HTMLElement, body: unknown, env: SignedInEnv, 
     if (outcome === "gone") return void readAgain();
     if (outcome === "revoked") {
       list = list.filter((x) => x.id !== d.id);
-      [open, shownPlate, revoked] = [null, null, d.name];
+      [open, shownPlate, revoked] = [null, null, { name: d.name }];
       return draw(".note");
     }
-    shownPlate = outcome;
+    shownPlate = { ...outcome };
     draw(".plate");
   }
 
@@ -100,8 +101,8 @@ export function devicesPage(main: HTMLElement, body: unknown, env: SignedInEnv, 
 
   function content(): Node[] {
     const out: Node[] = [heading()];
-    if (shownPlate) out.push(plate(pairPlateWords(shownPlate).head, pairPlateWords(shownPlate).detail));
-    if (revoked !== null) out.push(note(REVOKE_WORDS.done(revoked), REVOKE_WORDS.doneDetail));
+    if (shownPlate) out.push(caused(plate(pairPlateWords(shownPlate).head, pairPlateWords(shownPlate).detail), shownPlate));
+    if (revoked !== null) out.push(caused(note(REVOKE_WORDS.done(revoked.name), REVOKE_WORDS.doneDetail), revoked));
     if (!list.length) {
       out.push(h2("No devices yet"), p("Open the player on your computer, choose Pair this computer, and type the code it shows."), buttons(linkButton("Enter a code", "/pair", true)));
       return out;

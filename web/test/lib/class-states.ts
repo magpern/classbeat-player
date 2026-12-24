@@ -117,7 +117,7 @@ export const CLASS_STATES: readonly State[] = [
     steps: async (page) => {
       await page.fill("input[name=filter]", "zzz");
     },
-    ready: "p.small[role=status] span",
+    ready: "p.count-note span",
   },
   {
     name: "classes-deleted",

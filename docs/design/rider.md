@@ -286,6 +286,51 @@ The page is calm, like the companion: between changes only the countdown's digit
 With `prefers-reduced-motion`, colour changes are instant and plates appear at once. No state relies
 on motion. Nothing repeats faster than three times a second (check R9).
 
+## What a screen reader is told
+
+The page has **one** live region, visually hidden, in the document from the start
+([index.html](../../web/src/rider/index.html)); only its text is written. The visible texts are not
+live regions, so nothing is told twice. The rule is
+[spoken.ts](../../web/src/rider/core/spoken.ts); the least time of words is the companion's
+([src/announce/](../../web/src/announce/), companion.md, "Words have their time").
+
+| Event | Words |
+|---|---|
+| "Could not join" is reached | "Could not join. Check the code with your instructor." |
+| "No connection" is reached | "No connection. Check your phone's network, then try again." |
+| Removed | "The instructor removed you from this class. To join again, scan the code on the room screen." |
+| The class ended | "The class has ended. You can close this page." |
+| "Class complete" | "Class complete. Thank you for riding." (never the length) |
+| The top plate in the class | "Reconnecting", or "Waiting for the instructor" |
+| The waiting page's plate | "Reconnecting" |
+| Errors of the fields, at a press of "Join the class" or "Done" | The errors' words, in the order of the fields |
+| A plate on the join form (also "You were away too long") | Its head and detail |
+| Joining | "Getting you into the class" |
+| Joined, on the waiting page (once it has stood half a second) | "Joined as Anna. Waiting for the instructor" ("Joined. Waiting for the instructor" after a reload) |
+| Joined, the class shown | "Joined as Anna" ("Joined") |
+| A sensor is lost | "Sensor lost" |
+| A sensor could not be connected, or a Reconnect failed | "Could not connect" |
+| No sensor is lost any more, one of the lost being back | "Sensor back" |
+
+**The order, what matters most first:** the end of the visit, then the class (the screen's times are
+not live), then the answer to the rider's own press (errors, the form's plate, joining, who joined),
+then the sensors (lost, could not connect, back).
+
+Each event is said once, and again when it happens again. Nothing is said for the state the page
+opens on. Words that stopped being so before their turn are not said: nothing waits in a queue,
+each is found again from the page's state. When something goes (the plate, the instructor is back)
+nothing is said; the region is emptied. When the visit ends, the class is complete or the rider was
+away too long, everything about the sensors and the fields is cleared first: only the end's words
+(or the form's plate) are said.
+
+**Never said:** a zone, an interval, a time, a cue, a target, a sensor's name or anything a sensor
+measures. Of a sensor only that one was lost, could not be connected or is back (rules 6, 9 and
+13). "Choose your sensor" is not said: the browser's own list is read as it opens. A field's error
+names the field's own limits; these are not the class's or the rider's numbers.
+
+The phone apps use the same pages without the region: there the plates, errors and status lines
+stay live regions (app-rider-join.md, "Keyboard, screen reader and focus").
+
 ## Wording
 
 Sentence case, plain words, one fact a line ([presenter.md](presenter.md) convention). No

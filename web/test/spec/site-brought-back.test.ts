@@ -10,6 +10,7 @@ import type { Browser } from "playwright-core";
 import { ADDRESSES, pageOf } from "../../src/site/core/routes.ts";
 import { awayAndBack, comeBack, framesSince, leave, linesNow, watchBroughtBack } from "../lib/brought-back.ts";
 import { listReply, library as siteLibrary } from "../lib/class-states.ts";
+import { heard, listen } from "../lib/heard.ts";
 import { CLASS_ID, classScript, entry, listAnswer, NOT_SIGNED_IN } from "../lib/play-fake.ts";
 import { library as playLibrary } from "../lib/play-picker-states.ts";
 import { BASE_DOC, opened } from "../lib/play-states.ts";
@@ -224,6 +225,42 @@ describe("the page is left while an answer is under way", () => {
   }
 });
 
+describe("what a screen reader is told of a page that was left", () => {
+  for (const path of ["/classes", "/play"]) {
+    it(`${path}: nothing said or waiting is kept, the page that comes back is as one just opened, and what follows is said`, async () => {
+      const failed: Reply = { status: 500, body: { error: "internal" } };
+      const site = await openSite(browser, path, { width: 390, height: 844, clock: true, script: { "GET classes": [failed, { ...failed, hold: true }, { ...failed, hold: true }] } });
+      const run = (ms: number): Promise<void> => site.page.clock.runFor(ms);
+      const region = (): Promise<string | null> => site.page.locator("#spoken").textContent();
+      await site.page.waitForSelector(".plate");
+      await run(500);
+      assert.match((await region()) ?? "", /^That did not work/);
+      // The next words wait for their turn: the second try is under way.
+      await site.page.getByRole("button", { name: "Try again" }).click();
+      await waitForApi(site, 2);
+      await run(500);
+      assert.match((await region()) ?? "", /^That did not work/);
+      await listen(site.page);
+      await leave(site.page);
+      assert.equal(await region(), "");
+      await run(12_000);
+      assert.deepEqual(await heard(site.page), [], "nothing is said while the page is away");
+      await comeBack(site.page);
+      await waitForApi(site, 3);
+      await site.page.waitForSelector("main .status");
+      await run(12_000);
+      assert.deepEqual(await heard(site.page), [], "its state is not said");
+      await site.release();
+      await site.page.waitForSelector(".plate");
+      await run(12_000);
+      const after = await heard(site.page);
+      assert.equal(after.length, 1);
+      assert.match(after[0]!, /^That did not work/);
+      await site.context.close();
+    });
+  }
+});
+
 describe("a page is never left hidden", () => {
   const visible = (site: FakeSite): Promise<string> => site.page.evaluate(() => getComputedStyle(document.body).visibility);
 
@@ -242,7 +279,7 @@ describe("a page is never left hidden", () => {
     const { site } = await open(named("classes"));
     await leave(site.page);
     await site.page.evaluate(() => {
-      document.body.replaceChildren = () => {
+      document.body.append = () => {
         throw new Error("not drawn");
       };
     });

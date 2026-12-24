@@ -3,3 +3,6 @@
    They are separate because the room's rules (a black stage, its own buttons) and the website's
    (text, plates, buttons) share names. index.html links all three; page-mode.ts switches them. */
 @import "../design/tokens.css";
+
+/* The one live region (site/core/spoken.ts): read, never seen, on a page and on the room screen. */
+#spoken { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

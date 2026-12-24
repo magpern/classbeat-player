@@ -4,7 +4,6 @@ import { app, protocol, session } from "electron";
 import type { WebContents } from "electron";
 import { MIX_SCHEME, MIX_SCHEME_PRIVILEGES } from "../core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, LOCAL_SCHEME_PRIVILEGES } from "../core/music-files/local-scheme-policy.ts";
-import { NO_SANDBOX_SWITCH, sandboxStart } from "../core/sandbox-start.ts";
 import { answerMixRequest } from "./mix/mix-response.ts";
 import type { MixResponseDeps } from "./mix/mix-response.ts";
 import { refuse, refuseLoose } from "./refuse-loose.ts";
@@ -13,7 +12,7 @@ import { isAllowedRequest } from "./web-preferences.ts";
 import type { LivePlay } from "./web-preferences.ts";
 
 // Every renderer, however it was made (a window, a view, window.open), is compared with
-// secureWebPreferences as it is created, and again as each navigation starts, loadFile and reload
+// secureWebPreferences as it is created, and again as each navigation starts, loadURL and reload
 // included (#154 review, N-3: a session preload registered later applies from the next load); one
 // that differs is closed. The spell checker turned on with no load after it is left to the static
 // rule (test/unit/shell-guard-check.ts): nothing outside hardening.ts may set it.
@@ -31,7 +30,7 @@ const refuseDeps = (preloads: readonly string[]): RefuseDeps => ({
 
 function guardContents(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // loadFile does not pass through will-navigate, so every navigation the page starts is refused.
+  // loadURL does not pass through will-navigate, so every navigation the page starts is refused.
   contents.on("will-navigate", (e) => e.preventDefault());
   contents.on("will-frame-navigate", (e) => e.preventDefault());
   contents.on("will-redirect", (e) => e.preventDefault());
@@ -39,16 +38,27 @@ function guardContents(contents: WebContents): void {
 }
 
 /**
- * Call before the app is ready. A package always runs sandboxed; the test switch counts only in an
- * unpackaged build (core/sandbox-start.ts). False: this process ends, so start nothing.
+ * Call before the app is ready. A package always runs sandboxed: one that was started without the
+ * sandbox does not get here (clean-start.ts). The test switch counts only in an unpackaged build.
  */
-export function enableSandboxUnlessTest(): boolean {
-  const start = sandboxStart(app.isPackaged, app.commandLine.hasSwitch(NO_SANDBOX_SWITCH), process.argv.slice(1));
-  if (start.do === "sandbox") app.enableSandbox();
-  if (start.do !== "again") return true;
-  if (start.args !== null) app.relaunch({ args: [...start.args] });
-  app.exit(start.args === null ? 1 : 0);
-  return false;
+export function enableSandboxUnlessTest(): void {
+  if (app.isPackaged || !app.commandLine.hasSwitch("no-sandbox")) app.enableSandbox();
+}
+
+/**
+ * Call before the app is ready. The framework makes no request of its own: the app's calls go through
+ * Node (pairing/http.ts, update/feed-fetch.ts, live/live-socket.ts), which never used the framework's
+ * proxy. So the framework's own network can reach no host and looks for no proxy, and the spell checker
+ * has no language to fetch a dictionary for.
+ */
+export function keepFrameworkOffline(): void {
+  app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+  app.commandLine.appendSwitch("no-proxy-server");
+  // As the session is made: the dictionary is asked for before the app is told that it is ready.
+  app.on("session-created", (ses) => {
+    ses.setSpellCheckerLanguages([]);
+    ses.setSpellCheckerEnabled(false);
+  });
 }
 
 /**

@@ -25,7 +25,7 @@ it("a held Enter sends one join, also when the form comes back with a plate; the
   const f = await openRider(browser, { width: 390, height: 844, clock: true, answers: [{ status: 429 }, { status: 404, body: { error: "cannot_join" } }] });
   await f.page.fill("#rider-nickname", "Anna");
   await f.page.keyboard.down("Enter");
-  await f.page.getByRole("alert").waitFor();
+  await f.page.locator(".plate").waitFor();
   assert.equal(await f.page.evaluate(() => document.activeElement?.id), "rider-nickname", "the repeats reach the field");
   await repeats(f, 5);
   // A join would show "Joining the class" within the press, and the second answer's page after it.
