@@ -1,0 +1,138 @@
+// The names a package carries and what a started one must say of itself (issue #1300): the pure rules,
+// and packaging/name-package.ts on small stand-ins for the runtime of each system. The real packages are
+// started by packaging/check-package.ts, in CI, on the system each is for.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { NtExecutable, NtExecutableResource, Resource } from "resedit";
+import { APP_NAME, BUNDLE_ID, helperPlist, HELPERS, MAIN_PLIST, manifest, plistWith } from "../../packaging/names.ts";
+import { executableName, mustFind, problems } from "../../packaging/report.ts";
+import type { Problem, Report } from "../../packaging/report.ts";
+import { NOTICE_TEXT } from "../../src/core/pairing/view.ts";
+
+const APP = join(import.meta.dirname, "..", "..");
+const good: Report = { isPackaged: true, name: "classbeat-player", executable: "classbeat-player", sandboxed: true, loopbackHttp: NOTICE_TEXT.no_server, https: NOTICE_TEXT.no_keychain, keychain: false, mix: "disabled" };
+
+test("a package that says all it must passes, with and without a keychain", () => {
+  for (const platform of ["linux", "darwin"]) assert.deepEqual(problems(good, platform), []);
+  assert.deepEqual(problems({ ...good, executable: "classbeat-player.exe", keychain: true, https: "starting" }, "win32"), []);
+  assert.equal(executableName("win32"), "classbeat-player.exe");
+});
+
+test("each thing a package must not say is a problem of its own", () => {
+  const cases: [Partial<Report>, Problem][] = [
+    [{ isPackaged: false }, "packaged"],
+    [{ name: "Electron" }, "name"],
+    [{ executable: "electron" }, "executable"],
+    [{ sandboxed: false }, "sandbox"],
+    [{ loopbackHttp: "starting" }, "loopback"],
+    [{ https: "starting" }, "keychain"],
+    [{ mix: "signed_in" }, "mix"],
+  ];
+  for (const [bad, problem] of cases) assert.deepEqual(problems({ ...good, ...bad }, "linux"), [problem]);
+  // An answer that is missing is no pass.
+  assert.deepEqual(problems({} as Report, "linux"), cases.map(([, p]) => p));
+});
+
+test("the must-fail case asks for every rule but the app's name", () => {
+  assert.deepEqual(mustFind(good), ["packaged", "executable", "sandbox", "loopback", "keychain", "mix"]);
+  assert.deepEqual(mustFind({ ...good, keychain: true }), ["packaged", "executable", "sandbox", "loopback", "mix"]);
+});
+
+const plist = (strings: Record<string, string>): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n${Object.entries(strings).map(([k, v]) => `\t<key>${k}</key>\n\t<string>${v}</string>\n`).join("")}\t<key>LSUIElement</key>\n\t<true/>\n</dict>\n</plist>\n`;
+
+test("a property list: strings are replaced or added, everything else stays, and an odd file is refused", () => {
+  const out = plistWith(plist({ CFBundleName: "Electron", CFBundleIconFile: "electron.icns" }), { CFBundleName: "a & <b> $&", CFBundleExecutable: "x" });
+  assert.match(out, /<key>CFBundleName<\/key>\s*<string>a &amp; &lt;b&gt; \$&amp;<\/string>/);
+  assert.match(out, /<dict>\s*<key>CFBundleExecutable<\/key>\s*<string>x<\/string>/);
+  assert.match(out, /electron\.icns<\/string>\s*<key>LSUIElement<\/key>\s*<true\/>/);
+  assert.throws(() => plistWith("bplist00", { CFBundleName: "x" }), /not an XML property list/);
+  assert.throws(() => plistWith(plist({ CFBundleName: "a" }).replace("LSUIElement", "CFBundleName"), { CFBundleName: "x" }), /cannot set/);
+});
+
+function runtime(files: Record<string, string | Buffer>): string {
+  const root = mkdtempSync(join(tmpdir(), "player-name-"));
+  for (const [f, data] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, f)), { recursive: true });
+    writeFileSync(join(root, f), data);
+  }
+  return root;
+}
+const name = (root: string): string => execFileSync(process.execPath, [join(APP, "packaging", "name-package.ts"), root], { encoding: "utf8", stdio: "pipe" });
+const tree = (root: string): string[] => readdirSync(root, { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).sort();
+
+test("Linux: the executable has the app's name, the manifest is written, and the framework's start page is gone", () => {
+  const root = runtime({ electron: "x", "resources/default_app.asar": "x", "resources/app/dist/main.cjs": "x" });
+  try {
+    name(root);
+    assert.deepEqual(tree(root), [APP_NAME, "resources", "resources/app", "resources/app/dist", "resources/app/dist/main.cjs", "resources/app/package.json"]);
+    assert.equal(readFileSync(join(root, "resources/app/package.json"), "utf8"), manifest());
+    assert.deepEqual(JSON.parse(manifest()), { name: "classbeat-player", version: "0.0.0", main: "dist/main.cjs" });
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("macOS: the bundle, its executable, every helper and their property lists have the app's name and id", () => {
+  const files: Record<string, string> = { "Electron.app/Contents/MacOS/Electron": "x", "Electron.app/Contents/Info.plist": plist({ CFBundleName: "Electron", CFBundleExecutable: "Electron" }), "Electron.app/Contents/Resources/default_app.asar": "x", "Electron.app/Contents/Resources/app/dist/main.cjs": "x" };
+  for (const h of HELPERS) {
+    files[`Electron.app/Contents/Frameworks/Electron Helper${h}.app/Contents/MacOS/Electron Helper${h}`] = "x";
+    files[`Electron.app/Contents/Frameworks/Electron Helper${h}.app/Contents/Info.plist`] = plist({ CFBundleName: `Electron Helper${h}` });
+  }
+  const root = runtime(files);
+  try {
+    name(root);
+    assert.deepEqual(tree(root).filter((f) => /electron/i.test(f)), []);
+    const contents = join(root, "classbeat-player.app", "Contents");
+    const has = (file: string, strings: Readonly<Record<string, string>>): void => {
+      const xml = readFileSync(file, "utf8");
+      for (const [k, v] of Object.entries(strings)) assert.ok(xml.includes(`<key>${k}</key>\n\t<string>${v}</string>`), `${file}: ${k}`);
+      assert.ok(!xml.includes("Electron"), file);
+    };
+    has(join(contents, "Info.plist"), MAIN_PLIST);
+    assert.equal(MAIN_PLIST.CFBundleIdentifier, BUNDLE_ID);
+    assert.ok(existsSync(join(contents, "MacOS", APP_NAME)) && existsSync(join(contents, "Resources", "app", "package.json")));
+    for (const h of HELPERS) {
+      has(join(contents, "Frameworks", `${APP_NAME} Helper${h}.app`, "Contents", "Info.plist"), helperPlist(h));
+      assert.ok(existsSync(join(contents, "Frameworks", `${APP_NAME} Helper${h}.app`, "Contents", "MacOS", `${APP_NAME} Helper${h}`)));
+    }
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("Windows: the executable and its version resource have the app's name", () => {
+  const exe = NtExecutable.createEmpty(false, false);
+  const res = NtExecutableResource.from(exe);
+  const info = Resource.VersionInfo.createEmpty();
+  info.lang = 1033;
+  info.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: "Electron", FileDescription: "Electron", OriginalFilename: "electron.exe", LegalCopyright: "kept" });
+  info.outputToResourceEntries(res.entries);
+  res.outputResource(exe);
+  const root = runtime({ "electron.exe": Buffer.from(exe.generate()), "resources/default_app.asar": "x", "resources/app/dist/main.cjs": "x" });
+  try {
+    name(root);
+    assert.deepEqual(tree(root).filter((f) => /electron/i.test(f)), []);
+    const [named] = Resource.VersionInfo.fromEntries(NtExecutableResource.from(NtExecutable.from(readFileSync(join(root, "classbeat-player.exe")))).entries);
+    const strings = named!.getStringValues({ lang: 1033, codepage: 1200 });
+    assert.deepEqual(strings, { CompanyName: "classbeat", FileDescription: "classbeat player", FileVersion: "0.0.0", InternalName: "classbeat-player", OriginalFilename: "classbeat-player.exe", ProductName: "classbeat player", ProductVersion: "0.0.0", LegalCopyright: "kept" });
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("a runtime of another shape, or a package with no app in it, is refused", () => {
+  const shapes: Record<string, string>[] = [{ "resources/app/dist/main.cjs": "x" }, { electron: "x", "resources/default_app.asar": "x" }, { electron: "x", "resources/app/dist/main.cjs": "x" }];
+  for (const files of shapes) {
+    const root = runtime(files);
+    try {
+      assert.throws(() => name(root));
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  }
+});

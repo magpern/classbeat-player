@@ -1,7 +1,8 @@
 # Runbook: release the desktop player
 
 Files: `.github/workflows/release-player.yml`, `scripts/check-release-tag.sh`,
-`scripts/package-desktop.sh`, `scripts/release-player-assets.sh`, `scripts/test-release-player.sh`.
+`scripts/package-desktop.sh`, `player/app/packaging/`, `scripts/release-player-assets.sh`,
+`scripts/test-release-player.sh`.
 Download page: [docs/design/download.md](../design/download.md). Updater design: ADR 0014
 (proposed; not merged yet). The backend's own runbook is [backend-deploy.md](backend-deploy.md).
 
@@ -59,7 +60,7 @@ Replace `X.Y.Z` (add `-rc.1` for a pre-release). The push starts the workflow; f
 | Job | What it does |
 |---|---|
 | `verify` | Runs `scripts/test-release-player.sh`. Checks the tag with `scripts/check-release-tag.sh`: SemVer, and the tagged commit is an ancestor of `main`. Sets the version and the pre-release flag. A tag that fails stops the run before any build |
-| `build` | One runner per target: Linux x64, macOS Apple silicon (arm64), macOS Intel (x64), Windows x64. Each checks that the runner's CPU matches the target, then `npm ci`, fetches the Electron runtime, `npm run build` and `scripts/package-desktop.sh`. No npm cache |
+| `build` | One runner per target: Linux x64, macOS Apple silicon (arm64), macOS Intel (x64), Windows x64. Each checks that the runner's CPU matches the target, then `npm ci`, fetches the Electron runtime, `npm run build` and `scripts/package-desktop.sh`, and starts the archive with `player/app/packaging/check-package.ts` (section 4a). No npm cache |
 | `checksums` | Collects the four archives and runs `scripts/release-player-assets.sh`: fails if an archive is missing or empty, or if any other file is present; writes `SHA256SUMS` and `RELEASE_NOTES.md` |
 | `publish` | Runs only for an accepted `player-v` tag, never on a pull request. Runs `sha256sum -c --strict SHA256SUMS` and checks that every archive has a line. Checks that the remote tag still points at the built commit (a moved or deleted tag fails here). Then `gh release create --verify-tag` with the notes and the files |
 
@@ -80,6 +81,31 @@ instead. Check the result:
 ```bash
 gh release view player-vX.Y.Z --repo magpern/classbeat-player
 ```
+
+## 4a. The names, and the check of every package
+
+`scripts/package-desktop.sh` gives the runtime the app's own names with
+`player/app/packaging/name-package.ts`; the names are in `player/app/packaging/names.ts` and nowhere
+else (ADR 0014, amendment of 2026-12-24).
+
+CI starts every archive it builds, in the `desktop-app` job of each pull request that touches the player
+and in this workflow's `build` job, before the archive is kept. `check-package.ts` unpacks it and:
+
+1. starts it as shipped: it runs under its own process names, and a second start ends by itself and
+   leaves the first running;
+2. starts it again with `packaging/probe.cjs` as its entry point, a file that exists only in the
+   check's own copy. The app must say that it is packaged, and nothing meant for development and tests
+   may have an effect;
+3. renames the executable of that copy back to the framework's name, where the same check must fail.
+
+To run it by hand on an archive for the system you are on, from `player/app` (Linux: put `xvfb-run -a`
+in front if there is no display):
+
+```bash
+node packaging/check-package.ts /path/to/classbeat-player-<system>-unsigned.tar.gz
+```
+
+A red check means that the archive must not be released: fix the packaging, never the check.
 
 ## 5. Verify an archive against SHA256SUMS
 
@@ -118,8 +144,12 @@ the file is damaged or is not the release's file: delete it and download again; 
 differs, do not open it and tell the owner.
 
 Unpack with `tar -xzf <file>` (Windows 10 and later include `tar`). The archive holds one folder,
-`classbeat-player-<system>`, with the Electron runtime and the built app. Open `Electron.app`
-(macOS), `electron.exe` (Windows) or `electron` (Linux) inside it.
+`classbeat-player-<system>`, with the runtime and the built app. Open `classbeat-player.app`
+(macOS), `classbeat-player.exe` (Windows) or `classbeat-player` (Linux) inside it.
+
+On Linux the app always runs in Chromium's sandbox, which needs unprivileged user namespaces. A system
+that restricts them (Ubuntu 23.10 and later do) needs the sandbox helper in the folder set up once
+instead: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`.
 
 ## 6. Unsigned builds
 

@@ -48,7 +48,7 @@ cat >"$bin/tar" <<'F'
 #!/usr/bin/env bash
 echo "tar $*" >>"$LOG"
 # Fake unpack: -C DIR is the 4th argument; leave a marker so a stale unpack is detectable.
-mkdir -p "$4/classbeat-player-macos-arm64/Electron.app"
+mkdir -p "$4/classbeat-player-macos-arm64/classbeat-player.app"
 ls "$4/classbeat-player-macos-arm64" >>"$LOG"
 touch "$4/classbeat-player-macos-arm64/new-$(date +%s%N)"
 F
@@ -110,7 +110,7 @@ npm run build in app
 package app macos-arm64"
 check "runtime present: steps in order, no fetch, packaging reused" "$expected" "$(cat "$LOG")"
 has "prints archive path" "$tmp/out/classbeat-player-macos-arm64-unsigned.tar.gz" "$out"
-has "prints unpack hint" "Electron.app" "$out"
+has "prints unpack hint" "classbeat-player.app" "$out"
 
 FAKE_ARCH=x86_64 run --out "$tmp/out"
 has "intel label" "package app macos-x64" "$(cat "$LOG")"
@@ -179,18 +179,18 @@ rm -rf "$tmp/out2"
 run --open --out "$tmp/out2"
 check "--open exits 0" 0 "$rc"
 has "--open unpacks the archive" "tar -xzf $tmp/out2/classbeat-player-macos-arm64-unsigned.tar.gz -C $tmp/out2" "$(cat "$LOG")"
-has "--open starts the app" "open $tmp/out2/classbeat-player-macos-arm64/Electron.app" "$(cat "$LOG")"
+has "--open starts the app" "open $tmp/out2/classbeat-player-macos-arm64/classbeat-player.app" "$(cat "$LOG")"
 mkdir -p "$tmp/out2/classbeat-player-macos-arm64"
 touch "$tmp/out2/classbeat-player-macos-arm64/stale-file"
 run --open --out "$tmp/out2"
 check "--open twice exits 0" 0 "$rc"
 stale=gone; [ ! -e "$tmp/out2/classbeat-player-macos-arm64/stale-file" ] || stale=present
 check "--open twice: second unpack replaced the first" gone "$stale"
-has "--open twice starts the app again" "open $tmp/out2/classbeat-player-macos-arm64/Electron.app" "$(cat "$LOG")"
+has "--open twice starts the app again" "open $tmp/out2/classbeat-player-macos-arm64/classbeat-player.app" "$(cat "$LOG")"
 
 FAKE_OPEN_FAIL=1 run --open --out "$tmp/out2"
 check "--open: refused open exits 1" 1 "$rc"
-has "--open: refused open prints right-click step" "right-click Electron.app" "$out"
+has "--open: refused open prints right-click step" "right-click classbeat-player.app" "$out"
 
 touch "$tmp/afile"
 run --out "$tmp/afile"
