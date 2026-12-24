@@ -8,6 +8,11 @@ mail and classbeat sign-in on and once with both off. Every recorded name must b
 compose file and be in docker/.env.example, and the compose file passes no name that nobody reads,
 so a new setting cannot be forgotten. The values are the examples of docker/.env.example, so those
 are checked too.
+
+The recording sees only what these two runs reach, so every module is also read by its syntax tree
+(backend_reads.py, #1305): a setting read under a condition is found, and one read straight from the
+process's environment fails. A read that does not name the environment in the backend's own code is
+not seen.
 """
 
 from __future__ import annotations
@@ -26,7 +31,10 @@ SOURCE = ROOT / "backend/src/player_backend"
 COMPOSE = ROOT / "docker/compose.backend.yml"
 EXAMPLE = (ROOT / "docker/.env.example").read_text(encoding="utf-8")
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's directory out
 sys.path.insert(0, str(SOURCE.parent))
+from backend_reads import read_settings  # noqa: E402
 from player_backend.classbeat_settings import ClassbeatSettings  # noqa: E402
 from player_backend.settings import Settings, SettingsError  # noqa: E402
 from player_backend.smtp_settings import SmtpSettings  # noqa: E402
@@ -38,6 +46,8 @@ OWNER_ONLY = {"admin.py", "db/migrate.py"}
 # Made by docker/backend-entrypoint.sh from a secret file, and what it makes it from.
 BY_ENTRYPOINT = {"PLAYER_DATABASE_URL"}
 FOR_ENTRYPOINT = {"PLAYER_DB_HOST", "PLAYER_DB_NAME"}
+# The one name the operator's commands may read straight from the process's environment.
+OWNER_URL = {"PLAYER_DATABASE_OWNER_URL"}
 # A secret in a variable: asked for only to refuse it, so it is never passed.
 REFUSED = {"PLAYER_SMTP_PASSWORD", "PLAYER_CLASSBEAT_CLIENT_SECRET"}
 
@@ -109,6 +119,20 @@ check(
     f"the modules that read the environment are the known ones (add a new one here): {sorted(readers)}",
 )
 
+# Every read in the code, whatever condition it stands under.
+in_code: set[str] = set()
+for path in sorted(SOURCE.rglob("*.py")):
+    module = path.relative_to(SOURCE).as_posix()
+    found, wrong = read_settings(
+        path.read_text(encoding="utf-8"),
+        loader=module in LOADERS,
+        direct=OWNER_URL if module in OWNER_ONLY else (),
+    )
+    for problem in wrong:
+        check(False, f"{module} {problem}")
+    if module in LOADERS:
+        in_code |= found
+
 mail, classbeat = examples("PLAYER_SMTP_"), examples("PLAYER_CLASSBEAT_")
 secret = "PLACEHOLDER-secret-in-a-file"
 for group, name, mounted in (
@@ -126,7 +150,7 @@ probe = Recorder({"PLAYER_SITE_ORIGIN": "https://player.example.com", **complete
 probe["PLAYER_DATABASE_URL"] = "postgresql://player_app:x@db/player"
 SmtpSettings.from_env(probe)
 ClassbeatSettings.from_env(Settings.from_env(probe).site_origin, probe)
-wanted = probe.asked | load(composed({})[0])[0].asked
+wanted = probe.asked | load(composed({})[0])[0].asked | in_code
 wanted -= BY_ENTRYPOINT | REFUSED
 missing, unread = wanted - names, names - wanted - FOR_ENTRYPOINT
 check(not missing, f"the compose file passes every setting the backend reads (missing: {sorted(missing)})")

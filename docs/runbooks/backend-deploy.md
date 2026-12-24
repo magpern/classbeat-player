@@ -1,7 +1,8 @@
 # Runbook: run the backend on one server
 
 Files: `docker/compose.backend.yml`, `docker/.env.example`, `docker/backend.Dockerfile`,
-`docker/backend-entrypoint.sh`, `docker/purge-loop.sh`, `docker/postgres/20-passwords.sh`.
+`docker/backend-entrypoint.sh`, `docker/purge-loop.sh`, `docker/check-sign-in.py`,
+`docker/postgres/20-passwords.sh`.
 Design: [ADR 0002](../adr/0002-accounts-sign-in-pairing-and-tokens.md), sections 9 and 11. The
 agents wrote these files and never run them against a server. **Every step marked (owner) is the
 owner's**: the server, the domain, DNS, TLS and the mail service. Nothing here is deployed by an
@@ -118,7 +119,10 @@ reach their classes, approve a source link, pair a studio computer or start a li
 
 (owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
 its player sign-in provider): choose the client id, give the exact redirect address below, and make
-the client secret there. Then set all seven here:
+the client secret there. Also set `CLASSBEAT_PLAYER_BASE_URL` on classbeat's worker to this server's
+`PLAYER_SITE_ORIGIN` (classbeat takes a public DNS name, on port 443; its runbook, "Player events").
+Without it classbeat sends nothing to `/api/classbeat/events`: an account deleted at classbeat, or
+signed out everywhere there, stays as it was here. Then set all seven here:
 
 | Setting | Value |
 |---|---|
@@ -133,9 +137,18 @@ the client secret there. Then set all seven here:
 1. (owner) Write the client secret into the file, in place, so that it keeps its mode and group and the
    secret is in no command line: `cat >/etc/classbeat-player/secrets/classbeat_client_secret`, paste the
    secret, press Enter, then Ctrl-D.
-2. (owner) Set the seven lines in `docker/.env`. Compare them with what classbeat publishes:
-   `curl -s https://<classbeat>/.well-known/openid-configuration` shows `issuer`,
-   `authorization_endpoint`, `token_endpoint` and `jwks_uri`, which must be the same texts.
+2. (owner) Set the seven lines in `docker/.env`, then compare them with what classbeat publishes
+   (ADR 0010, section 3). This runs `docker/check-sign-in.py` in the backend's image, with the
+   backend's settings, so build the image first; the server on the host needs no Python:
+   ```bash
+   compose build
+   compose run --rm --no-deps -T --entrypoint python backend -I - <docker/check-sign-in.py
+   ```
+   It fetches only classbeat's discovery document and says for `PLAYER_CLASSBEAT_ISSUER`,
+   `_AUTHORIZE_URL`, `_TOKEN_URL` and `_KEYS_URL` whether it `agrees` or `DIFFERS`. It ends with 0
+   when all four agree, 1 when one differs or is not set, and 2, with the reason, when it could not
+   check. Do not go on before it ends with 0. The client id, the secret and the redirect address are
+   not in that document, so it does not check them; it never opens the secret's file.
 3. `compose up -d --force-recreate --wait backend`. The backend reads the settings and the file at start
    only, so repeat this after every change, also when the secret is replaced.
 4. Add the instructor's classbeat email address to the allowlist (below), and sign in on the site.
@@ -214,9 +227,13 @@ the run is logged as "FAILED". A database error is shown as its type and SQLSTAT
 ## Upgrades
 
 1. Read the release notes for changes to settings; add new ones to `docker/.env`. A secret file added
-   since (`classbeat_client_secret`, #1297) must exist before step 5, empty if it is not used.
+   since (`classbeat_client_secret`, #1297) must exist before step 3, empty if it is not used, with the
+   group and mode of the others ("Secrets"). As root, in `PLAYER_SECRETS_DIR` (an existing file keeps
+   its content):
+   `touch classbeat_client_secret; chgrp 10010 classbeat_client_secret; chmod 0440 classbeat_client_secret`
 2. Back up the database first (below).
-3. Check out the new release and build it while the old server still runs: `compose build`.
+3. Check out the new release and build it while the old server still runs: `compose build`. Then run
+   the check of step 2 under "Sign-in with classbeat", so that a wrong setting shows before the stop.
 4. Stop the old server: `compose stop backend`. An old server running against a newer database
    can answer requests wrongly (for example the change of rate-limit counting in migration 0009,
    which an old server reads as an unknown token, and the player then forgets its pairing).
@@ -269,5 +286,6 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
 (`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
-at classbeat and its client secret; no query string in the proxy's logs ("What runs"); the mail service and its password
+at classbeat, its client secret and classbeat's `CLASSBEAT_PLAYER_BASE_URL`; the check of those
+settings; no query string in the proxy's logs ("What runs"); the mail service and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.

@@ -7,6 +7,8 @@
 #   4. one backend process, no published port but loopback, an internal database network
 #   5. every setting the backend reads is passed to it (check-backend-settings.py)
 #   6. the purge scheduler runs the purge entrypoint
+# It first runs the tests of the two settings checks (backend_reads.py, docker/check-sign-in.py), which
+# need python3 and openssl, and later runs check-sign-in.py in the built image.
 # Without Docker the compose part is skipped locally and fails when CI=true.
 set -euo pipefail
 
@@ -20,6 +22,10 @@ bad() {
   echo "FAIL: $1"
   fail=1
 }
+
+# --- the settings checks' own tests (issue #1305): a fake classbeat on loopback -----------------
+python3 -I "$here/test-check-backend-settings.py" || bad "the reading of the backend's settings"
+python3 -I "$here/test-check-sign-in.py" || bad "the check of the sign-in settings"
 
 # --- placeholder secrets and settings ---------------------------------------------------------
 mkdir "$tmp/secrets"
@@ -339,6 +345,16 @@ assert schemas.valid("hello.schema.json", {}) in (True, False)
       ok "the image has schema/live/v1/routing.json where the backend reads it"
     else
       bad "the image cannot load the live schemas: $(head -c 400 "$tmp/run.log")"
+    fi
+    # The owner's check of the sign-in settings (issue #1305) starts in the image, as the runbook runs
+    # it, from its standard input. With no settings and no network it must say so and end with 2.
+    status=0
+    docker run --rm -i --network none --entrypoint python "$image" -I - \
+      <"$root/docker/check-sign-in.py" >"$tmp/run.log" 2>&1 || status=$?
+    if [ "$status" = 2 ] && grep -q '^not checked: PLAYER_CLASSBEAT_ISSUER is not set' "$tmp/run.log"; then
+      ok "the image runs docker/check-sign-in.py"
+    else
+      bad "the image does not run docker/check-sign-in.py ($status): $(head -c 400 "$tmp/run.log")"
     fi
     # The generated models (issue #287): present where the backend's GENERATED_DIR resolves.
     if docker run --rm --entrypoint python "$image" -I -c '
