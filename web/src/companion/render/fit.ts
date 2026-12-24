@@ -2,13 +2,11 @@
 // takes these steps in order until it does. It never cuts the cue and never sets it smaller than
 // `--c-text-min`.
 // 1. Next rows: three, then two, then one.
-// 2. tight: also the notice's detail line goes.
-// 3. tighter, only for a cue written all in capitals: the next rows go.
+// 2. tight: the artist line goes (on its side the view has none).
+// 3. tighter: the last next row goes.
+// The keys and the notice in their place never change for a cue: a key would move under a thumb.
 
 export const overflows = (cue: HTMLElement): boolean => cue.scrollHeight > cue.clientHeight + 1 || cue.scrollWidth > cue.clientWidth + 1;
-
-/** A cue written all in capitals: letters, and none of them lower case. */
-export const allCapitals = (text: string): boolean => /\p{Lu}/u.test(text) && !/\p{Ll}/u.test(text);
 
 /** Step 1: drops the last next row while more than one is left and `short` says room is needed. */
 export function cutNextRows(run: HTMLElement, short: () => boolean): void {
@@ -43,5 +41,5 @@ export function fitCue(run: HTMLElement): void {
   cutNextRows(run, () => overflows(cue));
   if (!overflows(cue)) return;
   run.classList.add("tight");
-  if (overflows(cue) && allCapitals(cue.textContent)) run.classList.add("tighter");
+  if (overflows(cue)) run.classList.add("tighter");
 }

@@ -147,12 +147,10 @@ body {
 /* A notice that needs the instructor: white plate, black text, its key (Undo) inside. It takes
    skip's place (portrait: the second row; landscape: the last key). */
 .keys .notice { grid-column: 1 / -1; }
-@media (orientation: landscape) { .keys .notice { grid-column: 4; } .notice .dt { display: none; } }
+@media (orientation: landscape) { .keys .notice { grid-column: 4; } }
 .notice { background: var(--light-1); color: var(--ink); border-radius: 6px; padding: 1dvh 3vw; display: flex; align-items: center; gap: 3vw; min-width: 0; }
 @media (orientation: landscape) { .notice { padding: 1.2dvh 1.6vw; gap: 1.6vw; } }
-.notice .nt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.4dvh; }
-.notice .h { font-size: calc(var(--c-minor) * var(--hold-keys, 1)); font-weight: 700; line-height: 1.1; }
-.notice .dt { font-size: calc(var(--c-label) * var(--hold-keys, 1)); line-height: 1.15; }
+.notice .h { flex: 1; min-width: 0; font-size: calc(var(--c-minor) * var(--hold-keys, 1)); font-weight: 700; line-height: 1.1; }
 .note { border: 2px solid var(--light-1); border-radius: 4px; padding: 0.2em 0.6em; display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap; min-width: 0; }
 .note .h { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .note::before { content: ""; width: 0.6em; height: 0.6em; flex: none; border-radius: 50%; background: var(--light-1); }
@@ -226,13 +224,9 @@ body {
 /* ---------- Fitting steps (render/fit.ts measures and sets them) ---------- */
 /* Step 1: next rows three, two, one. */
 .coming .cut { display: none; }
-/* tight: the cue needs the room, so one next row is left (the mock-ups leave out the others),
-   and the notice's detail line goes (the presenter has it). */
-.run.tight .notice .dt { display: none; }
-/* Large text: the notice's height may not follow the cue, or the keys would move under a thumb. A
-   cue can need the room of the detail line, so it goes whatever the cue says. */
-.run.large .notice .dt { display: none; }
-/* tighter: only a cue all in capitals needs it. The next rows go. */
+/* tight: the cue needs the room, so one next row is left and the artist line goes. */
+.run.tight .song .sa { display: none; }
+/* tighter: the last next row goes too. */
 .run.tighter .coming { display: none; }
 
 /* Large text (render/large-text.ts). --hold-* holds a group of texts below the phone's size and

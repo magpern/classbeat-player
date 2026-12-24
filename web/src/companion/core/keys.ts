@@ -28,6 +28,7 @@ export interface KeyModel {
 
 export interface NoticeModel {
   readonly head: string;
+  /** Told to a screen reader (spoken-class.ts), and not on the screen: a cue needs its room. */
   readonly detail: string;
   readonly undo: KeyModel | null;
 }
