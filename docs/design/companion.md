@@ -377,6 +377,36 @@ words, one fact a line, and controls that say what the press does.
 
 No exclamation marks and no generated text (rule 10).
 
+## What a screen reader is told
+
+The page has **one** live region, visually hidden, in the document from the start
+([index.html](../../web/src/companion/index.html)); only its text is written. The visible texts
+are not live regions, so nothing is told twice. The rule is
+[spoken.ts](../../web/src/companion/core/spoken.ts). Each is said once, at the change; the rows
+about the class are never said for the state the page opens on.
+
+| Change | Words |
+|---|---|
+| Holding | "Holding until the next song" |
+| Paused, not by a press on this phone (its own note says "Paused" already) | "Paused" |
+| Running again after a pause, not by a press on this phone | "Resumed" |
+| No state for three seconds (the page is not live) | "Not live. Times are estimates." |
+| Live again after that was said | "Live again" |
+| The class ends | "Class complete" |
+| The note after a press | The note's words |
+| A refusal or no answer | The notice's words |
+| The computer's warning, once until it goes away (a refusal or a short "Not live" does not bring it again) | Its head and detail |
+| Connecting | "Getting the class from the computer" |
+| The "Computer not connected" or "Not connected" page | Its plate's head and detail |
+| A code error on the entry page | The error's words |
+
+Nothing more is said while "Reconnecting" or "Not connected" is told. If two apply at once, only
+one is said, and "Class complete" wins. The same words for a new event are said again.
+
+**After a reconnect**, until the first state arrives or 3 s have passed, the page keeps what it
+showed while the phone was away ("Reconnecting", or "Not connected"): it does not yet know that
+the computer is away. A `host_status` that says so is shown at once.
+
 ## Measurable checks
 
 On the mock-ups, [shoot.js](mockups/shoot.js) and [measure.js](mockups/measure.js) run these on

@@ -1,0 +1,274 @@
+// What the companion page tells a screen reader (docs/design/companion.md, "What a screen reader is
+// told"; issues #1286 and #1291): the one live region, the wiring to it, and that nothing else on
+// the page is one. When each of the words is said is the pure rule's table
+// (test/unit/companion-spoken.test.ts). On the fake live process and Playwright's clock.
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type { Browser } from "playwright-core";
+import { CONNECTING, REFUSAL_WORDS } from "../../src/companion/core/words.ts";
+import { launchOffline, openCompanion } from "../lib/companion-fake.ts";
+import type { Fake, OpenOptions } from "../lib/companion-fake.ts";
+import { SECRET43, examples } from "../lib/live-examples.ts";
+
+const TOKEN = `cbp_ctl_${SECRET43}`;
+const recorded = (name: string): Record<string, unknown> => examples("companion-state", "valid").find((e) => e.name.endsWith(`/${name}.json`))?.value as Record<string, unknown>;
+const FOLLOWING = recorded("following-locked");
+const MANUAL: Record<string, unknown> = { ...FOLLOWING, link: { mode: "manual", state: "manual", canUndo: false, announcement: null }, allowed: ["pause", "skip", "nudge"] };
+
+let browser: Browser;
+before(async () => {
+  browser = await launchOffline();
+});
+after(async () => {
+  await browser.close();
+});
+
+/** Records, from here on, each text written in the live region, and any other live region. */
+const listen = (f: Fake): Promise<void> =>
+  f.page.evaluate(() => {
+    const heard: string[] = [];
+    (globalThis as unknown as { __heard: string[] }).__heard = heard;
+    const region = document.getElementById("spoken")!;
+    new MutationObserver(() => heard.push(region.textContent ?? "")).observe(region, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => {
+      for (const e of document.querySelectorAll("[role=status], [role=alert], [aria-live]")) if (e !== region) heard.push(`another live region: ${e.textContent ?? ""}`);
+      if (!region.isConnected) heard.push("the region left the document");
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+const heard = (f: Fake): Promise<string[]> => f.page.evaluate(() => (globalThis as unknown as { __heard: string[] }).__heard.splice(0));
+const region = (f: Fake): Promise<string> => f.page.evaluate(() => document.getElementById("spoken")!.textContent ?? "");
+const liveRegions = (f: Fake): Promise<string[]> =>
+  f.page.evaluate(() => Array.from(document.querySelectorAll("[role=status], [role=alert], [aria-live]"), (e) => e.id || e.className));
+
+async function connected(state: Record<string, unknown>, o: Partial<OpenOptions> = {}): Promise<Fake> {
+  const f = await openCompanion(browser, { width: 390, height: 844, stored: TOKEN, clock: true, ...o });
+  await f.page.clock.runFor(100);
+  f.live.send(state);
+  await f.page.waitForSelector(".run .count");
+  return f;
+}
+let seq = MANUAL.seq as number;
+/** Sends a state and waits until `shows` is on the page. */
+const then = async (f: Fake, change: Record<string, unknown>, shows: string): Promise<void> => {
+  f.live.send({ ...MANUAL, ...change, seq: ++seq });
+  await f.page.waitForSelector(shows);
+};
+const commands = (f: Fake): { id: string }[] => f.live.sent.map((t) => JSON.parse(t) as { type: string; id: string }).filter((m) => m.type === "command");
+/** Presses a key and answers its command. */
+const answer = async (f: Fake, key: string, result: "applied" | "refused" = "applied"): Promise<void> => {
+  const sent = commands(f).length;
+  await f.page.click(key);
+  await f.page.waitForSelector(`${key}[aria-busy]`);
+  f.live.send({ v: 1, type: "ack", id: commands(f)[sent].id, result, reason: result === "refused" ? "would_stop_following" : null });
+  await f.page.waitForSelector(`${key}:not([aria-busy])`);
+};
+const BACK = "[data-action=nudge][data-delta='-5000']";
+const BACKED = "Back 5\u00a0s";
+const PHONE_LOST = "Not connected. The class goes on on the computer. Trying again…";
+const HOST_LOST = "Computer not connected. The class goes on on the computer.";
+
+describe("companion spoken: the one region", () => {
+  it("is in the document from the start, empty, unseen, and the only live region", async () => {
+    const f = await openCompanion(browser, { width: 390, height: 844 });
+    await f.page.waitForSelector("#class-code");
+    assert.deepEqual(await liveRegions(f), ["spoken"]);
+    assert.equal(await region(f), "");
+    const box = await f.page.locator("#spoken").boundingBox();
+    assert.deepEqual([box?.width, box?.height], [1, 1]);
+    assert.equal(await f.page.locator("#spoken").evaluate((e) => getComputedStyle(e).clipPath), "inset(50%)");
+    await f.context.close();
+  });
+
+  it("says nothing for the state the page opens on; then the class's changes, last complete", async () => {
+    const f = await openCompanion(browser, { width: 390, height: 844, stored: TOKEN, clock: true });
+    await f.page.clock.runFor(100);
+    await listen(f);
+    await then(f, { status: "paused" }, ".pill >> text=Paused");
+    assert.deepEqual(await heard(f), []);
+    await then(f, {}, "[data-action=pause]");
+    assert.deepEqual(await heard(f), ["Resumed"]);
+    await then(f, { status: "holding" }, "text=Until the next song");
+    assert.deepEqual(await heard(f), ["Holding until the next song"]);
+    await f.page.clock.runFor(3500);
+    await f.page.waitForSelector(".cl .lbl >> text=Not live");
+    assert.deepEqual(await heard(f), ["Not live. Times are estimates."]);
+    await then(f, {}, "[data-action=pause]");
+    assert.deepEqual(await heard(f), ["Live again"]);
+    await then(f, { status: "ended", allowed: [] }, ".gel >> text=Class complete");
+    await f.page.clock.runFor(3500);
+    assert.deepEqual(await heard(f), ["Class complete"]);
+    assert.deepEqual(await liveRegions(f), ["spoken"]);
+    await f.context.close();
+  });
+
+  it("the note after a press is said once while the time changes; again for another press", async () => {
+    const f = await connected(MANUAL);
+    await listen(f);
+    await answer(f, "[data-action=pause]");
+    await then(f, { status: "paused" }, ".pill >> text=Paused");
+    await f.page.clock.runFor(1100);
+    assert.deepEqual(await heard(f), ["Paused"]);
+    await then(f, {}, BACK);
+    assert.deepEqual(await heard(f), ["Resumed"], "not by this phone");
+    await answer(f, BACK);
+    await answer(f, BACK);
+    assert.deepEqual(await heard(f), [BACKED, `${BACKED}\u00a0`], "the same words for a second press are a change of the text");
+    await f.context.close();
+  });
+
+  it("a failed command is said once while the keys are drawn again; again when it fails again", async () => {
+    const f = await connected(MANUAL);
+    await listen(f);
+    await answer(f, "[data-action=pause]", "refused");
+    const words = REFUSAL_WORDS.would_stop_following;
+    assert.deepEqual(await heard(f), [words]);
+    await f.page.click(BACK);
+    await f.page.waitForSelector(`${BACK}[aria-busy]`);
+    await f.page.clock.runFor(1100);
+    await then(f, { allowed: ["pause", "skip"] }, `${BACK}[aria-disabled]`);
+    assert.deepEqual(await heard(f), [], "the keys drawn again");
+    await answer(f, "[data-action=pause]", "refused");
+    assert.deepEqual(await heard(f), [`${words}\u00a0`], "refused again");
+    await f.context.close();
+  });
+
+  it("a second refusal with the same words leaves a held Resume alone (issue #1291)", async () => {
+    const paused = { ...MANUAL, status: "paused", allowed: ["resume", "skip", "nudge"] };
+    const f = await connected(paused);
+    await f.page.click(BACK);
+    await f.page.click("[data-action=nudge][data-delta='5000']");
+    const [first, second] = commands(f);
+    f.live.send({ v: 1, type: "ack", id: first.id, result: "refused", reason: "stale" });
+    await f.page.waitForSelector(".notice");
+    // A later state ends "Sending…" on the second key, so its refusal changes nothing that is shown.
+    f.live.send({ ...paused, seq: (MANUAL.seq as number) + 1 });
+    await f.page.waitForSelector("[data-action=nudge][data-delta='5000']:not([aria-busy])");
+    await listen(f);
+    const box = (await f.page.locator("[data-action=resume]").boundingBox())!;
+    await f.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await f.page.mouse.down();
+    await f.page.clock.runFor(300);
+    f.live.send({ v: 1, type: "ack", id: second.id, result: "refused", reason: "stale" });
+    await f.page.waitForFunction(() => document.getElementById("spoken")!.textContent!.startsWith("Too late"));
+    await f.page.clock.runFor(600);
+    await f.page.mouse.up();
+    assert.deepEqual(commands(f).length, 3);
+    assert.equal((await heard(f)).length, 1);
+    await f.context.close();
+  });
+
+  it("a warning with Undo is said once, and not again after a refusal or a short Not live", async () => {
+    const f = await connected(FOLLOWING);
+    const link = { mode: "following", state: "locked", canUndo: true, announcement: { kind: "resynced_back", seconds: 30 } };
+    const warned = { ...FOLLOWING, link, allowed: ["pause", "undo_resync"] };
+    await listen(f);
+    f.live.send({ ...warned, seq: 100 });
+    await f.page.waitForSelector(".notice [data-action=undo_resync]");
+    assert.deepEqual(await heard(f), ["Resynced, 30 s back. Undo goes back and stops following."]);
+    await answer(f, "[data-action=pause]", "refused");
+    await f.page.clock.runFor(4500);
+    await f.page.waitForSelector(".cl .lbl >> text=Not live");
+    f.live.send({ ...warned, seq: 101 });
+    await f.page.waitForSelector(".notice [data-action=undo_resync]");
+    assert.deepEqual(await heard(f), [REFUSAL_WORDS.would_stop_following, "Not live. Times are estimates.", "Live again"]);
+    f.live.send({ ...warned, seq: 102, link: { ...link, announcement: { kind: "resynced_back", seconds: 45 } } });
+    await f.page.waitForSelector(".notice >> text=45 s");
+    assert.deepEqual(await heard(f), ["Resynced, 45 s back. Undo goes back and stops following."]);
+    await f.context.close();
+  });
+
+  it("a lost link is said once while its age counts up; no \"Computer not connected\" on the way back", async () => {
+    const f = await connected(MANUAL);
+    await listen(f);
+    f.live.refuse = true;
+    await f.live.close(1006);
+    await f.page.clock.runFor(11_000);
+    await f.page.waitForSelector("text=Last seen");
+    assert.deepEqual(await heard(f), [PHONE_LOST]);
+    await f.page.focus("[data-action=reconnect]");
+    const seen = await f.page.locator(".gel .lbl").innerText();
+    await f.page.clock.runFor(3000);
+    assert.notEqual(await f.page.locator(".gel .lbl").innerText(), seen);
+    assert.deepEqual(await heard(f), [], "the age alone");
+    assert.equal(await f.page.evaluate(() => document.activeElement?.getAttribute("data-action")), "reconnect");
+    f.live.refuse = false;
+    await f.page.click("[data-action=reconnect]");
+    await f.page.clock.runFor(1000);
+    assert.equal(f.live.sent.filter((t) => t.includes('"hello"')).length, 2, "connected again");
+    assert.equal(await f.page.locator(".plate .h").innerText(), "Not connected", "welcomed, no state yet");
+    assert.deepEqual(await heard(f), []);
+    await then(f, {}, "[data-action=pause]");
+    await f.live.close(1006);
+    await f.page.clock.runFor(100);
+    f.live.refuse = true;
+    await f.live.close(1006);
+    await f.page.clock.runFor(11_000);
+    await f.page.waitForSelector("text=Last seen");
+    assert.deepEqual(await heard(f), [`${PHONE_LOST}\u00a0`], "lost again, once");
+    await f.context.close();
+  });
+
+  it("after a reconnect with no state, Computer not connected once its time is up", async () => {
+    const f = await connected(MANUAL);
+    f.live.refuse = true;
+    await f.live.close(1006);
+    await f.page.clock.runFor(11_000);
+    await f.page.waitForSelector("text=Last seen");
+    await listen(f);
+    f.live.refuse = false;
+    await f.page.click("[data-action=reconnect]");
+    await f.page.clock.runFor(3500);
+    await f.page.waitForSelector(".plate >> text=Computer not connected");
+    assert.deepEqual(await heard(f), [HOST_LOST]);
+    await f.context.close();
+  });
+
+  it("Last seen is written only when its words change", async () => {
+    const f = await connected(MANUAL);
+    f.live.refuse = true;
+    await f.live.close(1006);
+    await f.page.clock.runFor(11_000);
+    await f.page.waitForSelector("text=Last seen");
+    await f.page.evaluate(() => {
+      const written: string[] = [];
+      (globalThis as unknown as { __written: string[] }).__written = written;
+      const lbl = document.querySelector(".gel .lbl")!;
+      new MutationObserver(() => written.push(lbl.textContent ?? "")).observe(lbl, { childList: true, characterData: true, subtree: true });
+    });
+    await f.page.clock.runFor(3000);
+    const written = await f.page.evaluate(() => (globalThis as unknown as { __written: string[] }).__written);
+    assert.ok(written.length >= 2);
+    assert.equal(new Set(written).size, written.length, written.join());
+    await f.context.close();
+  });
+
+  it("connecting is said once when the wake lock is refused", async () => {
+    const f = await openCompanion(browser, { width: 390, height: 844, clock: true, welcome: null, wake: "refused", answers: { control: [{ status: 200, body: { controllerToken: TOKEN } }] } });
+    await listen(f);
+    await f.page.fill("#class-code", "KXPDRMTB");
+    await f.page.fill("#control-code", "KXPDRMTB");
+    await f.page.click("[data-action=control]");
+    await f.page.waitForSelector("text=Connecting to the class");
+    await f.page.clock.runFor(500);
+    assert.deepEqual(await heard(f), [CONNECTING]);
+    await f.context.close();
+  });
+
+  it("a code error is said once when the sign-in answer comes after it, and again when made again", async () => {
+    let signedInAnswers = (): void => undefined;
+    const sessionsAfter = new Promise<void>((r) => (signedInAnswers = r));
+    const f = await openCompanion(browser, { width: 390, height: 844, clock: true, signedIn: true, sessionsAfter });
+    await listen(f);
+    await f.page.fill("#class-code", "KXPD");
+    await f.page.click("[data-action=control]");
+    await f.page.waitForSelector("#class-code-error");
+    signedInAnswers();
+    await f.page.waitForSelector("text=Signed in on this phone");
+    assert.deepEqual(await heard(f), ["Codes are 8 letters"]);
+    await f.page.click("[data-action=control]");
+    await f.page.waitForFunction(() => document.getElementById("spoken")!.textContent!.endsWith("\u00a0"));
+    assert.deepEqual(await heard(f), ["Codes are 8 letters\u00a0"]);
+    assert.deepEqual(await liveRegions(f), ["spoken"]);
+    await f.context.close();
+  });
+});

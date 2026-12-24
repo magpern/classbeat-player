@@ -7,8 +7,11 @@ import { answered, initialEntry, submit, typed } from "./core/entry.ts";
 import type { Entry, Field, Way } from "./core/entry.ts";
 import { NOT_LIVE_FOR_MS, press, startLive, step } from "./core/session.ts";
 import type { Delta, Event, Live } from "./core/session.ts";
+import { NOTHING_TOLD, tell } from "./core/spoken.ts";
+import type { Screen, Told } from "./core/spoken.ts";
 import type { Action } from "./core/state-check.ts";
 import { liveView } from "./core/view.ts";
+import type { LiveView } from "./core/view.ts";
 import { idFromBytes } from "./core/wire.ts";
 import { normaliseCode } from "./core/codes.ts";
 import type { Fragment } from "./core/codes.ts";
@@ -16,7 +19,7 @@ import { signInAddressFor } from "../site/core/routes.ts";
 import { post, signedIn } from "./net.ts";
 import { connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
-import { keepSaid } from "./render/said.ts";
+import { say } from "./render/region.ts";
 import { LiveSocket } from "./socket.ts";
 import { forgetToken, loadToken, saveToken } from "./store.ts";
 import { ScreenWake } from "./wake.ts";
@@ -34,11 +37,17 @@ export class CompanionApp {
   private lastHeard = 0;
   /** What is on screen, so a page is built again only when it changes. */
   private shown = "";
+  private page: HTMLElement | null = null;
+  /** What a screen reader has been told (core/spoken.ts). */
+  private told: Told = NOTHING_TOLD;
+  private readonly spoken: HTMLElement;
   private readonly host: HTMLElement;
   private readonly wake: ScreenWake;
 
   constructor(host: HTMLElement, fragment: Fragment) {
     this.host = host;
+    // In the document from the start (index.html); the pages are put before it.
+    this.spoken = host.querySelector<HTMLElement>("#spoken")!;
     this.wake = new ScreenWake(() => this.draw());
     this.entry = initialEntry(fragment.join);
     setInterval(() => this.tick(), TICK_MS);
@@ -151,8 +160,9 @@ export class CompanionApp {
     this.run?.release();
     this.run = null;
     const next = build();
-    const old = this.host.firstElementChild;
-    if (!old || !keepSaid(old, next)) this.host.replaceChildren(next);
+    if (this.page) this.page.replaceWith(next);
+    else this.host.prepend(next);
+    this.page = next;
     const again = focused ? document.getElementById(focused) : null;
     if (again instanceof HTMLInputElement) {
       again.focus();
@@ -161,14 +171,27 @@ export class CompanionApp {
   }
 
   private draw(): void {
+    const t = tell(this.told, this.paint());
+    this.told = t.told;
+    if (t.words !== null) say(this.spoken, t.words);
+  }
+
+  /** Puts the page for the moment on screen, and says which it was. */
+  private paint(): Screen {
     const live = this.live;
     if (!live) {
       const e = this.entry;
       const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, this.wake.works]);
       this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }));
-      return;
+      return { page: "entry", error: e.error };
     }
-    const v = liveView(live, now());
+    const at = now();
+    const view = liveView(live, at);
+    this.paintLive(view);
+    return { page: "live", live, view, at };
+  }
+
+  private paintLive(v: LiveView): void {
     switch (v.kind) {
       case "connecting":
         return this.mount("connecting", () => connectingPage(() => this.backToEntry()));

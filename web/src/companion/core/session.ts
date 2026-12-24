@@ -51,6 +51,8 @@ export interface Live {
   readonly hostIn: boolean;
   readonly state: CompanionState | null;
   readonly stateAt: number;
+  /** When a reconnect was welcomed, until the first state after it; else null. */
+  readonly resumedAt: number | null;
   readonly pending: readonly Pending[];
   /** Ids whose 3 s ran out: a late `ack` for one of them still shows its answer. */
   readonly late: readonly Pending[];
@@ -68,16 +70,16 @@ export type Event =
   | { readonly type: "closed"; readonly code: number; readonly at: number }
   | { readonly type: "tick"; readonly at: number };
 
-export const startLive = (): Live => ({ conn: "connecting", welcomed: false, hostIn: false, state: null, stateAt: 0, pending: [], late: [], note: null, notice: null, gone: null });
+export const startLive = (): Live => ({ conn: "connecting", welcomed: false, hostIn: false, state: null, stateAt: 0, resumedAt: null, pending: [], late: [], note: null, notice: null, gone: null });
 
 function onState(l: Live, s: CompanionState, at: number): Live {
   const old = l.state;
   if (old && old.run === s.run && s.seq <= old.seq) return l;
-  if (!old || old.run !== s.run) return { ...l, state: s, stateAt: at, pending: [], late: [], note: null, notice: null };
+  if (!old || old.run !== s.run) return { ...l, state: s, stateAt: at, resumedAt: null, pending: [], late: [], note: null, notice: null };
   const pending = l.pending.map((p) => (p.sending && s.seq > p.basis ? { ...p, sending: false } : p));
   // A state that comes after "No answer" replaces the notice at once.
   const notice = l.notice?.kind === "no_answer" ? null : l.notice;
-  return { ...l, state: s, stateAt: at, pending, notice };
+  return { ...l, state: s, stateAt: at, resumedAt: null, pending, notice };
 }
 
 function onAck(l: Live, id: string, result: string, reason: AckReason | null, at: number): Live {
@@ -93,7 +95,7 @@ function onAck(l: Live, id: string, result: string, reason: AckReason | null, at
 function onMessage(l: Live, m: Inbound, at: number): Live {
   switch (m.type) {
     case "welcome":
-      return { ...l, conn: "open", welcomed: true, hostIn: m.hostConnected };
+      return { ...l, conn: "open", welcomed: true, hostIn: m.hostConnected, resumedAt: l.state ? at : null };
     case "host_status":
       return { ...l, hostIn: m.connected };
     case "companion_state":
@@ -139,6 +141,14 @@ export function step(l: Live, e: Event): Live {
 /** Whether the page can steer now: connected, welcomed, the host in and the last state fresh. */
 export function isLive(l: Live, at: number): boolean {
   return !l.gone && l.conn === "open" && l.welcomed && l.hostIn && l.state !== null && at - l.stateAt <= LIVE_FOR_MS;
+}
+
+/**
+ * Back after a drop, the computer said to be in, and no state since: until one comes or its 3 s are
+ * up, the page does not yet know that the computer is away, and shows what it showed before.
+ */
+export function isResuming(l: Live, at: number): boolean {
+  return l.conn === "open" && l.hostIn && l.resumedAt !== null && at - l.resumedAt <= LIVE_FOR_MS && at - l.stateAt > LIVE_FOR_MS;
 }
 
 export const isSending = (l: Live, action: Action, deltaMs?: Delta): boolean =>

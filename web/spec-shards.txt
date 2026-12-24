@@ -55,6 +55,7 @@
 5 site-play-return.test.ts
 5 play-two-lines.test.ts
 5 companion-live.test.ts
+5 companion-spoken.test.ts
 5 rider-token.test.ts
 5 rider-leave.test.ts
 5 rider-held-enter.test.ts

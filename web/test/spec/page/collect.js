@@ -194,11 +194,17 @@ export default function collect() {
     for (const [p, v] of props) if (chroma(v) > 24) hues.push(`${el.className || el.tagName} ${p} ${v}`);
   }
 
-  // Coverage: text outside any data-tier element escapes checks 1 to 4.
+  // Coverage: text outside any data-tier element escapes checks 1 to 4. The companion's one live
+  // region is read and never seen (issue #1291): it is left out only while it is a clipped pixel.
+  const unseen = (el) => {
+    if (el.id !== 'spoken') return false;
+    const c = getComputedStyle(el), r = el.getBoundingClientRect();
+    return r.width <= 1 && r.height <= 1 && c.overflow === 'hidden' && c.clipPath === 'inset(50%)';
+  };
   const loose = [];
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-    if (!t.textContent.trim() || t.parentElement.closest('[data-tier], style, script, title')) continue;
+    if (!t.textContent.trim() || t.parentElement.closest('[data-tier], style, script, title') || unseen(t.parentElement)) continue;
     loose.push(t.textContent.trim().slice(0, 30));
   }
   return { items, zones, hues, loose };
