@@ -188,3 +188,23 @@ Section 2 will pin the identity of an installed build, so a package has one from
    seventeen direct dependencies and its own download of the runtime.
 5. **Signing.** The builds stay unsigned (docs/owner.md). Names are set before signing would happen,
    so a signature covers them.
+
+## Amendment, 2026-12-24: a release knows its own version (#1309)
+
+Section 1 compares the feed with the running player's version, so a package has to carry the right one.
+
+1. **One source: the tag.** `scripts/check-release-tag.sh` checks it once, and the release workflow hands
+   its version to every build in `PLAYER_VERSION`, as an environment variable and never in a command line.
+   Nothing in the repository holds a release's version. Beside SemVer, the check refuses a version that does
+   not fit everywhere it goes: more than 40 characters (pairing sends it to the backend) or a number above
+   999 (the Android version code is made from the three).
+2. **A build without a version is a development build.** It reports the word `development`, which is no
+   SemVer version. It compares with nothing, so by the rule in `core/update/status.ts` the status is "could
+   not check" and nothing is offered. Every unpackaged run counts as one. The safest default: a number such
+   as `0.0.0` would be offered every release. A `PLAYER_VERSION` that is set but is no version makes no
+   package, so a release never becomes a development build by mistake.
+3. **Pre-releases** stay as section 1 has them: the user's setting decides, not the installed version. A
+   player on a pre-release with "Pre-releases" off is offered stable releases only.
+4. **Checked in every archive** before it is kept, against the version asked for: in the app, in the update
+   check, and as macOS and Windows read it; the same copy with another version must fail. The runbook,
+   section 4b, lists where each system keeps it.

@@ -24,6 +24,17 @@ fun backendOrigin(debug: Boolean): String {
     return value
 }
 
+/**
+ * The version (#1309): a release gives the one of its tag, which scripts/check-release-tag.sh checked, and the
+ * code made from it. A build without them is a development build and says so; one without the other, or a
+ * value of another form, fails the build.
+ */
+val playerVersion: String? = providers.environmentVariable("PLAYER_VERSION").orNull
+val playerVersionCode: String? = providers.environmentVariable("PLAYER_VERSION_CODE").orNull
+require((playerVersion == null) == (playerVersionCode == null)) { "PLAYER_VERSION and PLAYER_VERSION_CODE go together" }
+require(playerVersion == null || Regex("[0-9][0-9A-Za-z.+-]{0,39}").matches(playerVersion)) { "PLAYER_VERSION is not a version" }
+require(playerVersionCode == null || Regex("[1-9][0-9]{0,9}").matches(playerVersionCode)) { "PLAYER_VERSION_CODE is not a version code" }
+
 android {
     namespace = "org.classbeat.player"
     compileSdk = 36
@@ -32,8 +43,8 @@ android {
         applicationId = "org.classbeat.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.0"
+        versionCode = playerVersionCode?.toInt() ?: 1
+        versionName = playerVersion ?: "development"
     }
 
     buildTypes {

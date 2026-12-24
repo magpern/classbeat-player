@@ -4,7 +4,7 @@ Files: `.github/workflows/release-player.yml`, `scripts/check-release-tag.sh`,
 `scripts/package-desktop.sh`, `player/app/packaging/`, `scripts/release-player-assets.sh`,
 `scripts/test-release-player.sh`.
 Download page: [docs/design/download.md](../design/download.md). Updater design: ADR 0014
-(proposed; not merged yet). The backend's own runbook is [backend-deploy.md](backend-deploy.md).
+(accepted; the player only tells of a new version until the builds are signed). The backend's own runbook is [backend-deploy.md](backend-deploy.md).
 
 A release is a tag. Pushing a `player-vX.Y.Z` tag on a commit of `main` makes the workflow build
 the player for four targets, write `SHA256SUMS` and publish a GitHub Release with the archives.
@@ -20,7 +20,10 @@ moves or deletes a tag.
 3. The tag must be on a commit that is on `main`, and `main` must be green. The workflow refuses a
    tag that is not SemVer (leading zeros, a missing part) or whose commit is not on `main`, before
    anything is built.
-4. Never reuse a version. A version once pushed is spent, even if its release failed.
+4. The tag is the only place where the version is written: nothing in the repository is edited for a
+   release (section 4b). Each number is at most 999 and the whole version at most 40 characters; the
+   workflow refuses another tag.
+5. Never reuse a version. A version once pushed is spent, even if its release failed.
 
 ## 2. Dry run first (workflow_dispatch)
 
@@ -59,7 +62,7 @@ Replace `X.Y.Z` (add `-rc.1` for a pre-release). The push starts the workflow; f
 
 | Job | What it does |
 |---|---|
-| `verify` | Runs `scripts/test-release-player.sh`. Checks the tag with `scripts/check-release-tag.sh`: SemVer, and the tagged commit is an ancestor of `main`. Sets the version and the pre-release flag. A tag that fails stops the run before any build |
+| `verify` | Runs `scripts/test-release-player.sh`. Checks the tag with `scripts/check-release-tag.sh`: SemVer, and the tagged commit is an ancestor of `main`. Sets the version, the pre-release flag and the Android version code (section 4b). A tag that fails stops the run before any build |
 | `build` | One runner per target: Linux x64, macOS Apple silicon (arm64), macOS Intel (x64), Windows x64. Each checks that the runner's CPU matches the target, then `npm ci`, fetches the Electron runtime, `npm run build` and `scripts/package-desktop.sh`, and starts the archive with `player/app/packaging/check-package.ts` (section 4a). No npm cache |
 | `checksums` | Collects the four archives and runs `scripts/release-player-assets.sh`: fails if an archive is missing or empty, or if any other file is present; writes `SHA256SUMS` and `RELEASE_NOTES.md` |
 | `publish` | Runs only for an accepted `player-v` tag, never on a pull request. Runs `sha256sum -c --strict SHA256SUMS` and checks that every archive has a line. Checks that the remote tag still points at the built commit (a moved or deleted tag fails here). Then `gh release create --verify-tag` with the notes and the files |
@@ -98,6 +101,9 @@ and in this workflow's `build` job, before the archive is kept. `check-package.t
    may have an effect;
 3. renames the executable of that copy back to the framework's name, where the same check must fail.
 
+It also compares the version, in the app and as the system reads it, with the one asked for (section 4b).
+The same copy with another version must fail.
+
 To run it by hand on an archive for the system you are on, from `player/app` (Linux: put `xvfb-run -a`
 in front if there is no display):
 
@@ -106,6 +112,27 @@ node packaging/check-package.ts /path/to/classbeat-player-<system>-unsigned.tar.
 ```
 
 A red check means that the archive must not be released: fix the packaging, never the check.
+
+## 4b. The version
+
+`scripts/check-release-tag.sh` takes the version from the tag, and the workflow hands it to every build in
+the setting `PLAYER_VERSION` (ADR 0014, second amendment of 2026-12-24). It is then what the app reports,
+what the update check compares, and what the system shows:
+
+| Build | Where the version is | A build with no version |
+|---|---|---|
+| Desktop, all | The app's own version, in Settings under "Updates" | `development`; offered no update |
+| macOS | Finder's version: the version. The build number: `X.Y.Z` | `development`, build `0.0.0` |
+| Windows | Product version and file version: the version. Their numeric form: `X.Y.Z.0` | `development`, `0.0.0.0` |
+| Android | Version name: the version. Version code: `(X * 1000000 + Y * 1000 + Z) * 2`, plus 2, or plus 1 for a pre-release | `development`, code 1 |
+| iPhone and iPad | Not built by this workflow. Whoever builds a release gives `MARKETING_VERSION=X.Y.Z` and a higher `CURRENT_PROJECT_VERSION` to the build | `0.0.0`, build 1 |
+
+A build with no version is one made by `ci.yml`, by `scripts/build-mac.sh` or by hand. A dry run carries
+`0.0.1-dry-run.g<commit>`, which is below release 0.0.1.
+
+The package check compares the version in each archive with the one asked for, and
+`scripts/check-apk-version.sh` does so for the Android app. To check a release's archive by hand, set the
+version: `PLAYER_VERSION=X.Y.Z node packaging/check-package.ts <archive>`.
 
 ## 5. Verify an archive against SHA256SUMS
 
@@ -181,7 +208,7 @@ same pull request.
   notes on GitHub; do not delete the release or its assets.
 - **Tell users to reinstall the previous archive** from its own release page (the older
   `player-vX.Y.Z` release), verified against that release's `SHA256SUMS` (section 5). The player
-  does not update itself yet (ADR 0014 (proposed) designs the updater), so a user stays on the
+  does not update itself yet (ADR 0014: it only tells of a new version), so a user stays on the
   version they installed until they install another.
 - **A failed run** (a red job before `publish`) published nothing: fix the cause and push a new
   tag. If `publish` itself failed after creating the release, treat the version as spent too.
