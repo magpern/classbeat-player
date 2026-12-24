@@ -268,16 +268,18 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   TalkBack, open the companion page during a class. Moving from part to part follows the order on
   the screen. Press Pause: "Paused" is said once. The page's address is the site's address followed by
   `/control`. Do the same on the rider page (`/j`), the class list and `/play`: each event is said once, no
-  number or measure is ever said, and coming back with the Back button repeats nothing.
-- **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in before you have registered the
+  sensor reading, zone or other measure is ever said, and coming back with the Back button repeats nothing.
+- **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in yet: a classbeat in
+  production cannot be the sign-in provider until its deploy files mount its key files (classbeat #1640, which agents
+  build next). Leave classbeat's provider settings unset until its runbook allows them. Then register the
   player at classbeat and set its seven settings and its secret file: runbook
   [backend-deploy.md](runbooks/backend-deploy.md), "Sign-in with classbeat". Three things are easy to miss: the
   secret's file must exist even while it is empty, the settings check must end with 0 before the start, and
-  `CLASSBEAT_PLAYER_BASE_URL` stays unset at classbeat until its runbook allows it (classbeat #1640).
+  `CLASSBEAT_PLAYER_BASE_URL` stays unset at classbeat until its runbook allows it.
 - **The proxy and the monitor in front of the server.** The proxy writes no query string to any log (same
   runbook, "What runs"). A monitor of the site must send GET, as HEAD is answered with 405.
 - **The desktop app in a real studio.** Install a build in a folder with a space and an `å` in its name and open
-  it. If the studio's network needs a proxy, start it as the runbook
+  it. Until #1335 is built, start it with `PLAYER_BACKEND_ORIGIN` set to the server's address, or it cannot pair. If the studio's network needs a proxy, start it as the runbook
   [player-release.md](runbooks/player-release.md) says; a proxy that inspects encrypted traffic does not work.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen

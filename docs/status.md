@@ -348,8 +348,8 @@ and of the home indicator (#1287, #1290); small points from earlier reviews (#12
 pointer (#1264, #1266); in such a browser one tap may do nothing in a rare case, which is accepted.
 
 **The companion page with a screen reader (2026-12-23 and 24).** Merged: a part that is drawn again keeps
-its place in the reading order (#1283, #1284), and each status is announced once (#1286, #1289). Open:
-the changes of the class are said too (#1291).
+its place in the reading order (#1283, #1284), and each status is announced once (#1286, #1289), and
+the changes of the class are said too (#1291, #1292).
 
 **A Verifier run on `main` at 863b277 (2026-12-24)** built the player and ran it on fakes. It found gaps,
 all closed since: the deploy files passed no settings for signing in with classbeat, so nobody could sign
@@ -362,8 +362,9 @@ comes next.
 **The desktop app as a package (2026-12-24).** Merged: a release knows its own version, and a
 pre-release follows the user's setting (ADR 0014; #1309, #1312); the app opens its pages from any install folder
 (#1310, #1320); and it is hardened with the framework's build settings, restarting itself once on Linux when a
-variable it does not list is set (#1308, #1313). Open, not urgent: the app's pages from a scheme of its own
-(#1329).
+variable it does not list is set (#1308, #1313). Open: a released app does not know its
+server's address (#1335, needed before the first release) and, not urgent, the app's pages from a scheme of its
+own (#1329).
 
 **The website and the spoken messages (2026-12-24).** Merged: the site greets a first visitor as one (#1314,
 #1316); the browser keeps none of the site's pages, so Back shows no list from before a sign-out (#1318, #1327,

@@ -117,6 +117,10 @@ Instructors sign in only with their classbeat account
 **Without these settings the server starts and answers `/healthz`, but nobody can sign in**: no one can
 reach their classes, approve a source link, pair a studio computer or start a live class.
 
+**A classbeat in production cannot be the sign-in provider yet**: its deploy files do not mount the key files it
+needs (classbeat #1640). Its runbook `docs/runbooks/oidc-keys.md` says when its provider settings may be set. Until
+then, leave the seven settings below unset.
+
 (owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
 its player sign-in provider): choose the client id, give the exact redirect address below, and make
 the client secret there. Then set all seven here:
