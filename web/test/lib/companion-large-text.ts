@@ -17,6 +17,10 @@ export interface Text {
   readonly cut: boolean;
   /** The K1 tier it is in, where the element steps down to another one. */
   readonly tier: string;
+  /** The share of its width that shows: under 1 where it ends in an ellipsis. */
+  readonly shows: number;
+  /** Its next step larger is too wide: held for its width, which is not the height running out. */
+  readonly full: boolean;
 }
 
 export interface Measure {
@@ -31,8 +35,8 @@ export interface Measure {
   readonly broken: readonly string[];
   readonly width: number;
   readonly height: number;
-  /** The parts that are wider than the screen's room for them when nothing in them is held. */
-  readonly wide: readonly string[];
+  /** A next row that is dropped although it has room. */
+  readonly dropped: readonly string[];
 }
 
 /** The page's text at `percent`, and every view fitted to it. */
@@ -53,6 +57,8 @@ const TEXTS: Readonly<Record<string, string>> = {
   "next name": ".next .nm",
   "key label": ".keys > .key .kl",
   "song title": ".song .st",
+  "back word": '[data-delta="-5000"] .kl',
+  "forward word": '[data-delta="5000"] .kl',
   artist: ".song .sa",
   "second next row": ".next ~ .next .nm",
   "interval label": ".cl .lbl > span:last-child",
@@ -75,11 +81,36 @@ export function measureLargeText(page: Page): Promise<Measure> {
       r.left < b.left - by || r.right > b.right + by || r.top < b.top - by || r.bottom > b.bottom + by;
     const screen = { left: 0, top: 0, right: width, bottom: height };
 
-    const texts: Record<string, { cap: number; size: number; cut: boolean; tier: string }> = {};
+    const run = document.querySelector<HTMLElement>(".run")!;
+    /** What shows of a song title or artist. */
+    const share = (): number[] => [...run.querySelectorAll<HTMLElement>(".song .st, .song .sa")].map((e) => (e.scrollWidth ? Math.min(1, e.clientWidth / e.scrollWidth) : 1));
+    const rects = (): string => [...run.querySelectorAll(".key, .notice")].map((k) => k.getBoundingClientRect()).map((r) => `${r.x.toFixed(0)} ${r.y.toFixed(0)} ${r.width.toFixed(0)} ${r.height.toFixed(0)}`).join(", ");
+    const sideways = (): number => [...run.querySelectorAll<HTMLElement>(".top, .gel, .gel-txt, .gel-name, .gel-tg, .clock, .when, .coming > .next:first-of-type, .coming > .next:first-of-type .nm")].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
+    /**
+     * Whether `e` alone, a step of a quarter larger, is too wide: for the screen, for a song title
+     * beside it or, a key's word, for its key, which keeps its size.
+     */
+    const tooWideLarger = (e: HTMLElement, onKey: boolean): boolean => {
+      const all = onKey ? [...run.querySelectorAll<HTMLElement>(".key .kl")] : [e];
+      const was = all.map((w) => w.getAttribute("style"));
+      const [wide, shares, places] = [sideways(), share(), rects()];
+      const wrap = run.style.overflowWrap;
+      run.style.overflowWrap = "normal";
+      const narrow = sideways();
+      // An em or px size set here is drawn at the text size, as every size is.
+      const sizes = all.map((w) => parseFloat(getComputedStyle(w).fontSize));
+      const scale = parseFloat(getComputedStyle(run.querySelector(":scope > span[aria-hidden]")!).fontSize) / 100;
+      all.forEach((w, i) => w.style.setProperty("font-size", `${(sizes[i] * 1.25) / scale}px`));
+      const found = sideways() > Math.max(wide, narrow) || share().some((s, i) => s < shares[i] - 0.01) || (onKey && (rects() !== places || all.some((w) => w.scrollWidth > w.closest(".key")!.clientWidth)));
+      all.forEach((w, i) => (w.style.cssText = was[i] ?? ""));
+      run.style.overflowWrap = wrap;
+      return found;
+    };
+    const texts: Record<string, { cap: number; size: number; cut: boolean; tier: string; shows: number; full: boolean }> = {};
     for (const [name, selector] of Object.entries(selectors)) {
       const e = document.querySelector<HTMLElement>(selector);
       if (!e || !shown(e)) {
-        texts[name] = { cap: 0, size: 0, cut: false, tier: "" };
+        texts[name] = { cap: 0, size: 0, cut: false, tier: "", shows: 0, full: false };
         continue;
       }
       const s = getComputedStyle(e);
@@ -95,7 +126,7 @@ export function measureLargeText(page: Page): Promise<Measure> {
       for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
         if (getComputedStyle(a).overflow !== "visible") cut ||= outside(box, a.getBoundingClientRect(), 1);
       }
-      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut, tier: s.getPropertyValue("--tier").trim() };
+      texts[name] = { cap: Math.round(cap * 100) / 100, size: Math.round(size * 100) / 100, cut, tier: s.getPropertyValue("--tier").trim(), shows: Math.round(Math.min(1, e.clientWidth && e.scrollWidth ? e.clientWidth / e.scrollWidth : 1) * 1000) / 1000, full: tooWideLarger(e, name === "key label") };
     }
 
     const keys: string[] = [];
@@ -108,7 +139,6 @@ export function measureLargeText(page: Page): Promise<Measure> {
         if (gap < 11.5) keys.push(`${k.name} and ${o.name} are ${gap.toFixed(1)} px apart`);
       }
     }
-    const run = document.querySelector<HTMLElement>(".run")!;
     if (view.scrollHeight > height + 0.5 || view.scrollWidth > width + 0.5 || run.scrollTop || view.scrollTop) keys.push(`the page scrolls (${view.scrollWidth} x ${view.scrollHeight})`);
 
     const cells = [...document.querySelectorAll<HTMLElement>(".run .d")].flatMap((d) => {
@@ -149,22 +179,23 @@ export function measureLargeText(page: Page): Promise<Measure> {
         if (found.length && Math.max(...found) - Math.min(...found) > line) broken.push(`"${word[0]}" is broken`);
       }
     }
-    // With every hold off for a moment: what is too wide by itself is held for its width, which is
-    // not the height running out.
-    const kept = [run.style.cssText, run.className];
-    const scale = run.style.getPropertyValue("--text-scale");
-    run.style.cssText = scale ? `--text-scale: ${scale}` : "";
-    run.className = "run whole";
-    const wide = [".top", ".gel", ".clock", ".coming"].filter((q) => [...document.querySelectorAll(`${q}, ${q} .gel-name, ${q} .when`)].some((e) => e.scrollWidth > e.clientWidth + 1));
-    [run.style.cssText, run.className] = kept;
-    return { texts, keys, cells, cue, broken, width, height, wide };
+    // A dropped next row, put back for a moment: it has to take the room from something.
+    const dropped: string[] = [];
+    const row = run.querySelector<HTMLElement>(".coming > .next.cut");
+    if (row && !run.classList.contains("tight")) {
+      const both = [row, row.previousElementSibling as HTMLElement];
+      for (const e of both) e.classList.remove("cut");
+      const foot = run.getBoundingClientRect().bottom - parseFloat(getComputedStyle(run).paddingBottom);
+      const short = c.scrollHeight > c.clientHeight + 1 || run.querySelector(".keys")!.getBoundingClientRect().bottom > foot + 1;
+      if (!short) dropped.push(`"${row.textContent}" is dropped and has room`);
+      for (const e of both) e.classList.add("cut");
+    }
+    return { texts, keys, cells, cue, broken, width, height, dropped };
   }, TEXTS);
 }
 
 /** The order in which text is held below the phone's size (AC6): the first gives way first. */
-const ORDER: readonly (readonly string[])[] = [["song title", "artist"], ["second next row"], ["interval label", "music link"], ["zone number", "zone name", "time left", "next name", "time to the song"], ["cue"]];
-/** The part each text is in, for the texts whose part can be too wide. */
-const PART: Readonly<Record<string, string>> = { "music link": ".top", "zone number": ".gel", "zone name": ".gel", "time left": ".clock", "interval label": ".clock", "time to the song": ".clock", "next name": ".coming", "second next row": ".coming" };
+const ORDER: readonly (readonly string[])[] = [["song title", "artist"], ["second next row"], ["interval label", "music link"], ["zone number", "zone name", "time left", "next name", "time to the song"], ["cue", "key label"]];
 /** AC5: visible at once, no smaller than at 100 % and no lower than its K1 floor with 5 %. */
 const AT_ONCE: Readonly<Record<string, keyof typeof FLOORS>> = { "zone number": "gel", "zone name": "value", "time left": "hero", cue: "text", "next zone": "minor", "next name": "minor", "key label": "minor" };
 
@@ -190,11 +221,19 @@ export function problemsOf(ordinary: Measure, at: Measure, rows: readonly Row[],
       if (is.cap < floor - 0.05) out.push(`AC5: the ${name} has a cap of ${is.cap} px, under ${floor.toFixed(1)}`);
     }
   }
+  // A song title or artist never shows less than at 100 %.
+  for (const name of ["song title", "artist"]) {
+    const [was, is] = [ordinary.texts[name], at.texts[name]];
+    if (was.size && (!is.size || is.shows < was.shows - 0.01)) out.push(`design: the ${name} shows ${is.shows} of it, ${was.shows} at 100 %`);
+  }
+  const [back, forward] = [at.texts["back word"].size, at.texts["forward word"].size];
+  if (Math.abs(back - forward) > 0.5) out.push(`design: "Back 5 s" is ${back} px and "Forward 5 s" ${forward} px`);
+  out.push(...at.dropped.map((p) => `rows: ${p}`));
   // How far each text grew; one that is not shown any more was held as far as can be.
   const grew = (name: string): number | null => (ordinary.texts[name].size ? (at.texts[name].size ? at.texts[name].size / ordinary.texts[name].size : 1) : null);
   for (const [i, group] of ORDER.entries()) {
     for (const first of group) {
-      for (const later of ORDER.slice(i + 1).flat().filter((name) => !at.wide.includes(PART[name]))) {
+      for (const later of ORDER.slice(i + 1).flat().filter((name) => !at.texts[name].full)) {
         const [a, b] = [grew(first), grew(later)];
         if (a !== null && b !== null && a > b + 0.02) out.push(`AC6: the ${later} is held (${b.toFixed(2)}) before the ${first} (${a.toFixed(2)}) at ${percent} %`);
       }
