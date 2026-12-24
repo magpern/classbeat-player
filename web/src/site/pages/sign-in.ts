@@ -18,6 +18,8 @@ export interface SignInEnv {
   readonly signedIn: () => void;
   /** The entry to return to, as a link request carries it (`control[.CODE]`), or null (ADR 0006). */
   readonly returnEntry: () => string | null;
+  /** The address the person was sent here from, or null; kept in memory only. */
+  readonly askedFor: () => string | null;
 }
 
 type Form = Extract<SignInView, { screen: "form" }>;
@@ -133,7 +135,7 @@ export function signInPage(main: HTMLElement, start: SignInView, env: SignInEnv,
     const fromCompanion = env.returnEntry()?.startsWith("control") ?? false;
     out.push(
       buttons(button("Sign in with classbeat", { primary: true, full: true, disabled: !!v.busy, onPress: () => void useClassbeat() })),
-      small(classbeatLine(v.notice, fromCompanion)),
+      small(classbeatLine(v.notice, fromCompanion, env.askedFor())),
       followers(v),
     );
     return out;

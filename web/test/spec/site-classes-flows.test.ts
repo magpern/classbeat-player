@@ -138,7 +138,9 @@ describe("the class list", () => {
 
   it("goes to Sign in with the session-ended note when the session ended", async () => {
     const ended: Reply = { status: 401, body: { error: "not_signed_in" } };
-    const site = await open("/classes", { "GET classes": [ended, listReply(library(2))]});
+    const site = await open("/classes", { "GET classes": listReply(library(2)), "GET devices": ended });
+    await site.page.waitForSelector("nav .a.cur");
+    await site.page.getByRole("link", { name: "Devices" }).click();
     await site.page.waitForSelector("input[name=email]");
     assert.equal(await site.page.locator(".note").count(), 1, "Your session ended");
     await site.context.close();

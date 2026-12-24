@@ -237,9 +237,9 @@ describe("a passkey (ADR 0002, section 4)", () => {
 describe("the way back and signing out", () => {
   it("returns to the page that asked, with its query, and keeps it out of the sign-in address", async () => {
     const site = await open("/pair?code=AB12-CD34", { script: { "GET sessions": [{ status: 401, body: { error: "not_signed_in" } }, { status: 200, body: { sessions: [] } }], ...PASSKEY_OK } });
-    await site.page.waitForSelector(".note");
+    await site.page.waitForSelector("input[name=email]");
     assert.equal(site.page.url(), `${ORIGIN}/sign-in`);
-    assert.match(await site.page.innerText(".note"), /signed out|session/i);
+    assert.equal(await site.page.locator(".note").count(), 0, "a first visitor: no session ended (#1314)");
     await press(site.page, "Sign in with a passkey");
     await waitForApi(site, 4);
     assert.equal(path(site.page), "/pair?code=AB12-CD34");

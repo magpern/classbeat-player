@@ -111,7 +111,7 @@ describe("a sign-in by email link in a new tab (ADR 0006, decisions 4 and 5)", (
     const CODE = "AB12-CD34";
     const mailbox: string[] = [];
     const site = await open(`/pair?code=${CODE}`, { mailbox, script: { "GET sessions": { status: 401, body: { error: "not_signed_in" } } } });
-    await site.page.waitForSelector(".note");
+    await site.page.waitForSelector("input[name=email]");
     assert.equal(path(site.page), "/sign-in");
     const link = await askLink(site, mailbox);
     const asked = site.api.filter((a) => a.route === "POST sign-in/link");
