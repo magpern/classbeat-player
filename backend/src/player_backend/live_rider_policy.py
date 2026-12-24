@@ -3,9 +3,12 @@
 
 - A nickname is 1 to 24 characters (code points) once control characters are removed: every
   character of the Unicode categories Cc (controls), Cf (format characters, the bidirectional
-  overrides among them), Cs (lone surrogates), Zl and Zp (line and paragraph separators), Cn
+  overrides among them), Cs (half a character), Zl and Zp (line and paragraph separators), Cn
   (unassigned code points and noncharacters, U+FFFE among them) and Co (private use), and the
   white space at either end. Nothing left, or more than 24, is no nickname.
+- Half a character (a lone surrogate, which JSON's escapes can carry) does not get that far from
+  a join: the reader of the body refuses the whole text (json_text_policy.py), so the join is
+  422 `invalid_request`. The rule here removes it all the same, and does not rest on the reader.
 - A rider's id is 8 random bytes, written as base64url without padding (11 characters). It is
   drawn at the join (live/riders.py), never derived from the token or the nickname.
 - Places: at most 60 rider connections open in a session at a time. The cap counts tokens with

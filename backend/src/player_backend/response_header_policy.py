@@ -6,14 +6,26 @@ section 5; ADR 0005, section 8; ADR 0007, section 5; #284, #290). Pure: strings 
 - `Cache-Control: no-store` when the routed path or the full path is a never-stored path, so a
   prefix that is itself the start of an API path (`root_path="/api"`) cannot take it off.
   It only ever replaces a weaker cache rule; nothing here removes a header.
+- A page (HTML) whose answer states no caching is `no-store`, whoever routed it: caching a page
+  is what has to be asked for (#1328).
 """
 
 from __future__ import annotations
+
+from typing import Final
 
 from player_backend.control_page_policy import control_headers, is_control_path
 from player_backend.request_policy import NEVER_STORED, response_headers
 from player_backend.rider_page_policy import is_rider_path, rider_headers
 from player_backend.route_path_policy import routed_path
+
+PAGE_TYPES: Final = frozenset({"text/html", "application/xhtml+xml"})
+
+
+def unstated_cache(content_type: str | None) -> dict[str, str]:
+    """The caching of an answer that states none: `no-store` for a page, else nothing."""
+    kind = (content_type or "").partition(";")[0].strip().lower()
+    return {"Cache-Control": "no-store"} if kind in PAGE_TYPES else {}
 
 
 def headers_for(path: str, root_path: str, site_origin: str) -> dict[str, str]:

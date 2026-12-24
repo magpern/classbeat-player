@@ -8,7 +8,7 @@ import pytest
 from player_backend import response_header_policy
 from player_backend.control_page_policy import control_headers
 from player_backend.request_policy import NEVER_STORED, response_headers
-from player_backend.response_header_policy import headers_for
+from player_backend.response_header_policy import headers_for, unstated_cache
 from player_backend.rider_page_policy import rider_headers
 from player_backend.route_path_policy import routed_path
 
@@ -99,3 +99,20 @@ def test_a_companion_asset_under_an_api_prefix_is_never_stored() -> None:
         **control_headers("/control/companion.js", ORIGIN),
         "Cache-Control": "no-store",
     }
+
+
+@pytest.mark.parametrize(
+    ("content_type", "cache"),
+    [
+        ("text/html; charset=utf-8", {"Cache-Control": "no-store"}),
+        ("Text/HTML", {"Cache-Control": "no-store"}),
+        ("application/xhtml+xml", {"Cache-Control": "no-store"}),
+        ("application/json", {}),
+        ("text/javascript; charset=utf-8", {}),
+        (None, {}),
+    ],
+)
+def test_the_caching_of_an_answer_that_states_none(
+    content_type: str | None, cache: dict[str, str]
+) -> None:
+    assert unstated_cache(content_type) == cache

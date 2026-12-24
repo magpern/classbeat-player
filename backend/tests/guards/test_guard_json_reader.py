@@ -44,6 +44,21 @@ def test_backend_source_passes_the_guard() -> None:
         "adapter.validate_json(body)",
         "async def f(request):\n    return await request.json()",
         "answer = response.json()",
+        "from pydantic import Json",
+        "from pydantic import BaseModel, Json as Text",
+        "from pydantic.types import Json",
+        "from pydantic import *",
+        "import pydantic\nfield: pydantic.Json[int]",
+        "import pydantic as p\nfield: p.Json",
+        "from pydantic import parse_raw_as",
+        "from pydantic.deprecated.tools import parse_raw_as as read",
+        "import pydantic\npydantic.parse_raw_as(Model, body)",
+        "import json\nl = json\nl.load(file)",
+        "import json as j\nl: object = j",
+        "import json\nl, n = json, 1",
+        "import json\nread(json)",
+        "async def f(request):\n    return await read(request.json)",
+        "read = response.json",
     ],
 )
 def test_the_scan_refuses_each_reader(snippet: str) -> None:
@@ -60,6 +75,11 @@ def test_the_scan_refuses_each_reader(snippet: str) -> None:
         "# json.loads(body)",
         "raw.decode('utf-8')",
         "import json\nqueries.load(name)",
+        "from pydantic import BaseModel, Field",
+        "type Json = dict[str, object]\nvalue: Json = {}",
+        "from player_backend.classbeat_policy import Json\nvalue: Json = {}",
+        "import json\njson.dumps(value).encode()",
+        "import json\nwrite = json.dumps",
     ],
 )
 def test_the_scan_permits_writers_and_the_one_reader(snippet: str) -> None:
