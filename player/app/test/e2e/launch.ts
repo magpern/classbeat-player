@@ -1,6 +1,6 @@
 // Starts the built application under Playwright's Electron support. Needs a display (xvfb-run on
 // headless Linux). The headless-only Chromium flags are passed HERE, never set by the app itself.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,10 @@ import { _electron } from "playwright-core";
 import type { ElectronApplication, Page } from "playwright-core";
 
 export const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** The network guard of the app's main process (main-netguard.ts), and where each app's refusals are written. */
+const MAIN_GUARD = join(dirname(fileURLToPath(import.meta.url)), "main-netguard.ts");
+const refusals = new WeakMap<ElectronApplication, string>();
 
 export interface LaunchOptions {
   /** Extra switches for the app, before the app's folder. */
@@ -55,6 +59,12 @@ export function documentParsed(page: Page, ms = 30_000): Promise<unknown> {
   return page.waitForFunction(() => document.readyState !== "loading", undefined, { polling: 100, timeout: ms });
 }
 
+/** Fails when the app's main process asked for anything outside the machine. */
+function assertStayedLocal(file: string): void {
+  const refused = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  if (refused !== "") throw new Error(`e2e: the app asked outside the machine: ${refused.split("\n").join(", ")}`);
+}
+
 /**
  * Closes the app and makes sure its process is gone: a polite close first, the kill after a limit.
  * A process left behind keeps the test runner alive, which is what turned one failed start into a
@@ -62,6 +72,7 @@ export function documentParsed(page: Page, ms = 30_000): Promise<unknown> {
  */
 export async function closeApp(app: ElectronApplication | undefined): Promise<void> {
   if (!app) return;
+  const refused = refusals.get(app);
   const child = app.process();
   try {
     await within(app.close(), 15_000, "the app closing");
@@ -70,6 +81,7 @@ export async function closeApp(app: ElectronApplication | undefined): Promise<vo
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   }
+  if (refused !== undefined) assertStayedLocal(refused);
 }
 
 /**
@@ -88,19 +100,22 @@ function noUpdateChecks(userData: string): void {
 export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronApplication; page: Page }> {
   const userData = opts.userData ?? mkdtempSync(join(tmpdir(), "player-e2e-"));
   noUpdateChecks(userData);
+  // A new file for each start: a user-data folder can be used again.
+  const refused = join(mkdtempSync(join(tmpdir(), "player-e2e-net-")), "refused.txt");
   let app: ElectronApplication | undefined;
   try {
     app = await within(
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL (SwiftShader) only for a test that asks for the scene.
-        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), opts.appDir ?? APP_DIR],
+        args: ["-r", MAIN_GUARD, "--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), opts.appDir ?? APP_DIR],
         cwd: opts.appDir ?? APP_DIR,
-        ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
+        env: { ...process.env, ...opts.env, CLASSBEAT_TEST_REFUSED: refused } as Record<string, string>,
       }),
       60_000,
       "the app starting",
     );
+    refusals.set(app, refused);
     // A live window: it exists and its page has loaded before any test looks at it.
     const page = await within(app.firstWindow(), 60_000, "the first window opening");
     await within(documentParsed(page), 35_000, "the first window loading");

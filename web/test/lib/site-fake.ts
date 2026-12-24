@@ -2,9 +2,7 @@
 // request of the page goes through Playwright's router: the site's own files are served from
 // dist/site/ with the backend's page headers (the CSP of ADR 0002, section 5), /api/site/ routes
 // answer from the test's script, and any other origin is aborted and recorded.
-import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright-core";
-import { chromePath } from "./browser.ts";
 import { serveFile, withCsp } from "./site-files.ts";
 import { instrument } from "./site-instrument.ts";
 import { linkRequest } from "./site-mail.ts";
@@ -14,21 +12,12 @@ import { answerReleases, scriptedReleases } from "./site-releases.ts";
 import { CLASSBEAT_ORIGIN, SOURCE_ORIGIN } from "./site-source-origin.ts";
 import { trapKit } from "./site-trap-kit.ts";
 
+/** The website checks' Chrome: the one launch of browser.ts, cut off from every network. */
+export { launch as launchOffline } from "./browser.ts";
+
 export const ORIGIN = "https://site.test";
 /** The backend's own header (backend/src/player_backend/request_policy.py); a drift test compares the two. */
 export const CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-
-/**
- * Chrome for the website checks, cut off from every network: no proxy, every host name
- * unresolvable and no background services. The page's own requests never get that far: the
- * router below answers or aborts each one, so even a speculative connection reaches nothing.
- */
-export function launchOffline(): Promise<Browser> {
-  return chromium.launch({
-    executablePath: chromePath(),
-    args: ["--no-sandbox", "--force-color-profile=srgb", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--no-pings"],
-  });
-}
 
 export interface Reply {
   readonly status: number;

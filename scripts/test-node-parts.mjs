@@ -123,7 +123,7 @@ describe("run-node-packages.sh in parts", { skip: process.platform === "win32" }
     for (const ran of shots) {
       assert.equal(ran[0], "app: npm run build");
       assert.equal(ran.length, 2);
-      const command = /^app: node --import tsx --test --test-concurrency=1 (.+)$/.exec(ran[1]);
+      const command = /^app: node --import tsx --import \.\/test\/unit\/netguard-preload\.ts --test --test-concurrency=1 (.+)$/.exec(ran[1]);
       assert.ok(command, ran[1]);
       files.push(...command[1].split(" "));
     }

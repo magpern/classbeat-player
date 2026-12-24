@@ -14,8 +14,8 @@
     "build": "node build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
-    "test:unit": "node --import tsx --test \"test/unit/*.test.ts\"",
-    "test:spec": "npm run build && node --import tsx --test --test-concurrency=1 --test-timeout=3000000 \"test/spec/*.test.ts\"",
+    "test:unit": "node --import tsx --import ./test/lib/netguard-preload.ts --test \"test/unit/*.test.ts\"",
+    "test:spec": "npm run build && node --import tsx --import ./test/lib/netguard-preload.ts --test --test-concurrency=1 --test-timeout=3000000 \"test/spec/*.test.ts\"",
     "test": "bash ci.sh"
   },
   "devDependencies": {

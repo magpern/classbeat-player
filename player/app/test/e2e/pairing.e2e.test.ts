@@ -158,6 +158,7 @@ test("the token and the device code never reached the page, its console, the app
   // The files are read once the app has quit: on Windows a running Chromium keeps some of its
   // files locked (EBUSY), and what is written on the way out is checked as well.
   await app.close();
+  await closeApp(app); // fails if the app asked for anything outside the machine
   closed = true;
   for (const secret of [TOKEN, DEVICE_CODE]) assert.ok(!output.join("").includes(secret), "in the app's output on quitting");
   // Chromium's Singleton* entries are symbolic links to nowhere: only real files are read.

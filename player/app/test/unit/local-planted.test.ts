@@ -17,7 +17,7 @@ import { toneWav } from "../../src/main/mix/test-mix.ts";
 import { INDEX_DIR } from "../../src/main/music-files/index-store.ts";
 import { answerLocalRequest } from "../../src/main/music-files/local-response.ts";
 import { ACCT, CLASS_ID, musicRig, sha } from "./music-files-fakes.ts";
-import { NetGuardError } from "./netguard.ts";
+import { NetGuardError, takeRefusals } from "./netguard.ts";
 import net from "node:net";
 
 const PATTERN = "PLANTED-7f3a9c-BYTES";
@@ -39,6 +39,7 @@ function filesUnder(dir: string): string[] {
 
 test("the network guard is on for this file", () => {
   assert.throws(() => net.connect(80, "192.0.2.1"), NetGuardError);
+  assert.deepEqual(takeRefusals(), ["connect (192.0.2.1)"]); // made on purpose
 });
 
 test("checkOpen checks the open document with no dialog; indexed answers only the account's own file", async () => {
