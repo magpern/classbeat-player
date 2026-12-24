@@ -86,10 +86,10 @@ describe("the class list", () => {
     await site.page.waitForSelector(".rows .row");
     await site.page.fill("input[name=filter]", "RECOVERY");
     assert.deepEqual(await rowTitles(site), ["Recovery spin"]);
-    assert.equal(await site.page.locator("p.small[role=status]").innerText(), "1 of 12 classes");
+    assert.equal(await site.page.locator("p.count-note").innerText(), "1 of 12 classes");
     await site.page.fill("input[name=filter]", "zzz");
     assert.deepEqual(await rowTitles(site), []);
-    assert.equal(await site.page.locator("p.small[role=status]").innerText(), "No class has that in its title");
+    assert.equal(await site.page.locator("p.count-note").innerText(), "No class has that in its title");
     await site.context.close();
   });
 

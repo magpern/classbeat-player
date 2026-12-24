@@ -36,9 +36,13 @@ export const h1 = (text: string, lines = 2): HTMLElement => el("h1", {}, [el("sp
 
 export const para = (text: string, small = false): HTMLElement => el("p", small ? { class: "small" } : {}, [el("span", { tier: small ? "label" : "minor", lines: 6, text })]);
 
-export function plate(head: string, detail = ""): HTMLElement {
+/**
+ * `quiet`: the browser page, whose one live region says it (core/spoken.ts). The phone apps, which
+ * have no such region, leave it an alert.
+ */
+export function plate(head: string, detail = "", quiet = false): HTMLElement {
   const dt = detail ? [el("span", { class: "dt", tier: "label", lines: 4, text: detail })] : [];
   const p = el("div", { class: "plate" }, [el("span", { class: "h", tier: "minor", lines: 2, text: head }), ...dt]);
-  p.setAttribute("role", "alert");
+  if (!quiet) p.setAttribute("role", "alert");
   return p;
 }

@@ -63,10 +63,10 @@ address is ever put in the sign-in address, and it never holds a token. The one 
   focus; not in the mock-ups, which show a resting page).
 - **Account area:** the four sub-pages sit beside the content at desktop width and above it as a
   row of links at phone and tablet width.
-- **Two kinds of message, both with words and a shape.** A **plate** (white, black text,
-  `role="alert"`) is for what needs the person: a refusal, a limit, an error. A **note**
-  (outlined, `role="status"`) is for "done". Working is a hollow circle and a sentence. Shapes
-  never carry meaning alone.
+- **Two kinds of message, both with words and a shape.** A **plate** (white, black text) is for
+  what needs the person: a refusal, a limit, an error. A **note** (outlined) is for "done".
+  Working is a hollow circle and a sentence. Shapes never carry meaning alone. A screen reader is
+  told of each through the page's one live region ("What a screen reader is told").
 - **Destructive actions confirm in the page**, not in a pop-up: the row or the page is replaced by
   a panel (`role="alertdialog"`) with the consequence in a sentence, the safe button first and
   focused, and the destructive one second. Esc cancels. **One focus rule for panels:** a panel
@@ -342,7 +342,7 @@ is not the page they come back to.
 | State | What the person sees | Route | Mock-up |
 |---|---|---|---|
 | Confirm it is you | Plate "Confirm it is you", "For this change you need to have signed in within the last 10 minutes. Sign in again with classbeat, which takes you to your classes, then come back here and make the change again.", and one button, **"Confirm with classbeat"**. No "Use a passkey", no "Email me a link". Focus goes to the plate. The same from the registration step of a passkey (the CI shot `site-recent-sign-in-register`) | 403 `recent_sign_in_required` | [confirm](mockups/site-recent-sign-in.html) |
-| Opening classbeat | **One message, at the head of the page, and only one.** The plate is replaced by the working line "Opening classbeat…" (hollow circle and words) with the small line "Nothing was changed here." under it. The button is gone with the plate: it appears neither as a disabled button nor as a second line "Opening classbeat" under the plate. Focus goes to the line (`role="status"`). The page is left a moment later. **As built (#508):** `confirm.ts` keeps the plate, relabels its button "Opening classbeat…" (disabled) and adds the line "Opening classbeat. Nothing was changed here.", so the same words show twice. **Specified for #511, not yet built:** the one line above; the site build changes it, and a screenshot of the as-built state fails this row | `POST sign-in/classbeat/start` with `{"purpose":"reauth"}` and no `return_to`, pending | [opening](mockups/site-recent-sign-in-opening.html) |
+| Opening classbeat | **One message, at the head of the page, and only one.** The plate is replaced by the working line "Opening classbeat…" (hollow circle and words) with the small line "Nothing was changed here." under it. The button is gone with the plate: it appears neither as a disabled button nor as a second line "Opening classbeat" under the plate. Focus goes to the line. The page is left a moment later. **As built (#508):** `confirm.ts` keeps the plate, relabels its button "Opening classbeat…" (disabled) and adds the line "Opening classbeat. Nothing was changed here.", so the same words show twice. **Specified for #511, not yet built:** the one line above; the site build changes it, and a screenshot of the as-built state fails this row | `POST sign-in/classbeat/start` with `{"purpose":"reauth"}` and no `return_to`, pending | [opening](mockups/site-recent-sign-in-opening.html) |
 | Not opened | The failed plate **replaces** the "Confirm it is you" plate; it does not stack under it. Its words: "That did not work, and it was not your doing" with the server fault's detail (5xx, or an address the page does not accept); "Please wait a little", "You have asked for too much in a short time. Try again in about N minutes. Nothing was changed." (429); "You are offline", "Check your connection, then try again." (offline). **The plate's button keeps the label "Confirm with classbeat"** and never becomes "Try again": it does the same thing again. A 401 is not a failed plate: it goes to Sign in with "Your session ended" | 5xx, 429, offline, or a start with no usable address | [not opened](mockups/site-recent-sign-in-failed.html) |
 
 **A label that ends in "…" keeps it.** "Opening classbeat…", "Delete my account…" and every other label
@@ -377,8 +377,30 @@ All of it works with the keyboard alone, in reading order. Links and buttons are
 After an action the focus goes somewhere that exists: to the panel heading when one opens, to the
 note when it appears, to the next row when a row goes, to the page heading after a deletion
 returns to the list. The focus ring is 3 px `--light-1` with a 3 px gap, above 17 : 1 against
-black (S8). Status changes are written into a `role="status"` region (polite); plates are
-`role="alert"`.
+black (S8).
+
+## What a screen reader is told
+
+The site has **one** live region (`role="status"`, polite), visually hidden, in the document from
+the start ([index.html](../../web/src/site/index.html)). Every page is put beside it, never in its
+place. No plate, note, working line or count is a live region of its own. The rule is
+[spoken.ts](../../web/src/site/core/spoken.ts).
+
+| Event | Words |
+|---|---|
+| A plate | Its head and detail (not its buttons) |
+| A note | Its head and detail |
+| A working line | Its sentence |
+| The filter's line on the class list | "3 of 12 classes", "No class has that in its title" |
+
+**The order, what matters most first:** a plate (something needs the person), then a note (what
+was done), then a working line (what is under way), then the filter's count.
+
+Each is said once, and again when it is put on the page anew (a second try that fails the same
+way). Nothing is said for what the page shows when it is opened or loaded anew; a page opened
+within the site is a change, so its working line, plate or note is said. What has gone before its
+turn is not said. Words stay as long as the companion's do (companion.md, "Words have their time").
+A plate or note that also takes the focus may be read by the screen reader as it takes it.
 
 ## Motion
 

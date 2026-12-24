@@ -9,6 +9,8 @@ import type { RunMeasure } from "../sensors/core/running.ts";
 import { isIphone } from "../sensors/core/platform.ts";
 import type { SensorSource } from "../sensors/source.ts";
 import type { Effort } from "./core/effort-calc.ts";
+import { heardOf } from "./core/spoken.ts";
+import type { Heard } from "./core/spoken.ts";
 import { sensorView, stepShown } from "./core/sensor-view.ts";
 import type { RunShown, SensorView, Shown } from "./core/sensor-view.ts";
 import { PressGuard } from "./press-guard.ts";
@@ -69,6 +71,11 @@ export class SensorPanel {
       runs[m] = next.value;
     }
     return sensorView(effort, this.s, shown as Shown, now, this.source.supported, this.source.failDetail, runs as RunShown);
+  }
+
+  /** What there is to hear of the sensors (core/spoken.ts). */
+  heard(): Heard {
+    return heardOf(this.s);
   }
 
   /** The devices' sheet is open and its last sensor was removed: the next drawing closes it. */

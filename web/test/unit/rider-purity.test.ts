@@ -21,10 +21,10 @@ function files(dir: string): string[] {
 const code = (p: string): string => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 
 describe("the rider page's structure", () => {
-  it("its core (the address, effort_calc, the fields, the join form, the wire, the session, the view, the sensor view) imports no DOM or I/O", () => {
+  it("its core (the address, effort_calc, the fields, the join form, the wire, the session, the view, the sensor view, what a screen reader is told) imports no DOM or I/O", () => {
     const dir = join(RIDER, "core");
     const list = readdirSync(dir).filter((f) => f.endsWith(".ts"));
-    assert.deepEqual(list.sort(), ["address.ts", "effort-calc.ts", "fields.ts", "join.ts", "sensor-view.ts", "session.ts", "view.ts", "wire.ts"]);
+    assert.deepEqual(list.sort(), ["address.ts", "effort-calc.ts", "fields.ts", "join.ts", "sensor-view.ts", "session.ts", "spoken.ts", "view.ts", "wire.ts"]);
     for (const f of list) assert.deepEqual(impurities(f, readFileSync(join(dir, f), "utf8"), RIDER_ALLOWED), [], f);
   });
 

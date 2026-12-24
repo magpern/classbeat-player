@@ -286,6 +286,42 @@ The page is calm, like the companion: between changes only the countdown's digit
 With `prefers-reduced-motion`, colour changes are instant and plates appear at once. No state relies
 on motion. Nothing repeats faster than three times a second (check R9).
 
+## What a screen reader is told
+
+The page has **one** live region, visually hidden, in the document from the start
+([index.html](../../web/src/rider/index.html)); only its text is written. The visible texts are not
+live regions, so nothing is told twice. The rule is
+[spoken.ts](../../web/src/rider/core/spoken.ts); the least time of words is the companion's
+([src/announce/](../../web/src/announce/), companion.md, "Words have their time").
+
+| Event | Words |
+|---|---|
+| The top plate, or the waiting page's plate | "Reconnecting", or "Waiting for the instructor" |
+| Errors of the fields, at a press of "Join the class" or "Done" | The errors' words, in the order of the fields |
+| A plate on the join form | Its head and detail |
+| Joining | "Getting you into the class" |
+| The waiting page | "Joined as Anna" ("Joined" after a reload) |
+| A sensor is lost | "Sensor lost" |
+| A sensor could not be connected | "Could not connect" |
+| A lost sensor is back | "Sensor back" |
+
+**The order, what matters most first:** the class (the screen's times are not live), then the
+answer to the rider's own press (errors, the form's plate, joining, who joined), then the sensors
+(lost, could not connect, back).
+
+Each event is said once, and again when it happens again. Nothing is said for the state the page
+opens on. Words that stopped being so before their turn are not said: nothing waits in a queue,
+each is found again from the page's state. When something goes (the plate, the instructor is back)
+nothing is said; the region is emptied.
+
+**Never said:** a zone, an interval, a time, a cue, a target, a sensor's name or anything a sensor
+measures. Of a sensor only that one was lost, could not be connected or is back (rules 6, 9 and
+13). "Choose your sensor" is not said: the browser's own list is read as it opens. The pages
+"Could not join", "No connection", "removed" and "ended" and "Class complete" are not said.
+
+The phone apps use the same pages without the region: there the plates, errors and status lines
+stay live regions (app-rider-join.md, "Keyboard, screen reader and focus").
+
 ## Wording
 
 Sentence case, plain words, one fact a line ([presenter.md](presenter.md) convention). No

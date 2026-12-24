@@ -19,6 +19,8 @@ export interface FormHandlers {
   done(): void;
   /** The phone apps only (app-rider-join.md, "Leaving"); the browser page gives none and shows no "Leave". */
   readonly leave?: () => void;
+  /** The browser page: its one live region says errors, plates and "Getting you into the class". */
+  readonly quiet?: boolean;
 }
 
 interface FieldSpec {
@@ -76,7 +78,7 @@ function field(f: Form, name: FieldName, h: FormHandlers, enter: () => void): HT
   if (error) {
     const line = el("div", { class: "err-line" }, [el("span", { tier: "label", lines: 4, text: error })]);
     line.id = `${input.id}-error`;
-    line.setAttribute("role", "alert");
+    if (!h.quiet) line.setAttribute("role", "alert");
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", line.id);
     box.append(line);
@@ -122,12 +124,12 @@ export function joinPage(f: Form, h: FormHandlers): HTMLElement {
   const lead: Node[] = [];
   if (f.busy) {
     const work = el("div", { class: "work" }, [el("span", { tier: "minor", lines: 2, text: "Getting you into the class" })]);
-    work.setAttribute("role", "status");
+    if (!h.quiet) work.setAttribute("role", "status");
     lead.push(h1("Joining the class"), ...(f.code ? [codeLine(f.code)] : []), work);
   } else {
     lead.push(h1("Join the class"));
     lead.push(f.code ? codeLine(f.code) : para("Type the class code from the room screen.", true));
-    if (f.plate) lead.push(plate(...PLATE_WORDS[f.plate]));
+    if (f.plate) lead.push(plate(...PLATE_WORDS[f.plate], h.quiet));
     lead.push(para(PRIVACY, true));
   }
   const fields: Node[] = [];
