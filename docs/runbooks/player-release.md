@@ -101,8 +101,9 @@ framework's settings back from it, and:
    leaves the first running;
 2. starts it again with `packaging/probe.cjs` as its entry point, a file that exists only in the
    check's own copy. The app must say that it is packaged, and nothing meant for development and tests
-   may have an effect. Nor may a switch or a variable that a package does not take, and neither the app nor
-   the framework may ask for any host but the configured backend;
+   may have an effect. Nor may a switch or a variable that a package does not take: the environment of every
+   process that the app runs is looked at. Neither the app nor the framework may ask for any host but the
+   configured backend (the app's own update check is off in this run);
 3. on macOS and Windows, changes one of the app's files in that copy, which must then not start; and gives
    the copy one other build setting, which the check must see;
 4. renames the executable of that copy back to the framework's name, where the same check must fail.

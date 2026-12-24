@@ -224,12 +224,20 @@ An installed build has one identity (above) and from now on one behaviour, whate
    use: each page's policy allows no request, frame or worker, and the session cancels every request but
    the app's own files. Turning it off means serving the pages from a scheme of the app's own.
 4. **What a package takes** from the command line and the environment is a list with the reason for each
-   entry, `player/app/src/core/clean-start.ts`, applied by the first module that the app loads. A variable
-   that is not listed is taken out of the process, so nothing reads it later. A switch that is not listed,
-   or a variable of the kind that the framework or the system's loader reads before the app's first line,
-   makes the package start again without it, once: the second start carries a mark and ends instead of
-   starting a third. The programs that read the music state get the system's own variables only. An
-   unpackaged build is not touched.
+   entry, `player/app/src/core/clean-start.ts`, applied by the first module that the app loads. With a
+   switch that is not listed the package starts again without it, once: the second start carries a mark
+   and ends instead of starting a third. For a variable that is not listed:
+   - **Linux:** the package starts again, whichever variable it is. The framework starts the helpers that
+     its page and graphics processes come from before the app's first line, so taking a variable out of
+     the app's own process is not enough there. Most desktops set some variable that is not listed, so two
+     starts are the usual case; the first one costs about a ninth of a second. The list does not grow to
+     save it.
+   - **macOS and Windows:** every other process is started after the app's first line and gets what the
+     app's own process has then. The variable is taken out there, and the package starts again only for the
+     kinds that the framework or the system's loader reads before that line.
+
+   The package check looks at the environment of every process that the app runs, on each system. The
+   programs that read the music state get the system's own variables only. An unpackaged build is not touched.
 5. **Requests.** The framework makes none of its own: it has no host that it can reach and no dictionary to
    fetch. The app's calls are made by Node, as before. They have never used the system's proxy setting, and
    still do not; a studio that needs a proxy sets `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY` (and `NO_PROXY`),

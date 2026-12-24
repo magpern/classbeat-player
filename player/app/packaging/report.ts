@@ -20,6 +20,10 @@ export const NOT_TAKEN_SWITCHES = [
   "--not-a-switch-of-anyone",
 ] as const;
 
+/** The variable of nobody's, and a value that is nowhere else: whichever process has it was given the variable. */
+export const UNKNOWN_VARIABLE = "NOT_A_VARIABLE_OF_ANYONE";
+export const MARKER = "classbeat-package-check-marker";
+
 /** Variables of the framework, the system's loader, and one of nobody's, that a package does not take. */
 export const NOT_TAKEN_VARIABLES: Readonly<Record<string, string>> = {
   ELECTRON_DISABLE_SANDBOX: "1",
@@ -29,7 +33,7 @@ export const NOT_TAKEN_VARIABLES: Readonly<Record<string, string>> = {
   NODE_OPTIONS: "--expose-gc",
   SSLKEYLOGFILE: "no-such-folder/keys",
   LD_LIBRARY_PATH: "no-such-folder",
-  NOT_A_VARIABLE_OF_ANYONE: "1",
+  [UNKNOWN_VARIABLE]: MARKER,
 };
 
 export interface Report {
@@ -56,11 +60,13 @@ export interface Report {
   readonly inspector: boolean;
   /** The class list's fonts: how many loaded, of how many. */
   readonly fonts: readonly [number, number];
+  /** Every other process that the app runs, those that the framework starts itself included, and whether its environment has `MARKER`. */
+  readonly processes: readonly { readonly type: string; readonly has: boolean }[];
   /** Every host that the app or the framework asked for or connected to. */
   readonly hosts: readonly string[];
 }
 
-export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix" | "arguments" | "variables" | "inspector" | "fonts" | "hosts";
+export type Problem = "packaged" | "name" | "executable" | "sandbox" | "loopback" | "keychain" | "mix" | "arguments" | "variables" | "inspector" | "fonts" | "processes" | "hosts";
 
 export const executableName = (platform: string): string => (platform === "win32" ? `${APP_NAME}.exe` : APP_NAME);
 
@@ -90,10 +96,13 @@ export function problems(r: Report, platform: string): Problem[] {
   if (r.args?.every(takesArgument) !== true) out.push("arguments");
   // Given to a package, and still there. (The framework and the system set some of their own as they start.)
   const given = (names: readonly string[] | undefined): boolean => names?.some((n) => n in NOT_TAKEN_VARIABLES) !== false;
-  // The one of nobody's changes nothing in the framework, so it may be there until the app's first line.
-  if (given(r.variables) || given(r.variablesAtStart?.filter((n) => n !== "NOT_A_VARIABLE_OF_ANYONE"))) out.push("variables");
+  // On macOS and Windows the one of nobody's may be there until the app's first line (core/clean-start.ts).
+  if (given(r.variables) || given(r.variablesAtStart?.filter((n) => platform === "linux" || n !== UNKNOWN_VARIABLE))) out.push("variables");
   if (r.inspector !== false) out.push("inspector");
   if (!(r.fonts?.[0] > 0 && r.fonts[0] === r.fonts[1])) out.push("fonts");
+  // The page's process, and on Linux the helpers it comes from, have to be among those looked at.
+  const looked = (platform === "linux" ? ["renderer", "zygote"] : ["renderer"]).every((type) => r.processes?.some((p) => p.type === type));
+  if (!looked || r.processes.some((p) => p.has || p.type.startsWith("unread"))) out.push("processes");
   if (r.hosts?.every((h) => OWN_HOSTS.includes(h)) !== true) out.push("hosts");
   return out;
 }
@@ -102,4 +111,4 @@ export function problems(r: Report, platform: string): Problem[] {
  * What `problems` must find in the same package under the framework's own executable name, given what a
  * package does not take: every rule but the app's name and those that the build settings hold by themselves.
  */
-export const mustFind = (r: Report): Problem[] => ["packaged", "executable", "sandbox", "loopback", ...(r.keychain ? [] : (["keychain"] as const)), "mix", "arguments", "variables", "inspector", "hosts"];
+export const mustFind = (r: Report): Problem[] => ["packaged", "executable", "sandbox", "loopback", ...(r.keychain ? [] : (["keychain"] as const)), "mix", "arguments", "variables", "inspector", "processes", "hosts"];

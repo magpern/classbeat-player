@@ -13,6 +13,8 @@ const SRC = join(REPO, "player", "app", "src");
 const clean: Started = { platform: "linux", args: ["--user-data-dir=/d"], names: ["HOME", "LANG", "PLAYER_BACKEND_ORIGIN"], unsandboxed: false };
 
 test("a package with only what it takes goes on as it is", () => {
+  // Set by the framework in the process itself, before the app's first line.
+  assert.deepEqual(cleanStart({ ...clean, names: ["HOME", "SET_SINCE"], namesAtStart: ["HOME"] }), { drop: ["SET_SINCE"], then: "go", args: [] });
   for (const platform of ["linux", "darwin", "win32"]) assert.deepEqual(cleanStart({ ...clean, platform, names: ["PATH", "HTTPS_PROXY"] }), { drop: [], then: "go", args: [] });
   assert.deepEqual(cleanStart({ ...clean, args: [...clean.args, STARTED_AGAIN] }), { drop: [], then: "go", args: [] });
   // No switch, so nothing reads it.
@@ -26,10 +28,18 @@ test("any switch that is not listed starts the package again with the listed one
   assert.equal(cleanStart({ ...clean, platform: "win32", names: [], args: ["/no-sandbox"] }).then, "again", "a switch on Windows");
 });
 
-test("a variable that is not listed is taken out; one that is read before the app starts it again", () => {
-  assert.deepEqual(cleanStart({ ...clean, names: ["HOME", "SOMETHING"] }), { drop: ["SOMETHING"], then: "go", args: [] });
-  for (const name of [...Object.keys(NOT_TAKEN_VARIABLES).filter((n) => n !== "NOT_A_VARIABLE_OF_ANYONE"), "ELECTRON_RUN_AS_NODE", "NODE_USE_SYSTEM_CA", "CHROME_DEVEL_SANDBOX", "SSL_CERT_FILE", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "GTK_MODULES", "node_options"]) {
-    assert.deepEqual(cleanStart({ ...clean, names: ["HOME", name] }), { drop: [name], then: "again", args: ["--user-data-dir=/d", STARTED_AGAIN] }, name);
+test("Linux: any variable that is not listed starts the package again without it", () => {
+  for (const name of ["SOMETHING", "_", "home", "", ...Object.keys(NOT_TAKEN_VARIABLES)]) {
+    assert.deepEqual(cleanStart({ ...clean, names: ["HOME", name], namesAtStart: ["HOME", name] }), { drop: [name], then: "again", args: ["--user-data-dir=/d", STARTED_AGAIN] }, name);
+    // The framework has taken it out of the process since.
+    assert.equal(cleanStart({ ...clean, names: ["HOME"], namesAtStart: ["HOME", name] }).then, "again", name);
+  }
+});
+
+test("macOS and Windows: a variable that is not listed is taken out; one that is read before the app starts it again", () => {
+  for (const platform of ["darwin", "win32"]) assert.deepEqual(cleanStart({ ...clean, platform, names: ["PATH", "SOMETHING"] }), { drop: ["SOMETHING"], then: "go", args: [] });
+  for (const name of [...Object.keys(NOT_TAKEN_VARIABLES).filter((n) => n !== "NOT_A_VARIABLE_OF_ANYONE" && n !== "LD_LIBRARY_PATH"), "ELECTRON_RUN_AS_NODE", "NODE_USE_SYSTEM_CA", "CHROME_DEVEL_SANDBOX", "SSL_CERT_FILE", "DYLD_INSERT_LIBRARIES", "node_options"]) {
+    assert.deepEqual(cleanStart({ ...clean, platform: "darwin", names: ["HOME", name] }), { drop: [name], then: "again", args: ["--user-data-dir=/d", STARTED_AGAIN] }, name);
   }
   assert.deepEqual(cleanStart({ ...clean, unsandboxed: true }).then, "again");
 });
@@ -63,9 +73,13 @@ test("a helper gets the system's own variables, and nothing of the app's", () =>
 
 test("the rule is applied by the first module that main.ts loads, in a package only, and the variables go first", () => {
   const main = readFileSync(join(SRC, "main", "main.ts"), "utf8");
-  assert.match(main, /^(?:\/\/[^\n]*\n)*import \{ goesOn \} from "\.\/clean-start\.ts";\n/);
+  assert.match(main, /^(?:\/\/[^\n]*\n)*import \{ goesOn, startAgainLater \} from "\.\/clean-start\.ts";\n/);
   const start = readFileSync(join(SRC, "main", "clean-start.ts"), "utf8");
-  assert.deepEqual([...start.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["electron", "../core/clean-start.ts"]);
+  assert.deepEqual([...start.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["electron", "node:fs", "../core/clean-start.ts"]);
   assert.match(start, /if \(!app\.isPackaged\) return true;/);
-  assert.match(start, /for \(const name of clean\.drop\) delete process\.env\[name\];\n {2}if \(clean\.then === "go"\) return true;/);
+  assert.match(start, /for \(const name of names\) delete process\.env\[name\];/);
+  assert.match(start, /\n {2}drop\(clean\.drop\);\n {2}if \(clean\.then === "go"\) return true;/);
+  // A start after the quit is a person's start: no mark, and nothing that the framework set in this process.
+  assert.match(main, /relaunch: startAgainLater,/);
+  assert.match(start, /if \(!app\.isPackaged\) return app\.relaunch\(\);\n {2}drop\([^\n]*!takesVariable\([^\n]*\n {2}app\.relaunch\(\{ args: [^\n]*a !== STARTED_AGAIN\) \}\);/);
 });

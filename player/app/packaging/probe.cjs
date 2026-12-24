@@ -9,6 +9,7 @@ const { readFileSync, renameSync, writeFileSync } = require("node:fs");
 const inspector = require("node:inspector");
 const { Socket } = require("node:net");
 const { basename, join } = require("node:path");
+const processesWith = require("./children.cjs");
 const { app, BrowserWindow, safeStorage, session, shell } = require("electron");
 
 const ask = JSON.parse(readFileSync(join(app.getPath("userData"), "package-check.json"), "utf8"));
@@ -80,6 +81,7 @@ async function report() {
     variables: Object.keys(process.env),
     inspector: inspector.url() !== undefined,
     fonts: await fonts(page),
+    processes: processesWith(ask.marker),
   };
   // The must-fail case: a request by each of the two ways, which the check has to see. The app's own session refuses one.
   if (ask.recorder) {

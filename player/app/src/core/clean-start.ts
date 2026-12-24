@@ -3,11 +3,15 @@
 // libraries need is listed here with the reason; nothing else is taken. An unpackaged build is a
 // development run and is not touched.
 //
-// Ignored: a variable that is not listed is taken out of the process at once, so neither the app, nor
-// Node when it opens a connection, nor a helper reads it. Started again: what the framework and the
-// system's loader read before the app's first line cannot be undone in the same process, so a package
-// that has a switch or such a variable that is not listed starts again without it, once
-// (STARTED_AGAIN); if there is still one after that, it ends.
+// A switch that is not listed makes the package start again without it. So does a variable on Linux,
+// whichever it is: there the framework starts the helpers that its page and graphics processes come from
+// before the app's first line, with the environment that the app itself was started with, and taking a
+// variable out of the app's process does not reach them. On macOS and Windows every other process is
+// started later and gets what the app's own process has then, so a variable that is not listed is taken
+// out there, and only one that the framework or the system's loader reads before the app's first line
+// makes the package start again.
+//
+// It starts again once (STARTED_AGAIN); if something that is not listed is still there, it ends.
 
 /** Marks the process that was started in place of the first one: it never starts another. */
 export const STARTED_AGAIN = "--started-again";
@@ -64,8 +68,8 @@ const APP_ONLY: readonly string[] = [
   "NODE_USE_ENV_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
 ];
 
-/** The families that the framework, its libraries or the system's loader read before the app's first line. */
-const READ_FIRST = /^(?:ELECTRON|NODE|CHROM|GOOGLE|V8|UV_|OPENSSL|SSL|LD_|DYLD_|GCONV_|GLIBC_|G_|GIO_|GTK|GDK)/i;
+/** macOS and Windows: the families that the framework, its libraries or the system's loader read before the app's first line. */
+const READ_FIRST = /^(?:ELECTRON|NODE|CHROM|GOOGLE|V8|UV_|OPENSSL|SSL|DYLD_)/i;
 
 const lister = (platform: string, names: readonly string[]): ((name: string) => boolean) => {
   // Windows has one variable whatever the case of its name.
@@ -96,8 +100,10 @@ export interface Started {
   readonly platform: string;
   /** The command line after the executable. */
   readonly args: readonly string[];
-  /** The names of the variables in the environment. */
+  /** The names of the variables in the environment, now. */
   readonly names: readonly string[];
+  /** Linux: those that the process was started with, before the framework set some of its own. */
+  readonly namesAtStart?: readonly string[];
   /** The framework is about to run without its sandbox, whatever asked for that. */
   readonly unsandboxed: boolean;
 }
@@ -112,7 +118,8 @@ export interface CleanStart {
 
 export function cleanStart(s: Started): CleanStart {
   const drop = s.names.filter((n) => !takesVariable(s.platform, n));
-  const unlisted = s.args.some((a) => isSwitch(s.platform, a) && !takesArgument(a)) || drop.some((n) => READ_FIRST.test(n)) || s.unsandboxed;
+  const readBefore = s.platform === "linux" ? (s.namesAtStart ?? s.names).some((n) => !takesVariable("linux", n)) : drop.some((n) => READ_FIRST.test(n));
+  const unlisted = s.args.some((a) => isSwitch(s.platform, a) && !takesArgument(a)) || readBefore || s.unsandboxed;
   if (!unlisted) return { drop, then: "go", args: [] };
   if (s.args.includes(STARTED_AGAIN)) return { drop, then: "end", args: [] };
   return { drop, then: "again", args: [...s.args.filter(takesArgument), STARTED_AGAIN] };

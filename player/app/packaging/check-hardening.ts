@@ -8,7 +8,7 @@ import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive
 import type { Package } from "./app-archive.ts";
 import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
-import { NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems } from "./report.ts";
+import { MARKER, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, UNKNOWN_VARIABLE } from "./report.ts";
 import type { Report } from "./report.ts";
 import { helperEnvironment } from "../src/core/clean-start.ts";
 import { BUSCTL } from "../src/core/link/linux-calls.ts";
@@ -38,7 +38,7 @@ export async function probedCopy(p: Package, work: string, version: PackageVersi
   rmSync(folder, { recursive: true, force: true });
   takeApp(p, folder);
   if (shipped !== undefined && readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own, or not of the version asked for");
-  copyFileSync(join(import.meta.dirname, "probe.cjs"), join(folder, "probe.cjs"));
+  for (const file of ["probe.cjs", "children.cjs"]) copyFileSync(join(import.meta.dirname, file), join(folder, file));
   writeFileSync(join(folder, "package.json"), manifest(version, "probe.cjs"));
   await putApp(p, folder);
   signAdHoc(p);
@@ -68,6 +68,10 @@ export function readersStart(system: Package["system"]): void {
 export async function givenNothingCounts(p: Package, work: string, start: Start): Promise<void> {
   const plain = script(join(work, "plain.cjs"));
   writeFileSync(join(work, "plain.cjs"), plain.text);
+  // A variable of nobody's alone: no process of the app may have it, those included that the framework starts itself.
+  const one = await start([], { [UNKNOWN_VARIABLE]: MARKER });
+  console.log("the app says, started with a variable that nobody knows", JSON.stringify(one));
+  if (problems(one, process.platform).length > 0) throw new Error(`a variable that nobody knows is still there: ${problems(one, process.platform).join(", ")}`);
   // An app folder beside the archive.
   const beside = join(p.resources, "app");
   const other = script(join(work, "beside"));

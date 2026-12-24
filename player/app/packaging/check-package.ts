@@ -22,7 +22,7 @@ import { takesVariable } from "../src/core/clean-start.ts";
 import { packageAt } from "./app-archive.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
-import { DEVELOPMENT_ONLY, executableName, hostsIn, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
+import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, problems, RECORDER_HOSTS } from "./report.ts";
 import type { Report } from "./report.ts";
 import { checkSystemVersion } from "./check-version.ts";
 import { askedFor, otherThan, VERSION_SETTING, versionProblems } from "./version.ts";
@@ -111,7 +111,7 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   const n = ++runs;
   const [file, network, data] = [join(work, `report-${n}.json`), join(work, `network-${n}.json`), join(work, `probed-${n}`)];
   mkdirSync(data);
-  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https: origin.replace("http://127.0.0.1", "https://localhost"), report: file, network, recorder }));
+  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https: origin.replace("http://127.0.0.1", "https://localhost"), report: file, network, recorder, marker: MARKER }));
   const { child, userData, said } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, ...env }, data);
   try {
     // The report can come from a process that the first one started in its place.
@@ -184,6 +184,7 @@ try {
   const other = await probed(work, underFrameworkName(exe), origin, [...DEVELOPMENT_ONLY, ...NOT_TAKEN_SWITCHES], NOT_TAKEN_VARIABLES, true);
   console.log("must fail, under the framework's name:", JSON.stringify(other));
   if (problems(other, platform).join() !== mustFind(other).join()) throw new Error(`the check cannot tell: found ${problems(other, platform).join(", ") || "nothing"}, not ${mustFind(other).join(", ")}`);
+  if (!other.processes.every((p) => p.has)) throw new Error("the check does not see the environment of every process");
   if (!RECORDER_HOSTS.every((h) => other.hosts.includes(h))) throw new Error(`the check does not see every request: ${other.hosts.join(", ")}`);
   console.log("package check passed");
 } finally {

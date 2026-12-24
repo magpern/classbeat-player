@@ -1,7 +1,7 @@
 // The desktop shell's entry point: one instance, one hardened presenter window, the room screen's
 // window while a class is open, the File menu and the IPC. The shell owns the class clock (ADR 0001); the presenter only shows it.
 // First, before any other module runs: a package goes on only with the switches and variables that it takes.
-import { goesOn } from "./clean-start.ts";
+import { goesOn, startAgainLater } from "./clean-start.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain } from "electron";
@@ -210,7 +210,7 @@ if (!goesOn || !app.requestSingleInstanceLock()) {
   const quit = quitAfterLive({
     live: () => phoneRemote,
     exit: () => app.exit(0),
-    relaunch: () => app.relaunch(),
+    relaunch: startAgainLater,
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
