@@ -45,13 +45,31 @@ async function connected(state: Record<string, unknown>, o: Partial<OpenOptions>
   await f.page.clock.runFor(100);
   f.live.send(state);
   await f.page.waitForSelector(".run .count");
+  // "Connecting" was said on the way, and has its time.
+  last = state;
+  await read(f);
   return f;
 }
 let seq = MANUAL.seq as number;
+let last: Record<string, unknown> = MANUAL;
+let beat = 0;
 /** Sends a state and waits until `shows` is on the page. */
 const then = async (f: Fake, change: Record<string, unknown>, shows: string): Promise<void> => {
-  f.live.send({ ...MANUAL, ...change, seq: ++seq });
+  last = { ...MANUAL, ...change };
+  f.live.send({ ...last, seq: ++seq });
   await f.page.waitForSelector(shows);
+};
+/**
+ * Time for what is in the region to be read, so the next words are written at once: 4 s with the
+ * same state coming each second, as the computer sends it.
+ */
+const read = async (f: Fake): Promise<void> => {
+  for (let k = 0; k < 4; k += 1) {
+    const cue = `Beat ${++beat}`;
+    f.live.send({ ...last, seq: ++seq, now: { ...(last.now as object), cue } });
+    await f.page.waitForSelector(`.cue >> text=${cue}`);
+    await f.page.clock.runFor(1050);
+  }
 };
 const commands = (f: Fake): { id: string }[] => f.live.sent.map((t) => JSON.parse(t) as { type: string; id: string }).filter((m) => m.type === "command");
 /** Presses a key and answers its command. */
@@ -85,15 +103,19 @@ describe("companion spoken: the one region", () => {
     await listen(f);
     await then(f, { status: "paused" }, ".pill >> text=Paused");
     assert.deepEqual(await heard(f), []);
+    await read(f);
     await then(f, {}, "[data-action=pause]");
     assert.deepEqual(await heard(f), ["Resumed"]);
+    await read(f);
     await then(f, { status: "holding" }, "text=Until the next song");
     assert.deepEqual(await heard(f), ["Holding until the next song"]);
     await f.page.clock.runFor(3500);
     await f.page.waitForSelector(".cl .lbl >> text=Not live");
     assert.deepEqual(await heard(f), ["Not live. Times are estimates."]);
     await then(f, {}, "[data-action=pause]");
+    await f.page.clock.runFor(2800);
     assert.deepEqual(await heard(f), ["Live again"]);
+    await read(f);
     await then(f, { status: "ended", allowed: [] }, ".gel >> text=Class complete");
     await f.page.clock.runFor(3500);
     assert.deepEqual(await heard(f), ["Class complete"]);
@@ -108,15 +130,35 @@ describe("companion spoken: the one region", () => {
     await then(f, { status: "paused" }, ".pill >> text=Paused");
     await f.page.clock.runFor(1100);
     assert.deepEqual(await heard(f), ["Paused"]);
+    await read(f);
     await then(f, {}, BACK);
     assert.deepEqual(await heard(f), ["Resumed"], "not by this phone");
+    await read(f);
     await answer(f, BACK);
     await then(f, { status: "holding" }, "text=Until the next song");
     assert.equal(await f.page.locator(".top .note").count(), 1);
-    assert.deepEqual(await heard(f), [BACKED, "Holding until the next song"], "the note shows on and is not said again");
+    assert.deepEqual(await heard(f), [BACKED], "Holding waits for the note's time");
+    await read(f);
+    assert.deepEqual(await heard(f), ["Holding until the next song"], "and the note is not said again");
+    await read(f);
     await answer(f, BACK);
+    await f.page.clock.runFor(1500);
     await answer(f, BACK);
     assert.deepEqual(await heard(f), [BACKED, `${BACKED}\u00a0`], "the same words for a second press are a change of the text");
+    await f.context.close();
+  });
+
+  it("words stay for their time: a warning is not overwritten by the pause of the same state", async () => {
+    const f = await connected(FOLLOWING);
+    await listen(f);
+    const link = { mode: "following", state: "paused", canUndo: false, announcement: { kind: "following_stopped", seconds: null } };
+    await then(f, { ...FOLLOWING, status: "paused", link, allowed: ["resume"] }, ".notice");
+    const [warning] = await heard(f);
+    assert.match(warning, /^Following stopped/);
+    await f.page.clock.runFor(1000);
+    assert.equal(await region(f), warning);
+    await read(f);
+    assert.deepEqual(await heard(f), ["Paused"]);
     await f.context.close();
   });
 
@@ -144,10 +186,11 @@ describe("companion spoken: the one region", () => {
     assert.deepEqual(await heard(f), [words]);
     await f.page.click(BACK);
     await f.page.waitForSelector(`${BACK}[aria-busy]`);
-    await f.page.clock.runFor(1100);
+    await f.page.clock.runFor(2500);
     await then(f, { allowed: ["pause", "skip"] }, `${BACK}[aria-disabled]`);
     assert.deepEqual(await heard(f), [], "the keys drawn again");
     await answer(f, "[data-action=pause]", "refused");
+    await f.page.clock.runFor(2500);
     assert.deepEqual(await heard(f), [`${words}\u00a0`], "refused again");
     await f.context.close();
   });
@@ -161,8 +204,11 @@ describe("companion spoken: the one region", () => {
     f.live.send({ v: 1, type: "ack", id: first.id, result: "refused", reason: "stale" });
     await f.page.waitForSelector(".notice");
     // A later state ends "Sending…" on the second key, so its refusal changes nothing that is shown.
-    f.live.send({ ...paused, seq: (MANUAL.seq as number) + 1 });
+    f.live.send({ ...paused, seq: ++seq });
     await f.page.waitForSelector("[data-action=nudge][data-delta='5000']:not([aria-busy])");
+    await f.page.clock.runFor(2500);
+    // A fresh state, so the page is still live at the end of the hold.
+    f.live.send({ ...paused, seq: ++seq });
     await listen(f);
     const box = (await f.page.locator("[data-action=resume]").boundingBox())!;
     await f.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -182,20 +228,26 @@ describe("companion spoken: the one region", () => {
     const link = { mode: "following", state: "locked", canUndo: true, announcement: { kind: "resynced_back", seconds: 30 } };
     const warned = { ...FOLLOWING, link, allowed: ["pause", "undo_resync"] };
     await listen(f);
-    f.live.send({ ...warned, seq: 100 });
+    f.live.send({ ...warned, seq: ++seq });
     await f.page.waitForSelector(".notice [data-action=undo_resync]");
     assert.deepEqual(await heard(f), ["Resynced, 30 s back. Undo goes back and stops following."]);
+    await f.page.clock.runFor(2950);
+    f.live.send({ ...warned, seq: ++seq });
+    await f.page.clock.runFor(1000);
     await answer(f, "[data-action=pause]", "refused");
     await f.page.clock.runFor(4500);
     await f.page.waitForSelector(".cl .lbl >> text=Not live");
-    f.live.send({ ...warned, seq: 101 });
+    f.live.send({ ...warned, seq: ++seq });
     await f.page.waitForSelector(".notice [data-action=undo_resync]");
+    // "Live again" waits for "Not live" to have had its time.
+    await f.page.clock.runFor(2800);
     assert.deepEqual(await heard(f), [REFUSAL_WORDS.would_stop_following, "Not live. Times are estimates.", "Live again"]);
+    f.live.send({ ...warned, seq: ++seq });
     await f.page.click("[data-action=undo_resync]");
     await f.page.waitForSelector("[data-action=undo_resync][aria-busy]");
     await f.page.clock.runFor(1100);
     assert.deepEqual(await heard(f), [], "Undo reading Sending… says nothing");
-    f.live.send({ ...warned, seq: 102, link: { ...link, announcement: { kind: "resynced_back", seconds: 45 } } });
+    f.live.send({ ...warned, seq: ++seq, link: { ...link, announcement: { kind: "resynced_back", seconds: 45 } } });
     await f.page.waitForSelector(".notice >> text=45 s");
     assert.deepEqual(await heard(f), ["Resynced, 45 s back. Undo goes back and stops following."]);
     await f.context.close();
@@ -309,6 +361,7 @@ describe("companion spoken: the one region", () => {
     signedInAnswers();
     await f.page.waitForSelector("text=Signed in on this phone");
     assert.deepEqual(await heard(f), ["Codes are 8 letters"]);
+    await f.page.clock.runFor(3000);
     await f.page.click("[data-action=control]");
     await f.page.waitForFunction(() => document.getElementById("spoken")!.textContent!.endsWith("\u00a0"));
     assert.deepEqual(await heard(f), ["Codes are 8 letters\u00a0"]);

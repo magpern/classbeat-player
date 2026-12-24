@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NOTICE_MS, press, step } from "../../src/companion/core/session.ts";
 import type { Event, Live } from "../../src/companion/core/session.ts";
-import { NOTHING_TOLD, tell } from "../../src/companion/core/spoken.ts";
+import { NOTHING_TOLD, leastMs, tell } from "../../src/companion/core/spoken.ts";
 import type { Told } from "../../src/companion/core/spoken.ts";
 import { liveView } from "../../src/companion/core/view.ts";
 import { NO_ANSWER, REFUSAL_WORDS } from "../../src/companion/core/words.ts";
@@ -20,7 +20,10 @@ const WARNED = "Resynced, 30 s back. Undo goes back and stops following.";
 const PHONE_LOST = "Not connected. The class goes on on the computer. Trying again…";
 const HOST_LOST = "Computer not connected. The class goes on on the computer.";
 
-/** The page: a session, and everything told about it. */
+/**
+ * The page: a session, and everything told about it. Unless `timed`, the region is free at every
+ * draw: the table of what is said, apart from how long words stay (tested with `timed`).
+ */
 class Page {
   l: Live;
   private told: Told = NOTHING_TOLD;
@@ -30,7 +33,10 @@ class Page {
   region = "";
   readonly opened: string | null;
 
-  constructor(state = manual) {
+  private readonly timed: boolean;
+
+  constructor(state = manual, timed = false) {
+    this.timed = timed;
     this.l = connected(state, this.at);
     this.seq = state.seq;
     this.opened = this.draw(this.at);
@@ -38,6 +44,7 @@ class Page {
 
   draw(at: number): string | null {
     this.at = at;
+    if (!this.timed) this.told = { ...this.told, there: null };
     const r = tell(this.told, { page: "live", live: this.l, view: liveView(this.l, at), at });
     this.told = r.told;
     if (r.words !== null) this.region = r.words;
@@ -77,6 +84,94 @@ class Page {
     return this.on(msg({ type: "welcome", slot: 1, hostConnected }, at));
   }
 }
+
+describe("companion spoken: words have their time (issue #1291)", () => {
+  const warned = { link: warning, allowed: ["pause" as const, "undo_resync" as const] };
+
+  it("1 s plus 50 ms a character, at most 4 s", () => {
+    assert.equal(leastMs("Paused"), 1300);
+    assert.equal(leastMs("Class complete"), 1700);
+    assert.equal(leastMs("x".repeat(60)), 4000);
+    assert.equal(leastMs("x".repeat(200)), 4000);
+  });
+
+  it("a warning is not overwritten by the pause of the same state", () => {
+    const p = new Page(running, true);
+    assert.equal(p.state({ ...warned, status: "paused" }, 2000), WARNED, "the first words at once");
+    const free = 2000 + leastMs(WARNED);
+    for (const at of [2100, 3000, free - 1]) assert.equal(p.state({ ...warned, status: "paused" }, at), null);
+    assert.equal(p.state({ ...warned, status: "paused" }, free), "Paused");
+  });
+
+  it("Paused is not overwritten by a refusal right after it", () => {
+    const p = new Page(manual, true);
+    p.press("pause", 1100);
+    assert.equal(p.state({ status: "paused" }, 2000), "Paused");
+    assert.equal(p.ack(2050, "refused"), null);
+    assert.equal(p.region, "Paused");
+    assert.equal(p.tick(3300), REFUSAL_WORDS.stale);
+  });
+
+  it("No answer is not emptied by the next state", () => {
+    const p = new Page(manual, true);
+    p.press("pause", 1100);
+    p.state({}, 3000);
+    assert.equal(p.tick(4100), NO_ANSWER);
+    p.state({}, 4150);
+    assert.equal(p.region, NO_ANSWER);
+    p.state({}, 4100 + leastMs(NO_ANSWER) - 1);
+    assert.equal(p.region, NO_ANSWER);
+    p.state({}, 4100 + leastMs(NO_ANSWER));
+    assert.equal(p.region, "");
+  });
+
+  it("Class complete is not overwritten by a refusal, and does not cut in itself", () => {
+    const p = new Page(manual, true);
+    p.press("pause", 1100);
+    assert.equal(p.state({ status: "ended", allowed: [] }, 2000), "Class complete");
+    assert.equal(p.ack(2050, "refused"), null);
+    assert.equal(p.region, "Class complete");
+    assert.equal(p.tick(3700), REFUSAL_WORDS.stale);
+    const q = new Page(manual, true);
+    q.press("pause", 1100);
+    q.ack(1200, "refused");
+    assert.equal(q.state({ status: "ended", allowed: [] }, 1300), null);
+    assert.equal(q.tick(1200 + leastMs(REFUSAL_WORDS.stale)), "Class complete");
+  });
+
+  it("a refusal whose notice has gone is still said; the end before it", () => {
+    const p = new Page(running, true);
+    p.state(warned, 2000);
+    p.press("pause", 2100);
+    assert.equal(p.ack(2200, "refused"), null);
+    p.state({ status: "ended", allowed: [] }, 3000);
+    assert.equal(p.tick(6000), "Class complete");
+    assert.equal(p.tick(6000 + leastMs("Class complete")), REFUSAL_WORDS.stale);
+    assert.ok(6000 + leastMs("Class complete") > 2200 + NOTICE_MS);
+  });
+
+  it("of the changes of status that wait, the latest is said; what is no longer so is dropped", () => {
+    const p = new Page(running, true);
+    p.state(warned, 2000);
+    p.state({ ...warned, status: "paused" }, 2500);
+    p.state({ ...warned, status: "running" }, 3000);
+    assert.equal(p.state({ ...warned, status: "running" }, 6000), "Resumed");
+    const q = new Page(running, true);
+    q.state(warned, 2000);
+    q.state({ ...warned, status: "holding" }, 2500);
+    q.state({ ...warned, status: "running" }, 3000);
+    assert.equal(q.state({ ...warned, status: "running" }, 6000), null);
+    assert.equal(q.region, WARNED, "still so");
+  });
+
+  it("running again is said after a heard Paused, even by way of a hold that was not", () => {
+    const p = new Page(manual, true);
+    assert.equal(p.state({ status: "paused" }, 2000), "Paused");
+    p.state({ status: "holding" }, 2100);
+    p.state({ status: "running" }, 2200);
+    assert.equal(p.state({ status: "running" }, 3300), "Resumed");
+  });
+});
 
 describe("companion spoken: the class", () => {
   it("says nothing for the state the page opens on, whatever it is", () => {
@@ -157,11 +252,11 @@ describe("companion spoken: the class", () => {
   });
 
   it("a new run is opened on, not changed to", () => {
-    const p = new Page();
+    const p = new Page(manual, true);
     p.state({ status: "paused" }, 2000);
-    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "running" }, 3000), null);
+    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "running" }, 3500), null);
     assert.equal(p.region, "", "Paused is no longer so");
-    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "paused" }, 4000), "Paused");
+    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "paused" }, 5000), "Paused");
   });
 
   it("a change after No answer is said, and a late answer does not say it again", () => {
@@ -262,7 +357,7 @@ describe("companion spoken: not live and the lost link", () => {
     let told: Told = NOTHING_TOLD;
     let l: Live = { ...new Page().l, state: null, conn: "connecting", welcomed: false };
     const said: string[] = [];
-    for (const e of [{ type: "connecting", at: 1 }, { type: "closed", code: 1006, at: 2 }, { type: "connecting", at: 3 }, { type: "closed", code: 1006, at: 4 }] as const) {
+    for (const e of [{ type: "connecting", at: 1000 }, { type: "closed", code: 1006, at: 6000 }, { type: "connecting", at: 11_000 }, { type: "closed", code: 1006, at: 16_000 }] as const) {
       l = step(l, e);
       const r = tell(told, { page: "live", live: l, view: liveView(l, e.at), at: e.at });
       told = r.told;
@@ -316,34 +411,30 @@ describe("companion spoken: notices, notes and errors", () => {
     assert.equal(q.state({ status: "ended", allowed: [] }, 1300), "Class complete");
   });
 
-  it("the region is emptied after 10 s, and at once when its words are no longer so", () => {
-    const p = new Page();
+  it("the region is emptied after 10 s, or after their time once the words are no longer so", () => {
+    const p = new Page(manual, true);
     p.state({ status: "ended", allowed: [] }, 2000);
     assert.equal(p.draw(11_999), null);
     assert.equal(p.region, "Class complete");
     p.draw(12_000);
     assert.equal(p.region, "");
-    const q = new Page();
+    const q = new Page(manual, true);
     q.tick(4500);
-    q.state({}, 5000);
+    q.state({}, 7000);
     assert.equal(q.region, "Live again");
-    q.drop(5100);
+    q.drop(7100);
+    q.draw(7000 + leastMs("Live again") - 1);
+    assert.equal(q.region, "Live again", "not before their time");
+    q.draw(7000 + leastMs("Live again"));
     assert.equal(q.region, "", "no longer live");
-    const r = new Page();
-    r.press("pause", 1100);
-    r.ack(1200, "refused");
-    r.state({}, 4000);
-    assert.equal(r.region, REFUSAL_WORDS.stale);
-    r.tick(1200 + NOTICE_MS);
-    assert.equal(r.region, "", "the notice has gone");
   });
 
   it("a code error when it is made, not when the page is drawn again", () => {
     const error = { field: "class", text: "Codes are 8 letters" } as const;
     const a = tell(NOTHING_TOLD, { page: "entry", error, at: 0 });
     assert.equal(a.words, error.text);
-    const b = tell(a.told, { page: "entry", error, at: 0 });
+    const b = tell(a.told, { page: "entry", error, at: 5000 });
     assert.equal(b.words, null);
-    assert.equal(tell(b.told, { page: "entry", error: { ...error }, at: 0 }).words, error.text);
+    assert.equal(tell(b.told, { page: "entry", error: { ...error }, at: 10_000 }).words, error.text);
   });
 });

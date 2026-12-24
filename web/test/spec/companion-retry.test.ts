@@ -91,3 +91,52 @@ describe("companion tries again: the waits", () => {
     await f.context.close();
   });
 });
+
+describe("companion tries again: Try again now on a quiet connection (issue #1291)", () => {
+  /** A welcomed connection with a computer that is in but sends nothing: the "Not connected" plate. */
+  async function quiet(): Promise<Fake> {
+    const f = await connected();
+    f.live.refuse = true;
+    await f.live.close(1006);
+    await f.page.clock.runFor(11_000);
+    await f.page.waitForSelector("[data-action=reconnect]");
+    f.live.refuse = false;
+    await f.page.clock.runFor(5000);
+    await until(() => f.live.open && f.live.sent.length === 2, "a quiet connection");
+    await sleep(100);
+    return f;
+  }
+  const press = (f: Fake): Promise<void> => f.page.click("[data-action=reconnect]");
+
+  it("drops it and connects anew at once; more presses open nothing for 5 s", async () => {
+    const f = await quiet();
+    const n = f.live.urls.length;
+    await press(f);
+    await until(() => f.live.urls.length === n + 1 && f.live.sent.length === 3, "a new connection and its hello");
+    await sleep(100);
+    for (let k = 0; k < 5; k += 1) await press(f);
+    await f.page.clock.runFor(4000);
+    await press(f);
+    await sleep(150);
+    assert.equal(f.live.urls.length, n + 1);
+    assert.equal(await f.page.locator("[data-action=reconnect]").count(), 1, "the key stays");
+    await f.page.clock.runFor(1100);
+    await press(f);
+    await until(() => f.live.urls.length === n + 2, "a press after 5 s");
+    assert.ok(f.live.sent.every((t) => (JSON.parse(t) as { type: string }).type === "hello"), "nothing is sent again");
+    await f.context.close();
+  });
+
+  it("with the server refusing, presses keep to one try each 5 s besides the usual waits", async () => {
+    const f = await quiet();
+    f.live.refuse = true;
+    const n = f.live.urls.length;
+    await press(f);
+    await until(() => f.live.urls.length === n + 1, "the try");
+    await sleep(100);
+    for (let k = 0; k < 5; k += 1) await press(f);
+    await sleep(150);
+    assert.equal(f.live.urls.length, n + 1);
+    await f.context.close();
+  });
+});

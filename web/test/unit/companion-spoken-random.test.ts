@@ -1,12 +1,12 @@
 // The screen reader's rule (src/companion/core/spoken.ts) over many orders of events, from fixed
-// seeds: what is in the region is so, the last thing heard about the class is its state, no event is
+// seeds: no words leave the region before their time, what stays past it is so, the end is said, the last thing heard about the class is its state, no event is
 // said twice and every refusal is said. The events keep to what the connection can do; the states
 // are free, since anyone may change the class.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isLive, press, startLive, step } from "../../src/companion/core/session.ts";
 import type { Event, Live } from "../../src/companion/core/session.ts";
-import { COMPLETE, HOLDING, LIVE_AGAIN, NOTHING_TOLD, NOT_LIVE, PAUSED, RESUMED, tell } from "../../src/companion/core/spoken.ts";
+import { COMPLETE, HOLDING, LIVE_AGAIN, NOTHING_TOLD, NOT_LIVE, PAUSED, RESUMED, leastMs, tell } from "../../src/companion/core/spoken.ts";
 import type { Told } from "../../src/companion/core/spoken.ts";
 import { liveView } from "../../src/companion/core/view.ts";
 import type { LiveView } from "../../src/companion/core/view.ts";
@@ -65,6 +65,8 @@ function run(seed: number): void {
   const heard: Record<string, number> = {};
   const count = (to: Record<string, number>, key: string): void => void (to[key] = (to[key] ?? 0) + 1);
   let lastStatusWords = "";
+  /** What was last written, and when. */
+  let written = { words: "", at: 0 };
   const where = (): string => `seed ${seed}: ${log.slice(-14).join(" | ")}`;
 
   const draw = (): void => {
@@ -72,6 +74,9 @@ function run(seed: number): void {
     const r = tell(told, { page: "live", live: l, view, at });
     told = r.told;
     if (r.words !== null) {
+      // No words leave the region before their time.
+      if (written.words) assert.ok(at - written.at >= leastMs(written.words), `"${written.words}" left after ${at - written.at} ms; ${where()}`);
+      written = { words: r.words.replace(/\u00a0$/, ""), at };
       // The trailing space of words said again is no part of them.
       region = r.words.replace(/\u00a0$/, "");
       if (region) {
@@ -80,7 +85,8 @@ function run(seed: number): void {
         if ([PAUSED, RESUMED, HOLDING, COMPLETE].includes(region)) lastStatusWords = region;
       }
     }
-    assert.ok(isSo(region, l, view, at), `"${region}" is not so; ${where()}`);
+    // Words past their time are still so, or gone.
+    if (!written.words || at - written.at >= leastMs(written.words)) assert.ok(isSo(region, l, view, at), `"${region}" is not so; ${where()}`);
   };
 
   const send = (e: Event): void => {
@@ -91,7 +97,8 @@ function run(seed: number): void {
     const now = l.state;
     if (now && was !== now) {
       if (!was || was.run !== now.run) lastStatusWords = "";
-      else if (was.status !== now.status) count(happened, now.status === "paused" ? PAUSED : now.status === "holding" ? HOLDING : now.status === "ended" ? COMPLETE : was.status === "paused" ? RESUMED : "");
+      // "Resumed" also after a heard "Paused" by way of a hold that was not said.
+      else if (was.status !== now.status) count(happened, now.status === "paused" ? PAUSED : now.status === "holding" ? HOLDING : now.status === "ended" ? COMPLETE : was.status === "paused" || lastStatusWords === PAUSED ? RESUMED : "");
     }
     const a = now?.link.announcement;
     if (a && JSON.stringify([was?.run, was?.link.announcement]) !== JSON.stringify([now?.run, a])) count(happened, "warning");
@@ -146,17 +153,19 @@ function run(seed: number): void {
   // Everything comes back and settles: the computer in, and states every second.
   if (l.conn !== "open") connect(true);
   if (!l.hostIn) send(msg({ type: "host_status", connected: true }, at));
-  for (let k = 0; k < 8; k += 1) {
+  for (let k = 0; k < 400; k += 1) {
     at += 250;
     sendState();
   }
 
   const agrees: Record<string, readonly string[]> = { [PAUSED]: ["paused"], [RESUMED]: ["running"], [HOLDING]: ["holding", "running"], [COMPLETE]: ["ended"], "": [...STATUSES] };
   assert.ok(agrees[lastStatusWords].includes(status), `last heard "${lastStatusWords}", the class is ${status}; ${where()}`);
-  for (const words of [PAUSED, RESUMED, HOLDING, COMPLETE]) assert.ok((heard[words] ?? 0) <= (happened[words] ?? 0), `"${words}" said more often than it happened; ${where()}`);
+  for (const words of [PAUSED, RESUMED, HOLDING]) assert.ok((heard[words] ?? 0) <= (happened[words] ?? 0), `"${words}" said more often than it happened; ${where()}`);
   const total = (like: RegExp): number => Object.entries(heard).reduce((n, [w, times]) => n + (like.test(w) ? times : 0), 0);
   assert.ok(total(/^Resynced/) <= (happened.warning ?? 0), `a warning said more often than it came; ${where()}`);
   assert.ok(total(/^(Back|Forward|Next|Started|Undone)/) <= (happened.note ?? 0), `a note said more often than it came; ${where()}`);
+  assert.equal(told.queue.length, 0, `nothing waits when all is quiet; ${where()}`);
+  assert.equal(heard[COMPLETE] ?? 0, happened[COMPLETE] ?? 0, `the end is said each time; ${where()}`);
   for (const words of REFUSALS) assert.equal(heard[words] ?? 0, happened[words] ?? 0, `refusals "${words}"; ${where()}`);
 }
 

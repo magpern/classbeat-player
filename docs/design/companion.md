@@ -407,15 +407,24 @@ this phone's own is heard once, from the state, and its note is not said.
 Nothing more is said while the page shows "Reconnecting", or once one of the two plates has been
 said; only a refusal, and the other plate if the page changes to it. One thing is said at a time:
 "Class complete" first, then a refusal, the warning, a note, the status, and "Live again"; what
-waits is said next if it is still so. The same words for a new event are said again.
+waits follows. The same words for a new event are said again.
 
-The region is emptied 10 s after its words came, and at once when they are no longer so.
+**Words have their time.** What is written stays at least 1 s plus 50 ms for each character, 4 s
+at most: in that time nothing replaces or empties it, not even "Class complete". The first words
+after silence are written at once. When the time is up, the next is written, and what is no longer
+so is dropped, except a refusal, "No answer" and "Class complete", which are always said. Of two
+changes of status that wait, the latest is said
+([spoken-queue.ts](../../web/src/companion/core/spoken-queue.ts)).
+
+After its time the region is emptied when its words are no longer so, and 10 s after they came.
 
 **After a reconnect** over a state older than 3 s, until the first state arrives or 3 s have
-passed, the page keeps showing "Reconnecting". **"Computer not connected"** is shown only once the
-computer has been said to be away (`welcome` or `host_status`), and then stays until a state
-comes. A computer that is in but sends nothing has the "Not connected" plate, the same through
-each new try.
+passed, the page keeps showing "Reconnecting". The **"Computer not connected" plate** (no class on
+screen) is shown only once the computer has been said to be away (`welcome` or `host_status`), and
+then stays until a state comes; in the class view the top line follows `host_status` at once. A
+computer that is in but sends nothing has the "Not connected" plate, the same through each new
+try. **"Try again now"** drops a connection that is open but quiet and connects anew, as after a
+lost link; presses make at most one try each 5 s.
 
 ## Measurable checks
 
