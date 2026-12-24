@@ -8,13 +8,13 @@ import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import { letGo } from "../../packaging/ended.ts";
+import { letGo, REMOVAL, thenClean } from "../../packaging/ended.ts";
 
-test("a start is not over while a child of it runs the program file, and is once the child has ended", async () => {
+test("a start is not over while a child of it runs the program file, and is once the child has ended", async (t) => {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "package-ended-")));
   const exe = join(dir, process.platform === "win32" ? "held-program.exe" : "held-program");
   const go = join(dir, "go");
-  try {
+  await thenClean(async () => {
     copyFileSync(process.execPath, exe);
     // The child ends when it is told to, and by itself after two minutes.
     writeFileSync(join(dir, "child.cjs"), `const end = Date.now() + 120000; setInterval(() => { if (require("node:fs").existsSync(${JSON.stringify(go)}) || Date.now() > end) process.exit(); }, 50);`);
@@ -26,7 +26,10 @@ test("a start is not over while a child of it runs the program file, and is once
     assert.match(child, /^\d+$/);
 
     const name = basename(exe);
-    await assert.rejects(letGo(dir, [exe], { limitMs: 0 }), (e: Error) => {
+    // As at the end of the package check: the clean-up fails too (Windows removes no running program; elsewhere a full folder), and what held the file is still what is reported.
+    const errors = t.mock.method(console, "error");
+    const clean = (): void => rmSync(process.platform === "win32" ? exe : dir);
+    await assert.rejects(thenClean(() => letGo(dir, [exe], { limitMs: 0 }), clean), (e: Error) => {
       console.log(e.message);
       assert.match(e.message, new RegExp(`still running: ${child} `));
       // On macOS only the process is asked for: a running program's file may be free there.
@@ -34,11 +37,13 @@ test("a start is not over while a child of it runs the program file, and is once
       if (process.platform === "win32") assert.match(e.message, new RegExp(`in use: ${name.replace(".", "\\.")} \\(E[A-Z]+\\);.* is held by ${child} `));
       return true;
     });
+    assert.match(String(errors.mock.calls.at(-1)?.arguments.join(" ")), /clean-up/);
+    errors.mock.restore();
     writeFileSync(go, "");
     await letGo(dir, [exe]);
     writeFileSync(exe, "written to");
-  } finally {
+  }, () => {
     writeFileSync(go, "");
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
-  }
+    rmSync(dir, { recursive: true, force: true, ...REMOVAL });
+  });
 });

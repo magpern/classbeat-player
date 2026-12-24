@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { FuseV1Options } from "@electron/fuses";
 import { archiveOf, headerHash, putApp, signAdHoc, takeApp } from "./app-archive.ts";
 import type { Package } from "./app-archive.ts";
-import { mustEnd } from "./ended.ts";
+import { mustEnd, thenClean } from "./ended.ts";
 import { FUSES, writeFuses, wrongFuses } from "./fuses.ts";
 import { manifest } from "./names.ts";
 import { MARKER, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, OTHER_PAGE, problems, UNKNOWN_VARIABLE } from "./report.ts";
@@ -86,16 +86,14 @@ export async function givenNothingCounts(p: Package, work: string, start: Start)
   mkdirSync(beside);
   writeFileSync(join(beside, "package.json"), manifest(askedFor(undefined), null, "main.cjs"));
   writeFileSync(join(beside, "main.cjs"), other.text);
-  try {
+  await thenClean(async () => {
     const report = await start([join(work, "plain.cjs"), ...NOT_TAKEN_SWITCHES], { ...NOT_TAKEN_VARIABLES, ELECTRON_RUN_AS_NODE: "1" });
     console.log("the app says, started with what a package does not take", JSON.stringify(report));
     const found = problems(report, process.platform);
     if (plain.ran()) found.push("executable");
     if (other.ran()) throw new Error("the package ran an app that is not its own");
     if (found.length > 0) throw new Error(`a package took what it must not: ${found.join(", ")}`);
-  } finally {
-    rmSync(beside, { recursive: true });
-  }
+  }, () => rmSync(beside, { recursive: true }));
 }
 
 /** Must fail: the same package with a file of the app changed (its script, then a page's), and with settings that are not a package's. */

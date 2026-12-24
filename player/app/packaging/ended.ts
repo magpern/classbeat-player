@@ -6,7 +6,7 @@ import { closeSync, openSync } from "node:fs";
 import { basename } from "node:path";
 import { holders, processes } from "./holders.ts";
 
-const LIMIT_MS = 90_000;
+export const LIMIT_MS = 60_000;
 /** What a system says of a file that is in use. Anything else is not waited for. */
 const IN_USE = ["EBUSY", "ETXTBSY", "EPERM", "EACCES"];
 
@@ -20,16 +20,23 @@ export interface Ways {
 }
 const WAYS: Ways = { processes, open: (file) => closeSync(openSync(file, "r+")), holders, limitMs: LIMIT_MS };
 
-function heldFile(file: string, open: Ways["open"]): string[] {
+interface Held {
+  readonly file: string;
+  readonly code: string;
+}
+
+function heldFile(file: string, open: Ways["open"]): Held[] {
   try {
     open(file);
     return [];
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? "";
     if (!IN_USE.includes(code)) throw e;
-    return [`${basename(file)} (${code})`];
+    return [{ file, code }];
   }
 }
+
+const inUse = (held: readonly Held[]): string => `in use: ${held.map((h) => `${basename(h.file)} (${h.code})`).join(", ") || "no file"}`;
 
 function heldBy(file: string, ask: Ways["holders"]): string {
   try {
@@ -49,7 +56,13 @@ export async function letGo(mark: string, files: readonly string[], ways: Partia
   for (let first = true; ; first = false) {
     // The files first: one that was free then stays free once no process is left.
     const held = files.flatMap((f) => heldFile(f, open));
-    const lines = all();
+    const by = (): string => held.map((h) => `; ${basename(h.file)} is held by ${heldBy(h.file, ask)}`).join("");
+    let lines: readonly string[];
+    try {
+      lines = all();
+    } catch (e) {
+      throw new Error(`the running processes could not be listed: ${String(e)}; ${inUse(held)}${by()}`, { cause: e });
+    }
     const left = lines.filter((line) => line.includes(mark));
     if (held.length === 0 && left.length === 0) {
       if (!first) console.log(`the start was over after ${Date.now() - began} ms`);
@@ -57,12 +70,9 @@ export async function letGo(mark: string, files: readonly string[], ways: Partia
     }
     // Windows no longer says which program an ending process runs, only its name.
     const ending = lines.filter((line) => !left.includes(line) && files.some((f) => `${line} `.includes(` ${basename(f)} `)));
-    const what = `in use: ${held.join(", ") || "no file"}; still running: ${[...left, ...ending].join(" | ") || "none"}`;
+    const what = `${inUse(held)}; still running: ${[...left, ...ending].join(" | ") || "none"}`;
     if (first) console.log(`the start is not over yet; ${what}`);
-    if (Date.now() - began >= limitMs) {
-      const by = held.length === 0 ? "" : `; ${files.map((f) => `${basename(f)} is held by ${heldBy(f, ask)}`).join("; ")}`;
-      throw new Error(`the start was not over after ${limitMs} ms; ${what}${by}`);
-    }
+    if (Date.now() - began >= limitMs) throw new Error(`the start was not over after ${limitMs} ms; ${what}${by()}`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -88,4 +98,29 @@ export async function mustEnd(what: string, started: Promise<unknown>, why: stri
   const said = await started.then(() => "it started", String);
   console.log(`must fail, ${what}:`, said);
   if (said !== String(noReport(why))) throw new Error(`the check cannot tell a package ${what}: ${said}`);
+}
+
+/** For removing the check's own folder. With the wait and its questions to the system it stays under three minutes, far from the step's ten. */
+export const REMOVAL = { maxRetries: 8, retryDelay: 500 };
+
+/**
+ * Runs `work`, then `clean` whichever way it went. A clean-up that fails is one more line after an earlier
+ * error, which stays the failure; with no earlier error it is the failure itself.
+ */
+export async function thenClean<T>(work: () => Promise<T>, clean: () => void): Promise<T> {
+  let result: T;
+  try {
+    result = await work();
+  } catch (e) {
+    // Said before the clean-up, which may take long.
+    console.error("before the clean-up:", String(e));
+    try {
+      clean();
+    } catch (also) {
+      console.error("the clean-up failed too:", String(also));
+    }
+    throw e;
+  }
+  clean();
+  return result;
 }

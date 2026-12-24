@@ -24,7 +24,7 @@ import { ADDRESS_SETTING, addressFor } from "./address.ts";
 import { packageAt } from "./app-archive.ts";
 import { localServer, startedAsBuilt } from "./check-address.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
-import { letGo, noReport, thenEnd } from "./ended.ts";
+import { letGo, noReport, REMOVAL, thenClean, thenEnd } from "./ended.ts";
 import { processes } from "./holders.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, PAGES, problems, RECORDER_HOSTS } from "./report.ts";
@@ -101,9 +101,10 @@ async function shipped(work: string, exe: string): Promise<void> {
     if (!alive(first.child)) throw new Error("the first start ended with the second");
     if (first.said().includes("Failed to load URL")) throw new Error("the class list did not load");
   }, async () => {
-    first.child.kill();
-    await until("the app ending", () => !alive(first.child));
-    await over(work, exe);
+    await thenEnd(() => {
+      first.child.kill();
+      return until("the app ending", () => !alive(first.child));
+    }, () => over(work, exe));
   });
 }
 
@@ -115,19 +116,17 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   const https = asStarted ? "https://localhost:1" : origin.replace("http://127.0.0.1", "https://localhost");
   writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https, report: file, network, recorder, asStarted, marker: MARKER, pages: [...PAGES, ...NOT_PAGES] }));
   const { child, said } = start(work, exe, args, { ...(asStarted ? {} : { [ADDRESS_SETTING]: origin }), ...env }, data);
-  try {
+  const kill = (): void => void (alive(child) && child.kill("SIGKILL"));
+  await thenClean(async () => {
     // The report can come from a process that the first one started in its place.
     await thenEnd(() => until("the app's report", () => {
       if (!alive(child) && child.exitCode !== 0) throw noReport(/integrity violation/i.test(said()) ? CHANGED_FILES : (child.exitCode ?? child.signalCode));
       return existsSync(file);
     }), async (failed) => {
       // With its report written the app ends by itself; every process of it, those that carry no data folder too.
-      if (failed && alive(child)) child.kill("SIGKILL");
-      await over(work, exe);
+      await thenEnd(async () => void (failed && kill()), () => over(work, exe));
     });
-  } finally {
-    if (alive(child)) child.kill("SIGKILL");
-  }
+  }, kill);
   const report = JSON.parse(readFileSync(file, "utf8")) as Report & VersionReport;
   const listening = /(?:Debugger|DevTools) listening/.test(said()) || existsSync(join(data, "DevToolsActivePort"));
   return { ...report, inspector: report.inspector || listening, hosts: [...new Set([...report.hosts, ...hostsIn(readFileSync(network, "utf8"))])] };
@@ -153,7 +152,7 @@ if (archive === undefined) throw new Error("usage: check-package.ts <archive.tar
 // The folder's long name: Windows may give the temporary folder's short one.
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), "package-check-")));
 const server = await localServer();
-try {
+await thenClean(async () => {
   const { origin, https } = server;
   // An install folder may have any name (#1310); any-folder.e2e.test.ts has the letters outside ASCII.
   const unpacked = join(work, "a~1 [x]^ 100% p%41 #1 it's");
@@ -199,7 +198,7 @@ try {
   if (!other.processes.every((p) => p.has)) throw new Error("the check does not see the environment of every process");
   if (!RECORDER_HOSTS.every((h) => other.hosts.includes(h))) throw new Error(`the check does not see every request: ${other.hosts.join(", ")}`);
   console.log("package check passed");
-} finally {
+}, () => {
   server.close();
-  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
-}
+  rmSync(work, { recursive: true, force: true, ...REMOVAL });
+});

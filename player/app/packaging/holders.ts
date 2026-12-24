@@ -1,8 +1,14 @@
 // What still runs, and what holds a file, as the system itself says it: for packaging/ended.ts.
 import { execFileSync } from "node:child_process";
 
-const powershell = (args: readonly string[], env: NodeJS.ProcessEnv = process.env): string =>
-  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", ...args], { encoding: "utf8", maxBuffer: 1 << 26, env, stdio: ["ignore", "pipe", "pipe"] });
+/** How long one question to the system may take. */
+export const CALL_MS = 30_000;
+
+/** What a program of the system says. One that hangs is ended at the limit, and that is an error. */
+export const run = (file: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env, limitMs = CALL_MS): string =>
+  execFileSync(file, args, { encoding: "utf8", maxBuffer: 1 << 26, env, timeout: limitMs, killSignal: "SIGKILL" });
+
+const powershell = (args: readonly string[], env?: NodeJS.ProcessEnv): string => run("powershell.exe", ["-NoProfile", "-NonInteractive", ...args], env);
 
 /**
  * One line for each running process: its number and its command line, on Windows its name and its program
@@ -12,7 +18,7 @@ export function processes(): string[] {
   const listed =
     process.platform === "win32"
       ? powershell(["-Command", "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2} {3}' -f $_.ProcessId, $_.Name, $_.ExecutablePath, $_.CommandLine }"])
-      : execFileSync("ps", ["-axww", "-o", "pid=,args="], { encoding: "utf8", maxBuffer: 1 << 26 });
+      : run("ps", ["-axww", "-o", "pid=,args="]);
   return listed.split(/\r?\n/).map((line) => line.trim());
 }
 
