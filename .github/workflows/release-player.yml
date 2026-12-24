@@ -33,6 +33,7 @@ on:
       - scripts/fixtures/site-releases/**
       - scripts/test-release-player.sh
       - scripts/package-desktop.sh
+      - player/app/packaging/**
       - scripts/sign-android-apk.sh
       - scripts/test-sign-android-apk.sh
       - scripts/check-apk-manifest.sh
@@ -110,8 +111,8 @@ jobs:
           echo "publish=$publish" >>"$GITHUB_OUTPUT"
           echo "publish: $publish"
 
-  # The same build steps as the desktop-app job in ci.yml (npm ci, build, scripts/package-desktop.sh),
-  # on one runner per target. No npm cache, so a release is built only from the lockfile's packages.
+  # The same build steps as the desktop-app job in ci.yml (npm ci, build, scripts/package-desktop.sh and the
+  # check of the package), on one runner per target. No npm cache, so a release is built only from the lockfile's packages.
   build:
     needs: verify
     name: build (${{ matrix.label }})
@@ -157,6 +158,24 @@ jobs:
         env:
           LABEL: ${{ matrix.label }}
         run: bash ../../scripts/package-desktop.sh . "$RUNNER_TEMP/package" "$LABEL"
+      - name: Install xvfb
+        if: matrix.label == 'linux-x64'
+        run: |
+          # sudo outside, so that the time limit can end apt. Only the download is tried again, not the install.
+          sudo bash ../../scripts/retry-download.sh "the Ubuntu apt mirror, package xvfb" \
+            bash -c 'apt-get update && apt-get install -y --no-install-recommends --download-only xvfb'
+          sudo apt-get install -y --no-install-recommends --no-download xvfb
+      # The archive itself is started, before it is kept: the app must have its own name and know that it is
+      # packaged (#1300). On Linux with Chromium's sandbox, as a user runs it: the runner's Ubuntu lets no
+      # program outside its own list make the user namespaces for it, so that is allowed first.
+      - name: Let Chromium's sandbox work (Linux)
+        if: matrix.label == 'linux-x64'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Start the package and check it
+        timeout-minutes: 10
+        env:
+          ARCHIVE: ${{ runner.temp }}/package/classbeat-player-${{ matrix.label }}-unsigned.tar.gz
+        run: ${{ matrix.label == 'linux-x64' && 'xvfb-run -a ' || '' }}node packaging/check-package.ts "$ARCHIVE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-player-${{ matrix.label }}

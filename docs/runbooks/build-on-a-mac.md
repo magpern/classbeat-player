@@ -16,7 +16,7 @@ The script checks the prerequisites and stops with a message if one is missing, 
 `schema/ts` and `player/app` (only when needed, see below), runs `npm run build` in `player/app`, then calls
 `scripts/package-desktop.sh` with the label `macos-arm64` or `macos-x64`. It prints the archive
 path, `classbeat-player-<label>-unsigned.tar.gz`. Unpack it with `tar -xzf <archive> -C <dir>`;
-the folder `classbeat-player-<label>/` contains `Electron.app`. With `--open` the script does that
+the folder `classbeat-player-<label>/` contains `classbeat-player.app`. With `--open` the script does that
 itself (replacing an earlier unpack in `<dir>`) and starts the app with `open`; if macOS refuses the
 unsigned app it prints the right-click, Open step. It changes no macOS security settings.
 
