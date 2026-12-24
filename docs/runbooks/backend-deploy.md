@@ -53,6 +53,26 @@ A `location` with an `access_log` or `error_log` of its own must follow the same
 for `/sign-in?probe=1` on both ports, once with `backend` running and once stopped; then
 `grep -r probe= /var/log/nginx` must find nothing.
 
+**The proxy passes the live connection on (owner)**: a phone remote and the rider page hold a WebSocket on
+`/api/live/ws`. A proxy that does not forward the upgrade answers it with 404, while every page still opens.
+For nginx, in the server block on port 443:
+
+```nginx
+location = /api/live/ws {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    # The same as in the location for all other paths; a location with a header of its own inherits none.
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    # A live connection can be quiet for a while; nginx ends one after 60 seconds by itself.
+    proxy_read_timeout 1h;
+}
+```
+
+"First start", step 6, has the check.
+
 ## Settings
 
 All settings are in `docker/.env` (copy `docker/.env.example`; it is never committed). Passwords are
@@ -71,7 +91,7 @@ files, not settings.
 | `PLAYER_BACKEND_VERSION` | no | Tag of the image the compose file builds, default `local` |
 | `PLAYER_EDGE_SUBNET` | no | The `edge` network's range, default `10.213.80.0/24`, outside Docker's default pools (172.17 to 172.31, 192.168). If it collides with a network on the host, pick another free range and set `PLAYER_TRUSTED_PROXIES` to its `.1` in the same change; then `compose up -d` recreates the network |
 | `PLAYER_PURGE_MINUTE` | no | Minute of the hour for the purge, 0 to 59, default 17 |
-| `PLAYER_SMTP_HOST`, `PLAYER_SMTP_TLS`, `PLAYER_SMTP_PORT`, `PLAYER_SMTP_FROM`, `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE`, `PLAYER_SMTP_HELO_NAME` | no | Mail (backend README, "Mail"). Leave all of them out (commented) and every mail is dropped; the backend refuses any `PLAYER_SMTP_` setting, even an empty one, unless the host is set, so never leave one blank. With a host, set `PLAYER_SMTP_FROM`, and `PLAYER_SMTP_USER` together with `PLAYER_SMTP_PASSWORD_FILE=/run/secrets/player_smtp_password` |
+| `PLAYER_SMTP_HOST`, `PLAYER_SMTP_TLS`, `PLAYER_SMTP_PORT`, `PLAYER_SMTP_FROM`, `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE`, `PLAYER_SMTP_HELO_NAME` | no | Mail (backend README, "Mail"). Leave all of them out (commented) and every mail is dropped; the backend refuses a `PLAYER_SMTP_` setting with a value unless the host is set. With a host, set `PLAYER_SMTP_FROM`, and `PLAYER_SMTP_USER` together with `PLAYER_SMTP_PASSWORD_FILE=/run/secrets/player_smtp_password` |
 | `PLAYER_CLASSBEAT_ISSUER`, `PLAYER_CLASSBEAT_CLIENT_ID`, `PLAYER_CLASSBEAT_CLIENT_SECRET_FILE`, `PLAYER_CLASSBEAT_REDIRECT_URI`, `PLAYER_CLASSBEAT_AUTHORIZE_URL`, `PLAYER_CLASSBEAT_TOKEN_URL`, `PLAYER_CLASSBEAT_KEYS_URL` | for anyone to sign in | See "Sign-in with classbeat". All seven or none |
 
 ### Secrets
@@ -188,7 +208,14 @@ tell.
    logins), then `migrate` applies the migrations and `backend` starts.
 5. `compose ps` shows `db` and `backend` healthy, `migrate` exited with 0, `purge` running.
    `curl http://127.0.0.1:8000/healthz` answers `{"status":"ok"}`.
-6. Add the first person to the allowlist (below), then sign in on the site. This needs the settings of
+6. The live connection, from outside through the public address; it must print `101` (curl ends by itself after
+   3 seconds). `404` means that the proxy does not forward the upgrade ("What runs"):
+   ```bash
+   curl --http1.1 -s -o /dev/null -w '%{http_code}\n' --max-time 3 \
+     -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+     -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==' https://<PLAYER_SITE_ORIGIN's host>/api/live/ws
+   ```
+7. Add the first person to the allowlist (below), then sign in on the site. This needs the settings of
    "Sign-in with classbeat" (above); without them the server runs and nobody can sign in.
 
 The database's init scripts run only on an empty data volume. If the first start failed half way,
@@ -307,6 +334,6 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
 (`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
 at classbeat, its client secret and classbeat's `PLAYER_BASE_URL` (last, after the
-first sign-in); the check of those settings; no query string in the proxy's logs ("What runs"); the mail service
+first sign-in); the check of those settings; no query string in the proxy's logs and the live connection passed on ("What runs"); the mail service
 and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.
