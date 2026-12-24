@@ -362,8 +362,8 @@ comes next.
 **The desktop app as a package (2026-12-24).** Merged: a release knows its own version, and a
 pre-release follows the user's setting (ADR 0014; #1309, #1312); the app opens its pages from any install folder
 (#1310, #1320); and it is hardened with the framework's build settings, restarting itself once on Linux when a
-variable it does not list is set (#1308, #1313). Open: a released app does not know its
-server's address (#1335, needed before the first release) and, not urgent, the app's pages from a scheme of its
+variable it does not list is set (#1308, #1313). A released app, Android's too,
+knows its server's address (#1335, #1336; #1339, #1342). Open, not urgent: the app's pages from a scheme of its
 own (#1329).
 
 **The website and the spoken messages (2026-12-24).** Merged: the site greets a first visitor as one (#1314,

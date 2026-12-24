@@ -177,7 +177,7 @@ Then make a dry run (section 2), which says whether a release would take it.
 | Build | The address in it |
 |---|---|
 | A release (a `player-v` tag) | The variable's, as `verify` checked it |
-| A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set" |
+| A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set". An Android debug build has `http://127.0.0.1:8000` |
 | By hand, with `PLAYER_BACKEND_ORIGIN` set for `scripts/package-desktop.sh` | That one; if it is not valid, no package is made |
 | Android by hand, with `PLAYER_BACKEND_ORIGIN` set for Gradle, or `-Pclassbeat.backendOrigin=https://...` (not both) | That one; if it is empty or not valid, the build fails |
 | iPhone and iPad, by hand | The one that whoever builds it writes into the app: use the same ([ios-on-the-mac.md](ios-on-the-mac.md)) |
