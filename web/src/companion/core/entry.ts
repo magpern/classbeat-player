@@ -27,7 +27,10 @@ export interface Entry {
   readonly error: FieldError | null;
   /** Both places are held (`controllers_full`): the "Two phones already" page. */
   readonly full: boolean;
-  /** A control code was tried: the page keeps the way to type one, signed in or not. */
+  /**
+   * A control code was tried: the form keeps the way to type one, signed in or not. Not the "Two
+   * phones already" page of a signed-in phone, which has no such field (companion.md).
+   */
   readonly byCode: boolean;
 }
 

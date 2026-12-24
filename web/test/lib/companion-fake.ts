@@ -12,7 +12,7 @@ import { watchFonts } from "./font-watch.ts";
 
 export const ORIGIN = "https://site.test";
 export const PAGE_URL = `${ORIGIN}/control`;
-/** The website's own page headers (backend/src/player_backend/request_policy.py, response_headers: the policy and Referrer-Policy only, no nosniff), for its sign-in stand-in. */
+/** The website's own page headers (backend/src/player_backend/request_policy.py, response_headers), as far as the sign-in stand-in needs them: the policy and Referrer-Policy. */
 const SITE_CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const FETCHED = ["/api/live/controller", "/api/live/control", "/api/site/sessions"];
 const LIVE_WS = "/api/live/ws";

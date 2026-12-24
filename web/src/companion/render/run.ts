@@ -10,6 +10,7 @@ import type { ClockView, GelView, RunView, TopView } from "../core/view.ts";
 import { fitCue } from "./fit.ts";
 import { fitAgainOnFonts } from "./font-refit.ts";
 import { fitKeys } from "./key-words.ts";
+import { fitLargeText, releaseText } from "./large-text.ts";
 import { renderKeys } from "./keys.ts";
 import type { KeyHandlers } from "./keys.ts";
 
@@ -68,7 +69,8 @@ export class RunScreen {
   readonly release: () => void;
   private readonly handlers: KeyHandlers;
   private readonly textSize: TextSizeRefit;
-
+  /** The words above the keys at the last fit of large text, the running times aside. */
+  private fittedWords = "";
   constructor(handlers: KeyHandlers) {
     this.handlers = handlers;
     const offFonts = fitAgainOnFonts(this.root, () => this.fit());
@@ -119,12 +121,39 @@ export class RunScreen {
     layout = this.put("coming", v.coming, () => (v.coming === null ? null : renderComing(v.coming))) || layout;
     // The keys are fitted only when they are drawn anew, not at each second of the clock.
     if (this.put("keys", v.keys, () => renderKeys(v.keys, this.handlers))) this.fit();
-    else if (layout) fitCue(this.root);
+    else if (layout) this.fitWords();
+  }
+
+  /**
+   * After a part above the keys is drawn anew. Large text is fitted again whenever what is shown can
+   * take another size, and not for the running times alone.
+   */
+  private fitWords(): void {
+    if (this.textSize.scale() <= 1) fitCue(this.root);
+    else if (this.words() !== this.fittedWords) this.fit();
+  }
+
+  /**
+   * The words above the keys, as written. In a running time only the number of characters counts:
+   * the countdown's and the class time's digits stand in cells of one width, and the time to the
+   * song is fitted with the widest digit.
+   */
+  private words(): string {
+    const read = (node: Element): string => {
+      let text = node.textContent ?? "";
+      for (const time of node.querySelectorAll(".count, .ct .val, .song .when")) text = text.replace(time.textContent ?? "", (t) => t.replace(/\d/g, "0"));
+      return text;
+    };
+    return [...this.shown].flatMap(([part, s]) => (part === "keys" ? [] : [`${part} ${read(s.node)}`])).sort().join("|");
   }
 
   /** The fitting steps (companion.md, "Fitting text"), again after a change of size, of font or of text size. */
   fit(): void {
     this.textSize.fitted();
+    const scale = this.textSize.scale();
+    this.fittedWords = this.words();
+    if (scale > 1) return fitLargeText(this.root, scale);
+    releaseText(this.root);
     // The keys first: their height is what is left for the cue.
     fitKeys(this.root);
     fitCue(this.root);

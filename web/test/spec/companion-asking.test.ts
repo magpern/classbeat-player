@@ -158,6 +158,34 @@ describe("the companion page while it asks who is signed in", () => {
     });
   }
 
+  it("only the answer to the latest time it asked counts", async () => {
+    const first = held();
+    const second = held();
+    // A code from the address gets a token while the first question is out; Cancel then asks again.
+    const o = { width: 390, height: 844, clock: true, signedIn: false, sessionsAfter: first.wait, hash: "#BCDF-GHJK.LMNP-QRST", answers: { control: [{ status: 200, body: { controllerToken: TOKEN } }] } };
+    const f = await openCompanion(browser, o);
+    await f.page.waitForSelector("text=Connecting to the class");
+    const asked = (): number => f.api.filter((a) => a.url.endsWith("/api/site/sessions")).length;
+    for (let i = 0; i < 300 && asked() < 1; i += 1) await new Promise((done) => setTimeout(done, 20));
+    o.sessionsAfter = second.wait;
+    await f.page.click("[data-action=cancel]");
+    await f.page.waitForSelector(`text=${CHECKING}`);
+    for (let i = 0; i < 300 && asked() < 2; i += 1) await new Promise((done) => setTimeout(done, 20));
+    assert.equal(asked(), 2);
+    // The first answer comes late, and says "not signed in".
+    const answered = f.page.waitForResponse((r) => r.url().endsWith("/api/site/sessions"));
+    first.answer();
+    await answered;
+    await f.page.clock.runFor(1000);
+    assert.equal(await f.page.locator(`text=${CHECKING}`).count(), 1, "the earlier answer counted");
+    assert.equal(await f.page.locator("main input, main [data-action=control]").count(), 0);
+    o.signedIn = true;
+    second.answer();
+    await f.page.waitForSelector("text=Signed in on this phone");
+    assert.deepEqual(f.errors, []);
+    await f.context.close();
+  });
+
   it("a code from the address that failed, signed in: said with its form, with the words and a field on the page", async () => {
     const h = held();
     const f = await openCompanion(browser, { width: 390, height: 844, clock: true, signedIn: true, sessionsAfter: h.wait, hash: "#BCDF-GHJK.LMNP-QRST", answers: REFUSED });

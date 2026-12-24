@@ -213,6 +213,50 @@ Worst cases ([worst](mockups/companion-worst.html), [with a notice](mockups/comp
 
 All pass at all four sizes.
 
+### Large text
+
+The sizes above are for the phone's ordinary text size. With a larger one (up to 200 %) the class
+view draws the text that large as long as it fits, on one screen and never scrolled. Every key is
+wholly on the screen, no texts overlap, the cue is whole, no word or time breaks inside itself and
+the digit cells grow with their digits.
+
+**The keys come first** ([large-keys.ts](../../web/src/companion/render/large-keys.ts)). A key's
+size and place never depend on the words above it, so no new cue or next row moves a key from under
+a thumb. They are those of the phone's ordinary size, but for one case: with the resync notice on an
+upright phone the notice has no detail line (below), so the keys sit lower than at 100 %. A key's word and hint grow only as far as that box holds
+them (the hint is held before the word), so a key's words can be held while texts above are not.
+"Back 5 s" and "Forward 5 s" have the same size. The notice in the keys' place is held the same
+way, and at a larger text size it has no detail line, whatever the cue says: a long cue needs that
+room, and a notice that changed its height with the cue would move the keys. A number in its
+heading stays on one line with its unit ("30 s").
+
+**The words fit into what is left**
+([large-text.ts](../../web/src/companion/render/large-text.ts)). Where something does not fit, text
+is held below the phone's size, never below the ordinary size. A cue that is cut at the ordinary
+size on a small screen is cut here too. A cue under the resync notice can be cut at 390 x 844 as
+well (60 characters of the widest letters: by 54 to 56 px at large text, by 58 px at 100 %); issue
+#1352 deals with it.
+
+The steps:
+
+1. **A song title or artist** shows no less of itself than at the ordinary size. What takes its room
+   is held for it: the title and artist themselves, then the clock row (countdown, labels, time to
+   the song).
+2. **Too wide.** A text that is wider than its room is held by itself: the link line, the class
+   time, the gel (also for a zone name that would end in an ellipsis), the clock row, the first next
+   row. Neither this nor rule 1 is the height running out, so they do not wait for the order below.
+3. **Too high.** The groups are held one after another, each as far as it goes before the next
+   starts: the song title and artist; the further next rows, which then go if room is still short;
+   the labels and link words; the rest (zone, countdown, class time, time to the song, first next
+   row); last the cue. A group, and a text held by itself, gets back what a later step left free,
+   and a dropped next row comes back where there is room for it.
+
+Each is held by a fixed list of steps, 150 %, 125 % and the ordinary size, so at worst the view is
+the view at 100 %. The zone name and the cue stop at 105 %: on the smallest screens they are under
+their floor's 5 % margin at the ordinary size. The view is fitted again when what is shown can take
+another size (new words, a row's length, the size of the screen, a font, the text size), never for
+the running clock alone. At 100 % none of this applies.
+
 ## Keys
 
 | Key | Action sent | Guard | Shown when |
@@ -256,8 +300,8 @@ sizes up to 200 %, and **a key keeps its size and place when its word changes** 
 "Trying…", "Keep holding", the hint of a short tap). The key is sized by its own word. A word too
 wide for it is set in Big Shoulders Display 800 (the condensed face), and then smaller if it must,
 never under its K1 floor with the 5 % margin. So on an upright phone "Sending…" and "Keep holding"
-on a narrow key read in the condensed face. At large text sizes a key's row grows to hold its own
-words, and the thick outline of a held key takes its pixel from the padding.
+on a narrow key read in the condensed face. At large text sizes a key keeps the box of the ordinary
+size ("Large text"), and the thick outline of a held key takes its pixel from the padding.
 
 **After a press** (ADR 0005, section 5). Each tap is one `command` with a new `id`, the current
 `run` and `basis`, the `seq` of the state on screen.
@@ -289,7 +333,7 @@ Every state has a mock-up and screenshots at 390 × 844 and 844 × 390, and is c
 |---|---|---|---|
 | Enter the code | `/control` opened not signed in, plain or with `#<join code>` (which fills the class code) | "Steer the class from this phone"; "Sign in with the account that runs the class, and type the class code from the room screen."; the Class code field and "Sign in to steer" first; below, the second-display line and the Control code field with "Get control" | [html](mockups/companion-code.html), [portrait](mockups/companion-code-390x844.png), [landscape](mockups/companion-code-844x390.png) |
 | Enter the code, signed in | The same with a site session. The page asks the site whether this browser has a session (`GET /api/site/sessions`: 200 yes, 401 no) and **asks first**: it shows no form while it asks, only the title "Steer the class from this phone" and "Checking your sign-in…" with the hollow circle, so a signed-in phone does not see the not-signed-in form. It asks on every way to this page: opened, brought back, "Cancel" and "Get control again". The form shows when the answer is no or says nothing, or when none has come in 3 s. A later yes draws the signed-in form, unless someone has typed in the form or has the focus in it: then the form stays as it is. A failed control code from the address is said when its form shows. Signed in, such a form keeps the "Control code" field and "Get control" under "Steer this class". "Sign in to steer" sends a phone that is not signed in to the site's sign-in page | "Signed in on this phone" (no address: no route returns it, site.md "What the backend would need", item 2), the Class code field, "Steer this class" | [html](mockups/companion-code-signed-in.html), [portrait](mockups/companion-code-signed-in-390x844.png), [landscape](mockups/companion-code-signed-in-844x390.png) |
-| Code did not work | `invalid_code` or `cannot_control` | The fields kept, and under the control code: "That did not work. A control code works once, for 2 minutes. Ask the computer for a new one." Signed in, it says instead: "This phone cannot steer that class. Check the class code and that you are signed in with the account that runs it." | [html](mockups/companion-code-wrong.html), [portrait](mockups/companion-code-wrong-390x844.png), [landscape](mockups/companion-code-wrong-844x390.png) |
+| Code did not work | `invalid_code` or `cannot_control` | The fields kept, and under the control code: "That did not work. A control code works once, for 2 minutes. Ask the computer for a new one." For "Steer this class" of a signed-in phone, it says instead, under the class code: "This phone cannot steer that class. Check the class code and that you are signed in with the account that runs it." A control code that did not work keeps its own words, signed in or not. | [html](mockups/companion-code-wrong.html), [portrait](mockups/companion-code-wrong-390x844.png), [landscape](mockups/companion-code-wrong-844x390.png) |
 | Two phones already | `controllers_full`: both places are held. The code is not used up while they are, but a Drop ends it (ADR 0005, section 3), so a new code is needed | "Two phones already steer this class. The class goes on. Drop a phone on the computer, then ask it for a new control code." The class code is kept and the control-code field is cleared for the new code; "Get control". Signed in, the same without the control-code field: "Drop a phone on the computer, then tap Steer this class." | [html](mockups/companion-full.html), [portrait](mockups/companion-full-390x844.png), [landscape](mockups/companion-full-844x390.png) |
 | Connecting | A controller token was given; `hello` sent, waiting for `welcome` and the first `companion_state` | "Connecting to the class", a hollow circle, Cancel | [html](mockups/companion-connecting.html), [portrait](mockups/companion-connecting-390x844.png), [landscape](mockups/companion-connecting-844x390.png) |
 | Connected | The first `companion_state` arrived | The class view in the state the class is in (below) | |
