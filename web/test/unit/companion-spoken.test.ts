@@ -26,6 +26,8 @@ class Page {
   private told: Told = NOTHING_TOLD;
   private at = 1000;
   private seq: number;
+  /** What is in the live region. */
+  region = "";
   readonly opened: string | null;
 
   constructor(state = manual) {
@@ -38,7 +40,8 @@ class Page {
     this.at = at;
     const r = tell(this.told, { page: "live", live: this.l, view: liveView(this.l, at), at });
     this.told = r.told;
-    return r.words;
+    if (r.words !== null) this.region = r.words;
+    return r.words || null;
   }
 
   on(e: Event): string | null {
@@ -54,7 +57,7 @@ class Page {
     return this.on({ type: "tick", at });
   }
 
-  press(action: "pause" | "resume" | "nudge", at: number, id = ID): string | null {
+  press(action: "pause" | "resume" | "nudge" | "skip", at: number, id = ID): string | null {
     const p = press(this.l, action, id, at, action === "nudge" ? -5000 : undefined);
     assert.ok(p, action);
     this.l = p.live;
@@ -106,28 +109,59 @@ describe("companion spoken: the class", () => {
     }
   });
 
-  it("this phone's own pause is said by its note alone, answer first or state first", () => {
-    const answerFirst = new Page();
-    answerFirst.press("pause", 1100);
-    assert.equal(answerFirst.ack(1200), "Paused");
-    assert.equal(answerFirst.state({ status: "paused" }, 1300), null);
-    const stateFirst = new Page();
-    stateFirst.press("pause", 1100);
-    assert.equal(stateFirst.state({ status: "paused" }, 1200), null);
-    assert.equal(stateFirst.ack(1300), "Paused");
-    assert.equal(stateFirst.tick(1500), null);
+  it("this phone's own pause and resume are heard once, as the state shows them, answer first or state first", () => {
+    for (const [from, action, to, words] of [[manual, "pause", "paused", "Paused"], [paused, "resume", "running", "Resumed"]] as const) {
+      const answerFirst = new Page(from);
+      answerFirst.press(action, 1100);
+      assert.equal(answerFirst.ack(1200), null, "no state shows it yet");
+      assert.equal(answerFirst.state({ status: to }, 1300), words);
+      assert.equal(answerFirst.tick(1500), null);
+      const stateFirst = new Page(from);
+      stateFirst.press(action, 1100);
+      assert.equal(stateFirst.state({ status: to }, 1200), words);
+      assert.equal(stateFirst.ack(1300), null);
+      assert.equal(stateFirst.state({ status: to }, 1400), null);
+    }
   });
 
-  it("this phone's own resume too; a computer's resume after this phone's pause is said", () => {
-    const p = new Page(paused);
-    p.press("resume", 1100);
-    assert.equal(p.state({ status: "running" }, 1200), null);
-    assert.equal(p.ack(1300), "Resumed");
-    const q = new Page();
-    q.press("pause", 1100);
-    q.ack(1200);
-    q.state({ status: "paused" }, 1300);
-    assert.equal(q.state({ status: "running" }, 2000), "Resumed");
+  it("a pause made elsewhere while this phone's Pause is on its way is said, and so is the refusal", () => {
+    const p = new Page();
+    p.press("pause", 1100);
+    assert.equal(p.state({ status: "paused" }, 1200), "Paused");
+    assert.equal(p.ack(1300, "refused"), REFUSAL_WORDS.stale);
+    assert.equal(p.region, REFUSAL_WORDS.stale);
+  });
+
+  it("applied, resumed elsewhere and paused again within the note's time: each is said", () => {
+    const p = new Page();
+    p.press("pause", 1100);
+    p.ack(1200);
+    assert.equal(p.state({ status: "paused" }, 1300), "Paused");
+    assert.equal(p.state({ status: "running" }, 1600), "Resumed");
+    assert.equal(p.state({ status: "paused" }, 1900), "Paused");
+  });
+
+  it("a skip to the next interval is said from the state that follows its answer, never from the old one", () => {
+    const next = { ...manual.now, zone: { number: 2, name: "Endurance" } };
+    const answerFirst = new Page();
+    answerFirst.press("skip", 1100);
+    assert.equal(answerFirst.ack(1200), null);
+    assert.equal(answerFirst.draw(1250), null);
+    assert.equal(answerFirst.state({ now: next }, 1300), "Next interval: 2 Endurance");
+    assert.equal(answerFirst.state({ now: next }, 2000), null);
+    const stateFirst = new Page();
+    stateFirst.press("skip", 1100);
+    assert.equal(stateFirst.state({ now: next }, 1200), null);
+    assert.equal(stateFirst.ack(1300), null);
+    assert.equal(stateFirst.state({ now: next }, 1500), "Next interval: 2 Endurance");
+  });
+
+  it("a new run is opened on, not changed to", () => {
+    const p = new Page();
+    p.state({ status: "paused" }, 2000);
+    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "running" }, 3000), null);
+    assert.equal(p.region, "", "Paused is no longer so");
+    assert.equal(p.state({ run: "Q2xhc3NSdW4tMDAwMDAwMg", status: "paused" }, 4000), "Paused");
   });
 
   it("a change after No answer is said, and a late answer does not say it again", () => {
@@ -179,31 +213,49 @@ describe("companion spoken: not live and the lost link", () => {
     p.drop(2000);
     assert.equal(p.tick(11_001), PHONE_LOST);
     assert.equal(p.back(12_000), null);
-    assert.deepEqual(liveView(p.l, 12_000), liveView({ ...p.l, conn: "down" }, 12_000));
-    assert.equal(p.tick(15_000), null, "3 s after the welcome, not yet over");
-    assert.equal(p.state({}, 15_000), null);
+    assert.equal(p.tick(15_000), null);
+    assert.equal(p.state({}, 15_000), "Live again");
     p.drop(16_000);
     assert.equal(p.tick(26_000), PHONE_LOST, "lost again");
   });
 
-  it("once the first state's time is up, or the computer is said to be away: Computer not connected", () => {
+  it("a computer that is in but silent keeps the one plate, however long", () => {
     const p = new Page();
     p.drop(2000);
     p.tick(11_001);
     p.back(12_000);
-    assert.equal(p.tick(15_001), HOST_LOST);
-    const q = new Page();
-    q.drop(2000);
-    q.tick(11_001);
-    assert.equal(q.back(12_000, false), HOST_LOST);
+    for (const at of [15_001, 20_000]) assert.equal(p.tick(at), null);
+    const v = liveView(p.l, 20_000);
+    assert.ok(v.kind === "lost" && v.phone);
+    p.drop(23_000);
+    assert.equal(p.back(24_000), null);
   });
 
-  it("a short drop: welcomed again with no state it stays Reconnecting", () => {
+  it("said to be away at the welcome, then in again: the computer's plate until a state (issue #1291)", () => {
     const p = new Page();
     p.drop(2000);
-    p.back(5000);
-    const v = liveView(p.l, 5000);
+    p.tick(11_001);
+    assert.equal(p.back(12_000, false), HOST_LOST);
+    assert.equal(p.on(msg({ type: "host_status", connected: true }, 13_000)), null);
+    const v = liveView(p.l, 13_000);
+    assert.ok(v.kind === "lost" && !v.phone);
+    assert.equal(p.region, HOST_LOST);
+    assert.equal(p.state({}, 13_500), "Live again");
+  });
+
+  it("welcomed again over an old state it stays Reconnecting; over a fresh one it never shows it again", () => {
+    const old = new Page();
+    old.drop(2000);
+    old.back(5000);
+    const v = liveView(old.l, 5000);
     assert.ok(v.kind === "run" && v.top.link?.text === "Reconnecting");
+    const fresh = new Page();
+    fresh.drop(2000);
+    fresh.back(3000);
+    for (const at of [3000, 4500]) {
+      const w = liveView(fresh.l, at);
+      assert.ok(w.kind === "run" && w.top.link?.text !== "Reconnecting", String(at));
+    }
   });
 
   it("connecting once across the tries, and its lost plate once", () => {
@@ -250,10 +302,11 @@ describe("companion spoken: notices, notes and errors", () => {
     assert.equal(p.state(warned, 11_000), WARNED, "a new warning with the same words");
   });
 
-  it("two at once: one is said, and Class complete wins", () => {
+  it("two at once: one is said, the other after it, and Class complete wins", () => {
     const p = new Page(running);
     const warned = { link: warning, allowed: ["pause" as const, "undo_resync" as const] };
-    assert.equal(p.state({ ...warned, status: "paused" }, 2000), WARNED, "the warning, not Paused");
+    assert.equal(p.state({ ...warned, status: "paused" }, 2000), WARNED);
+    assert.equal(p.tick(2250), "Paused");
     assert.equal(p.tick(6000), "Not live. Times are estimates.");
     assert.equal(p.state({ status: "holding" }, 7000), "Holding until the next song", "not Live again");
     assert.equal(p.tick(8000), null, "and Live again is not owed");
@@ -263,12 +316,34 @@ describe("companion spoken: notices, notes and errors", () => {
     assert.equal(q.state({ status: "ended", allowed: [] }, 1300), "Class complete");
   });
 
+  it("the region is emptied after 10 s, and at once when its words are no longer so", () => {
+    const p = new Page();
+    p.state({ status: "ended", allowed: [] }, 2000);
+    assert.equal(p.draw(11_999), null);
+    assert.equal(p.region, "Class complete");
+    p.draw(12_000);
+    assert.equal(p.region, "");
+    const q = new Page();
+    q.tick(4500);
+    q.state({}, 5000);
+    assert.equal(q.region, "Live again");
+    q.drop(5100);
+    assert.equal(q.region, "", "no longer live");
+    const r = new Page();
+    r.press("pause", 1100);
+    r.ack(1200, "refused");
+    r.state({}, 4000);
+    assert.equal(r.region, REFUSAL_WORDS.stale);
+    r.tick(1200 + NOTICE_MS);
+    assert.equal(r.region, "", "the notice has gone");
+  });
+
   it("a code error when it is made, not when the page is drawn again", () => {
     const error = { field: "class", text: "Codes are 8 letters" } as const;
-    const a = tell(NOTHING_TOLD, { page: "entry", error });
+    const a = tell(NOTHING_TOLD, { page: "entry", error, at: 0 });
     assert.equal(a.words, error.text);
-    const b = tell(a.told, { page: "entry", error });
+    const b = tell(a.told, { page: "entry", error, at: 0 });
     assert.equal(b.words, null);
-    assert.equal(tell(b.told, { page: "entry", error: { ...error } }).words, error.text);
+    assert.equal(tell(b.told, { page: "entry", error: { ...error }, at: 0 }).words, error.text);
   });
 });

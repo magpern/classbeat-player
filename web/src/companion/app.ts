@@ -119,7 +119,8 @@ export class CompanionApp {
   }
 
   private tick(): void {
-    if (!this.live || this.live.gone) return;
+    // Without a session only what a screen reader was told can change: it is emptied in time.
+    if (!this.live || this.live.gone) return this.draw();
     const at = now();
     this.live = step(this.live, { type: "tick", at });
     // Connected, the computer in, and nothing heard for 10 s: the connection has gone quiet.
@@ -183,7 +184,7 @@ export class CompanionApp {
       const e = this.entry;
       const key = JSON.stringify(["entry", e.signedIn, e.busy, e.error, e.full, this.wake.works]);
       this.mount(key, () => entryPage(e, this.wake.works, { typed: (f, t) => this.onTyped(f, t), submit: (w) => void this.send(w) }));
-      return { page: "entry", error: e.error };
+      return { page: "entry", error: e.error, at: now() };
     }
     const at = now();
     const view = liveView(live, at);

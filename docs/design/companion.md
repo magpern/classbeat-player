@@ -382,30 +382,40 @@ No exclamation marks and no generated text (rule 10).
 The page has **one** live region, visually hidden, in the document from the start
 ([index.html](../../web/src/companion/index.html)); only its text is written. The visible texts
 are not live regions, so nothing is told twice. The rule is
-[spoken.ts](../../web/src/companion/core/spoken.ts). Each is said once, at the change; the rows
-about the class are never said for the state the page opens on.
+[spoken.ts](../../web/src/companion/core/spoken.ts) with
+[spoken-class.ts](../../web/src/companion/core/spoken-class.ts). Each is said once, at the change;
+the rows about the class are never said for the state the page opens on, or a new run opens on.
 
 | Change | Words |
 |---|---|
 | Holding | "Holding until the next song" |
-| Paused, not by a press on this phone (its own note says "Paused" already) | "Paused" |
-| Running again after a pause, not by a press on this phone | "Resumed" |
+| Paused | "Paused" |
+| Running again after a pause | "Resumed" |
 | No state for three seconds (the page is not live) | "Not live. Times are estimates." |
-| Live again after that was said | "Live again" |
+| Live again after that, or after one of the two plates, was said | "Live again" |
 | The class ends | "Class complete" |
-| The note after a press | The note's words |
-| A refusal or no answer | The notice's words |
+| The note after a press, except Pause's and Resume's | The note's words; "Next interval: …" once a state after the answer is there |
+| A refusal or no answer, shown or not | The notice's words |
 | The computer's warning, once until it goes away (a refusal or a short "Not live" does not bring it again) | Its head and detail |
 | Connecting | "Getting the class from the computer" |
 | The "Computer not connected" or "Not connected" page | Its plate's head and detail |
 | A code error on the entry page | The error's words |
 
-Nothing more is said while "Reconnecting" or "Not connected" is told. If two apply at once, only
-one is said, and "Class complete" wins. The same words for a new event are said again.
+A pause or resume is told as the state shows it, whoever made it: no message says who did. So
+this phone's own is heard once, from the state, and its note is not said.
 
-**After a reconnect**, until the first state arrives or 3 s have passed, the page keeps what it
-showed while the phone was away ("Reconnecting", or "Not connected"): it does not yet know that
-the computer is away. A `host_status` that says so is shown at once.
+Nothing more is said while the page shows "Reconnecting", or once one of the two plates has been
+said; only a refusal, and the other plate if the page changes to it. One thing is said at a time:
+"Class complete" first, then a refusal, the warning, a note, the status, and "Live again"; what
+waits is said next if it is still so. The same words for a new event are said again.
+
+The region is emptied 10 s after its words came, and at once when they are no longer so.
+
+**After a reconnect** over a state older than 3 s, until the first state arrives or 3 s have
+passed, the page keeps showing "Reconnecting". **"Computer not connected"** is shown only once the
+computer has been said to be away (`welcome` or `host_status`), and then stays until a state
+comes. A computer that is in but sends nothing has the "Not connected" plate, the same through
+each new try.
 
 ## Measurable checks
 

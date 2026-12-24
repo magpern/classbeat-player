@@ -23,13 +23,13 @@ after(async () => {
   await browser.close();
 });
 
-/** Records, from here on, each text written in the live region, and any other live region. */
+/** Records, from here on, each text written in the live region (not its emptying), and any other live region. */
 const listen = (f: Fake): Promise<void> =>
   f.page.evaluate(() => {
     const heard: string[] = [];
     (globalThis as unknown as { __heard: string[] }).__heard = heard;
     const region = document.getElementById("spoken")!;
-    new MutationObserver(() => heard.push(region.textContent ?? "")).observe(region, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => region.textContent && heard.push(region.textContent)).observe(region, { childList: true, characterData: true, subtree: true });
     new MutationObserver(() => {
       for (const e of document.querySelectorAll("[role=status], [role=alert], [aria-live]")) if (e !== region) heard.push(`another live region: ${e.textContent ?? ""}`);
       if (!region.isConnected) heard.push("the region left the document");
@@ -101,7 +101,7 @@ describe("companion spoken: the one region", () => {
     await f.context.close();
   });
 
-  it("the note after a press is said once while the time changes; again for another press", async () => {
+  it("a press is heard once: Pause as the state shows it, a nudge by its note, again for another", async () => {
     const f = await connected(MANUAL);
     await listen(f);
     await answer(f, "[data-action=pause]");
@@ -111,8 +111,28 @@ describe("companion spoken: the one region", () => {
     await then(f, {}, BACK);
     assert.deepEqual(await heard(f), ["Resumed"], "not by this phone");
     await answer(f, BACK);
+    await then(f, { status: "holding" }, "text=Until the next song");
+    assert.equal(await f.page.locator(".top .note").count(), 1);
+    assert.deepEqual(await heard(f), [BACKED, "Holding until the next song"], "the note shows on and is not said again");
+    await answer(f, BACK);
     await answer(f, BACK);
     assert.deepEqual(await heard(f), [BACKED, `${BACKED}\u00a0`], "the same words for a second press are a change of the text");
+    await f.context.close();
+  });
+
+  it("after a skip the interval the class went to is named, never the one it left", async () => {
+    const f = await connected(MANUAL);
+    await listen(f);
+    const box = (await f.page.locator("[data-action=skip]").boundingBox())!;
+    await f.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await f.page.mouse.down();
+    await f.page.clock.runFor(900);
+    await f.page.mouse.up();
+    f.live.send({ v: 1, type: "ack", id: commands(f)[0].id, result: "applied", reason: null });
+    await f.page.waitForSelector(".top .note");
+    assert.deepEqual(await heard(f), []);
+    await then(f, { now: { ...(MANUAL.now as object), zone: { number: 5, name: "Sprint" } } }, ".gel >> text=Sprint");
+    assert.deepEqual(await heard(f), ["Next interval: 5 Sprint"]);
     await f.context.close();
   });
 
@@ -171,6 +191,10 @@ describe("companion spoken: the one region", () => {
     f.live.send({ ...warned, seq: 101 });
     await f.page.waitForSelector(".notice [data-action=undo_resync]");
     assert.deepEqual(await heard(f), [REFUSAL_WORDS.would_stop_following, "Not live. Times are estimates.", "Live again"]);
+    await f.page.click("[data-action=undo_resync]");
+    await f.page.waitForSelector("[data-action=undo_resync][aria-busy]");
+    await f.page.clock.runFor(1100);
+    assert.deepEqual(await heard(f), [], "Undo reading Sending… says nothing");
     f.live.send({ ...warned, seq: 102, link: { ...link, announcement: { kind: "resynced_back", seconds: 45 } } });
     await f.page.waitForSelector(".notice >> text=45 s");
     assert.deepEqual(await heard(f), ["Resynced, 45 s back. Undo goes back and stops following."]);
@@ -198,17 +222,18 @@ describe("companion spoken: the one region", () => {
     assert.equal(await f.page.locator(".plate .h").innerText(), "Not connected", "welcomed, no state yet");
     assert.deepEqual(await heard(f), []);
     await then(f, {}, "[data-action=pause]");
+    assert.deepEqual(await heard(f), ["Live again"]);
     await f.live.close(1006);
     await f.page.clock.runFor(100);
     f.live.refuse = true;
     await f.live.close(1006);
     await f.page.clock.runFor(11_000);
     await f.page.waitForSelector("text=Last seen");
-    assert.deepEqual(await heard(f), [`${PHONE_LOST}\u00a0`], "lost again, once");
+    assert.deepEqual(await heard(f), [PHONE_LOST], "lost again, once");
     await f.context.close();
   });
 
-  it("after a reconnect with no state, Computer not connected once its time is up", async () => {
+  it("a computer that is in but silent after a reconnect keeps the one plate", async () => {
     const f = await connected(MANUAL);
     f.live.refuse = true;
     await f.live.close(1006);
@@ -217,9 +242,28 @@ describe("companion spoken: the one region", () => {
     await listen(f);
     f.live.refuse = false;
     await f.page.click("[data-action=reconnect]");
-    await f.page.clock.runFor(3500);
+    for (let k = 0; k < 6; k += 1) {
+      await f.page.clock.runFor(4000);
+      assert.equal(await f.page.locator(".plate .h").innerText(), "Not connected");
+    }
+    assert.deepEqual(await heard(f), []);
+    f.live.send({ v: 1, type: "host_status", connected: false });
     await f.page.waitForSelector(".plate >> text=Computer not connected");
     assert.deepEqual(await heard(f), [HOST_LOST]);
+    await f.context.close();
+  });
+
+  it("the region is emptied after ten seconds, without a session too", async () => {
+    const f = await openCompanion(browser, { width: 390, height: 844, clock: true, signedIn: true });
+    await f.page.waitForSelector("text=Signed in on this phone");
+    await f.page.fill("#class-code", "KXPD");
+    await f.page.click("[data-action=control]");
+    await f.page.waitForSelector("#class-code-error");
+    await f.page.clock.runFor(9000);
+    assert.equal(await region(f), "Codes are 8 letters");
+    await f.page.clock.runFor(1500);
+    assert.equal(await region(f), "");
+    assert.equal(await f.page.locator("#class-code-error").count(), 1, "the line stays");
     await f.context.close();
   });
 

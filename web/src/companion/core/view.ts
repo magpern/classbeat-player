@@ -52,7 +52,10 @@ export interface RunView {
 
 export interface LostView {
   readonly kind: "lost";
-  /** The phone's own connection is down (it tries again), or the computer is away. */
+  /**
+   * The "Not connected" plate (the phone tries again), or "Computer not connected": only where the
+   * computer was said to be away, so one that is in but silent does not swap plates at each try.
+   */
   readonly phone: boolean;
   readonly zone: { readonly number: number; readonly name: string } | null;
   readonly lastSeen: string;
@@ -110,6 +113,6 @@ export function liveView(session: Live, at: number): LiveView {
   const s = l.state;
   const how = liveness(l, at);
   if (!s) return l.conn === "down" || (l.welcomed && !l.hostIn) ? { kind: "lost", phone: l.conn !== "open", zone: null, lastSeen: "" } : { kind: "connecting" };
-  if (how === "lost") return { kind: "lost", phone: l.conn !== "open", zone: { number: s.now.zone.number, name: s.now.zone.name }, lastSeen: clockText(lastSeenMs(l, at)) };
+  if (how === "lost") return { kind: "lost", phone: l.conn !== "open" || (l.hostIn && !l.away), zone: { number: s.now.zone.number, name: s.now.zone.name }, lastSeen: clockText(lastSeenMs(l, at)) };
   return runView(l, s, how === "live", at);
 }

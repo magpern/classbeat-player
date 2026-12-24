@@ -41,7 +41,8 @@ export interface Pending {
 }
 
 export type Flash =
-  | { readonly kind: "done"; readonly press: Pending; readonly until: number }
+  /** `seq`: the state on screen at the answer. A state after it shows what the press did. */
+  | { readonly kind: "done"; readonly press: Pending; readonly seq: number; readonly until: number }
   | { readonly kind: "refused"; readonly reason: AckReason; readonly until: number }
   | { readonly kind: "no_answer"; readonly until: number };
 
@@ -51,8 +52,10 @@ export interface Live {
   readonly hostIn: boolean;
   readonly state: CompanionState | null;
   readonly stateAt: number;
-  /** When a reconnect was welcomed, until the first state after it; else null. */
+  /** When a reconnect over a stale state was welcomed, until the first state after it; else null. */
   readonly resumedAt: number | null;
+  /** The computer was said to be away, and no state has come since. */
+  readonly away: boolean;
   readonly pending: readonly Pending[];
   /** Ids whose 3 s ran out: a late `ack` for one of them still shows its answer. */
   readonly late: readonly Pending[];
@@ -70,16 +73,16 @@ export type Event =
   | { readonly type: "closed"; readonly code: number; readonly at: number }
   | { readonly type: "tick"; readonly at: number };
 
-export const startLive = (): Live => ({ conn: "connecting", welcomed: false, hostIn: false, state: null, stateAt: 0, resumedAt: null, pending: [], late: [], note: null, notice: null, gone: null });
+export const startLive = (): Live => ({ conn: "connecting", welcomed: false, hostIn: false, state: null, stateAt: 0, resumedAt: null, away: false, pending: [], late: [], note: null, notice: null, gone: null });
 
 function onState(l: Live, s: CompanionState, at: number): Live {
   const old = l.state;
   if (old && old.run === s.run && s.seq <= old.seq) return l;
-  if (!old || old.run !== s.run) return { ...l, state: s, stateAt: at, resumedAt: null, pending: [], late: [], note: null, notice: null };
+  if (!old || old.run !== s.run) return { ...l, state: s, stateAt: at, resumedAt: null, away: false, pending: [], late: [], note: null, notice: null };
   const pending = l.pending.map((p) => (p.sending && s.seq > p.basis ? { ...p, sending: false } : p));
   // A state that comes after "No answer" replaces the notice at once.
   const notice = l.notice?.kind === "no_answer" ? null : l.notice;
-  return { ...l, state: s, stateAt: at, resumedAt: null, pending, notice };
+  return { ...l, state: s, stateAt: at, resumedAt: null, away: false, pending, notice };
 }
 
 function onAck(l: Live, id: string, result: string, reason: AckReason | null, at: number): Live {
@@ -89,15 +92,18 @@ function onAck(l: Live, id: string, result: string, reason: AckReason | null, at
   const late = l.late.filter((p) => p.id !== id);
   const notice = l.notice?.kind === "no_answer" ? null : l.notice;
   if (result === "refused" && reason) return { ...l, pending, late, notice: { kind: "refused", reason, until: at + NOTICE_MS } };
-  return { ...l, pending, late, notice, note: { kind: "done", press, until: at + NOTE_MS } };
+  return { ...l, pending, late, notice, note: { kind: "done", press, seq: l.state?.seq ?? press.basis, until: at + NOTE_MS } };
 }
 
 function onMessage(l: Live, m: Inbound, at: number): Live {
   switch (m.type) {
     case "welcome":
-      return { ...l, conn: "open", welcomed: true, hostIn: m.hostConnected, resumedAt: l.state ? at : null };
+      {
+      const stale = l.state !== null && at - l.stateAt > LIVE_FOR_MS;
+      return { ...l, conn: "open", welcomed: true, hostIn: m.hostConnected, away: !m.hostConnected, resumedAt: m.hostConnected && stale ? at : null };
+    }
     case "host_status":
-      return { ...l, hostIn: m.connected };
+      return { ...l, hostIn: m.connected, away: l.away || !m.connected, resumedAt: m.connected ? l.resumedAt : null };
     case "companion_state":
       return onState(l, m.state, at);
     case "ack":
@@ -144,8 +150,8 @@ export function isLive(l: Live, at: number): boolean {
 }
 
 /**
- * Back after a drop, the computer said to be in, and no state since: until one comes or its 3 s are
- * up, the page does not yet know that the computer is away, and shows what it showed before.
+ * Back after a drop with an old state, the computer said to be in, and no state since: until one
+ * comes or 3 s are up, the page shows what it showed while the phone was away.
  */
 export function isResuming(l: Live, at: number): boolean {
   return l.conn === "open" && l.hostIn && l.resumedAt !== null && at - l.resumedAt <= LIVE_FOR_MS && at - l.stateAt > LIVE_FOR_MS;
