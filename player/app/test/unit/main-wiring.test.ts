@@ -74,7 +74,8 @@ test("local playback (#921): the room's two <audio> get the snapshot first, and 
   // The local player reads each snapshot before the room is sent it, so its cue is current.
   assert.match(main, /controller\.watch\(\(s\) => local\.snapshot\(s\)\);\s*controller\.watch\(\(s\) => room\.send\(s\)\);/);
   // The filter admits a local play only from its own window while live; the handler serves only a live play from the account's index.
-  assert.match(main, /hardenSession\(APP_DIR_URL, \[PRESENTER_PRELOAD, ROOM_PRELOAD\], \(id, wc\) => plays\.liveFrom\(id, wc\) !== null, \(id, wc\) => localPlays\.liveFrom\(id, wc\) !== null\);/);
+  assert.match(main, /hardenSession\(\[PRESENTER_PRELOAD, ROOM_PRELOAD\], \(id, wc\) => plays\.liveFrom\(id, wc\) !== null, \(id, wc\) => localPlays\.liveFrom\(id, wc\) !== null\);\s*handleAppScheme\(DIST\);/, "before the first window, with the app's own folder");
+  assert.match(main, /^const DIST = __dirname;$/m);
   assert.match(main, /handleLocalScheme\(\(req\) => answerLocalRequest\(req, \{ live: \(id\) => localPlays\.live\(id\), indexed: \(a, sha\) => musicFiles\.indexed\(a, sha\), onFault: \(id\) => localPlayer\?\.fault\(id\) \}\)\);/);
   assert.match(main, /check: \(doc\) => musicFiles\.checkOpen\(doc\)/, "the files are checked before anything plays");
   // The room window closing ends its plays, with or without the player.
@@ -87,7 +88,7 @@ test("local playback (#921): the room's two <audio> get the snapshot first, and 
 });
 
 test("the room window closes with the class: on the class list unpinned, at the end on the list, with the presenter", () => {
-  assert.match(main, /function showList\(\): void \{\s*showPage\(LIST_URL\);\s*if \(roomCloses\(true, pinned\(\)\)\) room\.close\(\);/);
+  assert.match(main, /function showList\(\): void \{\s*showPage\("list"\);\s*if \(roomCloses\(true, pinned\(\)\)\) room\.close\(\);/);
   assert.match(main, /controller\.onEnded\(\(\) => \{\s*if \(roomCloses\(onListPage\(\), pinned\(\)\)\) room\.close\(\);/);
   assert.match(main, /presenter\.on\("closed", \(\) => \{\s*presenter = null;\s*room\.close\(\);/);
 });

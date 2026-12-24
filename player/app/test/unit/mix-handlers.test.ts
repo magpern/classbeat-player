@@ -12,10 +12,11 @@ import { createMixService } from "../../src/main/mix/service.ts";
 import { FAKE_TOKEN, FakeMixSource } from "./fake-mix-source.ts";
 import { view } from "./list-fixtures.ts";
 import { ACCT, fakeVault } from "./mix-fakes.ts";
+import { originOf } from "./sender-origin.ts";
 
 const PASSWORD = "SENTINEL-pw-7f3a9c";
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
 const fromList = event(TRUSTED.listUrl);
 
 function rig() {

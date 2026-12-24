@@ -49,7 +49,7 @@ async function hardening(room: Page) {
   // macOS has one menu bar for the application, not one per window: there the room window's own
   // menu (removed with removeMenu) cannot be read from isMenuBarVisible.
   const prefs = await within(10_000, "read the room window's preferences", app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"))!;
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("//room/room.html"))!;
     const p = (w.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> | null }).getLastWebPreferences() ?? {};
     return { ci: p.contextIsolation, ni: p.nodeIntegration, sb: p.sandbox, wv: p.webviewTag, ws: p.webSecurity, ownMenu: process.platform !== "darwin" && w.isMenuBarVisible() };
   }));
@@ -149,7 +149,7 @@ test("Show the room screen right after Class list, before the list page has load
   // Both in one turn of the main process: the list's load has started, not committed.
   const sameTurn = await app.evaluate(({ Menu, BrowserWindow }) => {
     const m = Menu.getApplicationMenu()!;
-    const main = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("/dist/room.html"))!;
+    const main = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("//room/room.html"))!;
     m.getMenuItemById("class-list")!.click();
     const before = main.webContents.getURL();
     m.getMenuItemById("show-room")!.click();

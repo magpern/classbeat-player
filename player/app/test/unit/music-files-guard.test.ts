@@ -18,12 +18,13 @@ import { closure, graphOf } from "./import-graph.ts";
 import type { Files } from "./import-graph.ts";
 import { ACCT, CLASS_ID, localClass, musicRig } from "./music-files-fakes.ts";
 import type { Rig } from "./music-files-fakes.ts";
+import { originOf } from "./sender-origin.ts";
 
 const FOLDER = "SENTINEL-folder-4c1e";
 const FILE = "SENTINEL-file-9b2d.mp3";
 const PATTERN = Buffer.from("SENTINEL-bytes-0f7a-");
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const fromList = { sender: { id: 7 }, senderFrame: { parent: null, url: TRUSTED.listUrl } } as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const fromList = { sender: { id: 7 }, senderFrame: { parent: null, url: TRUSTED.listUrl, origin: originOf(TRUSTED.listUrl) } } as unknown as IpcMainInvokeEvent;
 
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 

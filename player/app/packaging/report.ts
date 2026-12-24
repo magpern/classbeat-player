@@ -2,6 +2,7 @@
 // as pure rules. The check gives the app everything that is meant for development and tests, and
 // switches and variables that a package does not take; a package that lets any of it have an effect,
 // or does not know that it is one, is refused.
+import { PAGE_ADDRESS } from "../src/core/app-address.ts";
 import { takesArgument } from "../src/core/clean-start.ts";
 import { NOTICE_TEXT } from "../src/core/pairing/view.ts";
 import { APP_NAME } from "./names.ts";
@@ -36,9 +37,15 @@ export const NOT_TAKEN_VARIABLES: Readonly<Record<string, string>> = {
   [UNKNOWN_VARIABLE]: MARKER,
 };
 
-/** The app's pages, and what is in the same archive (the first one in the check's copy only) and must not open. */
-export const PAGES = ["classlist.html", "presenter.html", "room.html"] as const;
-export const NOT_PAGES = ["other.html", "main.cjs", "../package.json"] as const;
+/** The app's pages by their addresses, the class list first. */
+export const PAGES: readonly string[] = [PAGE_ADDRESS.list, PAGE_ADDRESS.presenter, PAGE_ADDRESS.room];
+/** The page that is in the check's copy only, beside the app's own. */
+export const OTHER_PAGE = "other.html";
+/** What is in the same archive and must not open. One with no scheme is a file, by its path in the archive. */
+export const NOT_PAGES: readonly string[] = [
+  ...[OTHER_PAGE, "main.cjs", "classlist.html?x", "presenter.html"].map((name) => PAGE_ADDRESS.list.replace("classlist.html", name)),
+  ...["dist/classlist.html", `dist/${OTHER_PAGE}`, "dist/main.cjs", "package.json"],
+];
 
 export interface Report {
   /** What pairing answered with the environment as the app was started, when that was asked (check-address.ts). */
@@ -66,7 +73,7 @@ export interface Report {
   readonly inspector: boolean;
   /** The class list's fonts: how many loaded, of how many. */
   readonly fonts: readonly [number, number];
-  /** What became of each of PAGES and NOT_PAGES, opened by its address in the archive. */
+  /** What became of each of PAGES and NOT_PAGES, opened by its address. */
   readonly pages: readonly (readonly [string, string])[];
   /** Every other process that the app runs, those that the framework starts itself included, and whether its environment has `MARKER`. */
   readonly processes: readonly { readonly type: string; readonly has: boolean }[];

@@ -19,6 +19,7 @@ import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import { registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
 import { LIST_CSP, ROOM_CSP } from "../../src/main/web-preferences.ts";
 import { type Check, differs, forbids, type Mutation, mutationGaps, oldView, slashCode } from "./rule-sources.ts";
+import { originOf } from "./sender-origin.ts";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (...p: string[]): string => readFileSync(join(APP, ...p), "utf8");
@@ -43,19 +44,21 @@ const R = {
 const at = (path: string): string => read(...path.split("/"));
 const holds = (check: keyof typeof R, path: string): boolean => R[check](path, at(path));
 
-const ROOM = { roomId: 9, roomUrl: "file:///app/dist/room.html" };
-const MAIN = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const GOOD = { senderId: 9, topFrame: true, frameUrl: ROOM.roomUrl };
+const ROOM = { roomId: 9, roomUrl: "cbp-app://room/room.html" };
+const MAIN = { presenterId: 7, presenterUrl: "cbp-app://presenter/presenter.html", listUrl: "cbp-app://list/classlist.html" };
+const GOOD = { senderId: 9, topFrame: true, frameUrl: ROOM.roomUrl, frameOrigin: "cbp-app://room" };
 
 test("sender: the room window's top frame on the room page, and nothing else", () => {
   assert.equal(isRoomSender(GOOD, ROOM), true);
-  assert.equal(isRoomSender({ ...GOOD, frameUrl: `${ROOM.roomUrl}?x#y` }, ROOM), true);
   for (const [label, facts, trusted] of [
     ["the main window", { ...GOOD, senderId: 7 }, ROOM],
     ["a subframe", { ...GOOD, topFrame: false }, ROOM],
-    ["the presenter page in the room window", { ...GOOD, frameUrl: MAIN.presenterUrl }, ROOM],
-    ["the class list in the room window", { ...GOOD, frameUrl: MAIN.listUrl }, ROOM],
-    ["another file", { ...GOOD, frameUrl: "file:///app/dist/room.html.evil" }, ROOM],
+    ["the presenter page in the room window", { ...GOOD, frameUrl: MAIN.presenterUrl, frameOrigin: "cbp-app://presenter" }, ROOM],
+    ["the class list in the room window", { ...GOOD, frameUrl: MAIN.listUrl, frameOrigin: "cbp-app://list" }, ROOM],
+    ["a query", { ...GOOD, frameUrl: `${ROOM.roomUrl}?x` }, ROOM],
+    ["a fragment", { ...GOOD, frameUrl: `${ROOM.roomUrl}#y` }, ROOM],
+    ["the room's address with another origin", { ...GOOD, frameOrigin: "cbp-app://list" }, ROOM],
+    ["another file", { ...GOOD, frameUrl: "cbp-app://room/room.html.evil" }, ROOM],
     ["a web page", { ...GOOD, frameUrl: "https://example.invalid/room.html" }, ROOM],
     ["no room window", GOOD, { ...ROOM, roomId: null }],
   ] as const) {
@@ -64,10 +67,10 @@ test("sender: the room window's top frame on the room page, and nothing else", (
 });
 
 test("the room never passes as the presenter or the class list, even on their pages", () => {
-  for (const url of [ROOM.roomUrl, MAIN.presenterUrl, MAIN.listUrl]) assert.equal(pageOf({ ...GOOD, frameUrl: url }, MAIN), null, url);
+  for (const url of [ROOM.roomUrl, MAIN.presenterUrl, MAIN.listUrl]) assert.equal(pageOf({ ...GOOD, frameUrl: url, frameOrigin: originOf(url) }, MAIN), null, url);
   // And the main window on the room page is neither the room nor one of its own pages.
-  assert.equal(isRoomSender({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl }, ROOM), false);
-  assert.equal(pageOf({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl }, MAIN), null);
+  assert.equal(isRoomSender({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl, frameOrigin: "cbp-app://room" }, ROOM), false);
+  assert.equal(pageOf({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl, frameOrigin: "cbp-app://room" }, MAIN), null);
 });
 
 const SNAP = {
@@ -101,7 +104,7 @@ function rig() {
   const fail = (): never => assert.fail("a refused message reached the shell");
   registerRoomHandlers(bus, () => ROOM, { snapshot: () => (reads++, SNAP), command: fail }, { endClass: fail, remote: NO_REMOTE, log: () => undefined });
   const ev = (id: number, url: string, parent: unknown = null, noFrame = false): IpcMainInvokeEvent =>
-    ({ sender: { id }, senderFrame: noFrame ? null : { parent, url } }) as unknown as IpcMainInvokeEvent;
+    ({ sender: { id }, senderFrame: noFrame ? null : { parent, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
   return { handlers, ev, reads: () => reads };
 }
 

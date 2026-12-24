@@ -4,7 +4,7 @@
 // presenter. Each page may use only its own channels (the handlers ask `pageOf`).
 // The room screen has a window of its own and is never one of those pages: it is recognised only
 // by `isRoomSender`, and may use only ROOM_CHANNELS.
-import { sameFile } from "./app-address.ts";
+import { pageIn } from "./app-address.ts";
 import { CH_MIX_SIGN_IN, CH_MIX_SIGN_OUT, CH_MUSIC_FILES_FIND, CH_MUSIC_FILES_FIND_CANCEL, CH_ROOM_COMMAND, CH_ROOM_END, CH_ROOM_LOCAL, CH_ROOM_LOCAL_REPORT, CH_ROOM_MIX, CH_ROOM_MIX_REPORT, CH_ROOM_REMOTE_START, CH_ROOM_REMOTE_STATE, CH_ROOM_REMOTE_STOP, CH_ROOM_REMOTE_UPDATE, CH_ROOM_STATE, CH_ROOM_UPDATE, CH_UPDATE_CHECK, CH_UPDATE_OPEN_RELEASE, CH_UPDATE_SET_AUTO, CH_UPDATE_SET_PRERELEASES, CH_UPDATE_STATUS } from "./channels.ts";
 
 export interface SenderFacts {
@@ -12,17 +12,14 @@ export interface SenderFacts {
   readonly senderId: number;
   /** True when the message came from the top frame, not from a subframe. */
   readonly topFrame: boolean;
-  /** The URL of the frame that sent it. */
+  /** The address and the origin of the frame that sent it. They can differ, so both are compared. */
   readonly frameUrl: string;
+  readonly frameOrigin: string;
 }
 
 export interface Trusted {
   /** webContents id of the main window, or null when there is none. */
   readonly presenterId: number | null;
-  /** The presenter page's file URL, without query or fragment. */
-  readonly presenterUrl: string;
-  /** The class list page's file URL, without query or fragment. */
-  readonly listUrl: string;
 }
 
 export type Page = "presenter" | "list";
@@ -30,7 +27,8 @@ export type Page = "presenter" | "list";
 /** Which shipped page the sender is, or null when the message is not to be trusted. */
 export function pageOf(s: SenderFacts, t: Trusted): Page | null {
   if (t.presenterId === null || s.senderId !== t.presenterId || !s.topFrame) return null;
-  return sameFile(s.frameUrl, t.presenterUrl) ? "presenter" : sameFile(s.frameUrl, t.listUrl) ? "list" : null;
+  const page = pageIn({ url: s.frameUrl, origin: s.frameOrigin });
+  return page === "room" ? null : page;
 }
 
 export const isTrustedSender = (s: SenderFacts, t: Trusted): boolean => pageOf(s, t) !== null;
@@ -39,8 +37,6 @@ export const isTrustedSender = (s: SenderFacts, t: Trusted): boolean => pageOf(s
 export interface RoomTrusted {
   /** webContents id of the room window, or null when it is not open. */
   readonly roomId: number | null;
-  /** The room page's file URL, without query or fragment. */
-  readonly roomUrl: string;
 }
 
 /**
@@ -66,5 +62,5 @@ export const ROOM_PUSH_CHANNELS: readonly string[] = [CH_ROOM_UPDATE, CH_ROOM_RE
 
 /** The room window's own web contents, its top frame, on the room page. */
 export function isRoomSender(s: SenderFacts, t: RoomTrusted): boolean {
-  return t.roomId !== null && s.senderId === t.roomId && s.topFrame && sameFile(s.frameUrl, t.roomUrl);
+  return t.roomId !== null && s.senderId === t.roomId && s.topFrame && pageIn({ url: s.frameUrl, origin: s.frameOrigin }) === "room";
 }

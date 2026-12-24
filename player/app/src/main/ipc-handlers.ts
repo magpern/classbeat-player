@@ -21,7 +21,7 @@ export interface IpcBus {
 export function pageEvent(e: IpcMainInvokeEvent, trusted: () => Trusted): Page | null {
   const frame = e.senderFrame;
   if (frame === null) return null;
-  return pageOf({ senderId: e.sender.id, topFrame: frame.parent === null, frameUrl: frame.url }, trusted());
+  return pageOf({ senderId: e.sender.id, topFrame: frame.parent === null, frameUrl: frame.url, frameOrigin: frame.origin }, trusted());
 }
 
 /** Either shipped page. */

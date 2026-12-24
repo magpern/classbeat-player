@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
 import { toneWav } from "../../src/main/mix/test-mix.ts";
+import { PAGE_ADDRESS } from "../../src/core/app-address.ts";
 import { secureWebPreferences } from "../../src/main/web-preferences.ts";
 import { APP_DIR, closeApp, launch } from "./launch.ts";
 import { menu, onPage, theRoom, waitFor, within } from "./room-helpers.ts";
@@ -99,10 +100,10 @@ const fromOtherWindow = (url: string): Promise<number> =>
     15_000,
     "the request from another window",
     app.evaluate(
-      async ({ app: electron, BrowserWindow }, { url, webPreferences }) => {
+      async ({ BrowserWindow }, { url, webPreferences, roomUrl }) => {
         const w = new BrowserWindow({ show: false, webPreferences });
-        // `?scene=off`: this window only asks for audio, so the room page builds no 3D scene (and no WebGL context) in it.
-        await w.loadFile(`${electron.getAppPath()}/dist/room.html`, { query: { scene: "off" } });
+        // The shell sends this window no class, so the room page builds no 3D scene (and no WebGL context) in it.
+        await w.loadURL(roomUrl);
         await w.webContents.executeJavaScript(
           `new Promise((r) => { const x = new Audio(${JSON.stringify(url)}); x.onerror = () => r(0); x.oncanplay = () => r(1); setTimeout(() => r(2), 5000); })`,
         );
@@ -112,6 +113,7 @@ const fromOtherWindow = (url: string): Promise<number> =>
       },
       {
         url,
+        roomUrl: PAGE_ADDRESS.room,
         webPreferences: secureWebPreferences(
           join(APP_DIR, "dist", "room-preload.cjs"),
         ) as unknown as Record<string, unknown>,
@@ -161,7 +163,7 @@ test(
     const roomId = await app.evaluate(
       ({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find((w) =>
-          w.webContents.getURL().endsWith("/dist/room.html"),
+          w.webContents.getURL().endsWith("//room/room.html"),
         )!.webContents.id,
     );
     const full = toneWav().length;

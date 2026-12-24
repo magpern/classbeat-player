@@ -49,7 +49,7 @@ async function open(elsewhere = false) {
   await sleep(1000);
   const f = await app.evaluate(({ BrowserWindow, screen }) => {
     const all = BrowserWindow.getAllWindows();
-    const r = all.find((x) => x.webContents.getURL().endsWith("/dist/room.html"))!;
+    const r = all.find((x) => x.webContents.getURL().endsWith("//room/room.html"))!;
     const main = all.find((x) => x !== r)!;
     const focused = BrowserWindow.getFocusedWindow();
     return {

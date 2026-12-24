@@ -71,7 +71,7 @@ afterEach(async () => {
 test("closing the presenter window releases the blocker, before the application quits", T, async () => {
   assert.deepEqual(lines(), ["start"], "held while the class runs");
   const gone = new Promise<void>((r) => app!.once("close", () => r()));
-  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("/dist/room.html"))?.close());
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().endsWith("//room/room.html"))?.close());
   await within(30_000, "the app to quit", gone);
   // The exact sequence: one start, its stop before the presenter's `closed` marker, and no start after it (the controller is
   // stopped, so no later snapshot takes the blocker again); then the quit has nothing left to release.

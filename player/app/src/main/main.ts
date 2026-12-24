@@ -3,13 +3,13 @@
 // First, before any other module runs: a package goes on only with the switches and variables that it takes.
 import { goesOn, startAgainLater } from "./clean-start.ts";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain } from "electron";
-import { sameFile } from "../core/app-address.ts";
+import { PAGE_ADDRESS, pageAt } from "../core/app-address.ts";
+import type { AppPage } from "../core/app-address.ts";
 import type { Trusted } from "../core/ipc-policy.ts";
 import { accountForClass, watchClassAccount } from "./class-account.ts";
 import { createController } from "./controller.ts";
-import { enableSandboxUnlessTest, handleLocalScheme, hardenSession, keepFrameworkOffline, registerSchemes } from "./hardening.ts";
+import { enableSandboxUnlessTest, handleAppScheme, handleLocalScheme, hardenSession, keepFrameworkOffline, registerSchemes } from "./hardening.ts";
 import { registerIpc } from "./ipc.ts";
 import { createListController } from "./list/list-controller.ts";
 import type { ListController } from "./list/list-controller.ts";
@@ -55,10 +55,6 @@ import { secureWebPreferences } from "./web-preferences.ts";
 import { PRESENTER_SIZE } from "./window-size.ts";
 
 const DIST = __dirname;
-const APP_DIR_URL = `${pathToFileURL(DIST).href}/`;
-// Pages are opened by their address, never by their path: loadFile leaves a "%" in the folder's name as it is (#1310).
-const PRESENTER_URL = `${APP_DIR_URL}presenter.html`;
-const LIST_URL = `${APP_DIR_URL}classlist.html`;
 const PRESENTER_PRELOAD = join(DIST, "preload.cjs");
 const ROOM_PRELOAD = join(DIST, "room-preload.cjs");
 
@@ -88,7 +84,6 @@ let localPlayer: LocalPlayer | null = null;
 // The class list's files state (ADR 0017 section 2); the folder window's answer reaches it from the music files service.
 let filesState: FilesState | null = null;
 const room = createRoomWindow({
-  url: `${APP_DIR_URL}room.html`,
   preload: ROOM_PRELOAD,
   presenter: live,
   mixLine: () => mixPlayer?.line() ?? null,
@@ -107,27 +102,28 @@ const pinned = (): boolean => sync?.playing() ?? false;
 // a page load, so a command right after "Class list" already sees the list (the URL changes only
 // when the load commits). A navigation the shell did not ask for updates it when it commits.
 let onList = true;
-let requested: string | null = null;
+let requested: AppPage | null = null;
 const onListPage = (): boolean => onList;
 // File > Show the room screen is enabled exactly when it would open the room window.
 const refreshRoomItem = (): void => setRoomItemEnabled(roomMayOpen(controller.snapshot().doc !== null, onList, pinned()));
 
-function showPage(url: string): void {
+function showPage(page: "list" | "presenter"): void {
   const win = live();
   if (!win) return;
-  requested = url;
-  onList = sameFile(url, LIST_URL);
+  requested = page;
+  onList = page === "list";
   refreshRoomItem();
-  void win.loadURL(url);
+  void win.loadURL(PAGE_ADDRESS[page]);
 }
 function committed(url: string): void {
-  if (requested !== null && !sameFile(url, requested)) return;
+  const page = pageAt(url);
+  if (requested !== null && page !== requested) return;
   requested = null;
-  onList = sameFile(url, LIST_URL);
+  onList = page === "list";
   refreshRoomItem();
 }
 function showPresenter(): void {
-  showPage(PRESENTER_URL);
+  showPage("presenter");
   // "Back to the class" after the room window was closed by hand opens it again.
   if (controller.snapshot().doc !== null) room.open();
 }
@@ -136,7 +132,7 @@ function showRoom(): void {
   if (roomMayOpen(controller.snapshot().doc !== null, onListPage(), pinned())) room.open();
 }
 function showList(): void {
-  showPage(LIST_URL);
+  showPage("list");
   if (roomCloses(true, pinned())) room.close();
 }
 
@@ -193,7 +189,7 @@ function createPresenter(): void {
     keepAwake.release();
     phoneRemote?.stop();
   });
-  void presenter.loadURL(LIST_URL);
+  void presenter.loadURL(PAGE_ADDRESS.list);
 }
 
 // Before the app is ready: the sandbox (off only in an unpackaged test), no network for the framework, the schemes' fixed privileges.
@@ -220,7 +216,8 @@ if (!goesOn || !app.requestSingleInstanceLock()) {
     win.focus();
   });
   void app.whenReady().then(() => {
-    hardenSession(APP_DIR_URL, [PRESENTER_PRELOAD, ROOM_PRELOAD], (id, wc) => plays.liveFrom(id, wc) !== null, (id, wc) => localPlays.liveFrom(id, wc) !== null);
+    hardenSession([PRESENTER_PRELOAD, ROOM_PRELOAD], (id, wc) => plays.liveFrom(id, wc) !== null, (id, wc) => localPlays.liveFrom(id, wc) !== null);
+    handleAppScheme(DIST);
     const paired = setupPairing();
     pairing = paired;
     const accountNow = (): string | null => credentialOf(paired)?.account ?? null;
@@ -241,7 +238,7 @@ if (!goesOn || !app.requestSingleInstanceLock()) {
     const mixSetup = setupMix(paired, plays);
     const mix = mixSetup.service;
     list = createListController({ sync, pairing: paired, account: accountNow, open: (name, text, owner) => controller.open(name, text, owner), mix: () => mix.view(), files });
-    const trusted = (): Trusted => ({ presenterId: live()?.webContents.id ?? null, presenterUrl: PRESENTER_URL, listUrl: LIST_URL });
+    const trusted = (): Trusted => ({ presenterId: live()?.webContents.id ?? null });
     // The class clock reaching its end ends the pin: other classes can start, and a waiting wipe runs.
     controller.onEnded(() => list?.release());
     // Ending while the instructor is on the list closes the class there; on the presenter the room
