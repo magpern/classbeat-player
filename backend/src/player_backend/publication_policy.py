@@ -25,7 +25,7 @@ from classformat import (  # pyright: ignore[reportMissingTypeStubs]
     decide,
 )
 
-from player_backend.text_policy import is_unicode, texts_of
+from player_backend.text_policy import is_storable
 
 # Section 7: a document is at most 1 MiB, measured in the form it is stored and hashed in. A
 # request body may be larger (white space), up to twice that.
@@ -91,18 +91,13 @@ def _no_constant(_: str) -> Any:
     raise _Rejected
 
 
-def _storable(value: Any) -> bool:
-    # What is stored or compared is valid Unicode, and PostgreSQL's text and jsonb cannot hold
-    # U+0000: so no string of the envelope, key or value, may be otherwise.
-    return is_unicode(value) and not any("\x00" in text for text in texts_of(value))
-
-
 def _parse(raw: bytes) -> Any:
     try:
         parsed = json.loads(raw, object_pairs_hook=_no_duplicates, parse_constant=_no_constant)
     except (ValueError, RecursionError):
         return None
-    return parsed if _storable(parsed) else None
+    # No string of the envelope, key or value, may be one the database cannot hold.
+    return parsed if is_storable(parsed) else None
 
 
 def _number(value: object) -> int | None:

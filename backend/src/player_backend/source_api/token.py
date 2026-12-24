@@ -20,6 +20,7 @@ from player_backend.login_policy import retry_after
 from player_backend.site.deps import TheCaller
 from player_backend.site.state import site_state
 from player_backend.source_policy import EXCHANGE_MAX, EXCHANGE_WINDOW, exchange_limit_key
+from player_backend.text_policy import is_storable
 from player_backend.token_issue import new_token
 from player_backend.token_policy import is_token, token_hash
 
@@ -42,6 +43,9 @@ def _invalid() -> JSONResponse:
 def exchange(body: CodeExchange, request: Request, who: TheCaller) -> JSONResponse:
     if not is_token("lc", body.code):
         # Not a link code: refused by its shape, before any lookup.
+        return _invalid()
+    if not is_storable([body.source, body.redirect_uri, body.code_verifier]):
+        # No code is bound to a text the database cannot hold.
         return _invalid()
     state = site_state(request)
     allowed = sources.exchange_allowed(

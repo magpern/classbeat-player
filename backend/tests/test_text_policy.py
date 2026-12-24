@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from player_backend.text_policy import is_unicode, texts_of
+from player_backend.text_policy import is_storable, is_unicode, texts_of
 
 HALVES = ("\ud800", "\udbff", "\udc00", "\udfff")
 
@@ -29,6 +29,7 @@ def test_half_of_a_pair_is_refused_wherever_it_stands(half: str) -> None:
     )
     for value in spoiled:
         assert not is_unicode(value)
+        assert not is_storable(value)
 
 
 def test_every_character_and_an_escaped_pair_pass() -> None:
@@ -36,6 +37,12 @@ def test_every_character_and_an_escaped_pair_pass() -> None:
     assert is_unicode({"text": every, every: None})
     assert is_unicode(json.loads(r'{"text": "\ud83d\udeb2"}'))
     assert is_unicode([1, None, False, {}])
+
+
+def test_what_the_database_can_hold_has_no_nul() -> None:
+    for value in ("a\x00", {"\x00": 1}, [{"a": ["\x00b"]}]):
+        assert is_unicode(value) and not is_storable(value)
+    assert is_storable({"a": ["b\x01", "\U0001f6b2", None]})
 
 
 def test_a_deep_value_does_not_fail_the_walk() -> None:
