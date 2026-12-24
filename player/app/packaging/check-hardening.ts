@@ -33,14 +33,14 @@ export async function checkSettings(p: Package): Promise<void> {
   console.log(`the framework's ${Object.keys(FUSES).length} settings are a package's`);
 }
 
-/** Makes the check's own copy start with packaging/probe.cjs and carry `version`. `shipped`: the manifest it must have had. */
-export async function probedCopy(p: Package, work: string, version: PackageVersion, shipped?: string): Promise<void> {
+/** Makes the check's own copy start with packaging/probe.cjs and carry `version` and `address`. `shipped`: the manifest it must have had. */
+export async function probedCopy(p: Package, work: string, version: PackageVersion, address: string | null, shipped?: string): Promise<void> {
   const folder = join(work, "app");
   rmSync(folder, { recursive: true, force: true });
   takeApp(p, folder);
-  if (shipped !== undefined && readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own, or not of the version asked for");
+  if (shipped !== undefined && readFileSync(join(folder, "package.json"), "utf8") !== shipped) throw new Error("the package's manifest is not the app's own, or not of the version and the server's address asked for");
   for (const file of ["probe.cjs", "children.cjs"]) copyFileSync(join(import.meta.dirname, file), join(folder, file));
-  writeFileSync(join(folder, "package.json"), manifest(version, "probe.cjs"));
+  writeFileSync(join(folder, "package.json"), manifest(version, address, "probe.cjs"));
   const missing = APP_FILES.filter((f) => !existsSync(join(folder, "dist", f)));
   if (missing.length > 0) throw new Error(`the package has not every file of the app's pages: ${missing.join(", ")}`);
   // A page beside the app's own: it must not open.
@@ -81,7 +81,7 @@ export async function givenNothingCounts(p: Package, work: string, start: Start)
   const beside = join(p.resources, "app");
   const other = script(join(work, "beside"));
   mkdirSync(beside);
-  writeFileSync(join(beside, "package.json"), manifest(askedFor(undefined), "main.cjs"));
+  writeFileSync(join(beside, "package.json"), manifest(askedFor(undefined), null, "main.cjs"));
   writeFileSync(join(beside, "main.cjs"), other.text);
   try {
     const report = await start([join(work, "plain.cjs"), ...NOT_TAKEN_SWITCHES], { ...NOT_TAKEN_VARIABLES, ELECTRON_RUN_AS_NODE: "1" });

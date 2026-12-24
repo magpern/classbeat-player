@@ -41,6 +41,8 @@ export const PAGES = ["classlist.html", "presenter.html", "room.html"] as const;
 export const NOT_PAGES = ["other.html", "main.cjs", "../package.json"] as const;
 
 export interface Report {
+  /** What pairing answered with the environment as the app was started, when that was asked (check-address.ts). */
+  readonly asStarted?: string;
   readonly isPackaged: boolean;
   /** The app's name: its data folder and its keychain entry are named after it. */
   readonly name: string;

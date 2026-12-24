@@ -5,21 +5,23 @@
 //  2. with packaging/probe.cjs as its entry point, given everything that is meant for development and
 //     tests: it must say what packaging/report.ts asks;
 //  3. the same with a changed file, another build setting, another version, and then under the framework's
-//     executable name, which must all fail: the check can tell them apart.
-// The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts).
+//     executable name, which must all fail: the check can tell them apart;
+//  4. with an address of this script's own server in the build, and with none, and no setting (check-address.ts).
+// The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts), and
+// the server's address the one in PLAYER_BACKEND_ORIGIN, or none without it (address.ts).
 // The app itself has nothing that serves this check. No network: the app's own rule leaves the framework
 // no host, the update check is off, and the only server is this script's own on loopback.
 // Usage: node packaging/check-package.ts <archive.tar.gz>   (Linux: under xvfb-run, with user namespaces on)
 import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { takesVariable } from "../src/core/clean-start.ts";
+import { ADDRESS_SETTING, addressFor } from "./address.ts";
 import { packageAt } from "./app-archive.ts";
+import { addressCounts, localServer } from "./check-address.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, PAGES, problems, RECORDER_HOSTS } from "./report.ts";
@@ -107,12 +109,14 @@ async function shipped(work: string, exe: string): Promise<void> {
   }
 }
 
-async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY, env: Readonly<Record<string, string>> = {}, recorder = false): Promise<Report & VersionReport> {
+async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY, env: Readonly<Record<string, string>> = {}, recorder = false, asStarted = false): Promise<Report & VersionReport> {
   const n = ++runs;
   const [file, network, data] = [join(work, `report-${n}.json`), join(work, `network-${n}.json`), join(work, `probed-${n}`)];
   mkdirSync(data);
-  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https: origin.replace("http://127.0.0.1", "https://localhost"), report: file, network, recorder, marker: MARKER, pages: [...PAGES, ...NOT_PAGES] }));
-  const { child, said } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, ...env }, data);
+  // Where the app is asked what it does with the environment as it was started, no later question may reach the server: no program calls port 1.
+  const https = asStarted ? "https://localhost:1" : origin.replace("http://127.0.0.1", "https://localhost");
+  writeFileSync(join(data, "package-check.json"), JSON.stringify({ http: origin, https, report: file, network, recorder, asStarted, marker: MARKER, pages: [...PAGES, ...NOT_PAGES] }));
+  const { child, said } = start(work, exe, args, { ...(asStarted ? {} : { [ADDRESS_SETTING]: origin }), ...env }, data);
   try {
     // The report can come from a process that the first one started in its place.
     await until("the app's report", () => {
@@ -141,14 +145,16 @@ function underFrameworkName(exe: string): string {
 }
 
 const version = askedFor(process.env[VERSION_SETTING]);
+const address = addressFor(process.env[ADDRESS_SETTING]);
+// The app gets the setting only where this script gives it one.
+delete process.env[ADDRESS_SETTING];
 const archive = process.argv[2];
 if (archive === undefined) throw new Error("usage: check-package.ts <archive.tar.gz>");
 // The folder's long name: Windows may give the temporary folder's short one.
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), "package-check-")));
-const server = createServer((_q, s) => void s.writeHead(500).end());
+const server = await localServer();
 try {
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const { origin, https } = server;
   // An install folder may have any name (#1310); any-folder.e2e.test.ts has the letters outside ASCII.
   const unpacked = join(work, "a~1 [x]^ 100% p%41 #1 it's");
   mkdirSync(unpacked);
@@ -164,7 +170,8 @@ try {
   await shipped(work, exe);
   console.log("as shipped: runs under its own name, and a second start leaves the first alone");
 
-  await probedCopy(p, work, version, manifest(version));
+  // Its copy has an address that a package takes, so that a setting it does not take is seen to go on to no other one.
+  await probedCopy(p, work, version, https, manifest(version, address));
   // With none of the switches, then with each alone, so that a failure names its cause.
   for (const args of [[], ...DEVELOPMENT_ONLY.map((s) => [s])]) {
     const report = await probed(work, exe, origin, args);
@@ -177,7 +184,9 @@ try {
   await givenNothingCounts(p, work, startWith);
   await withFrameworkSettings(p, work, startWith);
 
-  await probedCopy(p, work, otherThan(version));
+  await addressCounts(p, work, version, server, () => probed(work, exe, origin, [], {}, false, true));
+
+  await probedCopy(p, work, otherThan(version), https);
   const changed = await probed(work, exe, origin, []);
   console.log("must fail, with another version:", JSON.stringify(changed.versions));
   if (versionProblems(changed, version).length !== 2) throw new Error("the check cannot tell one version from another");

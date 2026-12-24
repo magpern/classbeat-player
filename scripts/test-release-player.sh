@@ -6,7 +6,8 @@
 # publish's guard is all &&, no pull_request_target, SHA256SUMS and the remote tag checked before
 # publishing; #1052: permissions are a per-job allowlist, the site step reads one snapshot of main;
 # #1059: the site step is its own job after publish, a job key with a trailing comment is still found).
-# #1309: the version of the tag, and the code made from it, are what every build is given).
+# #1309: the version of the tag, and the code made from it, are what every build is given;
+# #1335: a release stops without a valid server address, and only a release's packages carry one).
 # Touches no network.
 # The workflow checks are functions that wf_check calls by name, which shellcheck cannot see.
 # The patterns quote workflow text such as ${{ github.sha }} and $COMMIT literally.
@@ -99,6 +100,50 @@ tag_check fail "" "$on_main"
 # SemVer, but the commit is not on main, or is unknown.
 tag_check fail player-v1.2.3 "$off_main"
 tag_check fail player-v1.2.3 0000000000000000000000000000000000000000
+
+# --- the server's address (#1335): player/app/packaging/release-address.ts ------------------------
+address_check() { # address_check <pass|fail> <publish> <value|-unset-> [want-output]
+  local want="$1" publish="$2" value="$3" rc=0
+  local -a given=("PUBLISH=$publish")
+  if [ "$value" != -unset- ]; then given+=("PLAYER_BACKEND_ORIGIN=$value"); fi
+  env -u PUBLISH -u PLAYER_BACKEND_ORIGIN "${given[@]}" node "$root/player/app/packaging/release-address.ts" \
+    >"$tmp/address" 2>"$tmp/address-said" || rc=$?
+  if [ "$want" = pass ]; then
+    if [ "$rc" -ne 0 ] || ! printf 'backend_origin=%s\n' "$4" | cmp -s - "$tmp/address"; then
+      bad "address '$value' (publish: $publish): ended with $rc and wrote $(cat "$tmp/address")"
+      return
+    fi
+  elif [ "$rc" -eq 0 ] || [ -s "$tmp/address" ] || ! grep -q '^no release: ' "$tmp/address-said"; then
+    bad "address '$value' (publish: $publish): a release went on, or did not say why not"
+    return
+  fi
+  ok "address '$value' (publish: $publish) $want"
+}
+address_check pass true https://player.example.com https://player.example.com
+address_check pass true https://player.example.com:8443 https://player.example.com:8443
+address_check pass true ' https://player.example.com/ ' https://player.example.com
+# Missing: a repository variable that is not there arrives empty.
+address_check fail true ''
+address_check fail true ' '
+address_check fail true -unset-
+for value in player.example.com http://player.example.com http://127.0.0.1:8000 https://player.example.com/api \
+  'https://player.example.com?x' 'https://player.example.com#x' https://u:hidden@player.example.com \
+  HTTPS://Player.Example.com $'https://player.example.com\npublish=true' $'https://player.example\n.com' 'https://<server>' none; do
+  address_check fail true "$value"
+done
+# Any other build carries none, whatever the variable holds, and says what a release would do.
+address_check pass false https://player.example.com ''
+if grep -q 'a release would carry https://player.example.com$' "$tmp/address-said"; then ok "address: a dry run names it"; else bad "address: a dry run does not name it"; fi
+for value in '' http://player.example.com; do
+  address_check pass false "$value" ''
+  if grep -q 'a release would stop here' "$tmp/address-said"; then ok "address: a dry run says that a release would stop"; else bad "address: a dry run is silent"; fi
+done
+# Whether it is a release was lost on the way.
+address_check fail '' https://player.example.com
+address_check fail yes https://player.example.com
+# A value that is refused is not repeated: it could hold a password by mistake.
+address_check fail true https://u:hidden@player.example.com
+if grep -q hidden "$tmp/address-said"; then bad "address: a refused value is in the log"; else ok "address: a refused value is not in the log"; fi
 
 # --- release-player-assets.sh --------------------------------------------------------------------
 assets() { # assets <dir> -> rc
@@ -364,11 +409,57 @@ dry_run_version() {
   [ "$(grep -c 'echo "version=0.0.1-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ] &&
     [ "$(grep -c 'echo "version_code=3" >>"$GITHUB_OUTPUT"$' "$wf")" -eq 1 ]
 }
+# The server's address (#1335): the repository variable is read once, by the step that checks it after the
+# decision to publish, and every desktop build is given what that step wrote, before it packages.
+address_from_verify() {
+  job_block verify && job_block build || return 1
+  [ "$(grep -c 'vars\.' "$wf")" -eq 1 ] && [ "$(grep -c 'PLAYER_BACKEND_ORIGIN:' "$wf")" -eq 1 ] &&
+    ! grep -Eq 'continue-on-error|^ *(shell|if):' "$tmp/job-verify" &&
+    [ "$(grep -A5 '^      - id: address$' "$tmp/job-verify")" = "$(cat <<'WANT'
+      - id: address
+        name: Check the server's address (a release only)
+        env:
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          PLAYER_BACKEND_ORIGIN: ${{ vars.PLAYER_BACKEND_ORIGIN }}
+        run: node player/app/packaging/release-address.ts >>"$GITHUB_OUTPUT"
+WANT
+)" ] &&
+    [ "$(grep -nE 'id: (mode|address)$' "$tmp/job-verify" | sed 's/.*id: //' | tr '\n' ' ')" = "mode address " ] &&
+    grep -qxF '      backend_origin: ${{ steps.address.outputs.backend_origin }}' "$tmp/job-verify" &&
+    [ "$(grep -c 'backend_origin' "$wf")" -eq 2 ] &&
+    [ "$(grep -A3 "name: Give the package the server's address" "$tmp/job-build")" = "$(cat <<'WANT'
+      - name: Give the package the server's address (a release only)
+        env:
+          PUBLISH: ${{ needs.verify.outputs.publish }}
+          ADDRESS: ${{ needs.verify.outputs.backend_origin }}
+WANT
+)" ] &&
+    [ "$(grep -oE "Give the package the server's address|package-desktop\.sh|check-package\.ts" "$tmp/job-build" | tail -n3 | tr '\n' '|')" = \
+      "Give the package the server's address|package-desktop.sh|check-package.ts|" ]
+}
+# That step of the build, run as it is written: a release's address goes to the later steps, also an empty one,
+# which the packaging refuses (packaging/address.ts); no other build gets the setting at all.
+address_given() { # address_given <publish> <address> <want-rc> <want-text>
+  local rc=0
+  : >"$tmp/github-env"
+  PUBLISH="$1" ADDRESS="$2" GITHUB_ENV="$tmp/github-env" bash -e "$tmp/give-address" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq "$3" ] && [ "$(cat "$tmp/github-env")" = "$4" ]
+}
+address_step_runs() {
+  job_block build || return 1
+  awk '/name: Give the package the server/ { s = 1; next } s && /^      (- |#)/ { exit } s && r { print } s && /^        run: \|$/ { r = 1 }' \
+    "$tmp/job-build" >"$tmp/give-address"
+  [ -s "$tmp/give-address" ] &&
+    address_given true https://player.example.com 0 PLAYER_BACKEND_ORIGIN=https://player.example.com &&
+    address_given true '' 0 PLAYER_BACKEND_ORIGIN= &&
+    address_given false https://player.example.com 0 '' &&
+    address_given '' https://player.example.com 1 ''
+}
 # Nothing creates, moves or deletes a tag or a release, or pushes; no shell tracing that could echo values.
 no_tag_changes() { ! grep -Eq 'git (push|tag)|--delete|release (delete|edit)|--clobber|set -x|--force' "$wf"; }
-# Values a pusher controls reach scripts only through env:, never pasted into a run: script.
+# Values a pusher controls, and the repository's variables, reach scripts only through env:, never pasted into a run: script.
 no_injection() {
-  ! grep -E 'github\.(ref_name|ref|head_ref|event\.)|inputs\.' "$wf" |
+  ! grep -E 'github\.(ref_name|ref|head_ref|event\.)|inputs\.|vars\.' "$wf" |
     grep -Evq '^\s+[A-Z_]+: \$\{\{[^}]*\}\}$|^\s+if: |^\s+group: |^\s+cancel-in-progress: '
 }
 
@@ -393,6 +484,8 @@ wf_check "publish checks the remote tag still points at github.sha" publish_chec
 wf_check "every desktop package is started and checked before it is kept" build_checks_package
 wf_check "every build is given the version that verify checked" builds_have_version
 wf_check "a dry run has a version" dry_run_version
+wf_check "every desktop build is given the server's address that verify checked" address_from_verify
+wf_check "a release's build has the address, or an empty one, and no other build has any" address_step_runs
 wf_check "untrusted values pass through env only" no_injection
 
 exit "$fail"
