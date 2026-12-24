@@ -27,7 +27,8 @@ It does three things and nothing else:
   band's keys for a keyboard or a presentation clicker.
 
 There is no music link, no audio, no live session, no class code, no sensor and no equipment
-(ADR 0008 section 1). Nothing is stored in the browser. A reload loses the class.
+(ADR 0008 section 1). Nothing is stored in the browser. A reload loses the class, and
+so does leaving the page and coming Back (site.md, "A page that the browser brings back").
 
 ## Content, in priority order
 

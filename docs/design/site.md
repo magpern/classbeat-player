@@ -58,6 +58,28 @@ returned to (no address typed by anyone else is followed, no open redirect), and
 `/link/source` query is kept with it. No page
 address is ever put in the sign-in address, and it never holds a token. The one thing the sign-in address may carry is a **return entry** in the fragment (never a query), taken from a fixed table in the site's code (today one entry, `control`, which means `/control`). The fragment is `#return=control`, or `#return=control.<class code>` when the rider has typed a class code in full or arrived with `#<join code>`; the class code only names the session and gives no control, and the control code is never sent. The page reads the entry, keeps it in memory only and removes it from the address bar at once, before any request. Anything that is not in the table, or a code that is not in the class-code alphabet, is ignored and the sign-in goes to the default page (`/classes`). After sign-in the page returns by a full page load (`/control` is a separate bundle), to `/control` or `/control#<class code>`. Nothing is written to storage. A sign-in by email link opened in a new tab returns to the companion too (ADR 0006); the page looks the same. **A sign-in with classbeat carries no return entry** (ADR 0010, section 6): it lands on `/classes`, the entry is kept in memory only and is never sent, and the sign-in page says so before the person leaves (row "Start, from the companion" below).
 
+### A page that the browser brings back
+
+A browser may keep a page as it was left and show it again on Back or Forward, without loading it
+(#1318). **What a page shows about a person is shown only while that person is signed in, also
+then.** The rule is one for every page of the site, `/play` and the companion page:
+
+- The page is hidden as it is left, so what the browser keeps shows nothing. A page brought back is
+  shown again only once it is drawn as if it had just been loaded: it knows nothing of who is signed
+  in, asks with its first request, and shows what the answer says. Not signed in: the sign-in page
+  with its ordinary words (row "First visit"), and no moment of what was there before.
+- Still signed in: the page is drawn from the new answer, at the place it was scrolled to. It keeps
+  its height until the answer is in, so it does not jump. An open panel, a typed field, a filter and
+  a note are gone, as after a reload.
+- `/play` reads its address again: a class that was open starts again from its start. The
+  companion page keeps the class code in its field, asks again whether this browser is signed in,
+  and connects again with the token of its tab, if it has one: nothing of the class shows until the
+  computer tells it.
+- Nothing about the person is stored for this.
+
+Signing out in one tab does not change another tab that is open at that moment: that one goes to
+Sign in at its next request, or when it is opened, reloaded or brought back.
+
 ## What every page has
 
 - **Header:** the product name, then Classes, Devices, Account and "Sign out" (a button that sends

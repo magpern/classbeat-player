@@ -17,9 +17,11 @@ import { viewOf } from "./pages/class-views.ts";
 import { classbeatErrorPage } from "./pages/classbeat-error.ts";
 import { signedInPage } from "./pages/signed-in.ts";
 import type { SignedInEnv } from "./pages/signed-in.ts";
+import { clearDeleted } from "./pages/deleted-note.ts";
 import { DOWNLOAD_TITLE, downloadPage } from "./pages/download.ts";
 import { signInPage } from "./pages/sign-in.ts";
 import type { SignInEnv } from "./pages/sign-in.ts";
+import { inPlace, onBroughtBack } from "./ui/brought-back.ts";
 import { frame, PRODUCT } from "./ui/shell.ts";
 
 /**
@@ -168,10 +170,19 @@ function onClick(e: MouseEvent): void {
   go(url.pathname + url.search);
 }
 
+/** A new page life, on a load and when the browser brings the page back: nothing is known of who is signed in. */
+function fresh(): void {
+  session = "unknown";
+  returnTo = null;
+  clearDeleted();
+  // A note kept in the history entry outlives the page's life: it goes.
+  if (history.state !== null) history.replaceState(null, "");
+  render("none");
+}
+
 export function start(): void {
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", () => render("heading"));
-  // A note kept in the history entry outlives a reload, which starts a new page life: it goes.
-  if (history.state !== null) history.replaceState(null, "");
-  render("none");
+  onBroughtBack(() => inPlace(fresh));
+  fresh();
 }

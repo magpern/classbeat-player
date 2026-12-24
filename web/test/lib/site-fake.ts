@@ -23,9 +23,11 @@ export const CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none';
  * unresolvable and no background services. The page's own requests never get that far: the
  * router below answers or aborts each one, so even a speculative connection reaches nothing.
  */
-export function launchOffline(): Promise<Browser> {
+export function launchOffline(o: { readonly keepsPages?: boolean } = {}): Promise<Browser> {
   return chromium.launch({
     executablePath: chromePath(),
+    // Playwright turns off what the browser does for a person: keeping a page for Back and Forward.
+    ignoreDefaultArgs: o.keepsPages ? ["--disable-back-forward-cache"] : undefined,
     args: ["--no-sandbox", "--force-color-profile=srgb", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--no-pings"],
   });
 }
@@ -36,12 +38,18 @@ export interface Reply {
   readonly headers?: Readonly<Record<string, string>>;
   /** No answer: the request fails as it does offline. */
   readonly fail?: boolean;
-  /** Held until the test calls release(): a request still waiting. */
+  /** Held until the test calls release(), then answered 200 with `body` (or `{}`): a request still waiting. */
   readonly hold?: boolean;
 }
 
 /** "POST sign-in/link" → the answer, or answers in turn (the last one repeats). */
 export type Script = Readonly<Record<string, Reply | readonly Reply[]>>;
+
+/** A request that waits, and the body it is answered with. */
+export interface Held {
+  readonly route: Route;
+  readonly body: unknown;
+}
 
 export interface Seen {
   readonly method: string;
@@ -134,7 +142,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   });
   await cdp.send("Page.enable");
   const site: FakeSite = { page, context, api: [], urls: [], external: [], left: [], toClassbeat: [], unscripted: [], crossSite: [], console: [], realms, release: async () => undefined };
-  const held: Route[] = [];
+  const held: Held[] = [];
   const turns = new Map<string, number>();
   page.on("console", (m) => site.console.push(`${m.type()} ${m.text()}`));
   page.on("pageerror", (e) => site.console.push(`pageerror ${e.message}`));
@@ -142,7 +150,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   page.on("worker", (w) => site.realms.push(`worker ${w.url()}`));
   context.on("page", (p) => site.realms.push(`page ${p.url()}`));
   site.release = async () => {
-    for (const r of held.splice(0)) await r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    for (const h of held.splice(0)) await h.route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(h.body) });
   };
   await page.route("**/*", async (route: Route, request: Request) => {
     const url = new URL(request.url());
@@ -174,7 +182,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   return site;
 }
 
-async function answer(site: FakeSite, script: Script, turns: Map<string, number>, held: Route[], route: Route, request: Request, url: URL, mailbox?: string[]): Promise<void> {
+async function answer(site: FakeSite, script: Script, turns: Map<string, number>, held: Held[], route: Route, request: Request, url: URL, mailbox?: string[]): Promise<void> {
   const key = `${request.method()} ${url.pathname.slice("/api/site/".length)}`;
   const headers = await request.allHeaders();
   site.api.push({ method: request.method(), route: key, url: request.url(), body: request.postData(), headers, at: Date.now() });
@@ -194,7 +202,7 @@ async function answer(site: FakeSite, script: Script, turns: Map<string, number>
   const reply = list[Math.min(n, list.length - 1)];
   if (reply.fail) return route.abort("internetdisconnected");
   if (reply.hold) {
-    held.push(route);
+    held.push({ route, body: reply.body ?? {} });
     return;
   }
   return route.fulfill({
