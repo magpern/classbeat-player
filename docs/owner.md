@@ -262,6 +262,8 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
     three buttons).
   - Both: turn the phone while the pairing code, the screen lock's screen or a question is open. The layout
     changes; the code, its countdown and the place of VoiceOver or TalkBack do not.
+  - iPhone and iPad: if a page of the app is ever black or empty after it opens, note what you did before and whether
+    turning the phone brings it back (#1343: seen twice in CI, never on a phone).
   - Both: change the system's text size while a class is open, and while a rider is in one. The class goes on
     and the words fit.
 - **The companion page with a screen reader (2026-12-24).** On an iPhone with VoiceOver and an Android phone with

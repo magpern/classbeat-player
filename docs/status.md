@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-24 (after #1323; `main` at e9b9ef5).
+Updated 2026-12-24 (after #1341).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -370,8 +370,9 @@ own (#1329).
 #1316); the browser keeps none of the site's pages, so Back shows no list from before a sign-out (#1318, #1327,
 #1323), and a page added later is not kept either unless it says so (#1328, #1330); the companion page says a
 change of the class, its last pages and that Try again tries (#1291, #1292; #1302, #1307); the rider page, the
-website and `/play` say each event once (#1295, #1319). Open: the same in the desktop and phone apps
-(#1295), and the companion's "Sending…" (#1311).
+website, `/play`, the desktop app and the phone apps say each event once (#1295, #1319, #1341); every answer
+of the backend states nosniff (#1331, #1333); and on the companion page "Sending…" fits on the keys, and the page
+waits until it knows who is signed in (#1311, #1337). Open: the companion's class view at 200 % text (#1340).
 
 **What a source publishes (2026-12-24).** Merged: a class key has no control characters (#1315, #1321, #1322),
 and every JSON text from outside is read by one careful reader (#1324, #1325).
@@ -506,6 +507,11 @@ The run on `main` failed for 7df0fb3 on 2026-12-23, with no test failed: Maven C
 libraries that the Android build fetched while it ran, and GitHub did not store the iPhone's pictures.
 #1288 fixed the first (#1285): after its download step, the phone app's Android build runs offline, in CI and in
 the release. The `android` job of the spike still builds online.
+
+On 2026-12-24 the run on `main` failed for e2b8961: two iPhone tests found the page drawn black. The same two failed
+once before on a branch, and more than 300 starts in CI did not bring it back. The cause is not known, and it may be a
+fault of the app: #1343 stays open, and the next failure keeps a picture and WebKit's log (#1344). No test asks for an
+address outside the machine any more, and one that does fails (#1332, #1338).
 
 ## Scene spike
 
