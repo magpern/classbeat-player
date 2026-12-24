@@ -37,6 +37,7 @@
 5 play-controls.test.ts
 5 play-requests.test.ts
 5 gel-name.test.ts
+5 letters-whole.test.ts
 5 motion.test.ts
 5 rider-address.test.ts
 5 play-screen.test.ts
