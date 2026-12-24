@@ -38,6 +38,8 @@ export function frame(o: ShellOptions): HTMLElement {
   }
   const main = el("main", { class: `page${o.narrow ? " narrow" : ""}`, id: "main" });
   main.tabIndex = -1;
-  document.body.replaceChildren(skip, el("header", { class: "head" }, [bar]), main);
+  // The page's one live region (index.html) stays where it is: it is never taken out.
+  for (const old of [...document.body.children]) if (old.id !== "spoken") old.remove();
+  document.body.append(skip, el("header", { class: "head" }, [bar]), main);
   return main;
 }

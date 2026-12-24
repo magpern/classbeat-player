@@ -9,7 +9,7 @@ import { riderAddress } from "./core/address.ts";
 import { NO_NUMBERS } from "./core/effort-calc.ts";
 import type { MyNumbers } from "./core/effort-calc.ts";
 import { checkFtp, checkHrmax } from "./core/fields.ts";
-import { answered, awayForm, checkNumbers, initialForm, outcomeOf, submit, typed } from "./core/join.ts";
+import { answered, awayForm, checkNumbers, forgottenForm, formKey, initialForm, outcomeOf, submit, typed } from "./core/join.ts";
 import type { FieldName, Form } from "./core/join.ts";
 import { NOT_LIVE_FOR_MS, startLive, step } from "./core/session.ts";
 import type { Event, Live } from "./core/session.ts";
@@ -22,6 +22,7 @@ import { endedPage, refusedPage, removedPage, waitingPage } from "./render/pages
 import { RiderRun } from "./render/run.ts";
 import { SensorPanel } from "./sensor-panel.ts";
 import type { SensorSource } from "../sensors/source.ts";
+import { Announcer } from "./announcer.ts";
 import { RiderSocket } from "./socket.ts";
 import { forgetNumbers, forgetToken, keepNumbers, loadNumbers, loadToken, saveToken, storageWorks } from "./store.ts";
 
@@ -59,12 +60,14 @@ export class RiderApp {
   private readonly wake: ScreenWake;
   private readonly handlers: FormHandlers;
   private readonly sensors: SensorPanel;
+  private readonly spoken: Announcer;
 
   /** `source`: the rider's own sensors, from the entry point (ADR 0012). */
   constructor(host: HTMLElement, source: SensorSource) {
     // Before anything else: the address keeps the bare class code only.
     this.address = codeInAddress();
     this.host = host;
+    this.spoken = new Announcer(host.querySelector<HTMLElement>("#spoken")!);
     this.wake = new ScreenWake(() => this.draw(true));
     this.sensors = new SensorPanel(source, () => this.draw());
     const storage = storageWorks();
@@ -77,6 +80,7 @@ export class RiderApp {
       remember: () => this.toggleRemember(),
       forget: () => this.forget(),
       done: () => this.done(),
+      quiet: true,
     };
     setInterval(() => this.tick(), TICK_MS);
     addEventListener("hashchange", () => this.onHash());
@@ -122,6 +126,7 @@ export class RiderApp {
   private async join(): Promise<void> {
     const hadCode = this.form.code !== null;
     const r = submit(this.form);
+    this.spoken.pressed();
     this.form = r.form;
     if (!("send" in r)) return this.draw();
     // A typed code goes into the fragment, so a lapsed rider can join again from this tab.
@@ -148,15 +153,13 @@ export class RiderApp {
   /** Forget: both values leave localStorage, the switch goes off and the two fields are cleared. */
   private forget(): void {
     forgetNumbers();
-    const errors = { ...this.form.errors };
-    delete errors.ftp;
-    delete errors.hrmax;
-    this.form = { ...this.form, remember: false, remembered: false, typed: { ...this.form.typed, ftp: "", hrmax: "" }, errors };
+    this.form = forgottenForm(this.form);
     this.mine = NO_NUMBERS;
     this.draw();
   }
 
   private done(): void {
+    this.spoken.pressed();
     const c = checkNumbers(this.form);
     if ("errors" in c) {
       this.form = { ...this.form, errors: c.errors };
@@ -204,7 +207,8 @@ export class RiderApp {
 
   private tick(): void {
     const l = this.live;
-    if (!l || l.gone) return;
+    // With no session too: words may be waiting for the region.
+    if (!l || l.gone) return this.say();
     const at = now();
     // Connected, the instructor in, and nothing heard for 10 s: the connection has gone quiet.
     if (l.conn === "open" && l.hostIn && at - this.lastHeard > NOT_LIVE_FOR_MS) {
@@ -235,11 +239,18 @@ export class RiderApp {
     replacePage(this.host, build());
   }
 
-  private formKey(kind: string, f: Form): string {
-    return JSON.stringify([kind, f.code, f.errors, f.remember, f.remembered, f.storage, f.plate, f.busy]);
+  private draw(force = false): void {
+    this.paint(force);
+    this.say();
   }
 
-  private draw(force = false): void {
+  /** What a screen reader is told of the page as it now is (core/spoken.ts). */
+  private say(): void {
+    const view = this.live ? liveView(this.live, now(), this.nickname, this.mine) : null;
+    this.spoken.look({ at: now(), view, form: this.refused ? null : this.form, refused: this.refused, sensors: this.sensors.heard() });
+  }
+
+  private paint(force: boolean): void {
     const l = this.live;
     const f = this.form;
     if (!l) {
@@ -247,16 +258,16 @@ export class RiderApp {
         const kind = this.refused;
         return this.mount(`refused:${kind}`, () => refusedPage(kind, f.code, () => this.retry()), force);
       }
-      return this.mount(this.formKey("form", f), () => joinPage(f, this.handlers), force);
+      return this.mount(formKey("form", f), () => joinPage(f, this.handlers), force);
     }
     const v = liveView(l, now(), this.nickname, this.mine);
     switch (v.kind) {
       case "joining": {
         const busy = { ...f, busy: true };
-        return this.mount(this.formKey("joining", busy), () => joinPage(busy, this.handlers), force);
+        return this.mount(formKey("joining", busy), () => joinPage(busy, this.handlers), force);
       }
       case "waiting":
-        return this.mount(JSON.stringify([v, this.wake.works]), () => waitingPage(v.who, v.down, this.wake.works), force);
+        return this.mount(JSON.stringify([v, this.wake.works]), () => waitingPage(v.who, v.down, this.wake.works, undefined, true), force);
       case "removed":
         return this.mount("removed", removedPage, force);
       case "ended":
@@ -267,9 +278,9 @@ export class RiderApp {
         const emptied = this.sensors.emptied();
         const s = this.sensors.sheet();
         if (s) return this.mount(s.key, s.build, force, s.redraw);
-        if (this.sheet) return this.mount(this.formKey("sheet", f), () => numbersSheet(f, this.handlers), force);
+        if (this.sheet) return this.mount(formKey("sheet", f), () => numbersSheet(f, this.handlers), force);
         if (!this.run || this.shown !== "run") {
-          const screen = new RiderRun(() => this.openSheet(), () => this.sensors.press());
+          const screen = new RiderRun(() => this.openSheet(), () => this.sensors.press(), null, true);
           // The last sensor was removed, so its sheet closes: the view has the focus, wherever it was in the sheet.
           const gone = emptied && document.activeElement !== this.host && this.host.contains(document.activeElement);
           this.mount("run", () => screen.root, true);

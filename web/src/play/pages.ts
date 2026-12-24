@@ -2,7 +2,7 @@
 // of the website, built from its own blocks. Text is only ever set with textContent: nothing an
 // answer holds becomes markup. Each function replaces the content of `main`.
 import { linkButton } from "../site/pages/errors.ts";
-import { button, buttons, h1, h2, note, p, plate, working } from "../site/ui/kit.ts";
+import { button, buttons, caused, h1, h2, note, p, plate, working } from "../site/ui/kit.ts";
 
 export const HEADING = "Play a class";
 
@@ -28,7 +28,7 @@ export function signedOut(main: HTMLElement, ended: boolean, signInAddress: stri
 export function offline(main: HTMLElement, retry: () => void): void {
   main.replaceChildren(
     h1(HEADING),
-    plate("You are offline", "Check your connection. Your classes cannot be fetched now. Once a class is open, it runs without the internet.", button("Try again", { quiet: true, onPress: retry })),
+    caused(plate("You are offline", "Check your connection. Your classes cannot be fetched now. Once a class is open, it runs without the internet.", button("Try again", { quiet: true, onPress: retry })), {}),
   );
   main.querySelector<HTMLElement>(".plate")?.focus();
 }

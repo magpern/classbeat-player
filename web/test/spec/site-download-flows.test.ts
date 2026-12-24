@@ -33,6 +33,13 @@ function assertOnlyOwnFiles(site: FakeSite): void {
   assert.ok(site.urls.every((u) => u.startsWith(`${ORIGIN}/`)), site.urls.join(" "));
 }
 
+/** Told through the site's one live region as this kind of notice, and no live region of its own. */
+async function assertSaidAs(site: FakeSite, selector: string, kind: "plate" | "note" | "working"): Promise<void> {
+  const e = site.page.locator(selector);
+  assert.deepEqual([await e.getAttribute("data-kind"), await e.getAttribute("role")], [kind, null]);
+  assert.notEqual(await e.getAttribute("data-say"), "");
+}
+
 describe("download page: latest found", () => {
   it("lists the four systems, each with its file, label, checksum and a link to its asset", async () => {
     const site = await open("download-found");
@@ -101,7 +108,7 @@ describe("download page: loading", () => {
     await site.page.waitForSelector(".status");
     await site.page.waitForTimeout(150);
     assert.deepEqual(await texts(site, ".status"), ["Looking for the latest release"]);
-    assert.equal(await site.page.locator(".status").getAttribute("role"), "status");
+    await assertSaidAs(site, ".status", "working");
     assert.deepEqual(await texts(site, ".dl-row .n"), ["macOS, Apple silicon", "macOS, Intel", "Windows, 64-bit", "Linux, 64-bit"]);
     assert.deepEqual(await texts(site, ".dl-row .w"), ["Loading", "Loading", "Loading", "Loading"]);
     assert.equal(await site.page.locator(".btn, .sum, .plate, .note").count(), 0);
@@ -115,7 +122,7 @@ describe("download page: no release yet", () => {
     await site.page.waitForSelector(".note");
     assert.deepEqual(await texts(site, ".note .head2"), ["No release yet"]);
     assert.deepEqual(await texts(site, ".note .dt"), ["No version of the player has been published. It will be listed here when there is one."]);
-    assert.equal(await site.page.locator(".note").getAttribute("role"), "status");
+    await assertSaidAs(site, ".note", "note");
     assert.equal(await site.page.locator(".dl-row, .btn, .plate, .notes").count(), 0);
     assertOnlyOwnFiles(site);
     await site.context.close();
@@ -138,7 +145,7 @@ describe("download page: could not read", () => {
       await site.page.waitForSelector(".plate");
       assert.deepEqual(await texts(site, ".plate .head2"), ["The list of releases could not be read"]);
       assert.deepEqual(await texts(site, ".plate .dt"), ["Reload the page. If it happens again, the page is at fault, not your computer."]);
-      assert.equal(await site.page.locator(".plate").getAttribute("role"), "alert");
+      await assertSaidAs(site, ".plate", "plate");
       assert.equal(await site.page.locator(".dl-row, .sum, .notes").count(), 0);
       assert.equal(site.urls.filter((u) => u === `${ORIGIN}/releases.json`).length, 1);
       await site.page.getByRole("button", { name: "Reload", exact: true }).click();

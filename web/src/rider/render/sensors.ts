@@ -67,12 +67,12 @@ function runRow(r: RunRow): HTMLElement {
   return el("div", { class: "m" }, [label(r.label, "lbl"), rd]);
 }
 
-/** The effort block with the readings, in the effort's place. */
-export function renderSensorBlock(b: SensorBlock, zone: number | null): HTMLElement {
+/** The effort block with the readings, in the effort's place. `quiet`: as `plate`'s. */
+export function renderSensorBlock(b: SensorBlock, zone: number | null, quiet = false): HTMLElement {
   const parts: Node[] = [...b.rows.map((m) => measure(m, zone)), ...b.runs.map(runRow)];
   if (b.plate) {
     const p = el("div", { class: "splate" }, [el("span", { class: "h", tier: "minor", lines: 1, text: b.plate.head }), ...(b.plate.detail ? [label(b.plate.detail, "dt", 3)] : [])]);
-    p.setAttribute("role", "alert");
+    if (!quiet) p.setAttribute("role", "alert");
     parts.push(p);
   } else if (b.hint) {
     parts.push(label(b.hint, "hint", 3));

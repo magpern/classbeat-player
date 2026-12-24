@@ -10,7 +10,7 @@ import type { SourceLink } from "../core/links-model.ts";
 import { call } from "../net/api.ts";
 import { dayOf, today } from "../ui/day.ts";
 import { el, t, uid } from "../ui/dom.ts";
-import { button, h2, note, p, small } from "../ui/kit.ts";
+import { button, caused, h2, note, p, small } from "../ui/kit.ts";
 import { focusMessage, hasMessage, messageNodes, NO_MESSAGES, plateOnly } from "./account-messages.ts";
 import type { Messages } from "./account-messages.ts";
 import { serverFault } from "./errors.ts";
@@ -26,7 +26,8 @@ export function linksPage(main: HTMLElement, box: HTMLElement, body: unknown, en
   let open: string | null = null;
   let busy = false;
   let messages: Messages = NO_MESSAGES;
-  let revoked: string | null = null;
+  // An object for each revoke, so two apps of one name are two events.
+  let revoked: { readonly name: string } | null = null;
 
   const host = {
     env,
@@ -64,7 +65,7 @@ export function linksPage(main: HTMLElement, box: HTMLElement, body: unknown, en
     if (o.kind === "gone") return void readAgain(NO_MESSAGES);
     if (o.kind === "plate") return host.set(plateOnly(o.plate));
     list = list.filter((x) => x.id !== l.id);
-    [open, messages, revoked] = [null, NO_MESSAGES, l.name];
+    [open, messages, revoked] = [null, NO_MESSAGES, { name: l.name }];
     // Focus goes to the next row, or the one before when the last went, or the note (site.md, "Keyboard").
     const next = list[Math.min(at, list.length - 1)];
     draw(next ? `[data-link="${next.id}"]` : ".note");
@@ -107,7 +108,7 @@ export function linksPage(main: HTMLElement, box: HTMLElement, body: unknown, en
 
   function content(): Node[] {
     const out: Node[] = [h2(LINK_WORDS.heading), ...messageNodes(host)];
-    if (revoked !== null) out.push(note(LINK_WORDS.done(revoked), LINK_WORDS.doneDetail));
+    if (revoked !== null) out.push(caused(note(LINK_WORDS.done(revoked.name), LINK_WORDS.doneDetail), revoked));
     if (!list.length) return [...out, p(LINK_WORDS.intro), p(LINK_WORDS.none)];
     // The plain list explains itself; a confirmation or a result shows the rows alone.
     if (open === null && revoked === null && !hasMessage(messages)) out.push(p(LINK_WORDS.intro));

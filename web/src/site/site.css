@@ -18,6 +18,9 @@ button, input { font: inherit; color: inherit; }
 /* Where focus is put for reading after a change (a heading, a plate, a note), not a control: no ring. */
 h1:focus, main:focus, .plate:focus, .note:focus, .status:focus { outline: none; }
 
+/* The one live region (core/spoken.ts): read, never seen. */
+#spoken { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Skip link: the first control, shown when it has focus. */
 .skip {
   position: absolute; left: 1rem; top: -10rem; z-index: 1; background: var(--stage); border: 2px solid var(--light-1);

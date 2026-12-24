@@ -109,7 +109,8 @@ async function showClass(id: string, ticket: number, reloaded: boolean): Promise
   await loadAssets();
   if (ticket !== shown) return;
   document.title = `${loaded.value.class.title} · ${PRODUCT}`;
-  document.body.replaceChildren();
+  // The live region stays (index.html).
+  for (const n of [...document.body.childNodes]) if ((n as Element).id !== "spoken") n.remove();
   setMode("room");
   player = openPlayer(loaded.value, { reloaded, onEnd: toPicker });
 }

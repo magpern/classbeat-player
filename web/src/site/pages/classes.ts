@@ -4,7 +4,7 @@
 import { changedText, countText, filtered, filterNote, FILTER_FROM, lengthText, PAGE_ROWS, sorted } from "../core/classes-model.ts";
 import type { Row } from "../core/classes-model.ts";
 import { el, t } from "../ui/dom.ts";
-import { button, buttons, field, h1, h2, note, p } from "../ui/kit.ts";
+import { button, buttons, field, h1, h2, note, p, said } from "../ui/kit.ts";
 import { takeDeleted } from "./deleted-note.ts";
 import { linkButton } from "./errors.ts";
 
@@ -58,14 +58,15 @@ export function showClasses(main: HTMLElement, body: unknown): void {
   const cols = el("div", { class: "cols" }, ["Class", "Length", "From", "Changed"].map((c) => el("span", {}, [t("label", c, 3)])));
   const list = el("div", { class: "rows has-cols" });
   const more = el("div", { class: "more" });
-  const state = el("p", { class: "small", role: "status" });
+  const state = said(el("p", { class: "small count-note" }), "count", "");
   let typed = "";
   let shown = PAGE_ROWS;
 
   const draw = (): void => {
     const rows = filtered(all, typed);
     list.replaceChildren(...rows.slice(0, shown).map((r) => rowEl(r, now)));
-    state.replaceChildren(...(filterNote(typed, rows.length, all.length) ? [t("small", filterNote(typed, rows.length, all.length), 2)] : []));
+    const count = filterNote(typed, rows.length, all.length);
+    said(state, "count", count).replaceChildren(...(count ? [t("small", count, 2)] : []));
     more.replaceChildren(
       ...(rows.length > shown
         ? [

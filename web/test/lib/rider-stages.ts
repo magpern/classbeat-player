@@ -42,7 +42,8 @@ export const at = async (f: RiderFake, sel: string): Promise<void> => void (awai
 
 /** The state's words (rider.md, "States" and "Wording"): every phrase in `shown` on the page, none in `hidden`. */
 export const words = (shown: readonly string[], hidden: readonly string[] = []): Stage => async (f) => {
-  const body = (await f.page.locator("body").innerText()).replace(/\s+/g, " ");
+  // What is seen: not the hidden live region beside the page.
+  const body = (await f.page.locator("main").innerText()).replace(/\s+/g, " ");
   for (const w of shown) assert.ok(body.includes(w), `"${w}" is not on the page: ${body.slice(0, 300)}`);
   for (const w of hidden) assert.ok(!body.includes(w), `"${w}" is on the page`);
 };

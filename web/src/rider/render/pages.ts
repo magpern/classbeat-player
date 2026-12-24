@@ -11,12 +11,12 @@ function codeLine(code: string): HTMLElement {
   return el("p", { class: "code-line" }, [el("span", { tier: "label" }, ["Class code ", el("span", { class: "v n", text: code })])]);
 }
 
-/** Joined, and no class to show yet: the class is not open on the instructor's computer. `leave`: the phone apps' last key. */
-export function waitingPage(who: string, down: boolean, wake: boolean, leave?: () => void): HTMLElement {
+/** Joined, and no class to show yet: the class is not open on the instructor's computer. `leave`: the phone apps' last key. `quiet`: as `plate`'s. */
+export function waitingPage(who: string, down: boolean, wake: boolean, leave?: () => void, quiet = false): HTMLElement {
   const work = el("div", { class: "work" }, [el("span", { tier: "minor", clamp: 1, text: who })]);
-  work.setAttribute("role", "status");
+  if (!quiet) work.setAttribute("role", "status");
   const lead: Node[] = [h1("Waiting for the instructor"), para("You are in. The class shows here when the instructor is back.", true)];
-  if (down) lead.push(plate(RECONNECTING));
+  if (down) lead.push(plate(RECONNECTING, "", quiet));
   lead.push(work);
   const act: Node[] = wake ? [] : [para("Set your screen to stay on", true)];
   if (leave) act.push(el("div", { class: "duo solo" }, [leaveKey(leave)]));

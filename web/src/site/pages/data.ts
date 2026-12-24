@@ -9,7 +9,7 @@ import type { Confirmation } from "../core/data-model.ts";
 import { call } from "../net/api.ts";
 import { exportAccount } from "../net/export.ts";
 import { el, t, uid } from "../ui/dom.ts";
-import { button, buttons, field, h2, note, p, plate, small, working } from "../ui/kit.ts";
+import { button, buttons, caused, field, h2, note, p, plate, small, working } from "../ui/kit.ts";
 import { focusMessage, hasMessage, idOfPlate, messageNodes, NO_MESSAGES, plateOnly } from "./account-messages.ts";
 import type { Messages } from "./account-messages.ts";
 import { clearDeleted } from "./deleted-note.ts";
@@ -148,11 +148,11 @@ export function dataPage(main: HTMLElement, box: HTMLElement, env: SignedInEnv, 
     const out: Node[] = [h2(DATA_WORDS.exportHeading), p(DATA_WORDS.exportIntro)];
     let limit: HTMLElement | null = null;
     if (exp.kind === "limit") {
-      limit = plate(DATA_WORDS.limitHead, DATA_WORDS.limitDetail(exp.retryAfter));
+      limit = caused(plate(DATA_WORDS.limitHead, DATA_WORDS.limitDetail(exp.retryAfter)), exp);
       limit.id = uid("export-limit");
       out.push(limit);
     }
-    if (exp.kind === "started") out.push(note(DATA_WORDS.started, DATA_WORDS.startedDetail));
+    if (exp.kind === "started") out.push(caused(note(DATA_WORDS.started, DATA_WORDS.startedDetail), exp));
     if (exp.kind === "working") {
       const w = working(DATA_WORDS.exporting);
       w.tabIndex = -1;

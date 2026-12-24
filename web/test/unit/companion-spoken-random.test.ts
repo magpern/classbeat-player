@@ -53,7 +53,9 @@ function stillDone(d: Done, l: Live): void {
   const { action, skipTo, deltaMs } = d.press;
   if (d.words === null && (skipTo !== "interval" || action !== "skip" || later)) {
     d.index = s.now.index;
-    d.wordsAt = l.note?.kind === "done" && l.note.press.id === d.press.id ? d.at : l.stateAt;
+    // The next interval's words are known only from the state that names it, however early the answer.
+    const answered = !(action === "skip" && skipTo === "interval") && l.note?.kind === "done" && l.note.press.id === d.press.id;
+    d.wordsAt = answered ? d.at : l.stateAt;
     d.words = action === "nudge" ? `${deltaMs === -5000 ? "Back" : "Forward"} 5\u00a0s` : action === "undo_resync" ? "Undone: manual clock" : skipTo === "song" ? "Next song" : `Next interval: ${s.now.zone.number} ${s.now.zone.name}`;
   }
   if (!later) return;

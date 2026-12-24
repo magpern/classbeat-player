@@ -7,7 +7,7 @@
 .back { display: inline-flex; align-items: center; min-height: 2.75rem; margin-bottom: 0.25rem; }
 .count { font-size: 1rem; color: var(--light-2); font-weight: 400; margin-left: 0.75rem; font-family: var(--face-text); }
 .filter { margin: 0.75rem 0 0; }
-p.small[role="status"]:empty { display: none; }
+p.count-note:empty { display: none; }
 
 /* The list */
 .rows { border-top: 1px solid var(--stage-line); margin-top: 0.75rem; }

@@ -4,5 +4,8 @@ import "../design/tokens.css";
 import "./site.css";
 import "./classes.css";
 import { start } from "./app.ts";
+import { announce } from "./ui/announcer.ts";
 
 start();
+// After the first page is drawn: what it opens on is not said.
+announce();

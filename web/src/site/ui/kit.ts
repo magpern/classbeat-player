@@ -1,6 +1,8 @@
 // The site's building blocks (docs/design/site.md, "What every page has"): headings, text,
 // buttons, fields, plates, notes and the working status. Shapes never carry meaning alone:
 // each mark sits beside its words.
+import { noticeWords } from "../core/spoken.ts";
+import type { Kind } from "../core/spoken.ts";
 import { el, t, uid } from "./dom.ts";
 import type { Child } from "./dom.ts";
 
@@ -71,32 +73,54 @@ export function field(label: string, o: FieldOptions): { readonly root: HTMLDivE
   return { root, input };
 }
 
+/** Marks `e` as a notice the page's one live region says (core/spoken.ts). It is no live region itself. */
+export function said<E extends HTMLElement>(e: E, kind: Kind, words: string): E {
+  e.dataset.kind = kind;
+  e.dataset.say = words;
+  return e;
+}
+
+const events = new WeakMap<object, number>();
+let lastEvent = 0;
+
+/**
+ * Gives a notice the event that put it there: `cause` is what the page draws it from. The same
+ * cause drawn again is the same event and is not said again; a new one (a new answer) is said.
+ */
+export function caused<E extends HTMLElement>(e: E, cause: object): E {
+  const n = events.get(cause) ?? (lastEvent += 1);
+  events.set(cause, n);
+  e.dataset.event = String(n);
+  return e;
+}
+
 /** A plate: white, black text, for what needs the person (a refusal, a limit, an error). */
 export function plate(head: string, detail: string, ...actions: Child[]): HTMLDivElement {
-  const box = el("div", { class: "plate", role: "alert" }, [
+  const box = el("div", { class: "plate" }, [
     el("div", { class: "head2" }, [el("span", { class: "mark away", "aria-hidden": "true" }), t("title", head, 3)]),
     detail ? el("p", { class: "dt" }, [t("body", detail)]) : null,
     actions.some(Boolean) ? buttons(...actions) : null,
   ]);
   box.tabIndex = -1;
-  return box;
+  return said(box, "plate", noticeWords(head, detail));
 }
 
 /** A note: outlined, for "done". */
 export function note(head: string, detail = ""): HTMLDivElement {
-  const box = el("div", { class: "note", role: "status" }, [
+  const box = el("div", { class: "note" }, [
     el("div", { class: "head2" }, [el("span", { class: "mark ok", "aria-hidden": "true" }), t("title", head, 3)]),
     detail ? el("p", { class: "dt" }, [t("small", detail)]) : null,
   ]);
   box.tabIndex = -1;
-  return box;
+  return said(box, "note", noticeWords(head, detail));
 }
 
 /** A reason line: a hollow square and a sentence, for a fact (no box, no role), such as why an action is not offered. */
 export const reason = (text: string): HTMLParagraphElement => el("p", { class: "reason" }, [el("span", { class: "mark away", "aria-hidden": "true" }), t("body", text, 3)]);
 
 /** Working: a hollow circle and a sentence. Nothing turns. */
-export const working = (text: string): HTMLDivElement => el("div", { class: "status", role: "status" }, [el("span", { class: "mark work", "aria-hidden": "true" }), t("body", text, 3)]);
+export const working = (text: string): HTMLDivElement =>
+  said(el("div", { class: "status" }, [el("span", { class: "mark work", "aria-hidden": "true" }), t("body", text, 3)]), "working", text);
 
 /** The "or" between the email link and the passkey. */
 export const or = (): HTMLDivElement => el("div", { class: "or" }, [t("label", "or", 1)]);
