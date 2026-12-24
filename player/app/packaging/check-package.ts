@@ -1,11 +1,11 @@
 // Starts an archive that scripts/package-desktop.sh made, on the system it is for, and fails unless
-// the app in it has its own name and knows that it is packaged (issue #1300). Three starts, of one
+// the app in it has its own name and knows that it is packaged (issue #1300). Its starts, of one
 // unpacked copy in a temporary folder:
 //  1. as shipped: it runs under its own process names, and a second start leaves the first alone;
 //  2. with packaging/probe.cjs as its entry point, given everything that is meant for development and
 //     tests: it must say what packaging/report.ts asks;
-//  3. the same under the framework's executable name and with another version, which must fail: the check
-//     can tell the two apart.
+//  3. the same with another version, and then under the framework's executable name, which must both
+//     fail: the check can tell them apart.
 // The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts).
 // The app itself has nothing that serves this check. No network: names resolve to
 // nothing, the update check is off, and the only server is this script's own on loopback.
@@ -164,10 +164,13 @@ try {
   }
 
   writeFileSync(join(app, "package.json"), manifest(otherThan(version), "probe.cjs"));
+  const changed = await probed(work, exe, origin, []);
+  console.log("must fail, with another version:", JSON.stringify(changed.versions));
+  if (versionProblems(changed, version).length !== 2) throw new Error("the check cannot tell one version from another");
+
   const other = await probed(work, underFrameworkName(exe), origin);
-  console.log("must fail, under the framework's name and with another version:", JSON.stringify(other));
+  console.log("must fail, under the framework's name:", JSON.stringify(other));
   if (problems(other, platform).join() !== mustFind(other).join()) throw new Error(`the check cannot tell: found ${problems(other, platform).join(", ") || "nothing"}, not ${mustFind(other).join(", ")}`);
-  if (versionProblems(other, version).length !== 2) throw new Error("the check cannot tell one version from another");
   console.log("package check passed");
 } finally {
   server.close();

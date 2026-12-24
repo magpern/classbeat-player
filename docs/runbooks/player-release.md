@@ -99,10 +99,10 @@ and in this workflow's `build` job, before the archive is kept. `check-package.t
 2. starts it again with `packaging/probe.cjs` as its entry point, a file that exists only in the
    check's own copy. The app must say that it is packaged, and nothing meant for development and tests
    may have an effect;
-3. renames the executable of that copy back to the framework's name and gives it another version, where
-   the same check must fail.
+3. renames the executable of that copy back to the framework's name, where the same check must fail.
 
 It also compares the version, in the app and as the system reads it, with the one asked for (section 4b).
+The same copy with another version must fail.
 
 To run it by hand on an archive for the system you are on, from `player/app` (Linux: put `xvfb-run -a`
 in front if there is no display):
