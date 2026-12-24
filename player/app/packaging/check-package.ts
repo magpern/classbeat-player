@@ -4,7 +4,9 @@
 //  1. as shipped: it runs under its own process names, and a second start leaves the first alone;
 //  2. with packaging/probe.cjs as its entry point, given everything that is meant for development and
 //     tests: it must say what packaging/report.ts asks;
-//  3. the same under the framework's executable name, which must fail: the check can tell the two apart.
+//  3. the same under the framework's executable name and with another version, which must fail: the check
+//     can tell the two apart.
+// The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts).
 // The app itself has nothing that serves this check. No network: names resolve to
 // nothing, the update check is off, and the only server is this script's own on loopback.
 // Usage: node packaging/check-package.ts <archive.tar.gz>   (Linux: under xvfb-run, with user namespaces on)
@@ -19,6 +21,9 @@ import { pipeline } from "node:stream/promises";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, mustFind, problems } from "./report.ts";
 import type { Report } from "./report.ts";
+import { checkSystemVersion } from "./check-version.ts";
+import { askedFor, otherThan, VERSION_SETTING, versionProblems } from "./version.ts";
+import type { VersionReport } from "./version.ts";
 
 const { platform } = process;
 const START_MS = 90_000;
@@ -97,7 +102,7 @@ async function shipped(work: string, exe: string): Promise<void> {
   }
 }
 
-async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY): Promise<Report> {
+async function probed(work: string, exe: string, origin: string, args: readonly string[] = DEVELOPMENT_ONLY): Promise<Report & VersionReport> {
   const file = join(work, `report-${runs + 1}.json`);
   const https = origin.replace("http:", "https:");
   const { child, userData } = start(work, exe, args, { PLAYER_BACKEND_ORIGIN: origin, PACKAGE_CHECK_HTTPS: https, PACKAGE_CHECK_REPORT: file });
@@ -111,7 +116,7 @@ async function probed(work: string, exe: string, origin: string, args: readonly 
   } finally {
     if (alive(child)) child.kill("SIGKILL");
   }
-  return JSON.parse(readFileSync(file, "utf8")) as Report;
+  return JSON.parse(readFileSync(file, "utf8")) as Report & VersionReport;
 }
 
 /** The same package under the framework's executable name. */
@@ -125,6 +130,7 @@ function underFrameworkName(exe: string): string {
   return to;
 }
 
+const version = askedFor(process.env[VERSION_SETTING]);
 const archive = process.argv[2];
 if (archive === undefined) throw new Error("usage: check-package.ts <archive.tar.gz>");
 // The folder's long name: Windows may give the temporary folder's short one.
@@ -139,26 +145,29 @@ try {
   const contents = join(root, `${APP_NAME}.app`, "Contents");
   const exe = platform === "darwin" ? join(contents, "MacOS", APP_NAME) : join(root, executableName(platform));
   const app = platform === "darwin" ? join(contents, "Resources", "app") : join(root, "resources", "app");
-  if (readFileSync(join(app, "package.json"), "utf8") !== manifest()) throw new Error("the package's manifest is not the app's own");
+  if (readFileSync(join(app, "package.json"), "utf8") !== manifest(version)) throw new Error(`the package's manifest is not the app's own, or not of version ${version.text}`);
 
   process.env.PACKAGE_CHECK_EXE = exe;
   systemNames(exe);
+  checkSystemVersion(exe, version);
   await shipped(work, exe);
   console.log("as shipped: runs under its own name, and a second start leaves the first alone");
 
   copyFileSync(join(import.meta.dirname, "probe.cjs"), join(app, "probe.cjs"));
-  writeFileSync(join(app, "package.json"), manifest("probe.cjs"));
+  writeFileSync(join(app, "package.json"), manifest(version, "probe.cjs"));
   // With none of the switches, then with each alone, so that a failure names its cause.
   for (const args of [[], ...DEVELOPMENT_ONLY.map((s) => [s])]) {
     const report = await probed(work, exe, origin, args);
     console.log("the app says, started with", args.join(" ") || "no switch", JSON.stringify(report));
-    const found = problems(report, platform);
+    const found = [...problems(report, platform), ...versionProblems(report, version)];
     if (found.length > 0) throw new Error(`not as a package must be: ${found.join(", ")}`);
   }
 
+  writeFileSync(join(app, "package.json"), manifest(otherThan(version), "probe.cjs"));
   const other = await probed(work, underFrameworkName(exe), origin);
-  console.log("must fail, under the framework's name:", JSON.stringify(other));
+  console.log("must fail, under the framework's name and with another version:", JSON.stringify(other));
   if (problems(other, platform).join() !== mustFind(other).join()) throw new Error(`the check cannot tell: found ${problems(other, platform).join(", ") || "nothing"}, not ${mustFind(other).join(", ")}`);
+  if (versionProblems(other, version).length !== 2) throw new Error("the check cannot tell one version from another");
   console.log("package check passed");
 } finally {
   server.close();

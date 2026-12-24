@@ -37,6 +37,8 @@ on:
       - scripts/sign-android-apk.sh
       - scripts/test-sign-android-apk.sh
       - scripts/check-apk-manifest.sh
+      - scripts/check-apk-version.sh
+      - scripts/test-check-apk-version.sh
       - scripts/retry-download.sh
       - scripts/watched-run.sh
       - scripts/fetch-electron.sh
@@ -73,6 +75,7 @@ jobs:
       publish: ${{ steps.mode.outputs.publish }}
       version: ${{ steps.mode.outputs.version }}
       prerelease: ${{ steps.mode.outputs.prerelease }}
+      version_code: ${{ steps.mode.outputs.version_code }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -82,6 +85,7 @@ jobs:
         run: |
           bash scripts/test-release-player.sh
           bash scripts/test-sign-android-apk.sh
+          bash scripts/test-check-apk-version.sh
       - id: mode
         name: Check the tag and decide whether to publish
         env:
@@ -105,8 +109,10 @@ jobs:
               git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
             bash scripts/check-release-tag.sh "$TAG" "$COMMIT" refs/remotes/origin/main
           else
-            echo "version=dry-run-${COMMIT:0:12}" >>"$GITHUB_OUTPUT"
+            # A pre-release below every release. The g keeps a commit of digits with a leading zero a SemVer version.
+            echo "version=0.0.0-dry-run.g${COMMIT:0:12}" >>"$GITHUB_OUTPUT"
             echo "prerelease=true" >>"$GITHUB_OUTPUT"
+            echo "version_code=1" >>"$GITHUB_OUTPUT"
           fi
           echo "publish=$publish" >>"$GITHUB_OUTPUT"
           echo "publish: $publish"
@@ -130,6 +136,9 @@ jobs:
       run:
         shell: bash
         working-directory: player/app
+    # The version the tag gave (#1309), read by the packaging and by the check of the package.
+    env:
+      PLAYER_VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - name: Keep LF line endings
         working-directory: ${{ github.workspace }}
@@ -233,6 +242,10 @@ jobs:
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # As for the desktop builds; the code is made from the version by scripts/check-release-tag.sh.
+    env:
+      PLAYER_VERSION: ${{ needs.verify.outputs.version }}
+      PLAYER_VERSION_CODE: ${{ needs.verify.outputs.version_code }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -265,6 +278,7 @@ jobs:
           set -euo pipefail
           apk=player/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2" bash scripts/check-apk-manifest.sh release "$apk"
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2" bash scripts/check-apk-version.sh "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c 4 "$apk"
           mkdir -p "$RUNNER_TEMP/android"
           cp "$apk" "$RUNNER_TEMP/android/classbeat-player-android-unsigned.apk"

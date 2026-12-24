@@ -3,32 +3,34 @@
 // framework's name counts as a development run (Electron's `app.isPackaged` compares that name), so
 // packaging/check-package.ts starts every package and fails if the app does not know it is one.
 
+import type { PackageVersion } from "./version.ts";
+
 /** The executable, the process, the macOS bundle and helpers, and the app's name (its data folder and keychain entry). */
 export const APP_NAME = "classbeat-player";
 /** The same name as people read it: the macOS display name and the Windows file description. */
 export const DISPLAY_NAME = "classbeat player";
 /** The phone apps' identifier too. */
 export const BUNDLE_ID = "org.classbeat.player";
-export const VERSION = "0.0.0";
 /** The framework's own name, in its executable, bundle and helpers. */
 export const FRAMEWORK_NAME = "Electron";
 /** The framework's helper apps in Contents/Frameworks, by what follows "<name> Helper". */
 export const HELPERS = ["", " (GPU)", " (Plugin)", " (Renderer)"] as const;
 
-/** The app folder's manifest: the entry point and the name; everything else is bundled. */
-export const manifest = (main = "dist/main.cjs"): string => `${JSON.stringify({ name: APP_NAME, version: VERSION, main })}\n`;
+/** The app folder's manifest: the entry point, the name and the version; everything else is bundled. */
+export const manifest = (version: PackageVersion, main = "dist/main.cjs"): string => `${JSON.stringify({ name: APP_NAME, version: version.text, main })}\n`;
 
 export type PlistStrings = Readonly<Record<string, string>>;
 
-export const MAIN_PLIST: PlistStrings = {
+export const mainPlist = (version: PackageVersion): PlistStrings => ({
   CFBundleDisplayName: DISPLAY_NAME,
   CFBundleExecutable: APP_NAME,
   CFBundleIdentifier: BUNDLE_ID,
   // The framework finds its helpers by this name.
   CFBundleName: APP_NAME,
-  CFBundleShortVersionString: VERSION,
-  CFBundleVersion: VERSION,
-};
+  CFBundleShortVersionString: version.text,
+  // Numbers only, as the system compares it.
+  CFBundleVersion: version.numbers,
+});
 
 export const helperPlist = (helper: string): PlistStrings => ({
   CFBundleDisplayName: `${APP_NAME} Helper${helper}`,
@@ -38,15 +40,15 @@ export const helperPlist = (helper: string): PlistStrings => ({
 });
 
 /** The names in the Windows executable's version resource. The runtime's copyright line stays as it is. */
-export const windowsStrings: Readonly<Record<string, string>> = {
+export const windowsStrings = (version: PackageVersion): Readonly<Record<string, string>> => ({
   CompanyName: "classbeat",
   FileDescription: DISPLAY_NAME,
-  FileVersion: VERSION,
+  FileVersion: version.text,
   InternalName: APP_NAME,
   OriginalFilename: `${APP_NAME}.exe`,
   ProductName: DISPLAY_NAME,
-  ProductVersion: VERSION,
-};
+  ProductVersion: version.text,
+});
 
 const escaped = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
