@@ -5,9 +5,8 @@
 // recorded. Chrome itself is cut off from every network as well.
 import { readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page, WebSocketRoute } from "playwright-core";
-import { DIST, chromePath } from "./browser.ts";
+import { DIST } from "./browser.ts";
 import { ASSET_RULE, isAssetPathBy } from "./control-rule.ts";
 import { watchFonts } from "./font-watch.ts";
 
@@ -38,13 +37,8 @@ export function controlHeaders(path: string, siteOrigin: string = ORIGIN): Recor
 const CONTROL_DIR = join(DIST, "control");
 const TYPES: Readonly<Record<string, string>> = { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8" };
 
-/** Chrome with no proxy, every host name unresolvable and no background services. */
-export function launchOffline(): Promise<Browser> {
-  return chromium.launch({
-    executablePath: chromePath(),
-    args: ["--no-sandbox", "--force-color-profile=srgb", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--no-pings"],
-  });
-}
+/** The companion's and the rider page's Chrome: the one launch of browser.ts, cut off from every network. */
+export { launch as launchOffline } from "./browser.ts";
 
 export interface Reply {
   readonly status: number;

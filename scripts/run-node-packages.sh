@@ -43,7 +43,7 @@ npm run typecheck
 npm run test:unit
 npm run test:shots
 npm run test:e2e'
-APP_SHOTS='npm run build && node --import tsx --test --test-concurrency=1 "test/shots/*.test.ts"'
+APP_SHOTS='npm run build && node --import tsx --import ./test/unit/netguard-preload.ts --test --test-concurrency=1 "test/shots/*.test.ts"'
 APP_REST='npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e'
 app_found=0
 

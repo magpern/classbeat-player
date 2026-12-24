@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 MANIFEST=spec-shards.txt
-NODE_TEST=(node --import tsx --test --test-concurrency=1 --test-timeout=3000000)
+NODE_TEST=(node --import tsx --import ./test/lib/netguard-preload.ts --test --test-concurrency=1 --test-timeout=3000000)
 
 # Prints the manifest's lines: "<shard>;<file>;<part>" ("" part for a whole file).
 manifest_lines() {

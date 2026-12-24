@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
     "ios:verify": "node --import tsx ios-verify/main.ts",
-    "test": "node --import tsx --test \"test/*.test.ts\" \"test/shots/*.test.ts\""
+    "test": "node --import tsx --import ./test/netguard-preload.ts --test \"test/*.test.ts\" \"test/shots/*.test.ts\""
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
+import { offlineBrowser } from "../../../player/app/test/offline-browser.ts";
 
 export const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const DIST = join(WEB_DIR, "dist");
@@ -17,8 +18,21 @@ export function chromePath(): string {
   return found;
 }
 
-export function launch(): Promise<Browser> {
-  return chromium.launch({ executablePath: chromePath(), args: ["--no-sandbox", "--force-color-profile=srgb"] });
+/**
+ * The only way a web test starts Chrome. It knows only the machine itself (offline-browser.ts): a name that
+ * no route answers is refused before anything is sent, and the test fails with it.
+ *
+ * `keepsPages`: Playwright turns off what the browser does for a person, keeping a page for Back and
+ * Forward; this turns it on again.
+ */
+export function launch(o: { readonly keepsPages?: boolean } = {}): Promise<Browser> {
+  return offlineBrowser((args) =>
+    chromium.launch({
+      executablePath: chromePath(),
+      ignoreDefaultArgs: o.keepsPages ? ["--disable-back-forward-cache"] : undefined,
+      args: ["--no-sandbox", "--force-color-profile=srgb", ...args],
+    }),
+  );
 }
 
 export interface PageOptions {

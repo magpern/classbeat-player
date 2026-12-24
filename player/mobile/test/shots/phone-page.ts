@@ -12,6 +12,7 @@ import type { Plugin } from "esbuild";
 import type { Browser, Page } from "playwright-core";
 import { buildOptions } from "../../build-config.mjs";
 import { PAGES, pageHtml, type PageName } from "../../src/page.ts";
+import { offlineBrowser } from "../../../app/test/offline-browser.ts";
 
 export const MOBILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The space a page has on an iPhone with a notch, inside the status bar, the notch and the home indicator, each way up (issue #1287). */
@@ -20,10 +21,11 @@ export const INSIDE_INSETS = [[393, 759], [734, 372]] as const;
 export const SHOT_DIR = join(MOBILE, "screenshots");
 const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
 
+/** Headless Chrome that knows only the machine itself (the desktop app's offline-browser.ts): a name that leaves it fails the test. */
 export function launchChrome(): Promise<Browser> {
   const found = process.env.CHROME_PATH || CANDIDATES.find((p) => existsSync(p));
   if (!found) throw new Error("No Chrome found: install Google Chrome or set CHROME_PATH");
-  return chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb"] });
+  return offlineBrowser((args) => chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb", ...args] }));
 }
 
 /** Builds the pages as build.mjs does, into a new temporary folder; returns it and how to remove it. `plugins`: a stand-in for a module (rider-sensors.test.ts). */

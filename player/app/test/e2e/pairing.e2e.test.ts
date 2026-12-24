@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ElectronApplication, Page } from "playwright-core";
 import { ANN_ID } from "../unit/pairing-tokens.ts";
-import { closeApp, launch, sleep } from "./launch.ts";
+import { assertStayedLocal, closeApp, launch, sleep } from "./launch.ts";
 
 /** Each test's own limit, so a hang fails that test by name (#156 review). */
 const T = { timeout: 120_000 };
@@ -158,6 +158,7 @@ test("the token and the device code never reached the page, its console, the app
   // The files are read once the app has quit: on Windows a running Chromium keeps some of its
   // files locked (EBUSY), and what is written on the way out is checked as well.
   await app.close();
+  assertStayedLocal(app);
   closed = true;
   for (const secret of [TOKEN, DEVICE_CODE]) assert.ok(!output.join("").includes(secret), "in the app's output on quitting");
   // Chromium's Singleton* entries are symbolic links to nowhere: only real files are read.

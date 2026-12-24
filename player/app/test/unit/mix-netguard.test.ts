@@ -2,17 +2,50 @@
 // synthetic violation. The guard is installed by the --import in package.json, so these tests also
 // prove that every test file runs under it.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import dgram from "node:dgram";
-import dns from "node:dns";
+import dns, { lookup } from "node:dns";
 import net from "node:net";
-import { describe, it } from "node:test";
-import { isLoopbackHost, NetGuardError } from "./netguard.ts";
+import { afterEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { isLoopbackHost, NetGuardError, takeRefusals } from "./netguard.ts";
 
 // RFC 5737 / RFC 2606 names: nothing real, and nothing is sent because the guard throws first.
 const NON_LOOPBACK_IP = "192.0.2.1";
 const NON_LOOPBACK_NAME = "player-test.invalid";
 
+/** Runs `code` in a process of its own under the preload. */
+const guarded = (code: string): { status: number | null; stderr: string } =>
+  spawnSync(process.execPath, ["--import", "tsx", "--import", new URL("./netguard-preload.ts", import.meta.url).href, "--input-type=module", "--eval", code], {
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    env: { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9" },
+    encoding: "utf8",
+  });
+
 describe("netguard", () => {
+  // The refusals here are made on purpose, so they do not fail this process at its end.
+  afterEach(() => void takeRefusals());
+
+  it("names the address in the refusal and notes it", () => {
+    assert.throws(() => net.connect({ host: NON_LOOPBACK_NAME, port: 80 }), /connect \(player-test\.invalid\)/);
+    assert.deepEqual(takeRefusals(), ["connect (player-test.invalid)"]);
+  });
+
+  it("guards a function imported by its name too", () => {
+    assert.throws(() => lookup(NON_LOOPBACK_NAME, () => {}), NetGuardError);
+  });
+
+  it("fails a process that swallowed a refusal, with the address", () => {
+    const run = guarded(`await fetch("https://${NON_LOOPBACK_NAME}/").catch(() => undefined);`);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /asked outside the machine: .*player-test\.invalid/);
+  });
+
+  it("takes the machine's proxy out of the environment, so no name is handed to it", () => {
+    const run = guarded(`process.stdout.write(""); if (process.env.HTTPS_PROXY !== undefined) process.exit(3);`);
+    assert.equal(run.status, 0, run.stderr);
+  });
+
   it("classifies hosts", () => {
     for (const h of ["localhost", "LOCALHOST", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "", undefined]) assert.equal(isLoopbackHost(h), true, String(h));
     for (const h of [NON_LOOPBACK_IP, NON_LOOPBACK_NAME, "10.0.0.1", "0.0.0.0", "localhost.invalid", "127.0.0.1.invalid"]) assert.equal(isLoopbackHost(h), false, h);

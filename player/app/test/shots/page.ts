@@ -6,16 +6,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
+import { offlineBrowser } from "../offline-browser.ts";
 import type { ListView } from "../../src/core/list/view.ts";
 
 export const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SHOT_DIR = join(APP_DIR, "screenshots");
 const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
 
+/** Headless Chrome that knows only the machine itself (offline-browser.ts): a name that leaves it fails the test. */
 export function launchChrome(): Promise<Browser> {
   const found = process.env.CHROME_PATH || CANDIDATES.find((p) => existsSync(p));
   if (!found) throw new Error("No Chrome found: install Google Chrome or set CHROME_PATH");
-  return chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb"] });
+  return offlineBrowser((args) => chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb", ...args] }));
 }
 
 /** The fixed time of every run: the "Today" and "Yesterday" of the Updated column do not drift. */
