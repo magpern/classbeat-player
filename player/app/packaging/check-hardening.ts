@@ -62,7 +62,8 @@ function script(file: string): { readonly ran: () => boolean; readonly text: str
  */
 export function readersStart(system: Package["system"]): void {
   const env = helperEnvironment(system, process.env);
-  const run = (file: string, ...args: string[]): string => execFileSync(file, args, { env, encoding: "utf8", timeout: 60_000 });
+  // Windows PowerShell takes half a minute for this on CI's machines, and once took more than a minute: the limit is for one that hangs.
+  const run = (file: string, ...args: string[]): string => execFileSync(file, args, { env, encoding: "utf8", timeout: 180_000 });
   const script = "Add-Type -AssemblyName System.Runtime.WindowsRuntime; $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]; @((New-Object System.Text.UTF8Encoding $false).WebName) | Where-Object { $_ } | ForEach-Object { 'ready ' + (@{ a = 1 } | ConvertTo-Json -Compress) }";
   const said = system === "win32" ? run(powershellPath(process.env), "-NoProfile", "-NonInteractive", "-Command", script) : system === "darwin" ? run(OSASCRIPT, "-e", 'return "ready"') : existsSync(BUSCTL) ? run(BUSCTL, "--version") : "ready: no busctl here";
   if (!/^(?:ready|systemd)/.test(said)) throw new Error(`the music reader's program does not start: ${said}`);

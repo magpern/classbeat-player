@@ -6,7 +6,8 @@
 //     tests: it must say what packaging/report.ts asks;
 //  3. the same with a changed file, another build setting, another version, and then under the framework's
 //     executable name, which must all fail: the check can tell them apart;
-//  4. with an address of this script's own server in the build, and with none, and no setting (check-address.ts).
+//  4. with no setting, and the address of this script's own server in the build, one that a package does not
+//     take, and none (check-address.ts).
 // The version must be the one in PLAYER_VERSION, or that of a development build without it (version.ts), and
 // the server's address the one in PLAYER_BACKEND_ORIGIN, or none without it (address.ts).
 // The app itself has nothing that serves this check. No network: the app's own rule leaves the framework
@@ -21,7 +22,7 @@ import { pipeline } from "node:stream/promises";
 import { takesVariable } from "../src/core/clean-start.ts";
 import { ADDRESS_SETTING, addressFor } from "./address.ts";
 import { packageAt } from "./app-archive.ts";
-import { addressCounts, localServer } from "./check-address.ts";
+import { localServer, startedAsBuilt } from "./check-address.ts";
 import { CHANGED_FILES, checkSettings, givenNothingCounts, probedCopy, readersStart, withFrameworkSettings } from "./check-hardening.ts";
 import { APP_NAME, BUNDLE_ID, DISPLAY_NAME, FRAMEWORK_NAME, manifest, plistWith } from "./names.ts";
 import { DEVELOPMENT_ONLY, executableName, hostsIn, MARKER, mustFind, NOT_PAGES, NOT_TAKEN_SWITCHES, NOT_TAKEN_VARIABLES, PAGES, problems, RECORDER_HOSTS } from "./report.ts";
@@ -172,9 +173,10 @@ try {
 
   // Its copy has an address that a package takes, so that a setting it does not take is seen to go on to no other one.
   await probedCopy(p, work, version, https, manifest(version, address));
-  // With none of the switches, then with each alone, so that a failure names its cause.
+  const asBuilt = (reaches: boolean): Promise<Report & VersionReport> => startedAsBuilt(server, reaches, () => probed(work, exe, origin, [], {}, false, true));
+  // With none of the switches and no setting, then with each alone, so that a failure names its cause.
   for (const args of [[], ...DEVELOPMENT_ONLY.map((s) => [s])]) {
-    const report = await probed(work, exe, origin, args);
+    const report = args.length === 0 ? await asBuilt(true) : await probed(work, exe, origin, args);
     console.log("the app says, started with", args.join(" ") || "no switch", JSON.stringify(report));
     const found = [...problems(report, platform), ...versionProblems(report, version)];
     if (found.length > 0) throw new Error(`not as a package must be: ${found.join(", ")}`);
@@ -184,10 +186,11 @@ try {
   await givenNothingCounts(p, work, startWith);
   await withFrameworkSettings(p, work, startWith);
 
-  await addressCounts(p, work, version, server, () => probed(work, exe, origin, [], {}, false, true));
-
-  await probedCopy(p, work, otherThan(version), https);
-  const changed = await probed(work, exe, origin, []);
+  // An address that a package does not take, and with the other version none.
+  await probedCopy(p, work, version, origin);
+  await asBuilt(false);
+  await probedCopy(p, work, otherThan(version), null);
+  const changed = await asBuilt(false);
   console.log("must fail, with another version:", JSON.stringify(changed.versions));
   if (versionProblems(changed, version).length !== 2) throw new Error("the check cannot tell one version from another");
 
