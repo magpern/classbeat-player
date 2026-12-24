@@ -281,8 +281,9 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   `PLAYER_BACKEND_ORIGIN` to the server's `PLAYER_SITE_ORIGIN` (Settings, Secrets and variables, Actions, Variables),
   then make a dry run (runbook [player-release.md](runbooks/player-release.md), section 4c). Without it no release is
   made. If the address ever changes, the old one must keep answering until everybody has paired again.
-- **The proxy and the monitor in front of the server.** The proxy writes no query string to any log (same
-  runbook, "What runs"). A monitor of the site must send GET, as HEAD is answered with 405.
+- **The proxy and the monitor in front of the server.** The proxy writes no query string to any log, and it passes
+  the live connection on, or no phone remote and no rider page works (same runbook, "What runs"; "First start",
+  step 6, checks it). A monitor of the site must send GET, as HEAD is answered with 405.
 - **The desktop app in a real studio.** Install a build in a folder with a space and an `å` in its name and open
   it. If the studio's network needs a proxy, start it as the runbook
   [player-release.md](runbooks/player-release.md) says; a proxy that inspects encrypted traffic does not work.
