@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
 import re
 from collections.abc import Callable, Sequence
 from typing import Final, cast
@@ -29,10 +28,12 @@ from player_backend.classbeat_policy import (
     identity_of,
     select_key,
 )
-from player_backend.text_policy import is_storable
+from player_backend.json_text_policy import BadJson, Limits, read_json
 
 # Far above an ID token's size; a longer one is not read.
 TOKEN_MAX: Final = 16 * 1024
+# A header is flat; the deepest claim, `events`, is 3 deep. The rest is room for claims not read.
+_PART_LIMITS: Final = Limits(size=TOKEN_MAX, depth=16, storable=True)
 _SIGNATURE_BYTES: Final = 64
 # base64url without padding, and nothing else: no character is skipped when decoding.
 _PART: Final = re.compile(r"[A-Za-z0-9_-]+")
@@ -58,17 +59,12 @@ def _decode(part: str) -> bytes:
         raise TokenRefused("form") from None
 
 
-def _no_constant(_name: str) -> object:
-    # `NaN`, `Infinity` and `-Infinity` are not JSON.
-    raise ValueError("not JSON")
-
-
 def _object(part: str) -> Json:
     try:
-        value: object = json.loads(_decode(part), parse_constant=_no_constant)
-    except (UnicodeDecodeError, ValueError):
+        value = read_json(_decode(part), _PART_LIMITS)
+    except BadJson:
         raise TokenRefused("form") from None
-    if not isinstance(value, dict) or not is_storable(value):
+    if not isinstance(value, dict):
         raise TokenRefused("form")
     return cast(Json, value)
 
