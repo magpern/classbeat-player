@@ -125,9 +125,9 @@ body {
 .song .st { font-size: calc(var(--c-minor) * var(--hold-side, 1)); font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .song .sa { font-size: calc(var(--c-label) * var(--hold-side, 1)); color: var(--light-2); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* The cue: as written, never cut, never scrolled. */
+/* The cue: as written, never scrolled. */
 .cue { font-size: calc(var(--c-text) * max(var(--hold-main, 1), var(--least, 0))); font-weight: 700; line-height: 1.1; overflow: hidden; text-wrap: pretty; min-height: 0; }
-.cue.long { --tier: textmin; font-size: calc(var(--c-text-min) * max(var(--hold-main, 1), var(--least, 0))); line-height: 1.08; }
+.cue.long, .run.small .cue { --tier: textmin; font-size: calc(var(--c-text-min) * max(var(--hold-main, 1), var(--least, 0))); line-height: 1.08; }
 .cue.title { font-weight: 700; }
 .cue-lbl { display: block; font-weight: 400; margin-bottom: 0.4dvh; }
 
@@ -226,8 +226,10 @@ body {
 .coming .cut { display: none; }
 /* tight: the cue needs the room, so one next row is left and the artist line goes. */
 .run.tight .song .sa { display: none; }
-/* tighter: the last next row goes too. */
+/* small: the cue takes the type of a long one (.cue.long). tighter: the last next row goes too. */
 .run.tighter .coming { display: none; }
+/* What no step makes whole: whole lines and an ellipsis; fit.ts sets the lines and the height. */
+.cue.clamped { display: -webkit-box; -webkit-box-orient: vertical; align-self: start; }
 
 /* Large text (render/large-text.ts). --hold-* holds a group of texts below the phone's size and
    --wide-* one text that is too wide; all are unset at 100 %. */

@@ -5,7 +5,7 @@
 // its ordinary size. First a text that is too wide is held by itself, and whatever takes a song
 // title's room. Then, while the height runs out, the groups are held one after another, and get
 // back what a later group left free. Nothing is searched for, and nothing runs at 100 %.
-import { cutNextRows, fitCue, overflows, restoreNextRows } from "./fit.ts";
+import { cutNextRows, fitCue, overflows, releaseCue, restoreNextRows } from "./fit.ts";
 import { fitLargeKeys, releaseKeys } from "./large-keys.ts";
 import { STEPS } from "./large-steps.ts";
 
@@ -142,8 +142,7 @@ function fitWords(run: HTMLElement, scale: number): void {
 /** Fits the class view with its text drawn at `scale` times the ordinary size. */
 export function fitLargeText(run: HTMLElement, scale: number): void {
   releaseText(run);
-  run.classList.remove("tight", "tighter");
-  for (const e of run.querySelectorAll(".cut")) e.classList.remove("cut");
+  releaseCue(run);
   run.classList.add("large");
   run.style.setProperty("--text-scale", String(scale));
   run.style.setProperty("--least", String(Math.min(1, LEAST / scale)));

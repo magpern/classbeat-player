@@ -11,8 +11,7 @@ styled by [companion.css](mockups/companion.css)) and `companion-*-<w>x<h>.png`.
 and this text differ, the text wins.** The page's CI shoots 33 states at four sizes. Among
 those without a mock-up are `code-no-wake` ("Set your screen to stay on"), `host-lost` (the computer
 away for over 10 s) and `resynced-wide` (the longest cue of the widest letters under the resync
-notice). The mock-ups of the resync notice still draw its detail line, which the page does not show
-("Fitting text"). Its "Paused" shot uses a paused manual clock; the music
+notice). Its "Paused" shot uses a paused manual clock; the music
 paused while following that [companion-paused](mockups/companion-paused.html) draws is its
 "paused-following" shot. See "Fixtures the page's CI must cover" below.
 
@@ -69,8 +68,8 @@ too. The room screen shows the class code alone.
 
 Everything comes from `companion_state`. The field is named in brackets.
 
-1. **The cue** (`now.cue`), as written in the class (rule 10), up to 120 characters, never cut,
-   never scrolled. An empty cue leaves the space empty.
+1. **The cue** (`now.cue`), as written in the class (rule 10), up to 120 characters,
+   whole ("Fitting text" says for which cues), never scrolled. An empty cue leaves the space empty.
 2. **The zone** (`now.zone.number`, `now.zone.name`): number, name and colour on the gel.
 3. **Time left in the interval** (`now.remainingMs`): the countdown.
 4. **The next song change** (`nextSong`): "Next song", the time to it (`atMs` − `classMs`), the
@@ -83,10 +82,10 @@ Everything comes from `companion_state`. The field is named in brackets.
 7. **The keys**, from `allowed` and `link.mode`.
 8. **A notice** in the skip key's place: the resync announcement with Undo, or a refusal.
 
-**Visible at once**, in every connected running state at every supported size: the gel's number
-and name, the countdown, the next song change, the whole cue, Pause (or Resume) and the next
-interval. The one exception is the last fitting step below, which only a very wide or a long cue
-needs: the last next row then makes room for the cue. Nothing scrolls. Check K6.
+**Visible at once**, in every connected running state at every supported size: the gel's number and
+name, the countdown, the next song change, the whole cue ("Fitting text"), Pause (or Resume) and the
+next interval. The one exception is the last fitting step below, which only a very wide or a long
+cue needs: the last next row then makes room for the cue. Nothing scrolls. Check K6.
 
 ## Layout
 
@@ -182,8 +181,8 @@ way round; both are first-class.
 
 - **Countdown**: `M:SS` below 10 minutes, `MM:SS` to 99:59, `99+` above, digits in fixed cells
   (system.md, Type). One size for every format, sized for `MM:SS`, so it never changes size.
-- **Cue**: as for the room screen, up to 60 characters at `--c-text`, longer at `--c-text-min`;
-  a word longer than a line breaks rather than being cut.
+- **Cue**: up to 60 characters at `--c-text`, and at `--c-text-min` where that does not fit (step 3
+  below); longer at `--c-text-min`. A word longer than a line breaks rather than being cut.
 - **Zone name** on the gel (`zone.name`, up to 80): two lines at `--c-value`. A name that needs
   more steps down to `--c-minor` (the mock-ups do this over 24 characters): two lines, then an
   ellipsis. The presenter shows it whole.
@@ -200,18 +199,25 @@ way round; both are first-class.
 the text size, the notice and which keys there are, so no new cue moves a key from under a thumb.
 
 **Fitting steps.** The product checks whether the cue fits its box. If not, whatever the cue, it
-takes these steps in order until it does. The steps never make the cue smaller, and never change
-the keys, the notice, the gel, the countdown, "Next song" and its time, or the song title. The
-mock-ups take the steps by hand.
+takes these steps in order until it does, and keeps each when it takes the next. A new cue starts
+from the first. The steps never make the cue smaller than `--c-text-min`, and never change the keys,
+the notice, the gel, the countdown, "Next song" and its time, or the song title. The mock-ups take
+the steps by hand.
 
 1. Next rows: three, then two, then one.
 2. *tight*: the artist line goes (upright; on its side the view has none).
-3. *tighter*: the last next row goes.
+3. *small*: the cue at `--c-text-min`, with the line height and the K1 tier (`textmin`) of a long
+   cue. A cue over 60 characters is there already.
+4. *tighter*: the last next row goes.
 
-A cue of the longest length in ordinary words, also all in capitals, is whole at every size of the
-check. A cue made only of the widest letters can still be cut after the last step. The check knows
-one such case: 60 characters ("Mmmmmm Wwwwwww …", in the larger type) under the resync notice, by
-8 px at 390 × 844 and 5 px at 430 × 932. It is open for the Designer (issue #1352).
+**What is whole.** At every size of the check, every text size, with and without the notice, and
+with "Not a class song" and an estimated time, these cues are whole: 120 characters of ordinary long
+words, also all in capitals, and `Mmmmmm Wwwwwww …` cut to 60 and to 120 characters.
+
+**Beyond them** a cue, such as one of long words of the widest letters only, may still not fit after
+the last step. It then shows whole lines only, as many as its box holds and at least one, and the
+last ends in an ellipsis. No line is cut through, no key moves, and the whole cue stays in the page
+for a screen reader.
 
 Worst cases ([worst](mockups/companion-worst.html), [with a notice](mockups/companion-worst-notice.html),
 [wide](mockups/companion-worst-wide.html)) use the longest content the schema allows:
@@ -229,7 +235,7 @@ All pass at all four sizes.
 
 The sizes above are for the phone's ordinary text size. With a larger one (up to 200 %) the class
 view draws the text that large as long as it fits, on one screen and never scrolled. Every key is
-wholly on the screen, no texts overlap, the cue is whole, no word or time breaks inside itself and
+wholly on the screen, no texts overlap, the cue is as whole as there, no word or time breaks inside itself and
 the digit cells grow with their digits.
 
 **The keys come first** ([large-keys.ts](../../web/src/companion/render/large-keys.ts)). A key's
@@ -242,7 +248,7 @@ same way. A number in its heading stays on one line with its unit ("30 s").
 **The words fit into what is left**
 ([large-text.ts](../../web/src/companion/render/large-text.ts)). Where something does not fit, text
 is held below the phone's size, never below the ordinary size. A cue that is cut at the ordinary
-size is cut here too, by no more ("Fitting text"). Where the cue does not fit with every text at the
+size ends in an ellipsis here too ("Fitting text"). Where the cue does not fit with every text at the
 ordinary size, the fitting steps of that size are taken.
 
 The steps:

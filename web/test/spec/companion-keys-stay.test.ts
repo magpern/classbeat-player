@@ -171,7 +171,8 @@ describe("what gives way for a wide cue", () => {
       const rows = upright ? ["3 artist", "2 artist", "1 artist", "1 -"] : ["3 -", "2 -", "1 -"];
       const steps = [...rows, "1 - small", "0 - small", ...rows.map((r) => `${r} long`), "0 - long"];
       assert.deepEqual([...seen].filter((step) => !steps.includes(step)), []);
-      const reached = [rows[0], "1 - small", "0 - long"];
+      // The larger type runs out of room only on the upright phones that are both wide and high.
+      const reached = [rows[0], ...(size === "390x844" || size === "430x932" ? ["1 - small"] : []), "0 - long"];
       assert.deepEqual(reached.filter((step) => !seen.has(step)), [], `a step that no cue reached: ${[...seen].join(", ")}`);
       // A shorter cue brings everything back.
       await send(f, next(cue(NOTICE, "Go")));

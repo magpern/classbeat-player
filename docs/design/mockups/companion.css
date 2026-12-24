@@ -142,7 +142,7 @@ body {
 /* A notice that needs the instructor: white plate, black text, its key (Undo) inside. It takes
    skip's place (portrait: the second row; landscape: the last key). */
 .keys .notice { grid-column: 1 / -1; }
-@media (orientation: landscape) { .keys .notice { grid-column: 4; } .notice .dt { display: none; } }
+@media (orientation: landscape) { .keys .notice { grid-column: 4; } }
 .notice { background: var(--light-1); color: var(--ink); border-radius: 6px; padding: 1vh 3vw; display: flex; align-items: center; gap: 3vw; min-width: 0; }
 @media (orientation: landscape) { .notice { padding: 1.2vh 1.6vw; gap: 1.6vw; } }
 .notice .nt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.4vh; }
@@ -215,8 +215,6 @@ body {
 .who { font-size: var(--c-label); color: var(--light-2); }
 
 /* ---------- Fitting steps (the product measures; the mock-ups set them by hand) ---------- */
-/* tight: the cue needs the room, so one next row is left (the mock-ups leave out the others),
-   and the notice's detail line goes (the presenter has it). */
-.run.tight .notice .dt { display: none; }
-/* tighter: only a cue all in capitals needs it. The next rows go. */
+/* tight: the cue needs the room, so one next row is left (the mock-ups leave out the others).
+   tighter: the last next row goes too. */
 .run.tighter .coming { display: none; }
