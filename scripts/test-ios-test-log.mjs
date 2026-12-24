@@ -103,6 +103,35 @@ describe("the iOS test step", { skip: process.platform === "win32" }, () => {
   });
 });
 
+describe("the step that prints WebKit's log", { skip: process.platform === "win32" }, () => {
+  const workflow = readFileSync(join(HERE, "../.github/workflows/ci.yml"), "utf8");
+  const found = /- name: Show what WebKit said of the page after a failed test\n((?: {8}.*\n)*?) {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow);
+  it("runs only after a failure, and for a bounded time", () => {
+    assert.match(found[1], /^ {8}if: failure\(\)$/m);
+    assert.match(found[1], /^ {8}timeout-minutes: [1-9]$/m);
+  });
+  it("keeps the newest lines", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ios-webkit-"));
+    try {
+      writeFileSync(join(dir, "xcrun"), `#!/bin/sh
+case "$2" in
+  list) echo "    iPhone 16 (${UUID}) (Shutdown)" ;;
+  spawn) i=0; while [ $i -lt 500 ]; do i=$((i + 1)); echo "[com.apple.WebKit:Layers] line $i of ${UUID}"; done ;;
+esac
+`);
+      chmodSync(join(dir, "xcrun"), 0o755);
+      const env = { ...process.env, PATH: dir + delimiter + process.env.PATH, RUNNER_TEMP: dir, GITHUB_WORKSPACE: join(HERE, ".."), SIM_NAME: "iPhone 16", SIM_OS: "18.5" };
+      const run = spawnSync("bash", ["-e", "-c", found[2].replace(/^ {10}/gm, "")], { env, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stdout, /line 500 of <id>/);
+      assert.match(run.stdout, /line 101 of <id>/);
+      assert.doesNotMatch(run.stdout, /line 100 of /);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the command", () => {
   it("refuses a call it does not know", () => {
     assert.throws(() => execFileSync(process.execPath, [join(HERE, "ios-test-log.mjs")], { stdio: "pipe" }));

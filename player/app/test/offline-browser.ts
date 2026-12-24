@@ -1,5 +1,5 @@
 // The browser side of the suites' network guard, for every test browser of the web, the desktop app and
-// the phone app. It imports no package, so each of them can use its own playwright-core.
+// the phone app, and the scene's tools. It imports no package, so each of them can use its own playwright-core.
 //
 // The browser is started knowing only the machine itself: no proxy (not the machine's either, which is
 // where a name that no route answered would otherwise go), and every other name or address unresolvable,
@@ -9,9 +9,11 @@
 // What it does not note: what the browser does on its own without a request of the page (a favicon, a
 // preconnect, a background service). Those are refused just the same.
 
+import { MACHINE_HOSTS } from "./machine-hosts.ts";
+
 export const OFFLINE_ARGS: readonly string[] = [
   "--no-proxy-server",
-  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+  ["--host-resolver-rules=MAP * ~NOTFOUND", ...MACHINE_HOSTS.map((host) => `EXCLUDE ${host}`)].join(", "),
   "--disable-background-networking",
   "--disable-component-update",
   "--disable-domain-reliability",

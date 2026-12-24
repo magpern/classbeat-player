@@ -47,8 +47,8 @@ describe("netguard", () => {
   });
 
   it("classifies hosts", () => {
-    for (const h of ["localhost", "LOCALHOST", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "", undefined]) assert.equal(isLoopbackHost(h), true, String(h));
-    for (const h of [NON_LOOPBACK_IP, NON_LOOPBACK_NAME, "10.0.0.1", "0.0.0.0", "localhost.invalid", "127.0.0.1.invalid"]) assert.equal(isLoopbackHost(h), false, h);
+    for (const h of ["localhost", "LOCALHOST", "127.0.0.1", "::1", "[::1]", "::ffff:127.0.0.1", "[::ffff:7f00:1]", "", undefined]) assert.equal(isLoopbackHost(h), true, String(h));
+    for (const h of [NON_LOOPBACK_IP, NON_LOOPBACK_NAME, "127.1.2.3", "10.0.0.1", "0.0.0.0", "localhost.invalid", "127.0.0.1.invalid"]) assert.equal(isLoopbackHost(h), false, h);
   });
 
   it("throws on a non-loopback connect before anything is sent", () => {

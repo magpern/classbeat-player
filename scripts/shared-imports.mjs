@@ -46,7 +46,8 @@ export const PACKAGES = [
   // The web job's static checks (lint, types, build, unit tests: `ci.sh static`) and the spec shards are two jobs
   // with their own flags, so a shared file that only the unit tests read does not run five spec shards.
   { name: "web-static", root: "web", own: (f) => !f.startsWith("web/test/spec/"), flags: ["web_static"], shares: "web/package.json" },
-  { name: "web-specs", root: "web", own: (f) => f.startsWith("web/test/spec/"), flags: ["web"] },
+  // Their network guard is preloaded by the command that runs them (ci.sh), not imported by a spec, so it is named here.
+  { name: "web-specs", root: "web", own: (f) => f.startsWith("web/test/spec/") || f === "web/test/lib/netguard-preload.ts", flags: ["web"] },
   { name: "player-app", root: "player/app", flags: ["player"], shares: "player/app/package.json" },
   { name: "scene-model", root: "player/scene/model", flags: ["player"] },
   { name: "scene-render", root: "player/scene/render", flags: ["player", "scene_shots"], shares: "player/scene/render/package.json" },
