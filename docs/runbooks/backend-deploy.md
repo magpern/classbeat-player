@@ -39,7 +39,7 @@ files, not settings.
 
 | Setting | Needed | Meaning |
 |---|---|---|
-| `PLAYER_SECRETS_DIR` | yes | The directory with the four secret files below |
+| `PLAYER_SECRETS_DIR` | yes | The directory with the five secret files below |
 | `PLAYER_SITE_ORIGIN` | yes | The website's origin, HTTPS, no path. It is what `Origin` must equal and the start of the link in a sign-in mail. The domain is the owner's |
 | `PLAYER_BACKEND_ORIGIN` | no, not read by the backend | The backend's address as the desktop app reaches it. It is the app's setting; kept here so it is set together with the site origin |
 | `PLAYER_TRUSTED_PROXIES` | yes, in practice | Addresses or networks whose `X-Forwarded-For` counts. The host's reverse proxy reaches the published port through the `edge` network (`PLAYER_EDGE_SUBNET`, default `10.213.80.0/24`), so a proxy on the same host shows up as that network's `.1`, `10.213.80.1`, which is the default in `.env.example`. If empty, every client looks like the proxy and the sign-in limits count everybody as one address |
@@ -51,10 +51,11 @@ files, not settings.
 | `PLAYER_EDGE_SUBNET` | no | The `edge` network's range, default `10.213.80.0/24`, outside Docker's default pools (172.17 to 172.31, 192.168). If it collides with a network on the host, pick another free range and set `PLAYER_TRUSTED_PROXIES` to its `.1` in the same change; then `compose up -d` recreates the network |
 | `PLAYER_PURGE_MINUTE` | no | Minute of the hour for the purge, 0 to 59, default 17 |
 | `PLAYER_SMTP_HOST`, `PLAYER_SMTP_TLS`, `PLAYER_SMTP_PORT`, `PLAYER_SMTP_FROM`, `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE`, `PLAYER_SMTP_HELO_NAME` | no | Mail (backend README, "Mail"). Leave all of them out (commented) and every mail is dropped; the backend refuses any `PLAYER_SMTP_` setting, even an empty one, unless the host is set, so never leave one blank. With a host, set `PLAYER_SMTP_FROM`, and `PLAYER_SMTP_USER` together with `PLAYER_SMTP_PASSWORD_FILE=/run/secrets/player_smtp_password` |
+| `PLAYER_CLASSBEAT_ISSUER`, `PLAYER_CLASSBEAT_CLIENT_ID`, `PLAYER_CLASSBEAT_CLIENT_SECRET_FILE`, `PLAYER_CLASSBEAT_REDIRECT_URI`, `PLAYER_CLASSBEAT_AUTHORIZE_URL`, `PLAYER_CLASSBEAT_TOKEN_URL`, `PLAYER_CLASSBEAT_KEYS_URL` | for anyone to sign in | See "Sign-in with classbeat". All seven or none |
 
 ### Secrets
 
-Four files in `PLAYER_SECRETS_DIR`, one value each, one line, never in the repository, the image,
+Five files in `PLAYER_SECRETS_DIR`, one value each, one line, never in the repository, the image,
 `docker/.env` or an environment value:
 
 | File | Read by | Used for |
@@ -63,6 +64,7 @@ Four files in `PLAYER_SECRETS_DIR`, one value each, one line, never in the repos
 | `player_owner_password` | `db` (first start), `migrate`, `purge` | The login of role `player_owner` |
 | `player_app_password` | `db` (first start), `backend` | The login of role `player_app` |
 | `player_smtp_password` | `backend` | The mail server's password. Holds a placeholder line until mail is set up |
+| `classbeat_client_secret` | `backend` | The client secret classbeat issued for this server. Empty until sign-in is set up |
 
 Each service mounts only the files in its row. Make them (owner), as root:
 
@@ -72,6 +74,7 @@ install -d -m 0750 -g 10010 /etc/classbeat-player/secrets   # a directory of you
 cd /etc/classbeat-player/secrets
 for f in postgres_password player_owner_password player_app_password; do openssl rand -base64 33 >"$f"; done
 echo unused >player_smtp_password                           # replace with the mail password when mail is set up
+: >classbeat_client_secret                                  # empty; filled in under "Sign-in with classbeat"
 chgrp 10010 ./*; chmod 0440 ./*
 ```
 
@@ -83,6 +86,48 @@ directory that only `postgres` can read (`docker/postgres/db-entrypoint.sh`). Th
 removed after the first start. Never make a secret file world-readable. A password is its
 file's first line without the line break (LF or CRLF), on both sides.
 A password may hold any characters; the entrypoint escapes it.
+All five files must exist, also those not in use yet: Compose does not start a container whose secret
+file is missing.
+
+### Sign-in with classbeat
+
+Instructors sign in only with their classbeat account
+([ADR 0010](../adr/0010-sign-in-with-classbeat.md)); the player's own email link and passkeys are closed.
+**Without these settings the server starts and answers `/healthz`, but nobody can sign in**: no one can
+reach their classes, approve a source link, pair a studio computer or start a live class.
+
+(owner) On the classbeat server, register this server as the player's client (classbeat's runbook for
+its player sign-in provider): choose the client id, give the exact redirect address below, and make
+the client secret there. Then set all seven here:
+
+| Setting | Value |
+|---|---|
+| `PLAYER_CLASSBEAT_ISSUER` | classbeat's issuer: its public address, HTTPS, without a final `/` |
+| `PLAYER_CLASSBEAT_CLIENT_ID` | The client id registered at classbeat |
+| `PLAYER_CLASSBEAT_CLIENT_SECRET_FILE` | Always `/run/secrets/classbeat_client_secret`, the mounted file. The secret itself is never a setting |
+| `PLAYER_CLASSBEAT_REDIRECT_URI` | `PLAYER_SITE_ORIGIN` followed by `/api/site/sign-in/classbeat/callback`, the same as registered at classbeat |
+| `PLAYER_CLASSBEAT_AUTHORIZE_URL` | The issuer followed by `/oidc/authorize` |
+| `PLAYER_CLASSBEAT_TOKEN_URL` | The issuer followed by `/oidc/token` |
+| `PLAYER_CLASSBEAT_KEYS_URL` | The issuer followed by `/oidc/jwks` |
+
+1. (owner) Write the client secret into the file, in place, so that it keeps its mode and group and the
+   secret is in no command line: `cat >/etc/classbeat-player/secrets/classbeat_client_secret`, paste the
+   secret, press Enter, then Ctrl-D.
+2. (owner) Set the seven lines in `docker/.env`. Compare them with what classbeat publishes:
+   `curl -s https://<classbeat>/.well-known/openid-configuration` shows `issuer`,
+   `authorization_endpoint`, `token_endpoint` and `jwks_uri`, which must be the same texts.
+3. (owner) The reverse proxy must write no query string to its log for `/api/site/sign-in/classbeat/` and
+   `/link/source`: the addresses there carry one-time codes. The backend's own log never has one.
+4. `compose up -d --force-recreate --wait backend`. The backend reads the settings and the file at start
+   only, so repeat this after every change, also when the secret is replaced.
+5. Add the instructor's classbeat email address to the allowlist (below), and sign in on the site.
+
+An incomplete or wrong set stops the backend, which then restarts over and over: the last line of
+`compose logs --tail 1 backend` names the setting or the file to correct (one at a time) and shows no value.
+`classbeat key set not fetched` in the log means that the server runs but could not reach
+`PLAYER_CLASSBEAT_KEYS_URL`; sign-in works within a few minutes after classbeat answers. A sign-in that always comes back to
+the sign-in page with an error can also be a wrong client id or secret, which only classbeat can
+tell.
 
 ## First start
 
@@ -96,7 +141,8 @@ A password may hold any characters; the entrypoint escapes it.
    logins), then `migrate` applies the migrations and `backend` starts.
 5. `compose ps` shows `db` and `backend` healthy, `migrate` exited with 0, `purge` running.
    `curl http://127.0.0.1:8000/healthz` answers `{"status":"ok"}`.
-6. Add the first person to the allowlist (below), then sign in on the site.
+6. Add the first person to the allowlist (below), then sign in on the site. This needs the settings of
+   "Sign-in with classbeat" (above); without them the server runs and nobody can sign in.
 
 The database's init scripts run only on an empty data volume. If the first start failed half way,
 remove the volume (`compose down -v`, this deletes the data) and start again.
@@ -149,7 +195,8 @@ the run is logged as "FAILED". A database error is shown as its type and SQLSTAT
 
 ## Upgrades
 
-1. Read the release notes for changes to settings; add new ones to `docker/.env`.
+1. Read the release notes for changes to settings; add new ones to `docker/.env`. A secret file added
+   since (`classbeat_client_secret`, #1297) must exist before step 5, empty if it is not used.
 2. Back up the database first (below).
 3. Check out the new release and build it while the old server still runs: `compose build`.
 4. Stop the old server: `compose stop backend`. An old server running against a newer database
@@ -203,5 +250,6 @@ has run `compose up` once; on a new server, run `compose up -d --wait` first, th
 ## Checklist of the owner's steps
 
 Server and Docker; domain, DNS and TLS and the reverse proxy; the secret files; `docker/.env`
-(`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, mail); the mail service and its password
+(`PLAYER_SITE_ORIGIN`, `PLAYER_TRUSTED_PROXIES`, sign-in with classbeat, mail); registering this server
+at classbeat and its client secret; no query string in the proxy's log for the two addresses above; the mail service and its password
 (`docs/owner.md`); the first allowlist entry; backups. Agents do none of them.

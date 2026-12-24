@@ -67,7 +67,7 @@ interface Words {
 }
 const showing = (state: State, w: Words): Stage =>
   inState(state, async (f) => {
-    const text = async (): Promise<string> => (await f.page.locator("body").innerText()).replace(/\s+/g, " ");
+    const text = async (): Promise<string> => (await f.page.locator("body > main").innerText()).replace(/\s+/g, " ");
     await f.page.waitForSelector(`text=${w.shown[0]}`);
     const body = await text();
     for (const word of w.shown) assert.ok(body.toLowerCase().includes(word.toLowerCase()), `"${word}" is not on the page: ${body.slice(0, 300)}`);

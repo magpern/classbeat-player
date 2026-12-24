@@ -24,8 +24,6 @@ export interface KeyModel {
 }
 
 export interface NoticeModel {
-  /** Which refusal or missing answer this is, so the same words for another are told again; "" for the computer's announcement, which its words tell apart. */
-  readonly id: string;
   readonly head: string;
   readonly detail: string;
   readonly undo: KeyModel | null;
@@ -56,12 +54,12 @@ function key(l: Live, s: CompanionState, action: Action, label: string, o: { hol
 }
 
 function notice(l: Live, s: CompanionState): NoticeModel | null {
-  if (l.notice) return { id: String(l.notice.until), head: flashNotice(l.notice), detail: "", undo: null };
+  if (l.notice) return { head: flashNotice(l.notice), detail: "", undo: null };
   const a = s.link.announcement;
   if (!a) return null;
   const canUndo = allows(s, "undo_resync");
   const words = announcementWords(a, canUndo);
-  return { id: "", ...words, undo: canUndo ? key(l, s, "undo_resync", "Undo") : null };
+  return { ...words, undo: canUndo ? key(l, s, "undo_resync", "Undo") : null };
 }
 
 export const KEYS_PHONE_AWAY = "Keys work again when the phone is back";

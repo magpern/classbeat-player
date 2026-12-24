@@ -59,6 +59,15 @@ export const TOO_LATE = "Too late, try again";
 export const NOT_CONNECTED = "Not connected";
 export const NO_ANSWER = "No answer. Check the class.";
 
+/** A head and its detail as one sentence to be read out. */
+export const joined = (w: NoticeWords): string => (w.detail ? `${w.head}. ${w.detail}` : w.head);
+
+export const CONNECTING = "Getting the class from the computer";
+
+/** The plate of the page without the class: the phone's own connection is down, or the computer's. */
+export const lostWords = (phone: boolean): NoticeWords =>
+  phone ? { head: "Not connected", detail: "The class goes on on the computer. Trying again…" } : { head: "Computer not connected", detail: "The class goes on on the computer." };
+
 /** ADR 0005 section 5's words for every refusal reason of `ack`. */
 export const REFUSAL_WORDS: Readonly<Record<AckReason, string>> = {
   would_stop_following: NOT_WHILE_FOLLOWING,

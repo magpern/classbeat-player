@@ -6,8 +6,8 @@ import { el } from "../../room/dom.ts";
 import { shownWhileTyping } from "../core/codes.ts";
 import type { Entry, Field, Way } from "../core/entry.ts";
 import { SENDING } from "../core/keys.ts";
+import { CONNECTING, lostWords } from "../core/words.ts";
 import type { LostView } from "../core/view.ts";
-import { announce } from "./said.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
 export const SIGNED_IN_WORDS = "Signed in on this phone";
@@ -27,10 +27,9 @@ const h1 = (text: string): HTMLElement => el("h1", {}, [el("span", { tier: "valu
 const para = (text: string, small = false): HTMLElement => el("p", small ? { class: "small" } : {}, [el("span", { tier: small ? "label" : "minor", lines: 6, text })]);
 const page = (lead: Node[], act: Node[]): HTMLElement => el("main", { class: "page" }, [el("div", { class: "lead" }, lead), el("div", { class: "act" }, act)]);
 
+// No page here is a live region: what a screen reader is told goes through region.ts.
 function plate(head: string, detail: string): HTMLElement {
-  const p = el("div", { class: "plate" }, [el("span", { class: "h", tier: "minor", lines: 2, text: head }), el("span", { class: "dt", tier: "label", lines: 4, text: detail })]);
-  p.setAttribute("role", "alert");
-  return p;
+  return el("div", { class: "plate" }, [el("span", { class: "h", tier: "minor", lines: 2, text: head }), el("span", { class: "dt", tier: "label", lines: 4, text: detail })]);
 }
 
 export interface EntryHandlers {
@@ -69,7 +68,6 @@ function field(e: Entry, f: Field, label: string, placeholder: string, h: EntryH
   if (e.error?.field === f) {
     const line = el("div", { class: "err-line" }, [el("span", { tier: "label", lines: 4, text: e.error.text })]);
     line.id = `${input.id}-error`;
-    announce(line, "alert", `error:${f}:${e.error.text}`);
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", line.id);
     box.append(line);
@@ -100,22 +98,23 @@ export function entryPage(e: Entry, wakeWorks: boolean, h: EntryHandlers): HTMLE
 }
 
 export function connectingPage(cancel: () => void): HTMLElement {
-  const work = el("div", { class: "work" }, [el("span", { tier: "minor", lines: 2, text: "Getting the class from the computer" })]);
-  work.setAttribute("role", "status");
+  const work = el("div", { class: "work" }, [el("span", { tier: "minor", lines: 2, text: CONNECTING })]);
   return page([h1("Connecting to the class"), work], [pageKey("cancel", "Cancel", {}, cancel)]);
 }
 
 const lastSeenWords = (ago: string): string => `Last seen ${ago} ago`;
 
-/** A new age of the last state alone is written in its place: the page's plate is not told again. */
+/** A new age of the last state alone is written in its place, and only when its words change. */
 export function showLastSeen(root: ParentNode, ago: string): void {
   const lbl = root.querySelector(".gel .lbl");
-  if (lbl) lbl.textContent = lastSeenWords(ago);
+  const words = lastSeenWords(ago);
+  if (lbl && lbl.textContent !== words) lbl.textContent = words;
 }
 
 /** No class for 10 s: the phone's connection is down (it tries again), or the computer is away. */
 export function lostPage(v: LostView, retry: () => void): HTMLElement {
-  const head = v.phone ? plate("Not connected", "The class goes on on the computer. Trying again…") : plate("Computer not connected", "The class goes on on the computer.");
+  const words = lostWords(v.phone);
+  const head = plate(words.head, words.detail);
   const lead: Node[] = [head];
   if (v.zone) {
     const txt = el("div", { class: "gel-txt" }, [el("span", { class: "lbl", tier: "label", text: lastSeenWords(v.lastSeen) }), el("span", { class: `gel-name n${v.zone.name.length > 24 ? " long" : ""}`, tier: "value", lines: 2, clamp: 2, text: v.zone.name })]);

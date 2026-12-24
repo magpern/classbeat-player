@@ -4,6 +4,7 @@ import { clockText, countdownText } from "../../room/format.ts";
 import { countsAt, lastSeenMs, liveness } from "./clock.ts";
 import { keysModel } from "./keys.ts";
 import type { KeysModel } from "./keys.ts";
+import { isResuming } from "./session.ts";
 import type { Live } from "./session.ts";
 import type { CompanionState } from "./state-check.ts";
 import { doneWords, isEstimated, linkWords } from "./words.ts";
@@ -13,8 +14,6 @@ export interface TopView {
   /** The link words, a plate, or the note after a press (which takes the link's place for 3 s). */
   readonly link: LinkWords | null;
   readonly note: string | null;
-  /** Which press the note answers, so the same words for another are told again. */
-  readonly noteId: string | null;
   readonly time: string;
   readonly timeLabel: string;
 }
@@ -53,7 +52,10 @@ export interface RunView {
 
 export interface LostView {
   readonly kind: "lost";
-  /** The phone's own connection is down (it tries again), or the computer is away. */
+  /**
+   * The "Not connected" plate (the phone tries again), or "Computer not connected": only where the
+   * computer was said to be away, so one that is in but silent does not swap plates at each try.
+   */
   readonly phone: boolean;
   readonly zone: { readonly number: number; readonly name: string } | null;
   readonly lastSeen: string;
@@ -69,10 +71,9 @@ function top(l: Live, s: CompanionState, live: boolean, classRemainingMs: number
   else if (s.status === "ended") link = { text: "Ended", kind: "manual" };
   const done = live && l.note?.kind === "done" ? l.note.press : null;
   const note = done ? doneWords(done, s) : null;
-  const noteId = done ? done.id : null;
-  if (s.status === "not_started") return { link, note, noteId, time: clockText(s.lengthMs), timeLabel: "class" };
-  if (s.status === "ended") return { link, note: null, noteId: null, time: clockText(s.lengthMs), timeLabel: "ridden" };
-  return { link, note, noteId, time: clockText(classRemainingMs), timeLabel: "left" };
+  if (s.status === "not_started") return { link, note, time: clockText(s.lengthMs), timeLabel: "class" };
+  if (s.status === "ended") return { link, note: null, time: clockText(s.lengthMs), timeLabel: "ridden" };
+  return { link, note, time: clockText(classRemainingMs), timeLabel: "left" };
 }
 
 function clockLabel(s: CompanionState, live: boolean): string {
@@ -105,11 +106,13 @@ function runView(l: Live, s: CompanionState, live: boolean, at: number): RunView
 }
 
 /** The live session's screen at time `at`. */
-export function liveView(l: Live, at: number): LiveView {
-  if (l.gone) return { kind: l.gone };
+export function liveView(session: Live, at: number): LiveView {
+  if (session.gone) return { kind: session.gone };
+  // Just reconnected, with no state yet: still "Reconnecting" or "Not connected".
+  const l: Live = isResuming(session, at) ? { ...session, conn: "connecting" } : session;
   const s = l.state;
   const how = liveness(l, at);
   if (!s) return l.conn === "down" || (l.welcomed && !l.hostIn) ? { kind: "lost", phone: l.conn !== "open", zone: null, lastSeen: "" } : { kind: "connecting" };
-  if (how === "lost") return { kind: "lost", phone: l.conn !== "open", zone: { number: s.now.zone.number, name: s.now.zone.name }, lastSeen: clockText(lastSeenMs(l, at)) };
+  if (how === "lost") return { kind: "lost", phone: l.conn !== "open" || (l.hostIn && !l.away), zone: { number: s.now.zone.number, name: s.now.zone.name }, lastSeen: clockText(lastSeenMs(l, at)) };
   return runView(l, s, how === "live", at);
 }

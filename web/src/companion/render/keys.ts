@@ -8,7 +8,6 @@ import type { Hold } from "../core/hold.ts";
 import type { KeyModel, KeysModel, NoticeModel } from "../core/keys.ts";
 import type { Delta } from "../core/session.ts";
 import type { Action } from "../core/state-check.ts";
-import { announce } from "./said.ts";
 
 export interface KeyHandlers {
   press(action: Action, deltaMs?: Delta): void;
@@ -115,8 +114,6 @@ export function renderKey(k: KeyModel, h: KeyHandlers): HTMLButtonElement {
 
 function renderNotice(n: NoticeModel, h: KeyHandlers): HTMLElement {
   const nt = el("div", { class: "nt" }, [el("span", { class: "h", tier: "minor", lines: 3, text: n.head }), ...(n.detail ? [el("span", { class: "dt", tier: "label", lines: 3, text: n.detail })] : [])]);
-  // The words alone are the live region: Undo reading "Sending…" tells nothing again.
-  announce(nt, "status", `notice:${n.id}:${n.head}:${n.detail}`);
   return el("div", { class: "notice" }, [nt, ...(n.undo ? [renderKey(n.undo, h)] : [])]);
 }
 

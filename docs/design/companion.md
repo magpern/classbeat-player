@@ -377,6 +377,55 @@ words, one fact a line, and controls that say what the press does.
 
 No exclamation marks and no generated text (rule 10).
 
+## What a screen reader is told
+
+The page has **one** live region, visually hidden, in the document from the start
+([index.html](../../web/src/companion/index.html)); only its text is written. The visible texts
+are not live regions, so nothing is told twice. The rule is
+[spoken.ts](../../web/src/companion/core/spoken.ts) with
+[spoken-class.ts](../../web/src/companion/core/spoken-class.ts). Each is said once, at the change;
+the rows about the class are never said for the state the page opens on, or a new run opens on.
+
+| Change | Words |
+|---|---|
+| Holding | "Holding until the next song" |
+| Paused | "Paused" |
+| Running again after a pause | "Resumed" |
+| No state for three seconds (the page is not live) | "Not live. Times are estimates." |
+| Live again after that, or after one of the two plates, was said | "Live again" |
+| The class ends | "Class complete" |
+| The note after a press, except Pause's and Resume's | The note's words; "Next interval: …" once a state after the answer is there |
+| A refusal or no answer, shown or not | The notice's words |
+| The computer's warning, once until it goes away (a refusal or a short "Not live" does not bring it again) | Its head and detail |
+| Connecting | "Getting the class from the computer" |
+| The "Computer not connected" or "Not connected" page | Its plate's head and detail |
+| A code error on the entry page | The error's words |
+
+A pause or resume is told as the state shows it, whoever made it: no message says who did. So
+this phone's own is heard once, from the state, and its note is not said.
+
+Nothing more is said while the page shows "Reconnecting", or once one of the two plates has been
+said; only a refusal, and the other plate if the page changes to it. One thing is said at a time:
+"Class complete" first, then a refusal, the warning, a note, the status, and "Live again"; what
+waits follows. The same words for a new event are said again.
+
+**Words have their time.** What is written stays at least 1 s plus 50 ms for each character, 4 s
+at most: in that time nothing replaces or empties it, not even "Class complete". The first words
+after silence are written at once. When the time is up, the next is written, and what is no longer
+so is dropped, except a refusal, "No answer" and "Class complete", which are always said. Of two
+changes of status that wait, the latest is said
+([spoken-queue.ts](../../web/src/companion/core/spoken-queue.ts)).
+
+After its time the region is emptied when its words are no longer so, and 10 s after they came.
+
+**After a reconnect** over a state older than 3 s, until the first state arrives or 3 s have
+passed, the page keeps showing "Reconnecting". The **"Computer not connected" plate** (no class on
+screen) is shown only once the computer has been said to be away (`welcome` or `host_status`), and
+then stays until a state comes; in the class view the top line follows `host_status` at once. A
+computer that is in but sends nothing has the "Not connected" plate, the same through each new
+try. **"Try again now"** drops a connection that is open but quiet and connects anew, as after a
+lost link; presses make at most one try each 5 s.
+
 ## Measurable checks
 
 On the mock-ups, [shoot.js](mockups/shoot.js) and [measure.js](mockups/measure.js) run these on
