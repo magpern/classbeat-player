@@ -43,7 +43,7 @@ describe("what the form says", () => {
       assert.equal(refused.plate?.headline, noteWords(note).headline);
       const ui: ListUi = { filter: "", selectedId: null, lastStartedId: null, mix: "form", mixNote: note };
       const s = screenOf(listView({}), ui, NOW);
-      const plates = listNotices(s, s.announce, { file: 0, form: 1 }).filter((n) => n.kind === "plate");
+      const plates = listNotices(s, s.announce, { file: 0, form: 1, pairing: 0 }).filter((n) => n.kind === "plate");
       assert.equal(plates.length, 1);
       assert.ok(plates[0]!.words.startsWith(noteWords(note).headline));
       assert.equal(s.body.kind, "mix-form");

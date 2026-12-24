@@ -676,8 +676,8 @@ happens again; nothing is said for what the page shows as it opens.
 
 | Page | Said, when it comes | Happens again when |
 |---|---|---|
-| Class list | The status line; the files line; the update notice as "Newer version available, <version>"; a plate (a class file that did not open, the music files, Swedebeat) as heading, then detail; a plate in the status line's place by its heading only | A class file fails to open again; the Swedebeat form stays open again for its reason |
-| Settings | The update status line and its detail. The class list is out of sight: nothing of it is said, then or on the way back, and a version Settings has told is not said again there | The check ends with another answer, or the same after "Checking" |
+| Class list | The status line; the files line; the update notice as "Newer version available, <version>"; a plate (a class file that did not open, the music files, Swedebeat) as heading, then detail; a plate in the status line's place by its heading only | A class file fails to open again; the Swedebeat form stays open again for its reason; another press of "Pair this computer" or "Pair again" fails the same way |
+| Settings | The update status line and its detail. The class list is out of sight: nothing of it is said, then or on the way back. A version Settings has said is not said again there; one it has not yet said when it closes is said on the list once, as the list's notice. A class file that does not open closes Settings, and the list says its plate | The check ends with another answer, or the same after "Checking" |
 | Phone, instructor | The status line, the line under it, a plate as heading, then detail | The words change |
 
 One exception to the opening rule: a plate that answers the press that brought the page (the phone's plate for a class that did not open) is said once, heading then detail, although the page opens on it. A reload drops the plate and says nothing.

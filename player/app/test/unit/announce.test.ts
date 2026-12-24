@@ -5,9 +5,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawn, dropped, EMPTY_BOARD, look, muted, notice } from "../../src/core/announce/board.ts";
 import type { Board } from "../../src/core/announce/board.ts";
-import { liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
+import { classNotices, liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
+import { listNotices } from "../../src/core/announce/list-notices.ts";
+import { screenOf } from "../../src/core/list/screen.ts";
+import { SYNCED, row, view } from "./list-fixtures.ts";
 import { newCodeNotices } from "../../src/core/announce/room-notices.ts";
 import { sensorNotices } from "../../src/core/announce/sensor-notices.ts";
+import { createClock, start } from "../../src/core/clock/index.ts";
+import { createController } from "../../src/main/controller.ts";
+import { classLength, makePlan, play, run as runLink } from "./link-harness.ts";
 import { NO_SHEET } from "../../src/core/room/join-sheet.ts";
 import type { LivePanelView } from "../../src/core/live/panel-view.ts";
 
@@ -83,4 +89,25 @@ test("what a muted area holds or is given is never told, then or when it is back
 
 test("a lost server connection is told by the riders' line alone", () => {
   assert.deepEqual(liveNotices({ ...PANEL, status: "Reconnecting", line: null }).map((n) => n.words), ["Phone 1: free"]);
+});
+
+test("two resyncs with the same words are two events (the link view gives each its own end)", () => {
+  const plan = makePlan(["A", "B", "C", "D"]);
+  const event = (at: number): number => {
+    const t = runLink({ plan, segments: [play(at, "C", 0)], until: at, clock: start(createClock(classLength(plan), 0), 0) });
+    const n = classNotices({ ...createController(() => 1000).snapshot(), link: t.at(at).view }, true).find((x) => x.words.startsWith("resynced"));
+    assert.ok(n, `announced at ${at}`);
+    return n.event;
+  };
+  assert.notEqual(event(21_000), event(41_000));
+});
+
+test("the count of pairing presses is the event of a plate in the status line's place, never of the status line", () => {
+  const event = (v: ReturnType<typeof view>): number => {
+    const s = screenOf(v, { filter: "", selectedId: null, lastStartedId: null }, 0);
+    return listNotices(s, s.announce, { file: 0, form: 0, pairing: 3 }).find((n) => n.words === s.announce)!.event;
+  };
+  const rows = [row("Hill repeats", 1)];
+  assert.equal(event(view({ rows, sync: SYNCED })), 0, "the status line: a press says nothing of it again");
+  assert.equal(event(view({ rows: [], pairing: { state: "unpaired", message: "The server could not be reached." } })), 3);
 });
