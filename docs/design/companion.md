@@ -220,10 +220,10 @@ view draws the text that large as long as it fits, on one screen and never scrol
 wholly on the screen, no texts overlap, the cue is whole, no word or time breaks inside itself and
 the digit cells grow with their digits.
 
-**The keys come first** ([large-keys.ts](../../web/src/companion/render/large-keys.ts)). A key has
-the size and place it has at the phone's ordinary size, whatever the text size and whatever the
-words above it say: they depend only on the window and on which keys there are, so no new cue or
-next row moves a key from under a thumb. A key's word and hint grow only as far as that box holds
+**The keys come first** ([large-keys.ts](../../web/src/companion/render/large-keys.ts)). A key's
+size and place never depend on the words above it, so no new cue or next row moves a key from under
+a thumb. They are those of the phone's ordinary size, but for one case: with the resync notice on an
+upright phone the notice has no detail line (below), so the keys sit lower than at 100 %. A key's word and hint grow only as far as that box holds
 them (the hint is held before the word), so a key's words can be held while texts above are not.
 "Back 5 s" and "Forward 5 s" have the same size. The notice in the keys' place is held the same
 way, and at a larger text size it has no detail line, whatever the cue says: a long cue needs that
@@ -233,7 +233,9 @@ heading stays on one line with its unit ("30 s").
 **The words fit into what is left**
 ([large-text.ts](../../web/src/companion/render/large-text.ts)). Where something does not fit, text
 is held below the phone's size, never below the ordinary size. A cue that is cut at the ordinary
-size on a small screen is cut here too.
+size on a small screen is cut here too. A cue under the resync notice can be cut at 390 x 844 as
+well (60 characters of the widest letters: by 54 to 56 px at large text, by 58 px at 100 %); issue
+#1352 deals with it.
 
 The steps:
 

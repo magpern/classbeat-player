@@ -29,10 +29,11 @@ const NOTICE: State = { ...recorded("resync-announced") };
 /** As long as a cue may be, of the widest letters: it does not fit with all of the view. */
 const WIDE = "Mmmmmm Wwwwwww ".repeat(8).slice(0, 120).trimEnd();
 /**
- * How much of it is whole at the ordinary text size, by the size of the screen: on the smaller
- * screens the whole of it is not, and large text can do no better there.
+ * How much of it is whole at large text, by the size of the screen, under the resync notice: on the
+ * smaller screens the whole of it is not. (At 100 %, with the notice's detail line, 360 x 640 holds
+ * only 87.)
  */
-const WHOLE: Readonly<Record<string, number>> = { "390x844": 120, "844x390": 120, "360x640": 87, "640x360": 103 };
+const WHOLE: Readonly<Record<string, number>> = { "390x844": 120, "844x390": 120, "360x640": 104, "640x360": 104 };
 const noticeCue = (text: string): State => ({ ...NOTICE, now: { ...(NOTICE.now as object), cue: text } });
 
 /** The changes of a class, each from the one before it. */
