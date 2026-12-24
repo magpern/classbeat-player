@@ -115,20 +115,20 @@ no focus ring: neither is a control.
 
 | State | Focus when it appears | Order | What is announced |
 |---|---|---|---|
-| Step 1, however it is reached (opening, "Back", "Leave", an ending) | Class code field, keyboard up | Mode tag, heading, plate, hint, field, Continue, mode strip | "Class code", the field; after an ending, its plate once, as an alert. After "Leave", nothing else |
-| Code of the wrong shape | Class code field | As step 1, the error after the field | "Codes are 8 letters.", once, as an alert |
+| Step 1, however it is reached (opening, "Back", "Leave", an ending) | Class code field, keyboard up | Mode tag, heading, plate, hint, field, Continue, mode strip | "Class code", the field; after an ending, its plate once. After "Leave", nothing else |
+| Code of the wrong shape | Class code field | As step 1, the error after the field | "Codes are 8 letters.", once |
 | Step 2, also after "Try again" | Nickname field, keyboard up | Mode tag, heading, code, privacy line, fields, switch, then "Back", "Join the class"; with Forget shown: "Join the class", "Back", "Forget" | "Nickname", the field |
-| Step 2, a field in error | The first field in error | As step 2, each error after its field | That error, as an alert |
-| Step 2, a plate from the server ("Too many tries...", "Something went wrong...") | Nickname field | As step 2, the plate before the privacy line | The plate, once, as an alert |
+| Step 2, a field in error | The first field in error | As step 2, each error after its field | That error, once |
+| Step 2, a plate from the server ("Too many tries...", "Something went wrong...") | Nickname field | As step 2, the plate before the privacy line | The plate, once |
 | "Could not join", "No connection" page | Its heading | Mode tag, heading, its line, code, "Try again" | The heading and its line |
 | Joining | The heading; **not** "Leave" | Mode tag, heading, class code, status, plate, locked fields and switch, "Leave" | "Joining the class", then "Getting you into the class" as a status |
-| Joining, the plate appears | Does not move | As above | "No connection", once, as an alert; not again on each try |
-| Waiting, nothing to show | The heading | Heading, its line, "Reconnecting" when shown, "Joined as ...", "Set your screen to stay on" when shown, "Leave" | The heading; "Reconnecting" as an alert when it comes, nothing when it goes. The focus does not move |
+| Joining, the plate appears | Does not move | As above | "No connection", once; not again on each try |
+| Waiting, nothing to show | The heading | Heading, its line, "Reconnecting" when shown, "Joined as ...", "Set your screen to stay on" when shown, "Leave" | The heading; "Reconnecting" once when it comes, nothing when it goes. The focus does not move |
 | Class view, from joining or waiting | The view itself, which is never drawn again: it has no heading, and the next thing read is its first element, the top line | As rider.md and sensors.md: top line, zone, countdown, position, effort, next, "My numbers", the sensor key | The top line |
 | Class view, "Waiting for the instructor" or "Reconnecting" comes or goes | Does not move | As above | The plate as a status when it comes, nothing when it goes |
 | Class view, after "Done" or Back on the sheet | "My numbers" | As above | "My numbers, button" |
 | My numbers opens | Its heading; no field, so no keyboard | Heading, note, the two fields, switch, Forget when shown, Done, "Leave" | "My numbers", heading |
-| My numbers, "Done" with a field in error | The first field in error | As above, each error after its field | That error, as an alert |
+| My numbers, "Done" with a field in error | The first field in error | As above, each error after its field | That error, once |
 | My numbers or step 2, "Forget" (the key goes) | The heading | As above | The heading |
 | Class complete, also when "My numbers" had the focus | The heading "Class complete"; **never** "Leave" | Top line, "Class complete", class length, "Thank you for riding.", "Leave" | "Class complete", heading |
 | "Leave the class?" opens | "Keep riding" | Heading, its line, "Leave", "Keep riding" | An alert dialog (`alertdialog`) named by its heading and described by its line: "Leave the class?", its line, "Keep riding, button" |
@@ -137,6 +137,16 @@ no focus ring: neither is a control.
 | The sensor sheet opens ("The sensor sheet in the apps" below) | Its heading | Heading, its lines, "Done" | The heading |
 | The sensor sheet closes ("Done", Android's Back, or the class completing) | The view itself; when the class has completed, the heading "Class complete" | As that page | The top line, or the heading |
 | Removed, ended or lapsed | Step 1's row | Step 1's row | Step 1's row |
+
+### What a screen reader is told
+
+The two phone start pages have one live region (`role="status"`, whole words at once), in the
+document from the start and never seen; no plate or error line is `role="alert"`. What is told and
+when is the rider page's rule (rider.md, "What a screen reader is told"), with the app's own words:
+a plate as heading, then detail; the errors of a form in one saying, and again after "Continue",
+"Join" or "Done" finds them again; "Joined as ..."; "Reconnecting" or "No connection" when it comes;
+the ending's plate; a lost sensor and its return. Nothing is said for the page as it opens, no
+number is ever said, and after the class has ended nothing about sensors or fields is said.
 
 The mode switch, its native screens and "Still in rider mode" are [app-modes.md](app-modes.md)'s.
 

@@ -112,7 +112,7 @@ test("each music state shows the spec's words, and its plate meets M1, M5 and M7
           assert.equal(await plate.isHidden(), true, `${name}: no plate`);
         } else {
           assert.equal(await plate.isVisible(), true, `${name}: the plate shows`);
-          assert.equal(await plate.getAttribute("role"), "status", `${name}: the plate is a polite status`);
+          assert.deepEqual([await plate.getAttribute("role"), await o.page.locator("[role=status], [role=alert]").evaluateAll((all) => all.map((e) => e.id))], [null, ["spoken"]], `${name}: the plate is not a live region, the page's one is`);
           assert.equal(await text(o.page, "music-plate-headline"), s.plate.headline, `${name}: headline`);
           assert.equal(await text(o.page, "music-plate-body"), s.plate.body, `${name}: body`);
           // M5: the plate has its words and a key; M1: the headline and the body are readable; M7: the key is 44 px.

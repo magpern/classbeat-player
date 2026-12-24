@@ -3,11 +3,13 @@
 // file owns the element and its one timer. It is drawn from the phone remote's slot only (the join
 // code and the site): no rider, no count, no lock state and never a control code reach it. A new
 // code redraws every code on the sheet in the same frame as the band's.
+import { NEW_CODE, newCodeNotices } from "../core/announce/room-notices.ts";
 import { NO_SHEET, plateShown, sheetEscape, sheetFacts, sheetJoin, sheetTick, sheetWakeAt } from "../core/room/join-sheet.ts";
 import type { JoinSheet } from "../core/room/join-sheet.ts";
 import type { ClockStatus } from "../core/room/band-view.ts";
 import { controlAddress, joinAddress, joinPageText } from "../core/room/remote.ts";
 import type { RemoteView } from "../core/room/remote.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import type { Marks } from "./room-marks.ts";
 import { sheetQrSvg } from "./room-qr.ts";
 
@@ -47,9 +49,7 @@ function cards(code: string, site: string | null, plate: boolean): HTMLElement[]
   const head = el("div", "head");
   head.append(el("h1", "", "Join the class", "value"));
   if (plate) {
-    const p = el("span", "plate-new", "New code", "label");
-    p.setAttribute("role", "status");
-    head.append(p);
+    head.append(el("span", "plate-new", NEW_CODE, "label"));
   }
   body.append(head);
   body.append(el("p", "how", "Scan with your phone’s camera.", "minor"));
@@ -84,6 +84,8 @@ export function mountSheet(host: HTMLElement, changed: () => void, marks: Marks)
   let drawn = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const now = (): number => performance.now();
+  const heard = pageAnnouncer();
+  heard.drawn("sheet", []);
 
   const sheetKey = (): string => (s.open && s.code !== null ? JSON.stringify([s.code, site, plateShown(s, now())]) : "");
 
@@ -91,6 +93,7 @@ export function mountSheet(host: HTMLElement, changed: () => void, marks: Marks)
   function paint(): boolean {
     const plate = plateShown(s, now());
     const key = sheetKey();
+    heard.drawn("sheet", newCodeNotices(s, now()));
     if (key === drawn) return false;
     if (key === "" || s.code === null) box.replaceChildren();
     else box.replaceChildren(...cards(s.code, site, plate));

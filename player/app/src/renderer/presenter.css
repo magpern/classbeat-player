@@ -134,3 +134,6 @@ input:focus-visible { outline: 3px solid var(--light-1); outline-offset: 2px; }
 #riders-list li button { min-width: 92px; }
 #riders-list li[data-asking] button:first-of-type { background: var(--light-1); color: var(--ink); border-color: var(--light-1); }
 #riders-drawer[data-dim="true"] #riders-list span[dir] { color: var(--light-2); }
+
+/* The one live region: read by a screen reader, never seen. */
+#spoken { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

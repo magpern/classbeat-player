@@ -12,7 +12,8 @@ const $ = (id: string): HTMLElement => {
   return el;
 };
 
-export function mountMusicNotice(): (s: Snapshot) => void {
+/** Draws the lines; true while the plate shows. A plate closed here is gone from the words at the next snapshot. */
+export function mountMusicNotice(): (s: Snapshot) => boolean {
   /** The class (load) whose plate was closed: it does not return for that class. */
   let closed = -1;
   let load = -1;
@@ -51,5 +52,6 @@ export function mountMusicNotice(): (s: Snapshot) => void {
   return (s) => {
     last = s;
     paint(s);
+    return plateShown;
   };
 }

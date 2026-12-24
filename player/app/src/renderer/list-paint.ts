@@ -39,9 +39,8 @@ export function statusEl(s: StatusLine, second = false): HTMLElement {
   return box;
 }
 
-export function plateEl(p: Plate, act: Act, role: "status" | "alert" | null, second: boolean): HTMLElement {
+export function plateEl(p: Plate, act: Act, second: boolean): HTMLElement {
   const box = h("div", second ? "plate second" : "plate");
-  if (role === "alert") box.setAttribute("role", "alert");
   const words = h("div", null);
   words.append(h("span", "st", p.headline));
   if (p.detail !== null) words.append(h("span", "dt", p.detail));

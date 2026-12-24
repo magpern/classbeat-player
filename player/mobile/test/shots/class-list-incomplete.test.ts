@@ -44,8 +44,8 @@ async function states(list: unknown, shot?: string): Promise<Seen[]> {
       await p.page.waitForFunction(() => (window as unknown as { __native: unknown[][] }).__native.some((c) => c[1] === "listClasses"));
       await settle(p.page);
       const read = await p.page.evaluate(() => {
-        const line = document.querySelector<HTMLElement>(".status [role=status]")!;
-        const detail = document.querySelector<HTMLElement>("p.small[role=status]")!;
+        const line = document.querySelector<HTMLElement>(".status > span")!;
+        const detail = document.querySelector<HTMLElement>("p.detail")!;
         return {
           line: line.textContent ?? "",
           lineClass: line.className,

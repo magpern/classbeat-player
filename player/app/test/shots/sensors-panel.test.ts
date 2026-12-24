@@ -74,7 +74,7 @@ after(async () => {
   await browser?.close();
 });
 
-async function open(size: readonly [number, number], file: string, init = ""): Promise<{ page: Page; errors: string[]; external: string[]; close(): Promise<void> }> {
+async function open(size: readonly [number, number], file: string, init = "", clock = false): Promise<{ page: Page; errors: string[]; external: string[]; close(): Promise<void> }> {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   await context.addInitScript("globalThis.__name = (f) => f;");
   if (init) await context.addInitScript(init);
@@ -84,6 +84,7 @@ async function open(size: readonly [number, number], file: string, init = ""): P
   page.on("request", (r) => void (r.url().startsWith("file:") || external.push(r.url())));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => void (m.type() === "error" && errors.push(m.text())));
+  if (clock) await page.clock.install();
   await page.goto(`file://${file}`);
   return { page, errors, external, close: () => context.close() };
 }
@@ -348,6 +349,38 @@ test("only one drawer is open at a time: the sensors drawer and the riders drawe
     assert.equal(await page.isVisible("#riders-row"), true, "the riders row and count stay in view");
     await page.click("#riders-toggle");
     assert.deepEqual(await open(), { riders: true, sensors: false }, "opening riders closes sensors");
+    assert.deepEqual(o.errors, []);
+  } finally {
+    await o.close();
+  }
+});
+
+test("a sensor is told as connected, lost and failed; nothing once the class has ended, and no failure behind a closed drawer", async () => {
+  const o = await open([1280, 800], join(dir, "sensors.html"), "", true);
+  try {
+    const { page } = o;
+    const set = async (s: unknown): Promise<void> => {
+      await page.evaluate((x) => (window as unknown as { __fake: { set(p: unknown): void } }).__fake.set(x), s);
+      await page.clock.runFor(12_000);
+    };
+    await page.evaluate(() => {
+      const w = window as unknown as { __told: string[] };
+      w.__told = [];
+      const region = document.getElementById("spoken")!;
+      new MutationObserver(() => void (region.textContent && w.__told.push(region.textContent.trim()))).observe(region, { childList: true });
+    });
+    /** Every word the region is given while `s` is set. */
+    const told = async (s: unknown): Promise<string[]> => {
+      await set(s);
+      return page.evaluate(() => (window as unknown as { __told: string[] }).__told.splice(0));
+    };
+    assert.deepEqual(await told(snap("connected", [STRAP])), ["Connected"]);
+    assert.deepEqual(await told(snap("lost", [{ ...STRAP, state: "lost" }])), ["Sensor lost"]);
+    // The drawer is closed: a failure stands in it, out of sight.
+    assert.deepEqual(await told(snap("lost", [{ ...STRAP, state: "lost" }], [], "Studio bike 7")), []);
+    await page.evaluate(() => (window as unknown as { __sensors: { classOver(o: boolean): void } }).__sensors.classOver(true));
+    assert.deepEqual(await told(snap("connected", [STRAP])), []);
+    assert.deepEqual(await told(snap("lost", [{ ...STRAP, state: "lost" }])), []);
     assert.deepEqual(o.errors, []);
   } finally {
     await o.close();

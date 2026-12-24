@@ -210,7 +210,7 @@ function paint(): void {
   $("app").dataset.body = screen.body.kind === "panel" ? screen.body.panel.kind : screen.body.kind === "files-list" ? "files-list" : "list";
   $("count").hidden = screen.count === null;
   $("count").textContent = screen.count ?? "";
-  paintStatus(screen, view);
+  paintStatus(screen, view, ui.mixNote ?? null);
   paintFilter(screen);
   if (screen.body.kind === "list") paintList(screen as Screen & { body: { kind: "list" } });
   else if (screen.body.kind === "files-list") paintFilesList(screen as Screen & { body: { kind: "files-list" } });

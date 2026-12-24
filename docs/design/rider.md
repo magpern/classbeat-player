@@ -328,8 +328,7 @@ measures. Of a sensor only that one was lost, could not be connected or is back 
 13). "Choose your sensor" is not said: the browser's own list is read as it opens. A field's error
 names the field's own limits; these are not the class's or the rider's numbers.
 
-The phone apps use the same pages without the region: there the plates, errors and status lines
-stay live regions (app-rider-join.md, "Keyboard, screen reader and focus").
+The phone apps have one region of their own and ask for the same pages quiet (app-rider-join.md, "What a screen reader is told").
 
 ## Wording
 

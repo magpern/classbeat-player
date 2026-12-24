@@ -115,6 +115,27 @@ note never scroll, and the window never grows. Without this, 60 riders (ADR 0002
 status line and the transport controls about 1500 px down the window, out of reach while a class
 runs. PL5's layout keeps the drawer a fixed share of the window and gives the list the rest.
 
+## What a screen reader is told
+
+The window has one live region (`role="status"`, whole words at once), in the document from the
+start and never seen. No other element is live, the `output`s included. Said once when it comes, in
+the visible words: a file error; the class's state word; the music link's state, its reason, "resynced"
+line and "Playlist not loaded. Start played what Spotify had loaded"; the plate of music that
+stopped (heading and body); the pairing's state and why it failed; the phone remote's status, its
+code note, each phone's line and each phone command; the riders' line; the sensors' state, line and
+failure. A file that fails again, the same phone command again, a second resync with the same
+words, or another press of "Pair this computer" that fails as before, is another event and is said
+again. A redraw says nothing, and nothing is said for what the window opens on. No time left,
+count, pairing or control code or sensor reading is ever said; the riders' line about a new join
+code is said as it is written. Once the class has ended nothing about the sensors is said.
+
+Shown and not said: the music files line (after a failure the plate says it), the interval number at
+each change, the planned and measured crossfade, the control page's address and the riders' word. A
+lost server connection is told once, by the riders' line, and not also by the phone remote's status.
+A sensor's failure is not said while the drawer that shows it is closed. With two sensors, a second
+loss, or one of the two returning, leaves the state word "Sensor lost" and is not said; no sensor
+source ships yet.
+
 ## Controls
 
 **A control that cannot act** (as built). The presenter's clock buttons stay visible and are never

@@ -286,9 +286,8 @@ three room sizes (room); the product's CI screenshots are held to the same numbe
 
 ## Motion
 
-None, as class-list.md. The bar and the percentage are updated in place once a second at most; a
-screen reader hears the percentage at every 10 per cent, not every step (`aria-valuenow` changes,
-the live region speaks "Downloading the mix 60%"). The room's 30 s white link line changes colour at
+None, as class-list.md. The bar and the percentage are updated in place once a second at most; the
+percentage is not spoken as it moves (`aria-valuenow` changes). The room's 30 s white link line changes colour at
 once, with or without reduced motion.
 
 ## Wording

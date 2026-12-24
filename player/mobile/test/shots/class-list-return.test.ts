@@ -39,8 +39,8 @@ const open = (answer: unknown, size: readonly [number, number] = [390, 844]): Pr
 
 const seen = (p: PhonePage) =>
   p.page.evaluate(() => {
-    const line = document.querySelector<HTMLElement>(".status [role=status]")!;
-    const detail = document.querySelector<HTMLElement>("p.small[role=status]")!;
+    const line = document.querySelector<HTMLElement>(".status > span")!;
+    const detail = document.querySelector<HTMLElement>("p.detail")!;
     return {
       line: line.textContent || null,
       detail: detail.textContent || null,

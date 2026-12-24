@@ -70,9 +70,14 @@ export function openDocument(s: PlayerState, fileName: string, doc: Class, now: 
   return { loaded, error: null, loadId: s.loadId + 1 };
 }
 
+/** The error of a file that did not open, numbered where another one is still shown. */
+export function fileError(s: PlayerState, message: string, details: readonly string[]): FileError {
+  return s.error === null ? { message, details } : { message, details, nth: (s.error.nth ?? 0) + 1 };
+}
+
 /** A file that could not even be read: the open class is kept, the message recorded. */
 export function refuse(s: PlayerState, message: string): PlayerState {
-  return { ...s, error: { message, details: [] } };
+  return { ...s, error: fileError(s, message, []) };
 }
 
 /** A reader exists and the class has song timing: there is something to follow. */

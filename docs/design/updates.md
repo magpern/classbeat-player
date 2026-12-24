@@ -100,7 +100,7 @@ Settings:
 
 | Element | Notice (class list) | Settings |
 |---|---|---|
-| Container | A bordered strip (2 px `--light-1`, radius 6), 60 px high at least, 10 px under the status line. Not a plate: a plate (white, `role="alert"`) is for what needs the instructor, and a new version does not | The body, in one column |
+| Container | A bordered strip (2 px `--light-1`, radius 6), 60 px high at least, 10 px under the status line. Not a plate: a plate (white) is for what needs the instructor, and a new version does not | The body, in one column |
 | Marker | The filled square (below) | The same, in the status line |
 | Words | Status words 20 px bold; detail 16 px `--light-2` | Same |
 | Version | Big Shoulders 600, 26 px | Same, in the facts rows |
@@ -187,8 +187,9 @@ its neighbours everywhere. Nothing changes focus by itself: a result arriving ne
 
 ## Accessibility
 
-- The status line and the notice are `role="status"` (polite): the words are said once per change,
-  "Newer version available, 0.2.0". Neither is an alert; nothing here interrupts.
+- The status line and the notice are said once per change through the page's one live region
+  (class-list.md, "What a screen reader is told"), the notice as "Newer version available, 0.2.0".
+  A notice already there as the page opens is not said. Nothing here interrupts.
 - Every marker has its words beside it; the shape is not the only carrier. The version and the
   Pre-release tag are text.
 - "Open release page" has the accessible name "Open release page" (the visible words), with no

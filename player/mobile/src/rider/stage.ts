@@ -12,6 +12,7 @@ export class Stage {
   page = "";
   private key = "";
   private letGo: (() => void) | null = null;
+  private root: HTMLElement | null = null;
   private readonly host: HTMLElement;
 
   constructor(host: HTMLElement) {
@@ -41,7 +42,10 @@ export class Stage {
     this.letGo = letGo;
     this.page = page;
     this.key = "";
-    this.host.replaceChildren(root);
+    // The page is the host's first element; what follows it (the live region) stays in the document.
+    if (this.root) this.root.replaceWith(root);
+    else this.host.prepend(root);
+    this.root = root;
   }
 
   /**

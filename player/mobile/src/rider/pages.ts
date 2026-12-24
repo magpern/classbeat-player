@@ -60,7 +60,6 @@ function codeField(f: Form, h: CodeHandlers): HTMLElement {
   if (error) {
     const line = el("div", { class: "err-line" }, [el("span", { tier: "label", lines: 4, text: error })]);
     line.id = "rider-code-error";
-    line.setAttribute("role", "alert");
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", line.id);
     box.append(line);
@@ -76,7 +75,7 @@ export function codePage(f: Form, h: CodeHandlers, plates: readonly HTMLElement[
 }
 
 /** The plate step 1 shows: a head and, when there is one, a line under it. */
-export const notice = (head: string, detail: string): HTMLElement => plate(head, detail);
+export const notice = (head: string, detail: string): HTMLElement => plate(head, detail, true);
 
 /**
  * Step 2: the rider page's join form with the mode tag first and Back beside Join (not while
@@ -86,7 +85,7 @@ export const notice = (head: string, detail: string): HTMLElement => plate(head,
 export function detailsPage(f: Form, h: FormHandlers, back: () => void, notice: string | null = null): HTMLElement {
   const root = joinPage(f, h);
   root.querySelector(".lead")?.prepend(modeTag(RIDER.tag));
-  if (notice !== null) root.querySelector(".lead")?.append(plate(notice));
+  if (notice !== null) root.querySelector(".lead")?.append(plate(notice, "", true));
   const duo = root.querySelector(".duo");
   if (duo && !f.busy) {
     const backKey = key("key", "cancel", "Back", back);

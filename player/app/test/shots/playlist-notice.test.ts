@@ -110,7 +110,7 @@ test("the playlist notice shows only when the class's playlist was not loaded", 
           assert.ok(a && b && b.y >= a.y + a.height - 1, `${name}: the detail is on its own line`);
         }
         assert.equal(await page.locator("#link p").first().isVisible(), !s.shown, `${name}: the notice takes the link state's place`);
-        assert.equal(await notice.getAttribute("role"), "status", "read out when it appears");
+        assert.deepEqual([await notice.getAttribute("role"), await page.locator("[role=status], [role=alert]").evaluateAll((all) => all.map((e) => e.id))], [null, ["spoken"]], "read out through the page's one region (spoken.test.ts)");
         assert.deepEqual(external, [], `${name}: requests left the file system`);
         assert.deepEqual(errors, [], `${name}: page errors`);
       } finally {

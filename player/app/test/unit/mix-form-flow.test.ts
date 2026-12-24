@@ -16,6 +16,7 @@ import { fieldsView, MIX_DISABLED } from "../../src/core/mix/view.ts";
 import type { MixView } from "../../src/core/mix/view.ts";
 import { mixFlow } from "../../src/renderer/mix-flow.ts";
 import { REPO } from "./fixtures.ts";
+import { listNotices } from "../../src/core/announce/list-notices.ts";
 import { NOW, view } from "./list-fixtures.ts";
 
 const FIELDS = fieldsView([{ name: "username", secret: false }, { name: "password", secret: true }]);
@@ -42,7 +43,9 @@ describe("what the form says", () => {
       assert.equal(refused.plate?.headline, noteWords(note).headline);
       const ui: ListUi = { filter: "", selectedId: null, lastStartedId: null, mix: "form", mixNote: note };
       const s = screenOf(listView({}), ui, NOW);
-      assert.equal(s.announce, noteWords(note).headline);
+      const plates = listNotices(s, s.announce, { file: 0, form: 1 }).filter((n) => n.kind === "plate");
+      assert.equal(plates.length, 1);
+      assert.ok(plates[0]!.words.startsWith(noteWords(note).headline));
       assert.equal(s.body.kind, "mix-form");
     }
   });

@@ -9,6 +9,8 @@ import "../../../web/src/companion/companion.css";
 import "../../../web/src/rider/rider.css";
 import "./modes/app.css";
 import { el } from "../../../web/src/room/dom.ts";
+import { pageAnnouncer } from "../../app/src/renderer/announcer.ts";
+import { listNotices } from "./modes/spoken.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
 import { maySyncAgain } from "./modes/sync-again.ts";
@@ -20,17 +22,16 @@ import { roomFor } from "./room/address.ts";
 import { plateFor } from "./room/plate-words.ts";
 
 const native = instructorMode();
+const heard = pageAnnouncer();
 let busy = false;
 
 const line = el("span", { class: "ok", tier: "label", lines: 2, text: STATUS_WORDS.syncing.line });
-line.setAttribute("role", "status");
 // "Unpair this phone" has its own line under the status words, small and plain, so that it stays where it is
 // when they change and never reads as a class. It only asks: the native "Unpair this phone?" question decides.
 const unpairKey = key("key quiet", "unpair", UNPAIR, () => void once(() => native.unpair()));
 const status = el("div", { class: "status" }, [line, unpairKey]);
-// The incomplete-list detail line, under the status row (and under a plate); in the live region too.
-const detailLine = el("p", { class: "small unsaid" }, [el("span", { tier: "label", lines: 6 })]);
-detailLine.setAttribute("role", "status");
+// The incomplete-list detail line, under the status row (and under a plate).
+const detailLine = el("p", { class: "small detail unsaid" }, [el("span", { tier: "label", lines: 6 })]);
 const rows = el("div", { class: "rows" }, []);
 let shownRows: ClassList["classes"] = [];
 let shownPlate: { readonly words: string; readonly box: HTMLElement } | null = null;
@@ -46,6 +47,11 @@ const notOpened = plateFor(window.location.hash);
 if (notOpened !== null) {
   status.after(plate(notOpened.head, notOpened.detail));
   history.replaceState(null, "", window.location.pathname);
+  // It answers the press that brought the page, so it is said although the page opens on it. The region
+  // is empty at the opening; the words come two frames later, when a screen reader has it.
+  heard.drawn("opened", []);
+  const said = listNotices("", notOpened, null);
+  requestAnimationFrame(() => requestAnimationFrame(() => heard.drawn("opened", said)));
 }
 
 // Its place from the start; a plate that comes goes between the two.
@@ -89,7 +95,7 @@ function render(list: ClassList): void {
   const view = statusView(list, off);
   // A plate carries the same words as its head, so the line says nothing and the plate stands alone.
   line.className = view.away ? "away" : "ok";
-  say(line, line, detail === null ? view.line : "");
+  write(line, line, detail === null ? view.line : "");
   const plateWords = detail === null ? null : `${words.line}\n${detail}`;
   // The same plate stays where it is: put in anew, a screen reader would say it again.
   if (plateWords !== (shownPlate?.words ?? null)) {
@@ -102,7 +108,9 @@ function render(list: ClassList): void {
     }
     (shownPlate?.box ?? status).after(detailLine);
   }
-  say(detailLine, detailLine.firstElementChild!, view.detail ?? "");
+  write(detailLine, detailLine.firstElementChild!, view.detail ?? "");
+  // The first list drawn is what the page opens on: nothing of it is said.
+  heard.drawn("list", listNotices(detail === null ? view.line : "", detail === null ? null : { head: words.line, detail }, view.detail));
   // The same rows stay too, with the focus and the place they have.
   if (JSON.stringify(list.classes) === JSON.stringify(shownRows)) return;
   shownRows = list.classes;
@@ -117,12 +125,8 @@ function render(list: ClassList): void {
   );
 }
 
-/**
- * Words in a live region, written only when they are others: the same ones are not said again. With none it
- * takes no place, but a screen reader still has it (never `hidden`), and it has its place again before words
- * are written: so it says them (issue #1209).
- */
-function say(region: Element, at: Element, words: string): void {
+/** Words in their place; with none it takes no place. */
+function write(region: Element, at: Element, words: string): void {
   region.classList.toggle("unsaid", words === "");
   if (at.textContent !== words) at.textContent = words;
 }

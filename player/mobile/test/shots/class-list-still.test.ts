@@ -42,13 +42,13 @@ const answer = (list: Pick<List, "classes" | "incomplete">, status: Status) => (
 async function open(first: unknown, size: readonly [number, number], platform: "web" | "ios" = "web"): Promise<PhonePage> {
   const p = await openPhonePage(browser, site.dir, "instructor.html", size, { listClasses: first, syncNow: first }, platform);
   await settle(p.page);
-  // What a live region is given from now on, in order.
+  // What a live region is given from now on, in order. Emptying one tells nothing.
   await p.page.evaluate(() => {
     const w = window as unknown as StandIn;
     w.__said = [];
     new MutationObserver((changes) => {
       for (const c of changes) {
-        const region = (c.target as Element).closest("[role=status]");
+        const region = (c.target as Element).closest("[role=status],[role=alert],[aria-live],output");
         for (const n of c.addedNodes) if (region !== null && n.textContent !== "") w.__said.push(n.textContent!);
       }
     }).observe(document.body, { childList: true, subtree: true });
@@ -86,14 +86,18 @@ const seen = (p: PhonePage) =>
       return `${e.className} ${e.textContent}: ${[x, y, width, height].join(" ")}`;
     };
     return {
-      line: document.querySelector(".status [role=status]")!.textContent,
-      detail: document.querySelector("p.small[role=status]")!.textContent,
+      line: document.querySelector(".status > span")!.textContent,
+      detail: document.querySelector("p.detail")!.textContent,
       places: [...document.querySelectorAll("button, .swedebeat, .rows, .strip, p.small:not(.unsaid)")].map(box),
       height: document.documentElement.scrollHeight,
     };
   });
 
-const said = (p: PhonePage): Promise<string[]> => p.page.evaluate(() => (window as unknown as StandIn).__said.splice(0));
+/** What was said, once every word waiting for the region has had its turn. */
+async function said(p: PhonePage): Promise<string[]> {
+  await p.page.clock.runFor(5_000);
+  return p.page.evaluate(() => (window as unknown as StandIn).__said.splice(0));
+}
 
 for (const platform of ["web", "ios"] as const) {
   test(`no key and no row moves when a sync starts and ends, at every size, with rows and none, complete and not (${platform === "ios" ? "iOS" : "Android"})`, async () => {
@@ -196,27 +200,22 @@ test("when a plate goes away the status word is written into a region the screen
   for (const status of ["expired", "unavailable"] as const) {
     const p = await open({ classes: [], status }, [390, 844]);
     try {
-      assert.deepEqual(await regions(p), ["", ""], "both are there, with no words, beside the plate");
+      assert.deepEqual(await regions(p), [""], "the one region is there, with no words, beside the plate");
       assert.equal(await p.page.locator(".plate").count(), 1);
-      // At each write the region has its place again and is not hidden.
+      // At each write the region is the one the page was opened with, in the document and not hidden.
       await p.page.evaluate(() => {
         const w = window as unknown as StandIn & { __shown: boolean[] };
         w.__shown = [];
-        const text = Object.getOwnPropertyDescriptor(Node.prototype, "textContent")!;
-        Object.defineProperty(Element.prototype, "textContent", {
-          configurable: true,
-          get: text.get,
-          set(this: Element, words: string) {
-            const region = this.closest<HTMLElement>("[role=status]");
-            if (region !== null && words !== "") w.__shown.push(!region.hidden && getComputedStyle(region).position !== "absolute" && region.getClientRects().length > 0);
-            text.set!.call(this, words);
-          },
-        });
+        const first = document.getElementById("spoken")!;
+        new MutationObserver((changes) => {
+          for (const c of changes) if ([...c.addedNodes].some((n) => n.textContent !== "")) w.__shown.push(c.target === first && first.isConnected && !first.hidden && first.getClientRects().length > 0);
+        }).observe(first, { childList: true });
       });
       await start(p, back);
       assert.deepEqual(await said(p), [INCOMPLETE_LINE, INCOMPLETE_WITH_CLASSES]);
       assert.deepEqual(await p.page.evaluate(() => (window as unknown as { __shown: boolean[] }).__shown), [true, true]);
-      assert.deepEqual(await regions(p), [INCOMPLETE_LINE, INCOMPLETE_WITH_CLASSES]);
+      assert.deepEqual(await regions(p), [INCOMPLETE_WITH_CLASSES]);
+      assert.deepEqual([(await seen(p)).line, (await seen(p)).detail], [INCOMPLETE_LINE, INCOMPLETE_WITH_CLASSES]);
       assert.equal(await p.page.locator(".plate").count(), 0);
     } finally {
       await p.close();
@@ -242,5 +241,33 @@ test("beside a class that needs a newer player, or one this app refuses, nothing
         await p.close();
       }
     }
+  }
+});
+
+test("the plate for a class that did not open is said once, though the page opens on it; a reload says nothing", async () => {
+  // Kept from before the page's own script: what the region holds as the document is ready, and every word given to it.
+  const setup = `window.__told = [];
+    document.addEventListener("DOMContentLoaded", () => {
+      const region = document.getElementById("spoken");
+      window.__atOpen = region.textContent;
+      new MutationObserver(() => region.textContent && window.__told.push(region.textContent)).observe(region, { childList: true });
+    });`;
+  const list = answer(LISTS[0], "synced");
+  const p = await openPhonePage(browser, site.dir, "instructor.html#class-missing", [390, 844], { listClasses: list, syncNow: list }, "web", setup);
+  const heard = () => p.page.evaluate(() => (window as unknown as { __told: string[] }).__told.splice(0));
+  try {
+    await settle(p.page);
+    await p.page.clock.runFor(30_000);
+    assert.equal(await p.page.evaluate(() => (window as unknown as { __atOpen: string }).__atOpen), "");
+    assert.equal(await p.page.locator(".plate").count(), 1);
+    assert.deepEqual(await heard(), ["That class is not here. It may have been deleted."]);
+    await p.page.reload();
+    await settle(p.page);
+    await p.page.clock.runFor(30_000);
+    assert.equal(await p.page.locator(".plate").count(), 0);
+    assert.deepEqual(await heard(), []);
+    assert.deepEqual(p.errors, []);
+  } finally {
+    await p.close();
   }
 });

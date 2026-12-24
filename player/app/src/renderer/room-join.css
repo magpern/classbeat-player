@@ -45,3 +45,6 @@
 
 /* 3:2 and narrower: the band is 12 vh high (83 vh down), so the sheet ends 20 vh up. */
 @media (max-aspect-ratio: 3/2) { .join { bottom: 20vh; } }
+
+/* The one live region: read by a screen reader, never seen. */
+#spoken { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
