@@ -2,7 +2,7 @@
 // way (#1310): each of its three pages opens there, runs its own script and style, and is answered by the shell.
 // Nothing beside them opens.
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -70,6 +70,7 @@ test("the presenter and the room screen open with a class and are answered, and 
 });
 
 test("a page beside the app's own files or above them does not open", T, async () => {
+  // The preload by its real path, the only one the shell lets a window have: macOS reaches its temporary folder through a link.
   const opened = await app.evaluate(
     async ({ BrowserWindow }, { secure, files }) => {
       const out: string[] = [];
@@ -80,7 +81,7 @@ test("a page beside the app's own files or above them does not open", T, async (
       }
       return out;
     },
-    { secure: secureWebPreferences(join(folder, "dist", "preload.cjs")), files: await addresses() },
+    { secure: secureWebPreferences(join(realpathSync(folder), "dist", "preload.cjs")), files: await addresses() },
   );
   assert.deepEqual(opened, ["opened", "ERR_BLOCKED_BY_CLIENT", "ERR_BLOCKED_BY_CLIENT"]);
 });
