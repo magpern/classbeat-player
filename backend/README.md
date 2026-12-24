@@ -371,8 +371,11 @@ default: no source can be linked.
   many is a 404 as well (`redirect_slashes=False`), never a redirect.
 - A path with a control character is a 404 for every route, before the routes are looked at
   (`path_check.py`).
-- Every answer has the site's page headers (`request_policy.response_headers`), and the pages and
-  their files `Cache-Control: no-cache`. GET only: any other method, HEAD included, is a 405.
+- Every answer has the site's page headers (`request_policy.response_headers`), and
+  `Cache-Control`: `no-store` on the pages, `/play` and the not-found page included, and
+  `no-cache` on the files they load. An HTML answer of any route that states no caching is
+  `no-store` too (`response_header_policy.unstated_cache`). GET only: any other method, HEAD
+  included, is a 405.
 - `tests/sitewalk.py` reads what the served pages load and asks for each file. The tests run it on
   a small build; `scripts/test-backend-deploy.sh` runs it inside the backend image, with the
   site's own addresses (`web/src/site/core/routes.ts`) and the files the image's web stage built.

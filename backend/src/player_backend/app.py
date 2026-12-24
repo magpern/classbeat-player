@@ -37,7 +37,7 @@ from player_backend.mail import Mailer
 from player_backend.no_mailer import NoMailer
 from player_backend.path_check import install_path_check
 from player_backend.player_api import router as player_router
-from player_backend.response_header_policy import headers_for
+from player_backend.response_header_policy import headers_for, unstated_cache
 from player_backend.settings import Settings
 from player_backend.site import router as site_router
 from player_backend.site.state import SiteState
@@ -143,6 +143,8 @@ def create_app(
         # Chosen by the routed path, and no-store by the full path too (response_header_policy).
         root_path = request.scope.get("root_path", "")
         response.headers.update(headers_for(request.scope["path"], root_path, settings.site_origin))
+        if "cache-control" not in response.headers:
+            response.headers.update(unstated_cache(response.headers.get("content-type")))
         # Method, path and status only: never the query string, a header or a body.
         _access_log.info(
             "request",

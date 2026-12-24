@@ -36,7 +36,8 @@ _log = logging.getLogger("player_backend.pages")
 class Served:
     body: bytes
     media_type: str
-    # The answer's Cache-Control, where the app's middleware sets none for the path.
+    # The answer's Cache-Control, where the app's middleware sets none for the path. A page
+    # without one is `no-store` (response_header_policy.unstated_cache).
     cache: str | None = None
 
 

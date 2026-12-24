@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import pytest
 
+from player_backend.http_errors import ApiError
+from player_backend.live.control_routes import request_body
 from player_backend.live_rider_policy import (
     JOIN_CODES_PER_HOUR,
     JOINS_PER_MINUTE,
@@ -15,6 +17,7 @@ from player_backend.live_rider_policy import (
     has_place,
     rider_id,
 )
+from player_backend.site.bodies import Body
 
 
 def test_the_limits_are_the_adrs() -> None:
@@ -39,7 +42,7 @@ def test_the_limits_are_the_adrs() -> None:
         ("‮Sam‬", "Sam"),  # Cf: a bidirectional override
         ("S​am", "Sam"),  # Cf: a zero-width space
         ("Sam  ", "Sam"),  # Zl, Zp
-        ("Sam\ud800", "Sam"),  # Cs: a lone surrogate (JSON can carry one)
+        ("Sam\ud800", "Sam"),  # Cs: half a character; a join with one is refused earlier
         ("Sa\ufffem", "Sam"),  # Cn: a noncharacter
         ("Sam\ufdd0\U0010ffff", "Sam"),  # Cn: noncharacters, in the BMP and the last plane
         ("Sam\U000e0080", "Sam"),  # Cn: an unassigned code point
@@ -52,6 +55,21 @@ def test_the_limits_are_the_adrs() -> None:
 )
 def test_a_nickname_loses_its_control_characters(raw: str, kept: str) -> None:
     assert clean_nickname(raw) == kept
+
+
+def _join_body(nickname: str) -> Body:
+    text = f'{{"session": "BCDF-GHJK", "nickname": "{nickname}"}}'
+    return Body(content_type="application/json", raw=text.encode())
+
+
+@pytest.mark.parametrize("half", [r"\ud83d", r"\udeb4"])
+def test_a_join_with_half_a_character_is_refused_whole(half: str) -> None:
+    """The rule above never sees it: the body's reader answers 422 `invalid_request` first."""
+    with pytest.raises(ApiError) as refused:
+        request_body(_join_body("Sam" + half), "join-request.schema.json")
+    assert (refused.value.status, refused.value.code) == (422, "invalid_request")
+    both = request_body(_join_body(r"Sam\ud83d\udeb4"), "join-request.schema.json")
+    assert clean_nickname(both["nickname"]) == "Sam🚴"
 
 
 @pytest.mark.parametrize(
