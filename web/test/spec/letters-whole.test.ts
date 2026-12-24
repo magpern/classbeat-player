@@ -10,7 +10,7 @@ import { MANUAL, openAt, send } from "../lib/companion-changes.ts";
 import { launchOffline } from "../lib/companion-fake.ts";
 import { CLASS_ID, classScript, openPlay } from "../lib/play-fake.ts";
 import { WORST_DOC, opened } from "../lib/play-states.ts";
-import { cutLetters } from "../lib/letters.ts";
+import { NAMES as CUT_AT, cutLetters } from "../lib/letters.ts";
 import { openRider } from "../lib/rider-fake.ts";
 import { JOINED, RUN, inClass, variant } from "../lib/rider-stages.ts";
 
@@ -83,7 +83,10 @@ describe("the letters of a name are whole where its box cuts them", () => {
         await settle(page);
         await page.evaluate(() => document.fonts.ready);
         await settle(page);
-        problems.push(...(await cutLetters(page)).map((p) => `${fixture}: ${p}`));
+        // At 3:2 and narrower a four-line cue has the next row over it, 1 vh clear (room-2d.md,
+        // "Measured"): there the next name's box stays that of its line.
+        const overCue = width / height <= 1.5 && (await page.locator(".cue.four").count()) > 0;
+        problems.push(...(await cutLetters(page, overCue ? ".gel-name, .intro h1" : CUT_AT)).map((p) => `${fixture}: ${p}`));
       }
       assert.deepEqual(problems, []);
       await page.context().close();
