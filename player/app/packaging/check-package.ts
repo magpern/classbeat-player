@@ -139,7 +139,8 @@ const server = createServer((_q, s) => void s.writeHead(500).end());
 try {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const unpacked = join(work, "package");
+  // An install folder may have any name (#1310); any-folder.e2e.test.ts has the letters outside ASCII.
+  const unpacked = join(work, "a~1 [x]^ 100% p%41 #1 it's");
   mkdirSync(unpacked);
   const root = await unpack(archive, unpacked);
   const contents = join(root, `${APP_NAME}.app`, "Contents");

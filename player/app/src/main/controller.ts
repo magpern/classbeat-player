@@ -98,7 +98,10 @@ export function createController(now: () => number = () => performance.now(), re
   };
   const onDemand = reader.setActive !== undefined;
   const sync = (): void => reader.setActive?.(isFollowing(state));
+  /** Set by stop(): a late answer or command then draws nothing and takes no display-sleep blocker again. */
+  let stopped = false;
   const push = (): void => {
+    if (stopped) return;
     const wc = target();
     const live = wc && !wc.isDestroyed() && !wc.isCrashed() ? wc : null;
     if (live === null && watchers.length === 0) return;
@@ -209,6 +212,7 @@ export function createController(now: () => number = () => performance.now(), re
       if (timer === null) timer = setInterval(push, PUSH_EVERY_MS);
     },
     stop() {
+      stopped = true;
       if (timer !== null) clearInterval(timer);
       timer = null;
       reader.setActive?.(false);

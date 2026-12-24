@@ -1,11 +1,14 @@
 // Keep the display awake: the pure policy over every clock state, and a fake blocker showing
 // start and stop stay balanced.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { mustKeepAwake } from "../../src/core/awake/keep-awake-policy.ts";
 import type { ClockView } from "../../src/core/clock/index.ts";
 import type { Status } from "../../src/core/clock/index.ts";
+import { createController } from "../../src/main/controller.ts";
 import { createKeepAwake } from "../../src/main/keep-awake.ts";
+import { loadExample } from "./fixtures.ts";
 
 const view = (status: Status): ClockView => ({
   mode: "manual",
@@ -88,4 +91,22 @@ test("blocker: none left after release (quit or presenter closed), release is id
   assert.equal(b.held.size, 1);
   k.release();
   assert.equal(b.held.size, 0);
+});
+
+test("once the shell has stopped the controller, a late command or answer takes no blocker again", () => {
+  const b = fake();
+  const k = createKeepAwake(b);
+  const c = createController(() => 0);
+  c.watch((s) => k.update(s.view));
+  c.open("a.json", JSON.stringify(loadExample(join("valid", "class-local-files.json"))), null);
+  c.command({ type: "start" });
+  assert.equal(b.held.size, 1);
+  // As main.ts does when the application quits or the presenter closes.
+  c.stop();
+  k.release();
+  c.accountPaired("someone");
+  c.command({ type: "pause" });
+  c.command({ type: "resume" });
+  assert.equal(c.snapshot().view?.status, "running", "the class itself still answers");
+  assert.deepEqual([b.held.size, b.starts()], [0, 1]);
 });

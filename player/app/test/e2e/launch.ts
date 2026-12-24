@@ -23,6 +23,8 @@ export interface LaunchOptions {
    * the shell does it (loadFile in the main process). "list" leaves it where the app put it.
    */
   readonly page?: "presenter" | "list";
+  /** The folder of the built app; this repository's own when not given. */
+  readonly appDir?: string;
   /**
    * Lets the room build its 3D scene (WebGL, rendered by SwiftShader). Off by default. Forcing SwiftShader made the GPU process of the
    * Windows runner burn 84 to 98 % CPU for as long as a class ran, because every frame of the full-screen room window went through it.
@@ -92,8 +94,8 @@ export async function launch(opts: LaunchOptions = {}): Promise<{ app: ElectronA
       _electron.launch({
         executablePath: electronPath as unknown as string,
         // CI runs as a user without the Chromium sandbox helper; software GL (SwiftShader) only for a test that asks for the scene.
-        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), APP_DIR],
-        cwd: APP_DIR,
+        args: ["--no-sandbox", ...(opts.scene ? ["--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer"]), `--user-data-dir=${userData}`, ...(opts.args ?? []), opts.appDir ?? APP_DIR],
+        cwd: opts.appDir ?? APP_DIR,
         ...(opts.env ? { env: { ...process.env, ...opts.env } as Record<string, string> } : {}),
       }),
       60_000,
