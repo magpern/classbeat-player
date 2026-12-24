@@ -16,15 +16,13 @@ import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import { registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
 import { CONTROL_CODE, HOST_TOKEN, JOIN_CODE, started } from "./live-relay.ts";
 import { REPO } from "./fixtures.ts";
+import { LIST_URL, originOf, PRESENTER_URL, ROOM_URL } from "./sender-origin.ts";
 
 const APP_DIR = join(REPO, "player", "app");
 
-const PRESENTER_URL = "file:///app/dist/presenter.html";
-const LIST_URL = "file:///app/dist/classlist.html";
-const ROOM_URL = "file:///app/dist/room.html";
-const TRUSTED = { presenterId: 7, presenterUrl: PRESENTER_URL, listUrl: LIST_URL };
-const ROOM = { roomId: 9, roomUrl: ROOM_URL };
-const event = (id: number, url: string, parent: unknown = null): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent, url } }) as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7 };
+const ROOM = { roomId: 9 };
+const event = (id: number, url: string, parent: unknown = null): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
 
 async function withCode() {
   const r = await started();

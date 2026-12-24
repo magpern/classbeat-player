@@ -9,11 +9,12 @@ import { MIX_CHANNELS, MUSIC_FILES_CHANNELS, MUSIC_FILES_PAGE, ROOM_CHANNELS, RO
 import type { FindAnswer } from "../../src/core/music-files/answer.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import { registerMusicFilesHandlers } from "../../src/main/music-files/handlers.ts";
+import { LIST_URL, originOf, PRESENTER_URL } from "./sender-origin.ts";
 
 const ID = "6f1c2b8e-3d4a-4b5c-9e7f-0a1b2c3d4e5f";
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
-const fromList = event(TRUSTED.listUrl);
+const TRUSTED = { presenterId: 7 };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
+const fromList = event(LIST_URL);
 const DONE: FindAnswer = { status: "done", songs: ["found", "missing"], limit_reached: false };
 
 function rig(find: (id: string) => Promise<FindAnswer | null> = async () => DONE) {
@@ -42,13 +43,13 @@ test("the room window, the presenter, a subframe and every other sender are refu
   let read = 0;
   const watched = new Proxy(new String(ID), { get: (t, k) => (read++, Reflect.get(t, k)), ownKeys: (t) => (read++, Reflect.ownKeys(t)) });
   const wrong: IpcMainInvokeEvent[] = [
-    event("file:///app/dist/room.html", { id: 9 }),
-    event(TRUSTED.listUrl, { id: 9 }),
-    event(TRUSTED.presenterUrl),
-    event(TRUSTED.listUrl, { parent: {} }),
-    event(TRUSTED.listUrl, { id: 8 }),
+    event("cbp-app://room/room.html", { id: 9 }),
+    event(LIST_URL, { id: 9 }),
+    event(PRESENTER_URL),
+    event(LIST_URL, { parent: {} }),
+    event(LIST_URL, { id: 8 }),
     event("file:///etc/hostname"),
-    event(`${TRUSTED.listUrl}x`),
+    event(`${LIST_URL}x`),
     event("https://example.invalid/classlist.html"),
     { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent,
   ];

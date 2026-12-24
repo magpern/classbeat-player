@@ -12,7 +12,7 @@ export const DIST = join(WEB_DIR, "dist");
 
 const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
 
-export function chromePath(): string {
+function chromePath(): string {
   const found = process.env.CHROME_PATH || CANDIDATES.find((p) => existsSync(p));
   if (!found) throw new Error("No Chrome found: install Google Chrome or set CHROME_PATH");
   return found;

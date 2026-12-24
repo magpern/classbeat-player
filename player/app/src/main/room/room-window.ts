@@ -8,6 +8,7 @@
 // cue (core/mix/audio-cue.ts) and draws the mix's link line in the frame; during local playback it
 // sends the room's two <audio> theirs (core/music-files/local-cue.ts).
 import { BrowserWindow, screen } from "electron";
+import { PAGE_ADDRESS } from "../../core/app-address.ts";
 import { CH_ROOM_LOCAL, CH_ROOM_MIX, CH_ROOM_REMOTE_UPDATE, CH_ROOM_UPDATE } from "../../core/channels.ts";
 import type { RoomTrusted } from "../../core/ipc-policy.ts";
 import { mixCueOf } from "../../core/mix/audio-cue.ts";
@@ -39,8 +40,6 @@ export interface RoomWindow {
 }
 
 export interface RoomWindowDeps {
-  /** The room page's address. */
-  readonly url: string;
   readonly preload: string;
   /** The presenter's window, beside which the room goes. */
   readonly presenter: () => BrowserWindow | null;
@@ -108,7 +107,7 @@ export function createRoomWindow(d: RoomWindowDeps): RoomWindow {
         else w.showInactive();
         if (place?.fullScreen) w.setFullScreen(true);
       });
-      void w.loadURL(d.url);
+      void w.loadURL(PAGE_ADDRESS.room);
     },
     close() {
       live()?.close();
@@ -118,6 +117,6 @@ export function createRoomWindow(d: RoomWindowDeps): RoomWindow {
     sendRemote: (v) => push(CH_ROOM_REMOTE_UPDATE, remoteViewOf(v)),
     sendMix: (c) => push(CH_ROOM_MIX, mixCueOf(c)),
     sendLocal: (c) => push(CH_ROOM_LOCAL, localCueOf(c)),
-    trusted: () => ({ roomId: live()?.webContents.id ?? null, roomUrl: d.url }),
+    trusted: () => ({ roomId: live()?.webContents.id ?? null }),
   };
 }

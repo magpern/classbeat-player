@@ -5,7 +5,9 @@
 // section 5): the status, Check now, Open release page (no argument) and the two switches, one
 // boolean each. The page never holds an address, a path or a feed setting.
 import type { UpdateView } from "../core/update/view.ts";
+import { namesVersion, settingsNotices, updateNotices } from "../core/announce/list-notices.ts";
 import { noticeWords, settingsWords } from "../core/update/words.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import { shortcut } from "./list-paint.ts";
 import { noticeWhatEl, openButtonEl, paintFact, paintMarker, paintSwitch, setText } from "./update-paint.ts";
 
@@ -20,6 +22,8 @@ interface UpdateApi {
 export interface UpdatesUi {
   /** The class list was painted; `clear`: no plate and no panel, so the notice may show. */
   listPainted(clear: boolean): void;
+  /** Goes back from Settings to the class list, leaving the focus to the list; false when not on it. */
+  leave(): boolean;
 }
 
 const POLL_MS = 500;
@@ -44,6 +48,20 @@ export function updatesUi(): UpdatesUi {
   let clear = false;
   let open = false;
   let shownNotice = "";
+  const heard = pageAnnouncer();
+  /** The version that has been told: the one the page opened with, or one that words in the region have named. */
+  let seen: string | null | undefined;
+  heard.onWritten((words) => {
+    if (status !== null && namesVersion(words, status)) seen = status.notice;
+  });
+
+  /** A version not yet told is given to the region only while the notice is in sight; one told stays taken as told. */
+  function tellNotice(): void {
+    if (status === null) return;
+    if (seen === undefined) seen = status.notice;
+    const inSight = clear && !open;
+    heard.drawn("update", updateNotices(inSight || status.notice === seen ? noticeWords(status) : null), !inSight);
+  }
 
   const releasePage = (): void => void api.openReleasePage().catch(() => undefined);
   const pageOpen = openButtonEl(releasePage);
@@ -54,6 +72,7 @@ export function updatesUi(): UpdatesUi {
   const ask = (p: Promise<UpdateView | null>): void => void p.then(take, () => undefined);
 
   function paintNotice(): void {
+    tellNotice();
     const n = clear && status !== null ? noticeWords(status) : null;
     const sig = n === null ? "" : JSON.stringify(n);
     if (sig === shownNotice) return;
@@ -72,6 +91,7 @@ export function updatesUi(): UpdatesUi {
 
   function paintSettings(v: UpdateView): void {
     const w = settingsWords(v);
+    if (open) heard.drawn("settings", settingsNotices(w));
     paintMarker($("u-mark"), w.status.marker);
     setText($("u-st"), w.status.words);
     setText($("u-dt"), w.status.detail);
@@ -105,12 +125,20 @@ export function updatesUi(): UpdatesUi {
   function openSettings(): void {
     if (status === null || open) return;
     open = true;
+    // The class list and its notice are out of sight until Settings is closed.
+    tellNotice();
+    heard.mute(["list"]);
+    heard.drawn("settings", settingsNotices(settingsWords(status)));
     list.hidden = true;
     page.hidden = false;
     (pageOpen.isConnected ? pageOpen : check).focus();
   }
   function close(focusKey: boolean): void {
+    // While still on Settings: a version it has said is taken by the hidden notice too.
+    tellNotice();
     open = false;
+    heard.drop("settings");
+    heard.mute([]);
     page.hidden = true;
     list.hidden = false;
     if (focusKey && key.isConnected) key.focus();
@@ -160,6 +188,11 @@ export function updatesUi(): UpdatesUi {
       if (c === clear) return;
       clear = c;
       paintNotice();
+    },
+    leave() {
+      if (!open) return false;
+      close(false);
+      return true;
     },
   };
 }

@@ -148,11 +148,15 @@ test("the runtime's WebSocket may be built in main/live/live-socket.ts only (#17
   }
 });
 
-test("Response and ReadableStream may be built in the two scheme answers only (#693, #921)", () => {
+test("Response and ReadableStream may be built in the two scheme answers for sound only, and Response alone in the pages' (#693, #921, #1329)", () => {
   const code = "export const a = () => new Response(new ReadableStream());";
   for (const file of [join(SRC, "main", "mix", "mix-response.ts"), join(SRC, "main", "music-files", "local-response.ts")]) {
     assert.deepEqual(checkSource(code, file).problems, [], file);
   }
   const others = [MAIN, join(SRC, "main", "local", "local-player.ts"), join(SRC, "main", "music-files", "local-response.ts.bak.ts"), join(SRC, "main", "mix", "local-response.ts"), join(SRC, "main", "music-files", "mix-response.ts"), join(SRC, "renderer", "local-response.ts")];
   for (const other of others) assert.equal(checkSource(code, other).problems.length, 2, other);
+  const pages = join(SRC, "main", "app-pages.ts");
+  assert.deepEqual(checkSource("export const a = () => new Response(null);", pages).problems, []);
+  assert.equal(checkSource(code, pages).problems.length, 1, "no stream in the pages' answer");
+  for (const other of [join(SRC, "main", "mix", "app-pages.ts"), join(SRC, "app-pages.ts"), join(SRC, "main", "app-pages.ts.x.ts")]) assert.equal(checkSource(code, other).problems.length, 2, other);
 });

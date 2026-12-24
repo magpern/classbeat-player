@@ -39,6 +39,8 @@ export interface LivePanelView {
   readonly slots: readonly SlotView[];
   /** The last phone command applied, for a few seconds: "Phone 1: pause". */
   readonly line: string | null;
+  /** When `line` goes, which is another for each command: the same command again is told again. */
+  readonly lineUntil?: number;
 }
 
 export interface PanelFacts {
@@ -145,5 +147,6 @@ export function livePanelView(m: LiveModel, f: PanelFacts): LivePanelView {
     controlLink: code !== null && f.origin !== null && m.session !== null ? `${f.origin}/control#${m.session.joinCode}.${code.code}` : null,
     slots,
     line: live && m.line !== null && f.now < m.line.until ? lineText(m.line) : null,
+    ...(live && m.line !== null && f.now < m.line.until ? { lineUntil: m.line.until } : {}),
   };
 }

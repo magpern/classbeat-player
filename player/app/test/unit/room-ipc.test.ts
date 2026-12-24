@@ -16,9 +16,10 @@ import { roomFrameOf } from "../../src/core/room/frame.ts";
 import type { MixLine } from "../../src/core/mix/mix-line.ts";
 import type { Snapshot } from "../../src/core/snapshot.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
-import { registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
+import { registerRoomHandlers, roomEvent } from "../../src/main/room/room-handlers.ts";
 import { LIST_CSP, ROOM_CSP } from "../../src/main/web-preferences.ts";
 import { type Check, differs, forbids, type Mutation, mutationGaps, oldView, slashCode } from "./rule-sources.ts";
+import { LIST_URL, originOf, PRESENTER_URL, ROOM_URL } from "./sender-origin.ts";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (...p: string[]): string => readFileSync(join(APP, ...p), "utf8");
@@ -43,19 +44,21 @@ const R = {
 const at = (path: string): string => read(...path.split("/"));
 const holds = (check: keyof typeof R, path: string): boolean => R[check](path, at(path));
 
-const ROOM = { roomId: 9, roomUrl: "file:///app/dist/room.html" };
-const MAIN = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const GOOD = { senderId: 9, topFrame: true, frameUrl: ROOM.roomUrl };
+const ROOM = { roomId: 9 };
+const MAIN = { presenterId: 7 };
+const GOOD = { senderId: 9, topFrame: true, frameUrl: ROOM_URL, frameOrigin: "cbp-app://room" };
 
 test("sender: the room window's top frame on the room page, and nothing else", () => {
   assert.equal(isRoomSender(GOOD, ROOM), true);
-  assert.equal(isRoomSender({ ...GOOD, frameUrl: `${ROOM.roomUrl}?x#y` }, ROOM), true);
   for (const [label, facts, trusted] of [
     ["the main window", { ...GOOD, senderId: 7 }, ROOM],
     ["a subframe", { ...GOOD, topFrame: false }, ROOM],
-    ["the presenter page in the room window", { ...GOOD, frameUrl: MAIN.presenterUrl }, ROOM],
-    ["the class list in the room window", { ...GOOD, frameUrl: MAIN.listUrl }, ROOM],
-    ["another file", { ...GOOD, frameUrl: "file:///app/dist/room.html.evil" }, ROOM],
+    ["the presenter page in the room window", { ...GOOD, frameUrl: PRESENTER_URL, frameOrigin: "cbp-app://presenter" }, ROOM],
+    ["the class list in the room window", { ...GOOD, frameUrl: LIST_URL, frameOrigin: "cbp-app://list" }, ROOM],
+    ["a query", { ...GOOD, frameUrl: `${ROOM_URL}?x` }, ROOM],
+    ["a fragment", { ...GOOD, frameUrl: `${ROOM_URL}#y` }, ROOM],
+    ["the room's address with another origin", { ...GOOD, frameOrigin: "cbp-app://list" }, ROOM],
+    ["another file", { ...GOOD, frameUrl: "cbp-app://room/room.html.evil" }, ROOM],
     ["a web page", { ...GOOD, frameUrl: "https://example.invalid/room.html" }, ROOM],
     ["no room window", GOOD, { ...ROOM, roomId: null }],
   ] as const) {
@@ -64,10 +67,10 @@ test("sender: the room window's top frame on the room page, and nothing else", (
 });
 
 test("the room never passes as the presenter or the class list, even on their pages", () => {
-  for (const url of [ROOM.roomUrl, MAIN.presenterUrl, MAIN.listUrl]) assert.equal(pageOf({ ...GOOD, frameUrl: url }, MAIN), null, url);
+  for (const url of [ROOM_URL, PRESENTER_URL, LIST_URL]) assert.equal(pageOf({ ...GOOD, frameUrl: url, frameOrigin: originOf(url) }, MAIN), null, url);
   // And the main window on the room page is neither the room nor one of its own pages.
-  assert.equal(isRoomSender({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl }, ROOM), false);
-  assert.equal(pageOf({ senderId: 7, topFrame: true, frameUrl: ROOM.roomUrl }, MAIN), null);
+  assert.equal(isRoomSender({ senderId: 7, topFrame: true, frameUrl: ROOM_URL, frameOrigin: "cbp-app://room" }, ROOM), false);
+  assert.equal(pageOf({ senderId: 7, topFrame: true, frameUrl: ROOM_URL, frameOrigin: "cbp-app://room" }, MAIN), null);
 });
 
 const SNAP = {
@@ -101,21 +104,28 @@ function rig() {
   const fail = (): never => assert.fail("a refused message reached the shell");
   registerRoomHandlers(bus, () => ROOM, { snapshot: () => (reads++, SNAP), command: fail }, { endClass: fail, remote: NO_REMOTE, log: () => undefined });
   const ev = (id: number, url: string, parent: unknown = null, noFrame = false): IpcMainInvokeEvent =>
-    ({ sender: { id }, senderFrame: noFrame ? null : { parent, url } }) as unknown as IpcMainInvokeEvent;
+    ({ sender: { id }, senderFrame: noFrame ? null : { parent, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
   return { handlers, ev, reads: () => reads };
 }
+
+// The senders of `rig` get the origin that goes with their address; this one does not.
+test("roomEvent: the sender check gets the frame's own origin, not one read from its address", () => {
+  const from = (origin: string): IpcMainInvokeEvent => ({ sender: { id: 9 }, senderFrame: { parent: null, url: ROOM_URL, origin } }) as unknown as IpcMainInvokeEvent;
+  assert.equal(roomEvent(from("cbp-app://room"), () => ROOM), true);
+  assert.equal(roomEvent(from("null"), () => ROOM), false);
+});
 
 test("the handler registers the room's channels only, and answers the room with a frame", () => {
   const r = rig();
   assert.deepEqual([...r.handlers.keys()], [...ROOM_CHANNELS]);
-  assert.deepEqual(r.handlers.get(CH_ROOM_STATE)!(r.ev(9, ROOM.roomUrl), { anything: 1 }), roomFrameOf(SNAP));
+  assert.deepEqual(r.handlers.get(CH_ROOM_STATE)!(r.ev(9, ROOM_URL), { anything: 1 }), roomFrameOf(SNAP));
 });
 
 test("every room handler refuses every other sender without reading the clock or acting", () => {
   const r = rig();
   for (const ch of ROOM_CHANNELS) {
     const h = r.handlers.get(ch)!;
-    for (const e of [r.ev(7, ROOM.roomUrl), r.ev(7, MAIN.presenterUrl), r.ev(9, MAIN.presenterUrl), r.ev(9, ROOM.roomUrl, {}), r.ev(9, ROOM.roomUrl, null, true)]) {
+    for (const e of [r.ev(7, ROOM_URL), r.ev(7, PRESENTER_URL), r.ev(9, PRESENTER_URL), r.ev(9, ROOM_URL, {}), r.ev(9, ROOM_URL, null, true)]) {
       assert.equal(h(e, ch === CH_ROOM_COMMAND ? { type: "start" } : undefined), null, ch);
     }
   }

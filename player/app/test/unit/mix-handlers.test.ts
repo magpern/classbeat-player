@@ -12,11 +12,12 @@ import { createMixService } from "../../src/main/mix/service.ts";
 import { FAKE_TOKEN, FakeMixSource } from "./fake-mix-source.ts";
 import { view } from "./list-fixtures.ts";
 import { ACCT, fakeVault } from "./mix-fakes.ts";
+import { LIST_URL, originOf, PRESENTER_URL } from "./sender-origin.ts";
 
 const PASSWORD = "SENTINEL-pw-7f3a9c";
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
-const fromList = event(TRUSTED.listUrl);
+const TRUSTED = { presenterId: 7 };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
+const fromList = event(LIST_URL);
 
 function rig() {
   const source = new FakeMixSource(new Uint8Array(4));
@@ -39,7 +40,7 @@ test("every sender but the list page's top frame is refused before anything is r
   const r = rig();
   let read = 0;
   const watched = new Proxy({ username: "u", password: PASSWORD }, { get: (t, k) => (read++, Reflect.get(t, k)), ownKeys: (t) => (read++, Reflect.ownKeys(t)) });
-  const wrong: IpcMainInvokeEvent[] = [event(TRUSTED.presenterUrl), event(TRUSTED.listUrl, { parent: {} }), event(TRUSTED.listUrl, { id: 8 }), event("file:///etc/hostname"), event(`${TRUSTED.listUrl}x`), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
+  const wrong: IpcMainInvokeEvent[] = [event(PRESENTER_URL), event(LIST_URL, { parent: {} }), event(LIST_URL, { id: 8 }), event("file:///etc/hostname"), event(`${LIST_URL}x`), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
   for (const e of wrong) {
     assert.equal(await r.call(CH_MIX_SIGN_IN, e, watched), null);
     assert.equal(await r.call(CH_MIX_SIGN_OUT, e), null);

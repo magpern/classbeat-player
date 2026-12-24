@@ -48,18 +48,22 @@ for (const bad of [
   test(`dropped file refused: ${JSON.stringify(bad)?.slice(0, 60)}`, () => assert.equal(parseDroppedFile(bad), null));
 }
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const GOOD = { senderId: 7, topFrame: true, frameUrl: "file:///app/dist/presenter.html" };
+const TRUSTED = { presenterId: 7 };
+const GOOD = { senderId: 7, topFrame: true, frameUrl: "cbp-app://presenter/presenter.html", frameOrigin: "cbp-app://presenter" };
 
 test("sender: the presenter's top frame on the presenter page is trusted", () => {
   assert.equal(isTrustedSender(GOOD, TRUSTED), true);
-  assert.equal(isTrustedSender({ ...GOOD, frameUrl: `${GOOD.frameUrl}#x` }, TRUSTED), true);
 });
 
 for (const [label, facts, trusted] of [
   ["another window", { ...GOOD, senderId: 8 }, TRUSTED],
   ["a subframe", { ...GOOD, topFrame: false }, TRUSTED],
-  ["another page", { ...GOOD, frameUrl: "file:///app/dist/other.html" }, TRUSTED],
+  ["another page", { ...GOOD, frameUrl: "cbp-app://presenter/other.html" }, TRUSTED],
+  ["a fragment", { ...GOOD, frameUrl: `${GOOD.frameUrl}#x` }, TRUSTED],
+  ["a query", { ...GOOD, frameUrl: `${GOOD.frameUrl}?x` }, TRUSTED],
+  ["the page as a file", { ...GOOD, frameUrl: "file:///app/dist/presenter.html", frameOrigin: "file://" }, TRUSTED],
+  ["the page's address with another origin", { ...GOOD, frameOrigin: "null" }, TRUSTED],
+  ["the presenter's address with the class list's origin", { ...GOOD, frameOrigin: "cbp-app://list" }, TRUSTED],
   ["a remote page", { ...GOOD, frameUrl: "https://example.invalid/presenter.html" }, TRUSTED],
   ["no presenter", GOOD, { ...TRUSTED, presenterId: null }],
 ] as const) {

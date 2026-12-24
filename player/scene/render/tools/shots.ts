@@ -5,14 +5,14 @@
 //     phrase and a build with its drop, at the page's own frame times, recording the highest beam
 //     speed of each second (artifacts/frame-log-browser.csv). The run fails above 30 degrees a second
 //     (with 2 percent for timing), and fails if the transitions were not played.
-// Chrome comes from the machine (CHROME_PATH overrides); WebGL is software (SwiftShader).
+// Chrome is started by chrome.ts, offline.
 // `npm run test:shots -- flash steady` runs the named stages only (tools/shot-stages.ts); without a name every stage runs.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
+import { launchChrome } from "./chrome.ts";
 import { LIMIT_DEG_PER_SECOND } from "./frame-log.ts";
 import { install, selfTest, violations } from "./guard-trap.ts";
 import type { LogRow, Seen } from "./frame-log.ts";
@@ -32,7 +32,6 @@ import { chosenStages, stepsOf } from "./shot-stages.ts";
 const PAGE = pathToFileURL(join(RENDER_DIR, "dist", "index.html")).href;
 const SHOTS = join(RENDER_DIR, "screenshots");
 const ARTIFACTS = join(RENDER_DIR, "artifacts");
-const CANDIDATES = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
 // The song change at 60 s is also an interval change into a song with no moments, so it bursts too.
 const BURST_SHOTS = ["drop-burst", "light-burst"];
 // Bounds (#1104). The run takes 43 to 71 minutes (shared 1 alone 20 to 34), so no stage has a total bound: a stage fails when nothing
@@ -68,12 +67,6 @@ const SHOTS_LIST: readonly Shot[] = [
   { name: "quality-medium", query: "&q=Medium", fromS: 23, toS: 29.5 },
   { name: "quality-low", query: "&q=Low", fromS: 23, toS: 29.5 },
 ];
-
-function launch(): Promise<Browser> {
-  const found = process.env.CHROME_PATH || CANDIDATES.find((p) => existsSync(p));
-  if (!found) throw new Error("No Chrome found: install Google Chrome or set CHROME_PATH");
-  return chromium.launch({ executablePath: found, args: ["--no-sandbox", "--force-color-profile=srgb", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-}
 
 interface Api { __scene: { advance(a: number, b: number, fps: number, options?: { draws: () => boolean; after: () => void }): void; log: { rows: LogRow[]; seen: Seen; failures: LogRow[]; csv(): string; peakOverall: number }; missingTokens: string[]; ended: boolean; burst: number; master: number } }
 
@@ -178,7 +171,7 @@ async function trapSelfTest(browser: Browser): Promise<void> {
 
 const names = process.argv.slice(2);
 const stages = chosenStages(names); // an unknown name fails here, before Chrome is launched
-const browser = await withDeadline("Chrome to launch", 2 * 60_000, launch());
+const browser = await withDeadline("Chrome to launch", 2 * 60_000, launchChrome());
 const opener = (w: number, h: number, query: string) => open(browser, w, h, query);
 // The stages and their order are in tools/shot-stages.ts.
 const steps = stepsOf({

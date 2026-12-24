@@ -56,14 +56,18 @@ const push = (page: Page, music: MusicNotice | null, loadId?: number): Promise<v
   page.evaluate(({ m, l }) => void (window as unknown as { __push: (s: unknown) => void; __state: { loadId: number } }).__push({ ...(window as unknown as { __state: object }).__state, music: m, loadId: l ?? (window as unknown as { __state: { loadId: number } }).__state.loadId }), { m: music, l: loadId });
 const shown = (page: Page, id: string): Promise<boolean> => page.evaluate((i) => !document.getElementById(i)!.hidden, id);
 
-test("a failure shows the music line, the song and the plate, with the plate a polite status", async () => {
-  const { page, close } = await open(STOPPED);
+test("a failure shows the music line, the song and the plate, and the plate is said once through the one region", async () => {
+  const { page, close } = await open(null);
   try {
+    await push(page, STOPPED);
     assert.equal(await page.locator("#music-line").textContent(), "Manual clock, music stopped");
     assert.equal(await page.locator("#music-detail").textContent(), "Neon Avenue could not be played");
     assert.equal(await page.locator("#music-plate-headline").textContent(), "The music stopped");
     assert.equal(await page.locator("#music-plate-body").textContent(), "Neon Avenue could not be read. The clock keeps running.");
-    assert.equal(await page.locator("#music-plate").getAttribute("role"), "status");
+    assert.equal(await page.locator("#music-plate").getAttribute("role"), null);
+    const region = page.locator("#spoken");
+    assert.equal(await region.getAttribute("role"), "status");
+    assert.equal(await region.textContent(), "The music stopped. Neon Avenue could not be read. The clock keeps running.");
   } finally {
     await close();
   }

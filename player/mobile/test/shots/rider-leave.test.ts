@@ -422,8 +422,9 @@ test("an ending that comes over My numbers or the question wins: step 1 with its
     if (ask) await r.tap("Leave");
     await r.said();
     await r.frame(ENDED);
+    await r.run(3_000);
     assert.deepEqual((await r.order()).slice(0, 3), ["Rider mode", "Join a class", "The class has ended"]);
-    assert.deepEqual([await r.focused(), await r.said(), await r.remembered(), await r.awake()], ["rider-code", ["alert: The class has ended"], null, 0]);
+    assert.deepEqual([await r.focused(), await r.said(), await r.remembered(), await r.awake()], ["rider-code", ["status: The class has ended"], null, 0]);
     await r.close();
   }
 });

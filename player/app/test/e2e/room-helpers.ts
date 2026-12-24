@@ -35,7 +35,7 @@ const STEP_MS = 10_000;
 
 export const windowCount = (app: ElectronApplication): Promise<number> =>
   within(STEP_MS, "count the windows", app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length));
-export const roomPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => !w.isClosed() && w.url().endsWith("/dist/room.html"));
+export const roomPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => !w.isClosed() && w.url().endsWith("//room/room.html"));
 export async function theRoom(app: ElectronApplication): Promise<Page> {
   await waitFor(async () => roomPage(app) !== undefined, 10_000, "the room window");
   const room = roomPage(app)!;
@@ -62,7 +62,7 @@ async function settled(app: ElectronApplication): Promise<void> {
       let last = "";
       let since = Date.now();
       while (Date.now() - since < 1500) {
-        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"));
+        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("//room/room.html"));
         const now = w ? `${w.isFullScreen()} ${JSON.stringify(w.getBounds())}` : "none";
         if (now !== last) {
           last = now;
@@ -74,14 +74,19 @@ async function settled(app: ElectronApplication): Promise<void> {
   );
 }
 
-/** Closes the room window the way the instructor's window manager does. */
+/**
+ * Closes the room window the way the instructor's window manager does, and waits until the test no longer
+ * sees its page: the app counts one window before Playwright hears of the close, and `theRoom` would then
+ * hand back the closed page.
+ */
 export async function closeRoomByHand(app: ElectronApplication): Promise<void> {
   await settled(app);
   await within(
     STEP_MS,
     "close the room window by hand",
-    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("/dist/room.html"))?.close()),
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("//room/room.html"))?.close()),
   );
+  await waitFor(async () => roomPage(app) === undefined, 5000, "the room window's page to close");
 }
 
 /** File > Open a class file, with the dialog answering the first converter example. Returns its title. */

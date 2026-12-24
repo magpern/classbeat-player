@@ -2,7 +2,7 @@
 // player-reducers.ts; this module adds reading a class file's text (class-file.ts), which only the
 // desktop shell does. Pure; the shell holds the state and passes a monotonic `now`.
 import { readClassText } from "./class-file.ts";
-import { openDocument } from "./player-reducers.ts";
+import { fileError, openDocument } from "./player-reducers.ts";
 import type { PlayerState } from "./player-reducers.ts";
 
 export * from "./player-reducers.ts";
@@ -15,6 +15,6 @@ export * from "./player-reducers.ts";
  */
 export function openText(s: PlayerState, fileName: string, text: string, classSchema: unknown, now: number, following = false, followAtOnce = following, owner: string | null = null): PlayerState {
   const r = readClassText(text, classSchema);
-  if (!r.ok) return { ...s, error: { message: r.message, details: r.details } };
+  if (!r.ok) return { ...s, error: fileError(s, r.message, r.details) };
   return openDocument(s, fileName, r.doc, now, following, followAtOnce, owner);
 }

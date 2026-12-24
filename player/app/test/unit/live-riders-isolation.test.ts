@@ -17,13 +17,12 @@ import { registerRoomHandlers } from "../../src/main/room/room-handlers.ts";
 import type { RidersView } from "../../src/core/live/riders-view.ts";
 import { JOIN_CODE, rig, started } from "./live-relay.ts";
 import { REPO } from "./fixtures.ts";
+import { originOf, PRESENTER_URL, ROOM_URL } from "./sender-origin.ts";
 
 const APP_DIR = join(REPO, "player", "app");
-const PRESENTER_URL = "file:///app/dist/presenter.html";
-const ROOM_URL = "file:///app/dist/room.html";
-const TRUSTED = { presenterId: 7, presenterUrl: PRESENTER_URL, listUrl: "file:///app/dist/classlist.html" };
-const ROOM = { roomId: 9, roomUrl: ROOM_URL };
-const event = (id: number, url: string): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent: null, url } }) as unknown as IpcMainInvokeEvent;
+const TRUSTED = { presenterId: 7 };
+const ROOM = { roomId: 9 };
+const event = (id: number, url: string): IpcMainInvokeEvent => ({ sender: { id }, senderFrame: { parent: null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
 const presenter = event(7, PRESENTER_URL);
 
 const NICK = "Zqxvelle";

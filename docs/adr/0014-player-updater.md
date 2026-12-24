@@ -1,6 +1,6 @@
 # 0014. The desktop player's updater
 
-Status: Accepted (#792; built in PL7, amended as built 2026-11-25 and three times on 2026-12-24).
+Status: Accepted (#792; built in PL7, amended as built 2026-11-25 and five times on 2026-12-24).
 Installing updates by itself waits for the owner's signing identities (docs/owner.md); until then the
 player only says that a new version exists.
 
@@ -222,7 +222,8 @@ An installed build has one identity (above) and from now on one behaviour, whate
 3. **One setting stays as the framework has it although a stricter value exists:** the extra rights of
    `file:` pages. Without them the framework reads no page out of an archive. The app gives those rights no
    use: each page's policy allows no request, frame or worker, and the session cancels every request but
-   the app's own files. Turning it off means serving the pages from a scheme of the app's own.
+   the app's own files. Turning it off means serving the pages from a scheme of the app's own. (Done since:
+   the amendment for #1329, below.)
 4. **What a package takes** from the command line and the environment is a list with the reason for each
    entry, `player/app/src/core/clean-start.ts`, applied by the first module that the app loads. With a
    switch that is not listed the package starts again without it, once: the second start carries a mark
@@ -269,7 +270,9 @@ environment, so whoever installed a release could not pair. The phone apps have 
 5. **A release has an address or is not made.** The release workflow reads the repository variable
    `PLAYER_BACKEND_ORIGIN` once, in its first job. Missing or not valid, the run ends there. A package is not
    made either with a value that is set but is no address, so one that was lost on the way does not become a
-   package without. Every build that is no release carries none and says what it said before.
+   package without. Every build that is no release carries none and says what it said before. The Android app
+   gets the same address (#1339), so that first job asks for the phone apps' rule too, which is stricter: small
+   letters, digits, hyphens and dots. The signed app's address is read again before it is published.
 6. **A pairing belongs to the server that gave it.** The keychain entry holds that server's address, and
    the token, class sync and live sessions use that one and never the build's. After an update to a release with
    another address the app stays paired with its first server. Only a new pairing goes to the new address,
@@ -283,3 +286,48 @@ Alternative to the manifest: a constant put into the script when it is bundled. 
 not give its own copy the address of a local server without building the app again.
 
 `player/app/packaging/check-package.ts` holds items 1 to 4 on every archive (the release runbook, sections 4a and 4c).
+
+## Amendment, 2026-12-24: the pages have a scheme of their own (#1329)
+
+Until now the app opened its pages as files, so the framework's extra rights for `file:` pages had to stay on
+(the amendment for #1308, item 3). Now no page is a file, and that setting is off in every package.
+
+1. **Three origins, one for each page:** `cbp-app://list/classlist.html`, `cbp-app://presenter/presenter.html` and
+   `cbp-app://room/room.html`. An address and an origin then belong to one page, which is what the bridge
+   compares, and `'self'` in a page's policy means that page's files only. The policies themselves are
+   unchanged.
+2. **An exact list.** `player/app/src/core/app-address.ts` holds every address, the one file it means and its
+   type. An address counts only when it is one of them letter for letter: a query, a fragment, an encoded or
+   doubled slash, another host or another scheme is nothing. The name of the file comes from the list and
+   never from the request.
+3. **Who gets what.** Only a GET is answered. A page is given only when the shell itself opens it, any other file
+   only to the page that it belongs to, by the origin that the framework names for the request
+   (`initiatorOrigin`, which a page cannot set). The session's request filter and the scheme's handler
+   (`main/app-pages.ts`) both ask this rule. Whatever is refused ends as a network error with no text.
+4. **One privilege, `standard`:** an address then has a host, which gives a page its origin, its relative names
+   and a meaning for `'self'`. The framework's others are not given, because nothing needs them:
+
+   | Not given | Why not |
+   |---|---|
+   | `secure` | No page uses anything that asks for a secure context |
+   | `supportFetchAPI` | Each page's policy lets it fetch nothing |
+   | `corsEnabled` | No file is asked for by another origin |
+   | `stream` | It is for sound and film; those have schemes of their own (ADR 0013, ADR 0017) |
+   | `bypassCSP` | The policies hold |
+   | `allowServiceWorkers` | There is no worker |
+   | `codeCache` | Nothing of a page is kept on the device |
+   | `allowExtensions` | There is none |
+
+5. **The bridge** answers a frame only when its window, its address and its origin are all those of the page.
+6. **The files' hashes.** The handler reads with Node's own call, for which the framework compares each file in
+   the archive with its hash as it did for pages opened as files (macOS, Windows).
+7. **What a page kept under the old origin:** nothing. No page has ever stored anything in the browser. All that
+   the app keeps is written by its main process, in the data folder and the keychain, which do not change.
+8. **Install folder.** Its name is no part of any address any more.
+
+Alternatives: one host for all pages (rejected, item 1); `secure` as well, as the framework's example has it
+(rejected, item 4: to be decided when a page first needs it); reading with the framework's `net.fetch` of a
+`file:` address, as in its example (rejected: it makes an address out of a path again).
+
+The package check reads the setting from every archive and must see one that has it on. It opens the three
+pages by their addresses, and files beside them, by the scheme and as files, which must not open.

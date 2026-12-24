@@ -34,7 +34,7 @@ async function openFromMenu(path: string): Promise<void> {
 }
 
 test("the app starts on the class list, hardened: its own policy, its fonts, no Node", T, async () => {
-  assert.match(page.url(), /\/dist\/classlist\.html$/);
+  assert.match(page.url(), /^cbp-app:\/\/list\/classlist\.html$/);
   assert.equal(await page.locator("#app h1").innerText(), "Classes");
   const meta = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"));
   assert.equal(meta, LIST_CSP);
@@ -67,12 +67,12 @@ test("nothing is paired: the status says so, the panel offers pairing and the fi
 
 test("a class file that does not read is a plate with its name; the list stays; Esc closes it", T, async () => {
   await openFromMenu(join(EXAMPLES, "reader", "rejected-unknown-major.json"));
-  await page.waitForSelector('#file-slot [role="alert"]');
+  await page.waitForSelector('#file-slot .plate');
   assert.equal(await page.locator('#file-slot .st').innerText(), NEWER_VERSION_MESSAGE);
   assert.equal(await page.locator("#file-slot .dt").innerText(), "rejected-unknown-major.json was not opened.");
   assert.match(page.url(), /classlist\.html$/);
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.querySelector("#file-slot [role='alert']") === null);
+  await page.waitForFunction(() => document.querySelector("#file-slot .plate") === null);
 });
 
 test("a class file that reads goes to the presenter, and the Class list menu item comes back", T, async () => {

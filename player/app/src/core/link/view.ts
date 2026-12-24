@@ -27,6 +27,8 @@ export interface LinkView {
   readonly candidates: readonly number[];
   /** Rule 5: the announcement text ("resynced, 30 s back") while its undo is available. */
   readonly announcement: string | null;
+  /** When that announcement ends, which is another for each one: a second with the same words is another event. */
+  readonly announcementUntil?: number;
   readonly canUndo: boolean;
   /** Rule 7: shown beside the planned one once measured; `differs` says when they do not agree. */
   readonly plannedCrossfadeMs: number;
@@ -58,6 +60,7 @@ export function linkViewAt(l: LinkModel, clock: ClockState, plan: LinkPlan, leng
     holdRemainingMs: holdRemaining,
     candidates: l.state === "Ambiguous" && l.amb ? l.amb.candidates : [],
     announcement: live && l.announce ? l.announce.text : null,
+    ...(live && l.announce ? { announcementUntil: l.announce.until } : {}),
     canUndo: l.undo !== null && now <= l.undo.until,
     plannedCrossfadeMs: plan.plannedCrossfadeMs,
     measuredCrossfadeMs: measured,

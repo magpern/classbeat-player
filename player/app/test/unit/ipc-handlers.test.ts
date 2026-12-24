@@ -6,15 +6,16 @@ import { test } from "node:test";
 import type { IpcMainInvokeEvent } from "electron";
 import { CH_COMMAND, CH_OPEN_DROPPED, CH_PAIRING_REOPEN, CH_PAIRING_START, CH_PAIRING_STATE, CH_STATE, CH_UNPAIR } from "../../src/core/channels.ts";
 import type { Controller } from "../../src/main/controller.ts";
-import { registerHandlers } from "../../src/main/ipc-handlers.ts";
+import { pageEvent, registerHandlers } from "../../src/main/ipc-handlers.ts";
 import type { IpcBus } from "../../src/main/ipc-handlers.ts";
 import type { PairingService } from "../../src/main/pairing/service.ts";
+import { LIST_URL, originOf, PRESENTER_URL } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
+const TRUSTED = { presenterId: 7 };
 const event = (over: { id?: number; parent?: unknown; url?: string; noFrame?: boolean } = {}): IpcMainInvokeEvent =>
   ({
     sender: { id: over.id ?? 7 },
-    senderFrame: over.noFrame ? null : { parent: over.parent ?? null, url: over.url ?? TRUSTED.presenterUrl },
+    senderFrame: over.noFrame ? null : { parent: over.parent ?? null, url: over.url ?? PRESENTER_URL, origin: originOf(over.url ?? PRESENTER_URL) },
   }) as unknown as IpcMainInvokeEvent;
 
 function rig() {
@@ -62,10 +63,23 @@ function watched(valid: object): { raw: object; reads: () => number } {
 const UNTRUSTED = [
   ["another window", event({ id: 8 })],
   ["a subframe", event({ parent: {} })],
-  ["another page", event({ url: "file:///app/dist/other.html" })],
+  ["another page", event({ url: "cbp-app://list/other.html" })],
   ["a remote page", event({ url: "https://example.invalid/presenter.html" })],
   ["no frame", event({ noFrame: true })],
 ] as const;
+
+// The other senders here get the origin that goes with their address, so they cannot tell which of the
+// two the handlers hand to the sender check. These give a page's address an origin that is not its own.
+test("pageEvent: the sender check gets the frame's own origin, not one read from its address", () => {
+  const from = (url: string, origin: string): IpcMainInvokeEvent => ({ sender: { id: 7 }, senderFrame: { parent: null, url, origin } }) as unknown as IpcMainInvokeEvent;
+  for (const [url, page, origin] of [
+    [PRESENTER_URL, "presenter", "cbp-app://presenter"],
+    [LIST_URL, "list", "cbp-app://list"],
+  ] as const) {
+    assert.equal(pageEvent(from(url, origin), () => TRUSTED), page, url);
+    assert.equal(pageEvent(from(url, "null"), () => TRUSTED), null, url);
+  }
+});
 
 test("the seven channels are registered, and no other", () => {
   assert.deepEqual([...rig().handlers.keys()].sort(), [CH_COMMAND, CH_OPEN_DROPPED, CH_PAIRING_REOPEN, CH_PAIRING_START, CH_PAIRING_STATE, CH_STATE, CH_UNPAIR].sort());

@@ -1,10 +1,12 @@
 // The minimal presenter: the class's intervals and the clock state, unstyled (the real screens
 // wait for the design spec). Text only through textContent; nothing from a file becomes markup.
+import { classNotices } from "../core/announce/presenter-notices.ts";
 import { describeReason } from "../core/link/macos-reason.ts";
 import { clockText, targetText, zoneText } from "../core/format.ts";
 import type { PairingView } from "../core/pairing/view.ts";
 import type { Snapshot } from "../core/snapshot.ts";
 import { statusText } from "../core/status-text.ts";
+import { pageAnnouncer } from "./announcer.ts";
 import { mountLive } from "./live-panel.ts";
 import type { LiveApi } from "./live-panel.ts";
 import { mountMusicNotice } from "./music-notice.ts";
@@ -42,6 +44,9 @@ const renderMusic = mountMusicNotice();
 const sensors = mountSensors(UNAVAILABLE_SOURCE);
 
 let shownLoad = -1;
+const heard = pageAnnouncer();
+// An <output> is a live region of its own unless its role is taken away: only #spoken is one.
+for (const o of document.querySelectorAll("output")) o.setAttribute("role", "none");
 
 function renderIntervals(s: Snapshot): void {
   const body = $("intervals");
@@ -119,6 +124,7 @@ function renderLink(s: Snapshot): void {
 function render(s: Snapshot | null): void {
   if (!s) return;
   sensors.setPlan(planInputOf(s));
+  sensors.classOver(s.view?.status === "ended");
   setText("title", s.doc ? s.doc.class.title : "No class open");
   const err = $("error");
   err.hidden = s.error === null;
@@ -147,7 +153,8 @@ function render(s: Snapshot | null): void {
   setText("next", s.controls?.next ?? "Next interval");
   renderIntervals(s);
   renderLink(s);
-  renderMusic(s);
+  // The plate's words are told only while it shows: a closed one does not come back.
+  heard.drawn("class", classNotices(s, renderMusic(s)));
 }
 
 const buttons: Record<string, unknown> = {

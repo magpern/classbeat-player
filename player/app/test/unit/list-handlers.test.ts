@@ -14,10 +14,11 @@ import type { ListController } from "../../src/main/list/list-controller.ts";
 import type { Controller } from "../../src/main/controller.ts";
 import { view } from "./list-fixtures.ts";
 import { ID_A } from "./sync-fixtures.ts";
+import { LIST_URL, originOf, PRESENTER_URL } from "./sender-origin.ts";
 
-const TRUSTED = { presenterId: 7, presenterUrl: "file:///app/dist/presenter.html", listUrl: "file:///app/dist/classlist.html" };
-const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url } }) as unknown as IpcMainInvokeEvent;
-const fromList = event(TRUSTED.listUrl);
+const TRUSTED = { presenterId: 7 };
+const event = (url: string, over: { id?: number; parent?: unknown } = {}): IpcMainInvokeEvent => ({ sender: { id: over.id ?? 7 }, senderFrame: { parent: over.parent ?? null, url, origin: originOf(url) } }) as unknown as IpcMainInvokeEvent;
+const fromList = event(LIST_URL);
 const HASH = `sha256:${"1".repeat(64)}`;
 
 function rig(startResult = true, pinned = false, opened: { error: unknown } = { error: null }) {
@@ -59,7 +60,7 @@ test("Start from the list page pins and shows the presenter; a refused start sho
 
 test("every list channel refuses the presenter page, a subframe, another window and a missing frame", async () => {
   const r = rig(true, true);
-  const wrong: IpcMainInvokeEvent[] = [event(TRUSTED.presenterUrl), event(TRUSTED.listUrl, { parent: {} }), event(TRUSTED.listUrl, { id: 8 }), event("file:///etc/hostname"), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
+  const wrong: IpcMainInvokeEvent[] = [event(PRESENTER_URL), event(LIST_URL, { parent: {} }), event(LIST_URL, { id: 8 }), event("file:///etc/hostname"), { sender: { id: 7 }, senderFrame: null } as unknown as IpcMainInvokeEvent];
   for (const ch of [CH_LIST_VIEW, CH_LIST_START, CH_LIST_OPEN_FILE, CH_LIST_DISMISS, CH_LIST_BACK]) {
     for (const e of wrong) assert.equal(await r.call(ch, e, { id: ID_A, hash: HASH }), null, ch);
   }
@@ -72,7 +73,7 @@ test("the clock's channels refuse the list page", () => {
   // A class file dropped is the presenter's: from the list page it is refused and never opened.
   assert.equal(r.call(CH_OPEN_DROPPED, fromList, { name: "a.json", text: "{}" }), null);
   assert.deepEqual(r.calls, []);
-  assert.notEqual(r.call(CH_STATE, event(TRUSTED.presenterUrl)), null);
+  assert.notEqual(r.call(CH_STATE, event(PRESENTER_URL)), null);
 });
 
 test("Back to the class shows the presenter only while a class is pinned; Open and Close reach the shell", async () => {
@@ -91,12 +92,12 @@ test("Back to the class shows the presenter only while a class is pinned; Open a
 test("a class file dropped on the presenter releases the pin, but only after it opens", () => {
   const dropped = { name: "a.json", text: "{}" };
   const ok = rig();
-  ok.call(CH_OPEN_DROPPED, event(TRUSTED.presenterUrl), dropped);
+  ok.call(CH_OPEN_DROPPED, event(PRESENTER_URL), dropped);
   assert.deepEqual(ok.calls, ["open", "release"]);
   const bad = rig(true, false, { error: { message: "no", details: [] } });
-  bad.call(CH_OPEN_DROPPED, event(TRUSTED.presenterUrl), dropped);
+  bad.call(CH_OPEN_DROPPED, event(PRESENTER_URL), dropped);
   assert.deepEqual(bad.calls, ["open"], "a drop that does not open keeps the pin");
   const refused = rig();
-  refused.call(CH_OPEN_DROPPED, event(TRUSTED.presenterUrl), { name: "a.json" });
+  refused.call(CH_OPEN_DROPPED, event(PRESENTER_URL), { name: "a.json" });
   assert.deepEqual(refused.calls, [], "a malformed drop opens nothing");
 });

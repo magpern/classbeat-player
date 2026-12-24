@@ -107,9 +107,9 @@ with an awkward name (section 5), reads the framework's settings back from it, a
    may have an effect. Nor may a switch or a variable that a package does not take: the environment of every
    process that the app runs is looked at. Neither the app nor the framework may ask for any host but the
    configured backend (the app's own update check is off in this run). Its three pages open out of the
-   archive, and no other file there does;
-3. on macOS and Windows, changes one of the app's files in that copy, which must then not start; and gives
-   the copy one other build setting, which the check must see;
+   archive by the app's own scheme, and nothing else there does, nor does a page as a file;
+3. on macOS and Windows, changes a script and then a page in that copy, which must then not start; and gives
+   the copy one other build setting, twice, which the check must see (one is the extra rights of file pages);
 4. starts that copy with no setting at all, with the address of the check's own server on this computer in
    it, then with an address that a package does not take, and with none (section 4c): the app comes to that
    server in the first case, and in the others it says that no server address is set and asks no server;
@@ -177,7 +177,7 @@ Then make a dry run (section 2), which says whether a release would take it.
 | Build | The address in it |
 |---|---|
 | A release (a `player-v` tag) | The variable's, as `verify` checked it |
-| A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set" |
+| A dry run, a pull request, `ci.yml`, by hand | None: pairing says "no server address is set". An Android debug build has `http://127.0.0.1:8000` |
 | By hand, with `PLAYER_BACKEND_ORIGIN` set for `scripts/package-desktop.sh` | That one; if it is not valid, no package is made |
 | Android by hand, with `PLAYER_BACKEND_ORIGIN` set for Gradle, or `-Pclassbeat.backendOrigin=https://...` (not both) | That one; if it is empty or not valid, the build fails |
 | iPhone and iPad, by hand | The one that whoever builds it writes into the app: use the same ([ios-on-the-mac.md](ios-on-the-mac.md)) |
@@ -244,10 +244,9 @@ that restricts them (Ubuntu 23.10 and later do) needs the sandbox helper in the 
 instead: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`. The Linux archive says
 so in its `README.txt` (`player/app/packaging/ubuntu.ts`).
 
-The folder may be anywhere and have any name, on all three systems (#1310): the app compares its pages'
-addresses by the file they mean (`player/app/src/core/app-address.ts`). The exception is a Windows network
-path through this computer's own name `localhost` (`\\localhost\share`): use the drive's path, or the
-computer's name, there. One limit is Electron's own: on
+The folder may be anywhere and have any name, on all three systems (#1310): the pages' addresses do not
+name it (`player/app/src/core/app-address.ts`). A Windows network path has not been tried. One limit is
+Electron's own: on
 Linux with no language set (`LANG` empty or `C`, which a desktop session does not have) a folder whose path
 has letters outside ASCII cannot be used, and the app closes its window.
 

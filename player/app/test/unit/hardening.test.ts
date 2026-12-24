@@ -4,9 +4,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CSP, LIST_CSP, ROOM_CSP, isAllowedRequest, secureWebPreferences } from "../../src/main/web-preferences.ts";
+import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from "../../src/core/app-address.ts";
 import { MIX_SCHEME, MIX_SCHEME_PRIVILEGES } from "../../src/core/mix/scheme-policy.ts";
 import { LOCAL_SCHEME, LOCAL_SCHEME_PRIVILEGES } from "../../src/core/music-files/local-scheme-policy.ts";
 import { createLocalPlays } from "../../src/main/local/local-plays.ts";
+import type { LivePlay } from "../../src/main/web-preferences.ts";
 import { REPO } from "./fixtures.ts";
 
 /** Every source file under `dir`. */
@@ -68,30 +70,34 @@ test("the room's policy is the class list's with media from cbp-mix: and cbp-loc
   for (const p of [CSP, LIST_CSP]) assert.doesNotMatch(p, /cbp-mix|cbp-local/);
 });
 
-test("the cbp-mix: scheme has exactly its four privileges, never bypassCSP", () => {
+test("the app's own scheme has exactly one privilege, and the two for sound exactly their four, never bypassCSP", () => {
+  assert.equal(APP_SCHEME, "cbp-app");
+  assert.deepEqual(APP_SCHEME_PRIVILEGES, { standard: true });
+  assert.ok(Object.isFrozen(APP_SCHEME_PRIVILEGES));
   assert.equal(MIX_SCHEME, "cbp-mix");
   assert.deepEqual(Object.entries(MIX_SCHEME_PRIVILEGES).sort(), [["secure", true], ["standard", true], ["stream", true], ["supportFetchAPI", true]]);
   assert.ok(Object.isFrozen(MIX_SCHEME_PRIVILEGES));
   assert.equal(LOCAL_SCHEME, "cbp-local");
   assert.deepEqual(Object.entries(LOCAL_SCHEME_PRIVILEGES).sort(), [["secure", true], ["standard", true], ["stream", true], ["supportFetchAPI", true]]);
   assert.ok(Object.isFrozen(LOCAL_SCHEME_PRIVILEGES));
-  // The one registration passes exactly these two schemes with these objects, and nothing in the
+  // The one registration passes exactly these three schemes with these objects, and nothing in the
   // source names bypassCSP or another privileged scheme.
   const scheme = readFileSync(join(APP, "src", "main", "hardening.ts"), "utf8");
   const reg = /registerSchemesAsPrivileged\(\[([^\]]*)\]\)/.exec(scheme);
   assert.ok(reg, "one registration");
   assert.deepEqual(
     reg[1]!.split("\n").map((l) => l.trim()).filter((l) => l !== ""),
-    ["{ scheme: MIX_SCHEME, privileges: { ...MIX_SCHEME_PRIVILEGES } },", "{ scheme: LOCAL_SCHEME, privileges: { ...LOCAL_SCHEME_PRIVILEGES } },"],
+    ["{ scheme: APP_SCHEME, privileges: { ...APP_SCHEME_PRIVILEGES } },", "{ scheme: MIX_SCHEME, privileges: { ...MIX_SCHEME_PRIVILEGES } },", "{ scheme: LOCAL_SCHEME, privileges: { ...LOCAL_SCHEME_PRIVILEGES } },"],
   );
   assert.equal(scheme.match(/registerSchemesAsPrivileged/g)?.length, 1);
-  assert.equal(scheme.match(/protocol\.handle\(/g)?.length, 2);
+  assert.equal(scheme.match(/protocol\.handle\(/g)?.length, 3);
+  assert.match(scheme, /protocol\.handle\(APP_SCHEME, /);
   assert.match(scheme, /protocol\.handle\(MIX_SCHEME, /);
   assert.match(scheme, /protocol\.handle\(LOCAL_SCHEME, /);
   assert.doesNotMatch(scheme, /protocol\.(register\w*Protocol|intercept\w*)\(/);
   for (const f of walk(join(APP, "src"))) {
     const text = readFileSync(f, "utf8");
-    assert.doesNotMatch(text, /bypassCSP|corsEnabled|allowServiceWorkers/, f);
+    assert.doesNotMatch(text, /bypassCSP|corsEnabled|allowServiceWorkers|codeCache|allowExtensions/, f);
     if (!f.endsWith(join("main", "hardening.ts"))) assert.doesNotMatch(text, /registerSchemesAsPrivileged|protocol\.(handle|register\w*Protocol|intercept\w*)\(/, f);
   }
 });
@@ -132,29 +138,30 @@ test("the framework makes no request of its own: no host for it, and no language
   assert.equal(walk(join(APP, "src")).filter((f) => /appendSwitch|appendArgument/.test(readFileSync(f, "utf8"))).length, 1);
 });
 
+/** A request that no page made, as the shell opens a page; test/unit/app-address.test.ts asks for the pages too. */
+const allowed = (url: string, webContentsId?: number, live?: LivePlay, liveLocal?: LivePlay): boolean => isAllowedRequest({ url, method: "GET", webContentsId }, live, liveLocal);
+
 test("requests: only the application's own files, and a live play from its own renderer", () => {
-  const dir = "file:///opt/app/dist/";
   const id = "0123456789abcdef0123456789abcdef";
   const live = (i: string, wc: number): boolean => i === id && wc === 7;
-  assert.equal(isAllowedRequest("file:///opt/app/dist/presenter.js", dir), true);
-  assert.equal(isAllowedRequest("file:///opt/app/dist/presenter.js", dir, 3, live), true);
-  for (const url of ["https://example.invalid/", "http://127.0.0.1/", "ws://x/", "file:///etc/passwd", "file:///opt/app/distx/a.js", "data:text/html,x", "devtools://devtools/x"]) {
-    assert.equal(isAllowedRequest(url, dir), false, url);
-    assert.equal(isAllowedRequest(url, dir, 7, () => true), false, url);
+  assert.equal(allowed("cbp-app://presenter/presenter.html"), true);
+  assert.equal(allowed("cbp-app://presenter/presenter.html", 3, live), true);
+  for (const url of ["https://example.invalid/", "http://127.0.0.1/", "ws://x/", "file:///etc/passwd", "file:///opt/app/dist/presenter.html", "file:///opt/app/dist/presenter.js", "cbp-app://presenter/main.cjs", "data:text/html,x", "devtools://devtools/x"]) {
+    assert.equal(allowed(url), false, url);
+    assert.equal(allowed(url, 7, () => true), false, url);
   }
   // cbp-mix: exactly one shape, from the play's own renderer, while the play is live.
-  assert.equal(isAllowedRequest(`cbp-mix://play/${id}`, dir, 7, live), true);
-  assert.equal(isAllowedRequest(`cbp-mix://play/${id}`, dir, 8, live), false, "another renderer");
-  assert.equal(isAllowedRequest(`cbp-mix://play/${id}`, dir, undefined, live), false, "no renderer");
-  assert.equal(isAllowedRequest(`cbp-mix://play/${id}`, dir, 7), false, "no registry");
-  assert.equal(isAllowedRequest(`cbp-mix://play/${"f".repeat(32)}`, dir, 7, live), false, "a stale id");
+  assert.equal(allowed(`cbp-mix://play/${id}`, 7, live), true);
+  assert.equal(allowed(`cbp-mix://play/${id}`, 8, live), false, "another renderer");
+  assert.equal(allowed(`cbp-mix://play/${id}`, undefined, live), false, "no renderer");
+  assert.equal(allowed(`cbp-mix://play/${id}`, 7), false, "no registry");
+  assert.equal(allowed(`cbp-mix://play/${"f".repeat(32)}`, 7, live), false, "a stale id");
   for (const url of [`cbp-mix://play/${id}?x=1`, `cbp-mix://play/${id}/`, `cbp-mix://play/${id}#x`, `cbp-mix://other/${id}`, `cbp-mix://play/${id.toUpperCase()}`, `cbp-mix://play/${id}0`, `CBP-MIX://play/${id}`, "cbp-mix://play/mix-1"]) {
-    assert.equal(isAllowedRequest(url, dir, 7, () => true), false, url);
+    assert.equal(allowed(url, 7, () => true), false, url);
   }
 });
 
 test("requests: a cbp-local: play only from its own renderer while live; ended, unknown and signed-out ids are cancelled (issue #921)", () => {
-  const dir = "file:///opt/app/dist/";
   let n = 0;
   // Ids with letters, so an upper-case copy differs.
   const plays = createLocalPlays(() => Buffer.alloc(16, 0xa0 + ++n));
@@ -162,24 +169,24 @@ test("requests: a cbp-local: play only from its own renderer while live; ended, 
   const a = plays.begin({ webContentsId: 7, account: "acct-a", loadId: 1, songIndex: 0, sha256: "a".repeat(64), size: 10 });
   const b = plays.begin({ webContentsId: 7, account: "acct-a", loadId: 1, songIndex: 1, sha256: "b".repeat(64), size: 10 });
   const url = (id: string): string => `cbp-local://play/${id}`;
-  assert.equal(isAllowedRequest(url(a.id), dir, 7, undefined, liveLocal), true);
-  assert.equal(isAllowedRequest(url(b.id), dir, 7, undefined, liveLocal), true, "two songs overlap");
-  assert.equal(isAllowedRequest(url(a.id), dir, 8, undefined, liveLocal), false, "another window");
-  assert.equal(isAllowedRequest(url(a.id), dir, undefined, undefined, liveLocal), false, "no renderer");
-  assert.equal(isAllowedRequest(url(a.id), dir, 7), false, "no registry");
-  assert.equal(isAllowedRequest(url("f".repeat(32)), dir, 7, undefined, liveLocal), false, "an unknown id");
+  assert.equal(allowed(url(a.id), 7, undefined, liveLocal), true);
+  assert.equal(allowed(url(b.id), 7, undefined, liveLocal), true, "two songs overlap");
+  assert.equal(allowed(url(a.id), 8, undefined, liveLocal), false, "another window");
+  assert.equal(allowed(url(a.id), undefined, undefined, liveLocal), false, "no renderer");
+  assert.equal(allowed(url(a.id), 7), false, "no registry");
+  assert.equal(allowed(url("f".repeat(32)), 7, undefined, liveLocal), false, "an unknown id");
   // An id of one scheme is never a play of the other.
-  assert.equal(isAllowedRequest(`cbp-mix://play/${a.id}`, dir, 7, () => false, liveLocal), false, "a local id as a mix URL");
-  assert.equal(isAllowedRequest(url(a.id), dir, 7, () => true), false, "a mix registry does not admit a local URL");
+  assert.equal(allowed(`cbp-mix://play/${a.id}`, 7, () => false, liveLocal), false, "a local id as a mix URL");
+  assert.equal(allowed(url(a.id), 7, () => true), false, "a mix registry does not admit a local URL");
   for (const u of [`${url(a.id)}?x=1`, `${url(a.id)}/`, `${url(a.id)}#x`, `cbp-local://other/${a.id}`, url(a.id.toUpperCase()), `${url(a.id)}0`, `CBP-LOCAL://play/${a.id}`, "cbp-local://play/song-1", "cbp-local:///etc/passwd"]) {
-    assert.equal(isAllowedRequest(u, dir, 7, undefined, () => true), false, u);
+    assert.equal(allowed(u, 7, undefined, () => true), false, u);
   }
   plays.end(a.id);
-  assert.equal(isAllowedRequest(url(a.id), dir, 7, undefined, liveLocal), false, "an ended play");
-  assert.equal(isAllowedRequest(url(b.id), dir, 7, undefined, liveLocal), true);
+  assert.equal(allowed(url(a.id), 7, undefined, liveLocal), false, "an ended play");
+  assert.equal(allowed(url(b.id), 7, undefined, liveLocal), true);
   plays.endAccount("acct-a");
-  assert.equal(isAllowedRequest(url(b.id), dir, 7, undefined, liveLocal), false, "after sign-out");
+  assert.equal(allowed(url(b.id), 7, undefined, liveLocal), false, "after sign-out");
   const c = plays.begin({ webContentsId: 7, account: "acct-a", loadId: 2, songIndex: 0, sha256: "c".repeat(64), size: 10 });
   plays.endFor(7);
-  assert.equal(isAllowedRequest(url(c.id), dir, 7, undefined, liveLocal), false, "after the window closed");
+  assert.equal(allowed(url(c.id), 7, undefined, liveLocal), false, "after the window closed");
 });

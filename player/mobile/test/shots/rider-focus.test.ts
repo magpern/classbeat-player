@@ -37,13 +37,15 @@ for (const [name, platform] of PLATFORMS) {
     await r.page.fill("#rider-code", "KXPD");
     await r.tap("Continue");
     assert.equal(await r.focused(), "rider-code");
-    assert.deepEqual(await r.said(), ["alert: Codes are 8 letters."]);
+    assert.deepEqual(await r.said(), ["status: Codes are 8 letters."]);
     assert.deepEqual((await r.order()).slice(2, 6), ["Type the class code from the room screen.", "rider-code", "Codes are 8 letters.", "[Continue]"]);
     // A held Enter is one press: the error is not shown again and again, nor the next page's field pressed.
     await r.page.fill("#rider-code", "KXPDRMT");
     for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
     await r.page.keyboard.up("Enter");
-    assert.deepEqual(await r.said(), ["alert: Codes are 8 letters."]);
+    // The first saying has its time before the next.
+    await r.run(3_000);
+    assert.deepEqual(await r.said(), ["status: Codes are 8 letters."]);
     await r.page.fill("#rider-code", "KXPDRMTB");
     for (let i = 0; i < 4; i++) await r.page.keyboard.down("Enter");
     await r.page.keyboard.up("Enter");
@@ -72,7 +74,7 @@ for (const [name, platform] of PLATFORMS) {
     await r.said();
     await r.tap("Join the class");
     assert.equal(await r.focused(), "rider-nickname", "the first field in error");
-    assert.deepEqual(await r.said(), ["alert: Type a nickname, 1 to 24 characters.", "alert: Max heart rate is a whole number from 80 to 230."]);
+    assert.deepEqual(await r.said(), ["status: Type a nickname, 1 to 24 characters. Max heart rate is a whole number from 80 to 230."]);
     // Typing takes this field's error away; the focus and the caret stay, and the other error is not said again.
     await r.page.keyboard.type("Ana");
     await r.page.keyboard.press("ArrowLeft");
@@ -103,7 +105,8 @@ for (const [name, platform] of PLATFORMS) {
     await r.said();
     await r.answer({ result: "answer", status: 429, body: null });
     assert.equal(await r.focused(), "rider-nickname");
-    assert.deepEqual(await r.said(), ["alert: Too many tries.Wait a minute and try again."]);
+    await r.run(3_000);
+    assert.deepEqual(await r.said(), ["status: Too many tries. Wait a minute and try again."]);
     assert.deepEqual((await r.order()).slice(0, 5), ["Rider mode", "Join the class", CODE, "Too many tries.Wait a minute and try again.", PRIVACY]);
     for (const [answer, title, line] of [
       [REFUSED, "Could not join", "Check the code with your instructor."],
@@ -133,7 +136,7 @@ for (const [name, platform] of PLATFORMS) {
     assert.deepEqual([await r.order(), await r.said()], [page, []]);
     await r.run(500);
     const plated = page.toSpliced(4, 0, "No connection");
-    assert.deepEqual([await r.order(), await r.said(), await r.focused()], [plated, ["alert: No connection"], "key Leave"]);
+    assert.deepEqual([await r.order(), await r.said(), await r.focused()], [plated, ["status: No connection"], "key Leave"]);
     for (let i = 0; i < 4; i++) {
       await r.closed(LOST);
       await r.run(5_000);
@@ -153,10 +156,12 @@ for (const [name, platform] of PLATFORMS) {
     await r.frame(WELCOME_AWAY);
     const page = ["Waiting for the instructor", "You are in. The class shows here when the instructor is back.", "Joined as Anna", "[Leave]"];
     assert.deepEqual([await r.focused(), await r.order()], ["heading Waiting for the instructor", page]);
-    await r.said();
+    await r.run(3_000);
+    assert.deepEqual(await r.said(), ["status: Joined as Anna"]);
     await r.tabTo("Leave");
     await r.closed(LOST);
-    assert.deepEqual([await r.order(), await r.said(), await r.focused()], [page.toSpliced(2, 0, "Reconnecting"), ["alert: Reconnecting"], "key Leave"]);
+    await r.run(3_000);
+    assert.deepEqual([await r.order(), await r.said(), await r.focused()], [page.toSpliced(2, 0, "Reconnecting"), ["status: Reconnecting"], "key Leave"]);
     await r.event({ kind: "opened" });
     await r.run(3_000);
     assert.deepEqual(await r.said(), []);
@@ -173,7 +178,7 @@ for (const [name, platform] of PLATFORMS) {
     assert.equal(await r.key("Leave").count(), 0, "no Leave over the class");
     await r.closed(LOST);
     await r.run(5_000);
-    assert.deepEqual([await r.focused(), await r.said()], ["the view", ["status: Reconnecting"]]);
+    assert.deepEqual([await r.focused(), await r.said()], ["the view", ["status: Reconnecting", "status: Joined as Anna"]]);
     await r.tabTo("My numbers");
     await r.frame(WELCOME);
     await r.frame({ ...RUNNING, seq: 13, now: { ...(RUNNING.now as object), index: 5 } });
@@ -201,7 +206,8 @@ for (const [name, platform] of PLATFORMS) {
     await r.tap("Keep riding");
     assert.deepEqual([await r.focused(), await r.page.inputValue("#rider-ftp")], ["key Leave", "26"]);
     await r.tap("Done");
-    assert.deepEqual([await r.focused(), await r.said()], ["rider-ftp", ["alert: FTP is a whole number from 50 to 600."]]);
+    await r.run(3_000);
+    assert.deepEqual([await r.focused(), await r.said()], ["rider-ftp", ["status: FTP is a whole number from 50 to 600."]]);
     await r.tap("Forget");
     assert.equal(await r.focused(), "heading My numbers");
     // A state that comes under the sheet leaves it alone.
@@ -268,14 +274,15 @@ for (const [name, platform] of PLATFORMS) {
   });
 
   it("removed and lapsed: step 1, its field, and the plate once", async (r) => {
-    for (const [end, words] of [
-      [(): Promise<void> => r.frame(DROPPED), "The instructor removed you from this classTo join again, type the class code again."],
-      [(): Promise<void> => r.closed(4401), "You were away too longJoin again to get back in."],
+    for (const [end, words, spoken] of [
+      [(): Promise<void> => r.frame(DROPPED), "The instructor removed you from this classTo join again, type the class code again.", "The instructor removed you from this class. To join again, type the class code again."],
+      [(): Promise<void> => r.closed(4401), "You were away too longJoin again to get back in.", "You were away too long. Join again to get back in."],
     ] as const) {
       await r.inClass(RUNNING);
       await r.said();
       await end();
-      assert.deepEqual([await r.focused(), await r.said(), (await r.order()).slice(0, 4)], ["rider-code", [`alert: ${words}`], ["Rider mode", "Join a class", words, "Type the class code from the room screen."]]);
+      await r.run(3_000);
+      assert.deepEqual([await r.focused(), await r.said(), (await r.order()).slice(0, 4)], ["rider-code", [`status: ${spoken}`], ["Rider mode", "Join a class", words, "Type the class code from the room screen."]]);
       await r.run(5_000);
       assert.deepEqual(await r.said(), []);
     }
@@ -305,7 +312,7 @@ test("Android's Back: it asks on every joined page, is Keep riding on the questi
       assert.equal(await r.focused(), "key Keep riding");
       await keep();
       assert.deepEqual([await r.focused(), await r.order()], [back, page]);
-      assert.ok(!(await r.said()).some((s) => s.startsWith("alert")), "a plate that was said is not said again");
+      assert.ok(!(await r.said()).some((s) => /Reconnecting|No connection/.test(s)), "a plate that was said is not said again");
     }
   }
   await r.frame({ ...RUNNING, seq: 14 });

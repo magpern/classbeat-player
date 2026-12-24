@@ -69,10 +69,10 @@ test("the settings are written and read back; one that differs, and one that is 
       await writeFuses(file, { ...FUSES, [key]: !on });
       assert.deepEqual(await wrongFuses(file), [FuseV1Options[Number(key)]]);
     }
-    wire("010011011" + "1");
+    wire("010011001" + "1");
     assert.deepEqual(await wrongFuses(file), ["setting 9"]);
     await assert.rejects(writeFuses(file), /strictlyRequireAllFuses/);
-    wire("01001101");
+    wire("01001100");
     assert.deepEqual(await wrongFuses(file), ["WasmTrapHandlers"]);
   }));
 

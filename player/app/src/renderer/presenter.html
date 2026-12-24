@@ -11,7 +11,7 @@
 <main id="main">
 <h1 id="title">No class open</h1>
 <p id="hint">Open a class with File, Open Class, or drop a class file on this window.</p>
-<p id="error" role="alert" hidden></p>
+<p id="error" hidden></p>
 <ul id="error-details" hidden></ul>
 <section id="clock" hidden>
   <p>Status: <output id="status"></output></p>
@@ -20,9 +20,9 @@
   <p>Crossfade: planned <output id="crossfade"></output><span id="crossfade-measured" hidden>, measured <output id="crossfade-measured-value"></output><span id="crossfade-differs" hidden> (differs from the plan)</span></span></p>
   <section id="link" aria-label="Music link">
     <p>Music link: <output id="link-state"></output><span id="link-unavailable" hidden> (following the music is unavailable on this computer)</span><span id="link-guess" hidden> (the clock is guessing)</span><span id="link-hold" hidden>, holding at the end of the song</span></p>
-    <p id="link-reason" role="status" hidden></p>
-    <p id="link-announcement" role="status" hidden></p>
-    <div id="link-playlist" role="status" hidden><p id="link-playlist-notice">Playlist not loaded</p><p id="link-playlist-detail" class="detail">Start played what Spotify had loaded</p></div>
+    <p id="link-reason" hidden></p>
+    <p id="link-announcement" hidden></p>
+    <div id="link-playlist" hidden><p id="link-playlist-notice">Playlist not loaded</p><p id="link-playlist-detail" class="detail">Start played what Spotify had loaded</p></div>
     <p id="link-pick" hidden>Which one is playing? <span id="link-pick-buttons"></span></p>
     <p>
       <button type="button" id="undo" hidden>Undo</button>
@@ -33,7 +33,7 @@
   <section id="music" aria-label="Music files" hidden>
     <p>Music files: <output id="music-line"></output></p>
     <p id="music-detail" class="detail" hidden></p>
-    <div id="music-plate" role="status" hidden>
+    <div id="music-plate" hidden>
       <p id="music-plate-headline"></p>
       <p id="music-plate-body" class="detail"></p>
       <button type="button" id="music-close"><span>Close</span> <span class="kbd">Esc</span></button>
@@ -58,7 +58,7 @@
 <section id="pairing" aria-label="Pairing">
   <p>Pairing: <output id="pairing-status">Not paired</output></p>
   <p id="pairing-wait" hidden>Your code is <output id="pairing-code"></output>. Type it on <output id="pairing-page"></output> (opened in your browser). It works for <output id="pairing-left"></output> more.</p>
-  <p id="pairing-message" role="alert" hidden></p>
+  <p id="pairing-message" hidden></p>
   <p>
     <button type="button" id="pair">Pair this computer</button>
     <button type="button" id="pairing-cancel" hidden>Cancel</button>
@@ -75,12 +75,12 @@
     <div id="live-qr-box"></div>
     <figcaption>Or scan this with the phone's camera</figcaption>
   </figure>
-  <p id="live-code-note" role="status" hidden></p>
+  <p id="live-code-note" hidden></p>
   <ul id="live-slots" hidden>
     <li id="live-slot-1"><output id="live-slot-1-text"></output> <button type="button" id="live-drop-1" hidden>Drop</button></li>
     <li id="live-slot-2"><output id="live-slot-2-text"></output> <button type="button" id="live-drop-2" hidden>Drop</button></li>
   </ul>
-  <p id="live-line" role="status" hidden></p>
+  <p id="live-line" hidden></p>
   <p>
     <button type="button" id="live-start" hidden>Start phone remote</button>
     <button type="button" id="live-make-code" hidden>Get a control code</button>
@@ -89,7 +89,7 @@
 </section>
 <section id="sensors" aria-label="Sensors" data-state="unavailable">
   <p id="sensors-row"><strong id="sensors-title">Sensors</strong> <output id="sensors-state"></output> <button type="button" id="sensors-connect" hidden></button> <button type="button" id="sensors-toggle" aria-controls="sensors-drawer" aria-expanded="false" hidden>Show</button></p>
-  <p id="sensors-line" role="status" hidden></p>
+  <p id="sensors-line" hidden></p>
   <p id="sensors-live" hidden></p>
   <div id="sensors-drawer" hidden>
     <ul id="sensors-measures"></ul>
@@ -101,7 +101,7 @@
       <ul id="sensors-nearby"></ul>
       <p><button type="button" id="sensors-cancel"></button></p>
     </div>
-    <p id="sensors-failed" role="status" hidden></p>
+    <p id="sensors-failed" hidden></p>
     <p><button type="button" id="sensors-another" hidden></button></p>
     <p><label><span id="sensors-ftp-label"></span> <input type="number" id="sensors-ftp" min="50" max="600" step="1" inputmode="numeric"></label>
     <label><span id="sensors-hrmax-label"></span> <input type="number" id="sensors-hrmax" min="80" max="230" step="1" inputmode="numeric"></label></p>
@@ -112,7 +112,7 @@
 <section id="riders" aria-label="Riders" hidden>
   <p id="riders-row"><output id="riders-count">–</output> Riders <output id="riders-word" hidden></output> <button type="button" id="riders-toggle" aria-controls="riders-drawer" aria-expanded="false" hidden>Show list</button> <button type="button" id="riders-on" hidden>Turn on join codes</button></p>
   <p id="riders-off" hidden></p>
-  <p id="riders-line" role="status" hidden></p>
+  <p id="riders-line" hidden></p>
   <div id="riders-drawer" hidden>
     <p id="riders-actions">
       <button type="button" id="riders-lock"><span id="riders-lock-text">Lock joining</span> <span id="riders-lock-sub">Joining is open</span></button>
@@ -129,5 +129,7 @@
   </div>
 </section>
 </aside>
+<!-- The one live region, read by a screen reader and never seen (no other text here is live). -->
+<p id="spoken" role="status" aria-atomic="true"></p>
 </body>
 </html>

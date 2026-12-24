@@ -44,7 +44,7 @@ export const refusalLine = (channel: string, why: RefusalReason): string => `roo
 export function roomEvent(e: IpcMainInvokeEvent, trusted: () => RoomTrusted): boolean {
   const frame = e.senderFrame;
   if (frame === null) return false;
-  return isRoomSender({ senderId: e.sender.id, topFrame: frame.parent === null, frameUrl: frame.url }, trusted());
+  return isRoomSender({ senderId: e.sender.id, topFrame: frame.parent === null, frameUrl: frame.url, frameOrigin: frame.origin }, trusted());
 }
 
 export function registerRoomHandlers(bus: IpcBus, trusted: () => RoomTrusted, controller: Pick<Controller, "snapshot" | "command">, host: RoomHost): void {

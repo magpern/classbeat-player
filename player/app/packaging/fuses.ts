@@ -18,10 +18,8 @@ export const FUSES: Readonly<Record<FuseV1Options, boolean>> = {
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
   // Off, as in the framework: it asks for a start snapshot of the app's own, and the app has none.
   [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot]: false,
-  // On: without it the framework reads no page out of the app's archive. What it gives a page beside that, the app
-  // refuses by itself: each page's policy allows no request, frame or worker (web-preferences.ts), and the session
-  // cancels every request but the app's own files (hardening.ts). Off needs pages from a scheme of the app's own.
-  [FuseV1Options.GrantFileProtocolExtraPrivileges]: true,
+  // The app's pages come from a scheme of its own (core/app-address.ts) and none is opened as a file (#1329).
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
   // On, as in the framework: how the engine catches a WebAssembly access out of bounds. Off, it checks in code instead; both are safe.
   [FuseV1Options.WasmTrapHandlers]: true,
 };

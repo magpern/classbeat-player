@@ -78,7 +78,9 @@ export interface Screen {
   readonly filter: FilterModel | null;
   readonly body: Body;
   readonly selectedId: string | null;
-  /** The one line a screen reader says when it changes (core/list/announce.ts decides when). */
+  /** The music files line of the selected local class, also while its missing songs are listed. */
+  readonly filesText: string | null;
+  /** The status line a screen reader says when it changes (core/list/announce.ts decides when). */
   readonly announce: string;
   /** The line in its place once "List incomplete" has been said, or null when `announce` does not say it. */
   readonly announceAgain: string | null;
@@ -152,7 +154,7 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
   let body: Body;
   let withFilter = false;
   let filesPlate: Plate | null = null;
-  let filesLine: FilesLine | null = null;
+  let filesText: string | null = null;
   if (head.panel !== null) {
     body = { kind: "panel", panel: head.panel };
   } else if (mix.form !== null) {
@@ -165,13 +167,13 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
     withFilter = allowed;
     const sel = pinned ? playingRow : shown.find((r) => r.id === selectedId);
     const selFiles = sel !== undefined && !pinned ? filesOf(v, sel) : undefined;
-    filesLine = selFiles === undefined ? null : filesLineOf(selFiles);
+    const filesLine = selFiles === undefined ? null : filesLineOf(selFiles);
+    filesText = filesLine?.text ?? null;
     const footer = footerOf(sel, pinned, footerReason(v.mix), filesLine);
     const list = selFiles !== undefined && sel !== undefined && ui.filesOpen === sel.id ? filesListOf(sel.title, selFiles) : null;
     if (list !== null) {
       body = { kind: "files-list", list };
       withFilter = false;
-      filesLine = null;
     } else if (shown.length === 0 || footer === null) {
       body = { kind: "panel", panel: NO_MATCH(filterText.trim()) };
     } else {
@@ -193,8 +195,6 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
     }
   }
 
-  // The music files line is a polite live region (music-files.md): a screen reader hears "Finding music files…" and then the result.
-  const over = mix.plate?.headline ?? filesPlate?.headline ?? filesLine?.text ?? null;
   const cached = v.rows.filter((r) => !r.removed).length;
   const filePlate: Plate | null =
     v.fileError === null
@@ -212,7 +212,8 @@ export function screenOf(v: ListView, ui: ListUi, now: number): Screen {
     filter: withFilter ? { of: filterText.trim() === "" ? null : `${shown.length} of ${v.rows.length}` } : null,
     body,
     selectedId,
-    announce: over ?? head.say?.first ?? head.status?.text ?? head.plate?.headline ?? "",
-    announceAgain: over === null ? (head.say?.again ?? null) : null,
+    filesText,
+    announce: head.say?.first ?? head.status?.text ?? head.plate?.headline ?? "",
+    announceAgain: head.say?.again ?? null,
   };
 }
