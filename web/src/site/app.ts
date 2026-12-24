@@ -183,6 +183,7 @@ function fresh(): void {
 export function start(): void {
   document.addEventListener("click", onClick);
   window.addEventListener("popstate", () => render("heading"));
-  onBroughtBack(() => inPlace(fresh));
+  // Only a page that waits for an answer has a place to hold: the others are drawn whole at once.
+  onBroughtBack(() => (pageOf(location.pathname).kind === "signed-in" ? inPlace(fresh) : fresh()));
   fresh();
 }

@@ -53,7 +53,10 @@ export class CompanionApp {
     this.entry = initialEntry(fragment.join);
     setInterval(() => this.tick(), TICK_MS);
     addEventListener("resize", () => this.run?.fit());
-    onBroughtBack(() => this.broughtBack());
+    onBroughtBack(
+      () => this.broughtBack(),
+      () => this.left(),
+    );
     const token = loadToken();
     if (fragment.join && fragment.control) {
       // The presenter window's QR code: class code and control code, sent at once.
@@ -64,12 +67,18 @@ export class CompanionApp {
     if (!this.live) void this.probe();
   }
 
-  /** The browser brought the page back: only the class code is kept, and the site is asked again, with the token if there is one. */
-  private broughtBack(): void {
+  /** The page is left: only the class code is kept. The connection ends, and what a screen reader was told, or was still to be told, goes. */
+  private left(): void {
     this.socket?.stop();
     this.socket = null;
     this.live = null;
     this.entry = initialEntry(this.entry.classCode || null);
+    this.told = NOTHING_TOLD;
+    say(this.spoken, "");
+  }
+
+  /** The browser brought the page back: the site is asked again, with the token if there is one. */
+  private broughtBack(): void {
     this.shown = "";
     const token = loadToken();
     if (token) this.connect(token);

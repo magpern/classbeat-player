@@ -38,7 +38,7 @@ export interface Reply {
   readonly headers?: Readonly<Record<string, string>>;
   /** No answer: the request fails as it does offline. */
   readonly fail?: boolean;
-  /** Held until the test calls release(), then answered 200 with `body` (or `{}`): a request still waiting. */
+  /** Held until the test calls release(), then answered with `status` and `body` (or `{}`): a request still waiting. */
   readonly hold?: boolean;
 }
 
@@ -48,6 +48,7 @@ export type Script = Readonly<Record<string, Reply | readonly Reply[]>>;
 /** A request that waits, and the body it is answered with. */
 export interface Held {
   readonly route: Route;
+  readonly status: number;
   readonly body: unknown;
 }
 
@@ -113,6 +114,8 @@ export interface OpenOptions {
    * date and is measured with real animation frames.
    */
   readonly clock?: boolean | "day";
+  /** Pages are served without the backend's `no-store`: a browser that keeps pages (`launchOffline`) then keeps this one. */
+  readonly kept?: boolean;
   /** The system asks for reduced motion (prefers-reduced-motion: reduce). */
   readonly reducedMotion?: boolean;
 }
@@ -150,7 +153,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
   page.on("worker", (w) => site.realms.push(`worker ${w.url()}`));
   context.on("page", (p) => site.realms.push(`page ${p.url()}`));
   site.release = async () => {
-    for (const h of held.splice(0)) await h.route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(h.body) });
+    for (const h of held.splice(0)) await h.route.fulfill({ status: h.status, contentType: "application/json", body: JSON.stringify(h.body) });
   };
   await page.route("**/*", async (route: Route, request: Request) => {
     const url = new URL(request.url());
@@ -171,7 +174,7 @@ export async function openSite(browser: Browser, path: string, o: OpenOptions): 
     // The download page's one file (site-releases.ts): scripted, or the built file.
     const releases = url.pathname === "/releases.json" ? scriptedReleases(o.script) : null;
     if (releases) return answerReleases(route, releases, CSP, held);
-    return serveFile(route, url.pathname, CSP);
+    return serveFile(route, url.pathname, CSP, o.kept);
   });
   if (o.clock) {
     await page.clock.install({ time: new Date("2026-11-13T10:00:00Z") });
@@ -202,7 +205,7 @@ async function answer(site: FakeSite, script: Script, turns: Map<string, number>
   const reply = list[Math.min(n, list.length - 1)];
   if (reply.fail) return route.abort("internetdisconnected");
   if (reply.hold) {
-    held.push({ route, body: reply.body ?? {} });
+    held.push({ route, status: reply.status, body: reply.body ?? {} });
     return;
   }
   return route.fulfill({

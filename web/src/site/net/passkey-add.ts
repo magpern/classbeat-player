@@ -2,6 +2,7 @@
 // session, the browser's own prompt, the attestation back with the name. The challenge, the user
 // handle and the attestation live only in this call, the one resend after a `busy` answer
 // included: never kept, never logged.
+import { whileHere } from "../core/page-life.ts";
 import type { AddOutcome } from "../core/passkeys-model.ts";
 import { attestationCredential, creationOptionsOf } from "../core/webauthn-create.ts";
 import type { AttestationLike } from "../core/webauthn-create.ts";
@@ -21,7 +22,7 @@ export async function addPasskey(name: string): Promise<AddOutcome> {
   if (!publicKey) return { step: "options", answer: { kind: "server" } };
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.create({ publicKey });
+    credential = await whileHere(navigator.credentials.create({ publicKey }));
   } catch {
     // Cancelled, timed out, already registered or refused by the browser: the reason is not shown.
     return "cancelled";

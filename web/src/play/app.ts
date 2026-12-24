@@ -133,11 +133,14 @@ export function route(): void {
 export function start(): void {
   window.addEventListener("hashchange", route);
   // Brought back by the browser: a class that was open leaves memory, and the address is read again.
-  onBroughtBack(() =>
-    inPlace(() => {
-      hadSession = false;
-      route();
-    }),
+  onBroughtBack(
+    () =>
+      inPlace(() => {
+        hadSession = false;
+        route();
+      }),
+    // The class's title goes with the class.
+    () => (document.title = `${HEADING} · ${PRODUCT}`),
   );
   route();
 }

@@ -60,21 +60,30 @@ address is ever put in the sign-in address, and it never holds a token. The one 
 
 ### A page that the browser brings back
 
-A browser may keep a page as it was left and show it again on Back or Forward, without loading it
-(#1318). **What a page shows about a person is shown only while that person is signed in, also
-then.** The rule is one for every page of the site, `/play` and the companion page:
+**What a page shows about a person is shown only while that person is signed in, also when they
+come to it with Back or Forward** (#1318). The rule is one for every page of the site, `/play` and
+the companion page, and it is kept twice:
 
-- The page is hidden as it is left, so what the browser keeps shows nothing. A page brought back is
-  shown again only once it is drawn as if it had just been loaded: it knows nothing of who is signed
-  in, asks with its first request, and shows what the answer says. Not signed in: the sign-in page
-  with its ordinary words (row "First visit"), and no moment of what was there before.
-- Still signed in: the page is drawn from the new answer, at the place it was scrolled to. It keeps
-  its height until the answer is in, so it does not jump. An open panel, a typed field, a filter and
-  a note are gone, as after a reload.
+- **The backend serves these pages `Cache-Control: no-store`**, which asks the browser not to keep
+  them: Back is a new load, and the page asks who is signed in. With no connection, Back shows the
+  browser's own offline page. The files a page loads are stored as before.
+- **A page that a browser keeps all the same** and shows again without loading it is hidden as it
+  is left, and is shown again only once it is drawn as if it had just been loaded: it knows nothing
+  of who is signed in, asks with its first request, and shows what the answer says. An answer that
+  was under way when the page was left never reaches it. If it cannot be drawn, it is loaded; it is
+  never left hidden.
+
+Then:
+
+- Not signed in: the sign-in page with its ordinary words (row "First visit").
+- Still signed in: the page is drawn from the new answer. A page that was kept holds its height until
+  the answer is in, so it stays at the place it was scrolled to; on a new load the place is the
+  browser's to restore. An open panel, a typed field, a filter and a note are gone, as after a
+  reload.
 - `/play` reads its address again: a class that was open starts again from its start. The
   companion page keeps the class code in its field, asks again whether this browser is signed in,
-  and connects again with the token of its tab, if it has one: nothing of the class shows until the
-  computer tells it.
+  and connects again with the token of its tab, if it has one: nothing of the class shows, or is told
+  to a screen reader, until the computer tells it.
 - Nothing about the person is stored for this.
 
 Signing out in one tab does not change another tab that is open at that moment: that one goes to

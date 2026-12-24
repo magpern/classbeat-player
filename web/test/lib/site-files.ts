@@ -20,18 +20,24 @@ export function withCsp(csp: string, headers: Readonly<Record<string, string>> =
   return { ...headers, [CSP_HEADER]: csp };
 }
 
+/**
+ * As the backend serves them (site_page_policy.py): no browser is to keep a page, and the files it
+ * loads may be stored. `kept`: a page without that header, for a test of a page that a browser keeps all the same.
+ */
+const cacheOf = (file: string, kept: boolean): Record<string, string> => ({ "Cache-Control": file === "index.html" && !kept ? "no-store" : "no-cache" });
+
 /** A file of the site, the companion's stand-in or the play page, with the page headers. */
-export function serveFile(route: Route, pathname: string, csp: string): Promise<void> {
+export function serveFile(route: Route, pathname: string, csp: string, kept = false): Promise<void> {
   const rel = normalize(pathname).replace(/^[/\\]+/, "");
   // The companion page (served beside the site at /control) stands in as a plain page.
   if (rel === "control") return route.fulfill({ status: 200, headers: withCsp(csp, { "Content-Type": TYPES[".html"], "Referrer-Policy": "no-referrer" }), body: "<!doctype html><title>Companion</title>" });
   // The web player page (ADR 0008) is built beside the site and served at /play: its page, and its own files.
-  if (rel === "play" || rel.startsWith("play/")) return servePlay(route, rel, csp);
+  if (rel === "play" || rel.startsWith("play/")) return servePlay(route, rel, csp, kept);
   // Every address of the site is the one page; its scripts, styles and fonts are files.
   const file = /^(site\.(js|css)|releases\.json|fonts\/[\w.-]+\.woff2)$/.test(rel) ? rel : "index.html";
   return route.fulfill({
     status: 200,
-    headers: withCsp(csp, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Referrer-Policy": "no-referrer" }),
+    headers: withCsp(csp, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Referrer-Policy": "no-referrer", ...cacheOf(file, kept) }),
     body: readFileSync(join(SITE_DIR, file)),
   });
 }
@@ -40,13 +46,13 @@ export function serveFile(route: Route, pathname: string, csp: string): Promise<
 export const PLAY_FILE = /^play\/(play\.js|(?:base|page|room)\.css|fonts\/[\w.-]+\.woff2)$/;
 
 /** `/play` (and `/play/`) is the page; each of its own files is served with the site's headers; anything else under /play is not found. */
-function servePlay(route: Route, rel: string, csp: string): Promise<void> {
+function servePlay(route: Route, rel: string, csp: string, kept: boolean): Promise<void> {
   const headers = withCsp(csp, { "Referrer-Policy": "no-referrer" });
   const file = rel === "play" || rel === "play/" ? "index.html" : PLAY_FILE.test(rel) ? rel.slice("play/".length) : null;
   if (file === null) return route.fulfill({ status: 404, headers, body: "" });
   return route.fulfill({
     status: 200,
-    headers: { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", ...headers },
+    headers: { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", ...headers, ...cacheOf(file, kept) },
     body: readFileSync(join(SITE_DIR, "play", file)),
   });
 }

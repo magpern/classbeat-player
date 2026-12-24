@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { CLOSE_REFUSED } from "../../src/companion/core/session.ts";
-import { awayAndBack, framesSince, linesNow, watchBroughtBack } from "../lib/brought-back.ts";
+import { awayAndBack, comeBack, framesSince, leave, linesNow, watchBroughtBack } from "../lib/brought-back.ts";
 import { ORIGIN, openCompanion } from "../lib/companion-fake.ts";
 import type { Fake, OpenOptions } from "../lib/companion-fake.ts";
 import { SECRET43, examples } from "../lib/live-examples.ts";
@@ -69,8 +69,8 @@ const connection = (page: Page, o: { readonly messages?: readonly unknown[]; rea
 const WELCOME = { v: 1, type: "welcome", role: "controller", slot: 1, hostConnected: true };
 
 /** Opened, then loaded once more so that the init scripts run ahead of the page's own. */
-async function open(o: Partial<OpenOptions>): Promise<{ f: Fake; answers: { signedIn?: boolean } }> {
-  const answers = { width: 390, height: 844, ...o };
+async function open(o: Partial<OpenOptions>): Promise<{ f: Fake; answers: { signedIn?: boolean; sessionsAfter?: Promise<void> } }> {
+  const answers = { width: 390, height: 844, kept: true, ...o };
   const f = await openCompanion(browser, answers);
   await f.context.addInitScript(watchBroughtBack);
   await f.context.addInitScript(socketStandIn);
@@ -112,6 +112,16 @@ describe("the companion page brought back", () => {
     await f.context.close();
   });
 
+  it("as the backend serves it, is not kept: Back is a new load, and says who is signed in now", async () => {
+    const { f, answers } = await open({ signedIn: true, kept: false });
+    await f.page.waitForSelector("text=Signed in on this phone");
+    answers.signedIn = false;
+    await awayAndBack(f.page, ELSEWHERE, "loaded");
+    await f.page.waitForSelector("text=Sign in to steer");
+    assert.equal(await f.page.locator("text=Signed in on this phone").count(), 0);
+    await f.context.close();
+  });
+
   it("still signed in: the page is as it was, and a control code that was typed is gone", async () => {
     const { f } = await open({ signedIn: true });
     await f.page.waitForSelector("text=Signed in on this phone");
@@ -142,6 +152,54 @@ describe("the companion page brought back", () => {
     await connection(f.page, { code: CLOSE_REFUSED });
     await f.page.waitForSelector("[data-action=get_control]");
     await assertNothingOf(f, lines);
+    await f.context.close();
+  });
+
+  it("an answer from before the page was left does not count", async () => {
+    let answerOld = (): void => undefined;
+    const old = new Promise<void>((done) => (answerOld = done));
+    const { f, answers } = await open({ signedIn: false });
+    await f.page.waitForSelector("text=Sign in to steer");
+    answers.sessionsAfter = old;
+    const asked = f.api.length;
+    await f.page.reload();
+    assert.equal(f.api.length, asked + 1);
+    await leave(f.page);
+    answers.sessionsAfter = undefined;
+    const answered = f.page.waitForResponse((r) => r.url().endsWith("/api/site/sessions"));
+    await comeBack(f.page);
+    await answered;
+    answers.signedIn = true;
+    const late = f.page.waitForResponse((r) => r.url().endsWith("/api/site/sessions"));
+    answerOld();
+    assert.equal((await late).status(), 200);
+    // The page's own turn after the answer: one more request and its answer pass through the same way.
+    await f.page.evaluate(() => fetch("/api/site/sessions").then((r) => r.text()));
+    await f.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    assert.equal(await f.page.locator("text=Signed in on this phone").count(), 0);
+    assert.equal(await f.page.locator("text=Sign in to steer").count(), 1);
+    await f.context.close();
+  });
+
+  it("nothing of the class is told to a screen reader after the page was left, nor what waited to be told", async () => {
+    const { f } = await open({ stored: TOKEN, clock: true });
+    await connection(f.page, { messages: [WELCOME, STATE] });
+    const told = (): Promise<string | null> => f.page.locator("#spoken").textContent();
+    for (let n = 0; n < 40 && !(await told())?.startsWith("Not live"); n += 1) await f.page.clock.runFor(250);
+    assert.match((await told()) ?? "", /^Not live/);
+    // The class ends at once: its words wait for their turn, and are said whatever comes.
+    await connection(f.page, { messages: [{ ...(STATE as object), seq: 9_999, status: "ended" }] });
+    await f.page.clock.runFor(300);
+    assert.match((await told()) ?? "", /^Not live/);
+    await leave(f.page);
+    assert.equal(await told(), "");
+    await comeBack(f.page);
+    const heard = new Set<string>();
+    for (let n = 0; n < 40; n += 1) {
+      heard.add((await told()) ?? "");
+      await f.page.clock.runFor(250);
+    }
+    assert.deepEqual([...heard].filter((w) => w !== ""), ["Getting the class from the computer"]);
     await f.context.close();
   });
 });

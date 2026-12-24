@@ -2,6 +2,7 @@
 // browser's own prompt, the answer back. The options list no credentials and the request takes
 // no email. The challenge and the signed answer live only in this call, the one resend after a
 // `busy` answer included: never kept, never logged.
+import { whileHere } from "../core/page-life.ts";
 import type { PasskeyOutcome } from "../core/sign-in-model.ts";
 import { assertionBody, requestOptionsOf } from "../core/webauthn-json.ts";
 import type { AssertionLike } from "../core/webauthn-json.ts";
@@ -21,7 +22,7 @@ export async function passkeySignIn(): Promise<PasskeyOutcome> {
   if (!publicKey) return { step: "options", answer: { kind: "server" } };
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.get({ publicKey });
+    credential = await whileHere(navigator.credentials.get({ publicKey }));
   } catch {
     // Cancelled, timed out or refused by the browser: the reason is not shown.
     return "cancelled";

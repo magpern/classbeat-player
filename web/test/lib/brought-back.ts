@@ -45,8 +45,8 @@ export function watchBroughtBack(): void {
 export const linesNow = (page: Page): Promise<string[]> =>
   page.evaluate(() => [...document.body.innerText.split("\n"), ...[...document.querySelectorAll("input")].map((i) => i.value)].map((l) => l.trim()).filter((l) => l !== ""));
 
-/** Goes to `elsewhere` by a full load, then Back. Fails when the browser did not keep the page. */
-export async function awayAndBack(page: Page, elsewhere: string): Promise<void> {
+/** Goes to `elsewhere` by a full load, then Back. Fails when the browser did not do with the page as `expected`. */
+export async function awayAndBack(page: Page, elsewhere: string, expected: "kept" | "loaded" = "kept"): Promise<void> {
   // Chrome often does not keep a page left with a field focused (its reason: IgnoreEventAndEvict), or in full screen.
   await page.evaluate(() => new Promise<void>((done) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -57,8 +57,13 @@ export async function awayAndBack(page: Page, elsewhere: string): Promise<void> 
   // The page itself says when it is shown: the browser's "commit" comes before its `pageshow`.
   // A page that goes on to Sign in has left its address by then, so only `elsewhere` is ruled out.
   const shown = await page.waitForFunction((away) => location.href !== away && (globalThis as unknown as Watched).__back, elsewhere);
-  assert.notEqual(await shown.evaluate((w) => w === "loaded"), true, "the browser kept the page");
+  assert.equal(await shown.evaluate((w) => (w === "loaded" ? "loaded" : "kept")), expected, "what the browser did with the page");
 }
+
+/** The browser says so, with no navigation: `pagehide`, as when a page is left. */
+export const leave = (page: Page): Promise<unknown> => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+/** `pageshow`, as when the page is shown again. */
+export const comeBack = (page: Page, persisted = true): Promise<unknown> => page.evaluate((p) => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: p })), persisted);
 
 /** Every frame since the page was shown again, the one on screen now included. */
 export const framesSince = (page: Page): Promise<readonly Frame[]> =>

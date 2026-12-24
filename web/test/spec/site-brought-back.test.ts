@@ -1,17 +1,19 @@
 // A page that the browser brings back (Back and Forward) asks again who is signed in, and shows
 // nothing of what it showed before (docs/design/site.md, "A page that the browser brings back").
-// In a browser that keeps pages; every frame is read, from the page exactly as it was kept. The
-// website and /play, on the fake site.
+// The backend's header asks the browser not to keep these pages: the first tests serve them with
+// it. The next leave it out (`kept`), for a page that a browser keeps all the same: every frame is
+// read, from the page exactly as it was kept. What must hold whatever the browser does is checked
+// by the events alone. The website and /play, on the fake site.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { Browser } from "playwright-core";
 import { ADDRESSES, pageOf } from "../../src/site/core/routes.ts";
-import { awayAndBack, framesSince, linesNow, watchBroughtBack } from "../lib/brought-back.ts";
+import { awayAndBack, comeBack, framesSince, leave, linesNow, watchBroughtBack } from "../lib/brought-back.ts";
 import { listReply, library as siteLibrary } from "../lib/class-states.ts";
 import { CLASS_ID, classScript, entry, listAnswer, NOT_SIGNED_IN } from "../lib/play-fake.ts";
 import { library as playLibrary } from "../lib/play-picker-states.ts";
 import { BASE_DOC, opened } from "../lib/play-states.ts";
-import { ORIGIN, launchOffline, openSite, traps, waitForApi } from "../lib/site-fake.ts";
+import { ORIGIN, launchOffline, openSite, settled, traps, waitForApi } from "../lib/site-fake.ts";
 import type { FakeSite, Reply, Script } from "../lib/site-fake.ts";
 import { EMAIL, STATES } from "../lib/site-states.ts";
 import type { State } from "../lib/site-states.ts";
@@ -32,9 +34,9 @@ interface Kept {
   readonly site: FakeSite;
   readonly answers: Record<string, Reply | readonly Reply[]>;
 }
-async function open(state: Pick<State, "path" | "script" | "steps" | "ready" | "passkey">): Promise<Kept> {
+async function open(state: Pick<State, "path" | "script" | "steps" | "ready" | "passkey">, kept = true): Promise<Kept> {
   const answers = { ...state.script };
-  const site = await openSite(browser, state.path, { width: 390, height: 844, script: answers, passkey: state.passkey, before: `(${watchBroughtBack.toString()})()` });
+  const site = await openSite(browser, state.path, { width: 390, height: 844, script: answers, passkey: state.passkey, kept, before: `(${watchBroughtBack.toString()})()` });
   await state.steps?.(site.page);
   await site.page.waitForSelector(state.ready);
   return { site, answers };
@@ -53,6 +55,31 @@ const SIGNED_IN: readonly State[] = [
 ];
 /** What is there once the page knows that nobody is signed in. */
 const signInShown = (state: State): string => (state.path.startsWith("/play") ? ".btns a[href^='/sign-in']" : "input[name=email]");
+
+describe("a page as the backend serves it is not kept: Back is a new load", () => {
+  for (const state of SIGNED_IN) {
+    it(`${state.name}: signed out meanwhile, only Sign in is drawn`, async () => {
+      const { site, answers } = await open(state, false);
+      Object.assign(answers, all(state.script, NOT_SIGNED_IN));
+      await awayAndBack(site.page, ELSEWHERE, "loaded");
+      await site.page.waitForSelector(signInShown(state));
+      assert.equal(await site.page.locator(".note").count(), 0);
+      await site.context.close();
+    });
+  }
+
+  for (const path of ["/classes", "/play"]) {
+    it(`${path}: still signed in, drawn from a new answer`, async () => {
+      const { site } = await open({ path, script: { "GET classes": listReply(siteLibrary(3)) }, ready: ".rows .row" }, false);
+      const before = await linesNow(site.page);
+      await awayAndBack(site.page, ELSEWHERE, "loaded");
+      await site.page.waitForSelector(".rows .row");
+      assert.deepEqual(await linesNow(site.page), before);
+      assert.equal(site.api.length, 2);
+      await site.context.close();
+    });
+  }
+});
 
 describe("a page brought back after the person signed out elsewhere", () => {
   it("is checked for every signed-in address of the site", () => {
@@ -172,5 +199,70 @@ describe("a page brought back while someone is signed in", () => {
     assert.equal(await site.page.locator(".count").count(), 0);
     assert.equal(site.api.filter((a) => a.route === `GET classes/${CLASS_ID}`).length, 2);
     await site.context.close();
+  });
+});
+
+describe("the page is left while an answer is under way", () => {
+  for (const [state, route] of [[named("classes"), "GET classes"], [named("devices"), "GET devices"], [named("account-data"), "GET me"], [PLAY[0], "GET classes"], [PLAY[1], `GET classes/${CLASS_ID}`]] as const) {
+    it(`${state.name}: that answer never changes the page that comes back`, async () => {
+      const reply = state.script?.[route] as Reply;
+      const script = { [route]: [{ ...reply, hold: true }, { ...NOT_SIGNED_IN, hold: true }] };
+      const site = await openSite(browser, state.path, { width: 390, height: 844, script });
+      await waitForApi(site, 1);
+      await leave(site.page);
+      await comeBack(site.page);
+      await waitForApi(site, 2);
+      // The old answer first, then the new one.
+      await site.release();
+      await site.page.waitForSelector(signInShown(state));
+      await settled(site);
+      assert.equal(await site.page.locator(".note").count(), 0, "the ordinary words: the old answer did not count");
+      assert.equal(await site.page.locator(".rows .row, .dev-item, .controls").count(), 0);
+      assert.equal(site.api.length, 2);
+      await site.context.close();
+    });
+  }
+});
+
+describe("a page is never left hidden", () => {
+  const visible = (site: FakeSite): Promise<string> => site.page.evaluate(() => getComputedStyle(document.body).visibility);
+
+  it("any pageshow after it was left draws and shows it", async () => {
+    const { site } = await open(named("classes"));
+    await leave(site.page);
+    assert.equal(await visible(site), "hidden");
+    await comeBack(site.page, false);
+    assert.equal(await visible(site), "visible");
+    await waitForApi(site, 2);
+    await site.page.waitForSelector(".rows .row");
+    await site.context.close();
+  });
+
+  it("a page that cannot be drawn again is loaded anew", async () => {
+    const { site } = await open(named("classes"));
+    await leave(site.page);
+    await site.page.evaluate(() => {
+      document.body.replaceChildren = () => {
+        throw new Error("not drawn");
+      };
+    });
+    await Promise.all([site.page.waitForEvent("load"), comeBack(site.page)]);
+    await site.page.waitForSelector(".rows .row");
+    assert.equal(await visible(site), "visible");
+    assert.equal(site.api.length, 2);
+    await site.context.close();
+  });
+
+  it("the sign-in page keeps no height from before, and a class's title goes as /play is left", async () => {
+    const { site } = await open(named("sign-in"));
+    await leave(site.page);
+    await comeBack(site.page);
+    assert.equal(await site.page.locator("main").evaluate((m) => m.style.minHeight), "");
+    await site.context.close();
+    const play = (await open(PLAY[1])).site;
+    assert.ok((await play.page.title()).includes(BASE_DOC.class.title));
+    await leave(play.page);
+    assert.ok(!(await play.page.title()).includes(BASE_DOC.class.title));
+    await play.context.close();
   });
 });

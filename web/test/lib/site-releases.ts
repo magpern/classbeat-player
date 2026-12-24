@@ -18,7 +18,7 @@ export const scriptedReleases = (script: Script | undefined): Reply | null => {
 export function answerReleases(route: Route, reply: Reply, csp: string, held: Held[]): Promise<void> {
   if (reply.fail) return route.abort("internetdisconnected");
   if (reply.hold) {
-    held.push({ route, body: {} });
+    held.push({ route, status: 200, body: {} });
     return Promise.resolve();
   }
   const body = reply.body === undefined ? "" : typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
