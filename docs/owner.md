@@ -249,6 +249,20 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   - Both: leave a class as a rider, with VoiceOver or TalkBack on, and with the largest text size. "Leave" in
     My numbers, during the class, asks "Leave the class?" first; "Leave" while joining, waiting or after
     the class leaves at once. Then the first page of the join shows, and every word can be read.
+  - Both, with the phone in its light theme or appearance (for Android also a phone with Android 14 or earlier): the clock and the
+    battery are light and readable on every screen, from the start, and also after a question such as
+    "Unpair" has closed.
+  - Both, upright and turned both ways, on a phone with a notch: nothing lies under the clock, the notch or
+    the bar at the bottom, on the app's screens, the join page, the class list and a class, also while
+    scrolling and with the keyboard open. On Android 15 or later, try both kinds of navigation (gestures and
+    three buttons).
+  - Both: turn the phone while the pairing code, the screen lock's screen or a question is open. The layout
+    changes; the code, its countdown and the place of VoiceOver or TalkBack do not.
+  - Both: change the system's text size while a class is open, and while a rider is in one. The class goes on
+    and the words fit.
+- **The companion page with a screen reader (2026-12-24).** On an iPhone with VoiceOver and an Android phone with
+  TalkBack, open the companion page during a class. Moving from part to part follows the order on
+  the screen. Press Pause: "Paused" is said once.
 - **iOS external display (#913).** On an iPhone or iPad with the app, connect an AirPlay
   receiver or a cable display, start a class in instructor mode, and check that the room screen
   appears on the external display and the screen stays awake for the whole class.

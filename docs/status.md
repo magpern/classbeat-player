@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-23 (after #1261; `main` at 4c5ea93).
+Updated 2026-12-24 (after #1290; `main` at 863b277).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -338,10 +338,19 @@ stays when a sensor changes state, and a press does what its key said when it be
 
 None of this has run on a real phone or against a real backend; what to try is in owner.md.
 
-Open:
-- Both phones: small points from the review of the start after instructor mode (#1260); native
-  screens that follow the system's text size, and a dark launch screen (#1263).
-- The rider page: finished touches in a browser whose `click` names no pointer (#1264).
+**Text size, turning and the system bars (2026-12-23 and 24).** Merged: the native screens of both
+phones follow the system's text size (#1263, #1269), and the pairing code keeps a limit of its own
+(#1271, #1273); Android's screens follow a turn of the phone and keep clear of the bars and the notch
+(#1270, #1278); a long e-mail address is kept whole (#1274, #1277); the status bar is light on the
+iPhone in light appearance too (#1279, #1281), and the iPhone's web pages stay clear of it, of the notch
+and of the home indicator (#1287, #1290); small points from earlier reviews (#1260, #1267, #1268,
+#1272). The rider page, the room and the companion page fit their text again when the text size changes
+(#1275, #1276, #1280, #1282). The browser's press guard forgets finished touches when a `click` names no
+pointer (#1264, #1266); in such a browser one tap may do nothing in a rare case, which is accepted.
+
+**The companion page with a screen reader (2026-12-23 and 24).** Merged: a part that is drawn again keeps
+its place in the reading order (#1283, #1284), and each status is announced once (#1286, #1289). Open:
+the changes of the class are said too (#1291).
 
 **Fonts and varying screenshots (2026-12-23).** Merged: the class list waits for its fonts, one
 second at most, before it paints; this was why screenshots varied (#1160, #1174); the companion and
@@ -466,6 +475,11 @@ instead of 17 to 22 (#1239), and the scene's screenshots in five, the slowest ab
 of 43 to 73 (#1234, #1237, #1246, #1247, #1250), with tests that a failing part fails the run (#1253). The
 scene's pictures are in the artifact `scene-screenshots-pictures`. The desktop test leftovers are
 done (#1167, #1235, #1242).
+
+The run on `main` failed for 7df0fb3 on 2026-12-23, with no test failed: Maven Central refused two
+libraries that the Android build fetched while it ran, and GitHub did not store the iPhone's pictures.
+#1288 fixed the first (#1285): after its download step, the phone app's Android build runs offline, in CI and in
+the release. The `android` job of the spike still builds online.
 
 ## Scene spike
 

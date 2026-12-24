@@ -80,6 +80,8 @@ defaults the Orchestrator picked; the owner may change them (owner.md).
   - If the activity or the scene goes while a drop runs, the end of the drop opens no page, asks for
     nothing and stores nothing, and the mark stays. A switch to instructor mode that is cut short
     this way has to be chosen again.
+  - No change of a setting (text size, bold text, direction and so on) or of the phone's position makes Android's
+    activity anew (#1273, #1278). An open class or ride goes on.
   - In the app's pages only rider mode's sources (`player/mobile/src/rider/`) may use the web view's
     storage. `player/app/test/unit/phone-storage.test.ts` holds that.
   - Not tried on a real phone: the wipe of a real web view, and an activity or a scene that goes
