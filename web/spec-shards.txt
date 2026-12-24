@@ -87,4 +87,4 @@
 2 rider-large-text.test.ts -360x640$
 4 rider-large-text.test.ts -844x390$
 5 rider-large-text.test.ts *
-3 rider-large-changes.test.ts
+2 rider-large-changes.test.ts

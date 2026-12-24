@@ -31,7 +31,6 @@ const ORDER: readonly Group[] = [
   { hold: "--hold-rest" },
   { hold: "--hold-effort" },
 ];
-const EFFORT = ORDER.findIndex((g) => g.hold === "--hold-effort");
 const ROWS = ORDER.findIndex((g) => g.go === rows);
 const HOLDS = ORDER.flatMap((g) => g.hold ?? []);
 const EFFORT_PARTS = ".effort .lbl, .effort .ev, .effort .rd, .effort .hint, .effort .splate";
@@ -87,10 +86,9 @@ function fitWords(run: HTMLElement, scale: number): void {
     if (gone[ORDER.findIndex((g) => g.go === GAUGES)] === 0 || !run.querySelector(".gauge")) return;
     // Without its gauge a reading stands beside its plan. Only where that saves height and the
     // numbers need not be smaller for it; the labels and the units can be.
-    const size = (): number => Math.min(held.level(NUMBERS), level[EFFORT]);
-    const [bottom, numbers] = [effortBottom(), size()];
+    const [bottom, numbers] = [effortBottom(), held.level(NUMBERS)];
     GAUGES(run, 1);
-    if (width.fit(`${key} no gauges`) && size() >= numbers && effortBottom() < bottom - 1) return;
+    if (width.fit(`${key} no gauges`) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
     GAUGES(run, 0);
     width.fit(key);
   };

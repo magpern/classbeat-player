@@ -313,9 +313,30 @@ describe("the rider's pages at 200 % text", () => {
     assert.equal(await f.page.locator("main.large, .under, main [style*=font-size]").count(), 0, "something of the larger text is left");
     await riderText(f.page, 200);
     assert.deepEqual(await shown(), lost);
-    await f.page.setViewportSize({ width: 390, height: 844 });
+    // The phone apps write a new page over the one on the screen, and so take off what the fitting put on.
+    await f.page.evaluate(() => {
+      document.querySelector("main")!.classList.remove("large");
+      document.querySelector(".devs")!.classList.remove("under");
+      for (const e of document.querySelectorAll("main [data-tier][style]")) e.removeAttribute("style");
+    });
     await observed(f.page);
-    assert.deepEqual((await measureRider(f.page, 200, null)).problems, []);
+    assert.deepEqual(await shown(), lost);
+    await f.context.close();
+  });
+
+  it("a turned page holds its words as one fitted there from the start", async () => {
+    // Larger than phones offer, so that words are held on both sides.
+    const f = await openAt(640, 360, 300);
+    await press("my_numbers")(f);
+    const sizes = (): Promise<string[]> => f.page.evaluate(() => [...document.querySelectorAll("main [data-tier]")].map((e) => getComputedStyle(e).fontSize));
+    await f.page.setViewportSize({ width: 430, height: 932 });
+    await f.page.waitForFunction(() => document.documentElement.clientWidth === 430, null, { polling: 50 });
+    await observed(f.page);
+    const turned = await sizes();
+    assert.ok(await f.page.locator("main [data-tier][style*=font-size]").count(), "no word is held: the case shows nothing");
+    await riderText(f.page, 100);
+    await riderText(f.page, 300);
+    assert.deepEqual(turned, await sizes());
     await f.context.close();
   });
 });

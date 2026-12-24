@@ -90,6 +90,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .large:not(.no-gauges) .gauge { min-width: var(--gauge-least, 0); }
 @media (orientation: landscape) {
   .large:not(.no-gauges) .effort.sens { grid-template-columns: auto auto minmax(var(--gauge-least, 0), 1fr) auto; }
+  /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
+  .large .effort.sens .rd.line.none .u { position: relative; top: -2px; }
 }
 @media (orientation: portrait) {
   .no-gauges .effort.sens { column-gap: 1.5vw; }
