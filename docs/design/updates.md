@@ -100,7 +100,7 @@ Settings:
 
 | Element | Notice (class list) | Settings |
 |---|---|---|
-| Container | A bordered strip (2 px `--light-1`, radius 6), 60 px high at least, 10 px under the status line. Not a plate: a plate (white, `role="alert"`) is for what needs the instructor, and a new version does not | The body, in one column |
+| Container | A bordered strip (2 px `--light-1`, radius 6), 60 px high at least, 10 px under the status line. Not a plate: a plate (white) is for what needs the instructor, and a new version does not | The body, in one column |
 | Marker | The filled square (below) | The same, in the status line |
 | Words | Status words 20 px bold; detail 16 px `--light-2` | Same |
 | Version | Big Shoulders 600, 26 px | Same, in the facts rows |

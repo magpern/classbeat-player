@@ -243,3 +243,31 @@ test("beside a class that needs a newer player, or one this app refuses, nothing
     }
   }
 });
+
+test("the plate for a class that did not open is said once, though the page opens on it; a reload says nothing", async () => {
+  // Kept from before the page's own script: what the region holds as the document is ready, and every word given to it.
+  const setup = `window.__told = [];
+    document.addEventListener("DOMContentLoaded", () => {
+      const region = document.getElementById("spoken");
+      window.__atOpen = region.textContent;
+      new MutationObserver(() => region.textContent && window.__told.push(region.textContent)).observe(region, { childList: true });
+    });`;
+  const list = answer(LISTS[0], "synced");
+  const p = await openPhonePage(browser, site.dir, "instructor.html#class-missing", [390, 844], { listClasses: list, syncNow: list }, "web", setup);
+  const heard = () => p.page.evaluate(() => (window as unknown as { __told: string[] }).__told.splice(0));
+  try {
+    await settle(p.page);
+    await p.page.clock.runFor(30_000);
+    assert.equal(await p.page.evaluate(() => (window as unknown as { __atOpen: string }).__atOpen), "");
+    assert.equal(await p.page.locator(".plate").count(), 1);
+    assert.deepEqual(await heard(), ["That class is not here. It may have been deleted."]);
+    await p.page.reload();
+    await settle(p.page);
+    await p.page.clock.runFor(30_000);
+    assert.equal(await p.page.locator(".plate").count(), 0);
+    assert.deepEqual(await heard(), []);
+    assert.deepEqual(p.errors, []);
+  } finally {
+    await p.close();
+  }
+});

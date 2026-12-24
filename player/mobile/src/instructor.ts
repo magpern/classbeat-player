@@ -47,6 +47,11 @@ const notOpened = plateFor(window.location.hash);
 if (notOpened !== null) {
   status.after(plate(notOpened.head, notOpened.detail));
   history.replaceState(null, "", window.location.pathname);
+  // It answers the press that brought the page, so it is said although the page opens on it. The region
+  // is empty at the opening; the words come two frames later, when a screen reader has it.
+  heard.drawn("opened", []);
+  const said = listNotices("", notOpened, null);
+  requestAnimationFrame(() => requestAnimationFrame(() => heard.drawn("opened", said)));
 }
 
 // Its place from the start; a plate that comes goes between the two.

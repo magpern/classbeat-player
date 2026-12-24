@@ -3,7 +3,7 @@
 // is to tell, that nothing of the opening is told, and that a number or a code never is.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drawn, dropped, EMPTY_BOARD, look, notice } from "../../src/core/announce/board.ts";
+import { drawn, dropped, EMPTY_BOARD, look, muted, notice } from "../../src/core/announce/board.ts";
 import type { Board } from "../../src/core/announce/board.ts";
 import { liveNotices, pairingNotices, ridersNotices } from "../../src/core/announce/presenter-notices.ts";
 import { newCodeNotices } from "../../src/core/announce/room-notices.ts";
@@ -65,4 +65,22 @@ test("'New code' is told while its plate shows, each new plate being another eve
   assert.deepEqual(newCodeNotices(sheet, 0), [{ kind: "note", words: "New code", event: 10_000 }]);
   assert.deepEqual(newCodeNotices(sheet, 10_000), []);
   assert.deepEqual(newCodeNotices(NO_SHEET, 0), []);
+});
+
+test("what a muted area holds or is given is never told, then or when it is back", () => {
+  let board = drawn(EMPTY_BOARD, "list", []);
+  board = drawn(board, "list", notice("note", "Syncing"));
+  board = muted(board, ["list"]);
+  assert.equal(look(board, 20_000).words, null, "what waited");
+  board = drawn(board, "list", notice("note", "Offline"));
+  assert.ok(!look(board, 40_000).words);
+  board = muted(board, []);
+  board = drawn(board, "list", notice("note", "Offline"));
+  assert.ok(!look(board, 60_000).words);
+  board = drawn(board, "list", notice("note", "Up to date"));
+  assert.equal(look(board, 80_000).words, "Up to date");
+});
+
+test("a lost server connection is told by the riders' line alone", () => {
+  assert.deepEqual(liveNotices({ ...PANEL, status: "Reconnecting", line: null }).map((n) => n.words), ["Phone 1: free"]);
 });

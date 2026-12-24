@@ -53,9 +53,11 @@ export function updatesUi(): UpdatesUi {
   /** A notice hidden behind a plate and shown again is not told again. */
   function tellNotice(): void {
     if (status === null) return;
+    // Settings says the version itself: it is not said again on the way back.
     if (seen === undefined) seen = status.notice;
-    else if (clear && status.notice !== null) seen = status.notice;
-    heard.drawn("update", updateNotices(status.notice === seen ? noticeWords(status) : null));
+    else if ((clear || open) && status.notice !== null) seen = status.notice;
+    // Behind a plate the notice is out of sight.
+    heard.drawn("update", updateNotices(status.notice === seen ? noticeWords(status) : null), !clear);
   }
 
   const releasePage = (): void => void api.openReleasePage().catch(() => undefined);
@@ -120,6 +122,8 @@ export function updatesUi(): UpdatesUi {
   function openSettings(): void {
     if (status === null || open) return;
     open = true;
+    // The class list is out of sight until Settings is closed.
+    heard.mute(["list", "update"]);
     heard.drawn("settings", settingsNotices(settingsWords(status)));
     list.hidden = true;
     page.hidden = false;
@@ -128,6 +132,7 @@ export function updatesUi(): UpdatesUi {
   function close(focusKey: boolean): void {
     open = false;
     heard.drop("settings");
+    heard.mute([]);
     page.hidden = true;
     list.hidden = false;
     if (focusKey && key.isConnected) key.focus();

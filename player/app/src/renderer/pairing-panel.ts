@@ -33,6 +33,9 @@ function statusOf(v: PairingView): string {
   }
 }
 
+/** Answered presses of "Pair this computer": the same failure after another press is told again. */
+let presses = 0;
+
 function render(v: PairingView | null): void {
   if (!v) return;
   $("pairing-status").textContent = statusOf(v);
@@ -48,11 +51,16 @@ function render(v: PairingView | null): void {
   $("pair").hidden = !(v.state === "unpaired" || (v.state === "paired" && v.pairAgain));
   $("pairing-cancel").hidden = v.state !== "starting" && v.state !== "waiting";
   $("unpair").hidden = v.state !== "paired";
-  pageAnnouncer().drawn("pairing", pairingNotices(statusOf(v), message));
+  pageAnnouncer().drawn("pairing", pairingNotices(statusOf(v), message, presses));
 }
 
 export function mountPairing(api: PairingApi): void {
-  $("pair").addEventListener("click", () => void api.startPairing().then(render));
+  $("pair").addEventListener("click", () =>
+    void api.startPairing().then((v) => {
+      presses += 1;
+      render(v);
+    }),
+  );
   $("pairing-cancel").addEventListener("click", () => void api.unpair().then(render));
   $("unpair").addEventListener("click", () => void api.unpair().then(render));
   const refresh = (): void => void api.pairingState().then(render);

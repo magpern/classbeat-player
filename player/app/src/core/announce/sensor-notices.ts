@@ -5,4 +5,7 @@ import type { SensorsView } from "../sensors/view.ts";
 import { notice } from "./board.ts";
 import type { Notice } from "./board.ts";
 
-export const sensorNotices = (v: SensorsView): Notice[] => [...notice("plate", v.failure), ...notice("note", v.state), ...notice("note", v.line)];
+export const sensorNotices = (v: SensorsView): Notice[] => [...notice("note", v.state), ...notice("note", v.line)];
+
+/** Apart: it stands in the drawer, and is not told while that is closed. */
+export const sensorFailureNotices = (v: SensorsView): Notice[] => notice("plate", v.failure);

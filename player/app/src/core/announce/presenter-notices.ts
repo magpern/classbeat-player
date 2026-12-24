@@ -16,7 +16,7 @@ export function classNotices(s: Snapshot, plateShown: boolean): Notice[] {
   const link = k === null ? [] : [
     ...notice("note", k.playlistNotLoaded ? PLAYLIST_NOT_LOADED : k.state),
     ...notice("note", k.noReading === null ? null : describeReason(k.noReading)),
-    ...notice("note", k.announcement),
+    ...notice("note", k.announcement, k.announcementUntil ?? 0),
   ];
   const plate = plateShown ? (s.music?.plate ?? null) : null;
   return [
@@ -27,13 +27,14 @@ export function classNotices(s: Snapshot, plateShown: boolean): Notice[] {
   ];
 }
 
-/** The pairing's state and, while unpaired, why it is not. */
-export const pairingNotices = (status: string, message: string | null): Notice[] => [...notice("plate", message), ...notice("note", status)];
+/** The pairing's state and, while unpaired, why it is not. `presses`: of "Pair this computer", answered. */
+export const pairingNotices = (status: string, message: string | null, presses = 0): Notice[] => [...notice("plate", message, presses), ...notice("note", status)];
 
 export function liveNotices(v: LivePanelView): Notice[] {
   if (!v.shown) return [];
   return [
-    ...notice("note", v.status),
+    // A lost server connection is the riders panel's to tell, in its fuller line (riders-view.ts).
+    ...notice("note", v.status === "Reconnecting" ? null : v.status),
     ...notice("note", v.codeNote),
     // The same command again is another event: the line's own end tells them apart.
     ...notice("note", v.line, v.lineUntil ?? 0),

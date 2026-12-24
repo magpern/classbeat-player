@@ -1,7 +1,7 @@
 // A page's one live region and what has been told of it: the edge of core/announce/board.ts. The
 // region is in the page's HTML from the start; only its text is written.
 import { say } from "../../../../web/src/announce/region.ts";
-import { drawn, dropped, EMPTY_BOARD, look } from "../core/announce/board.ts";
+import { drawn, dropped, EMPTY_BOARD, look, muted } from "../core/announce/board.ts";
 import type { Board, Notice } from "../core/announce/board.ts";
 
 const LOOK_MS = 250;
@@ -9,6 +9,8 @@ const LOOK_MS = 250;
 export interface Announcer {
   drawn(area: string, notices: readonly Notice[], quiet?: boolean): void;
   drop(area: string): void;
+  /** The areas out of sight (board.ts, `muted`). */
+  mute(areas: readonly string[]): void;
 }
 
 let announcer: Announcer | null = null;
@@ -34,6 +36,10 @@ export function pageAnnouncer(): Announcer {
   announcer = {
     drawn(area, notices, quiet) {
       board = drawn(board, area, notices, quiet);
+      update();
+    },
+    mute(areas) {
+      board = muted(board, areas);
       update();
     },
     drop(area) {

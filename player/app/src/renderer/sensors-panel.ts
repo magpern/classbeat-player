@@ -3,7 +3,7 @@
 // The renderer holds the readings in memory only: nothing is stored, sent, logged or passed to the
 // clock, the timing, a target or the music link, and this file never calls the shell's bridge.
 // The shipped source is the "unavailable" stand-in (WAITING FOR THE OWNER, section 6).
-import { sensorNotices } from "../core/announce/sensor-notices.ts";
+import { sensorFailureNotices, sensorNotices } from "../core/announce/sensor-notices.ts";
 import { NO_NUMBERS, numbersFrom } from "../core/sensors/plan.ts";
 import type { Numbers } from "../core/sensors/plan.ts";
 import { NO_PLAN } from "../core/sensors/plan-input.ts";
@@ -70,6 +70,7 @@ export function mountSensors(source: SensorSource, now: () => number = () => per
     const toggle = $("sensors-toggle");
     toggle.hidden = !v.canOpen;
     text(toggle, drawer ? TEXT.hide : TEXT.show);
+    heard.drawn("sensor-failure", sensorFailureNotices(v), over || !drawer);
     toggle.setAttribute("aria-expanded", String(drawer));
     shown("sensors-live", !drawer && v.measures.length > 0 ? liveText(v) : null);
     $("sensors-drawer").hidden = !drawer;

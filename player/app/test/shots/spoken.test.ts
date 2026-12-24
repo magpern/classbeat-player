@@ -177,3 +177,104 @@ test("room window: 'New code' is told once for each new code, and never the code
     await r.close();
   }
 });
+
+const FILE_ERROR = { message: "This class file is not valid.", fileName: "broken.class.json", details: ["One thing is wrong"] };
+
+test("class list: a file that fails again is told again; with the same view it is not", async () => {
+  const first = view({ rows: [row("Hill repeats", 1)], sync: SYNCED });
+  const failed = (fileErrorNo: number) => ({ ...first, fileError: FILE_ERROR, fileErrorNo });
+  const o = await openList(browser, [1280, 800], first, "reduce", null, async (page) => {
+    await page.clock.install();
+    await listen(page);
+  });
+  try {
+    await told(o.page);
+    const next = async (v: ReturnType<typeof failed>): Promise<string[]> => {
+      await o.setView(v);
+      await o.page.clock.runFor(8_000);
+      return (await told(o.page)).filter((w) => w.includes("not valid"));
+    };
+    assert.equal((await next(failed(1))).length, 1);
+    assert.equal((await next(failed(1))).length, 0);
+    assert.equal((await next(failed(2))).length, 1, "it failed again");
+  } finally {
+    await o.close();
+  }
+});
+
+test("class list: the Swedebeat form that stays open for its reason says it again", async () => {
+  const rows = [row("Friday party ride", 1, { source: "swedebeat", songs: 8 })];
+  const fields = fieldsView([{ name: "username", secret: false }, { name: "password", secret: true }]);
+  const o = await openList(browser, [1280, 800], view({ rows, sync: SYNCED, mix: { ...MIX_DISABLED, state: "signed_out", fields } }), "reduce", null, async (page) => {
+    await page.clock.install();
+    await listen(page);
+  });
+  try {
+    await o.page.click('[data-action="mix-connect"]');
+    await told(o.page);
+    for (const press of [1, 2]) {
+      await o.page.click('[data-action="mix-submit"]');
+      await o.page.clock.runFor(8_000);
+      const said = (await told(o.page)).filter((w) => w.startsWith("Type your username and password"));
+      assert.equal(said.length, 1, `press ${press}: ${said.join(" | ")}`);
+    }
+  } finally {
+    await o.close();
+  }
+});
+
+const UPDATE = { kind: "up to date", current: "0.1.0", latest: "0.1.0", notice: null, checked: true, auto: true, prereleases: false };
+const NEWER = { ...UPDATE, kind: "newer", latest: "0.2.0", notice: "0.2.0" };
+
+test("Settings: a found version is told once, the class list out of sight says nothing, and nothing is said late on the way back", async () => {
+  const hill = row("Hill repeats", 1);
+  const listed = (status: "synced" | "syncing" | "offline") => view({ rows: [hill], sync: { ...SYNCED, status } });
+  const o = await openList(browser, [1280, 800], listed("synced"), "reduce", UPDATE, async (page) => {
+    await page.clock.install();
+    await listen(page);
+  });
+  try {
+    const run = async (): Promise<string[]> => {
+      await o.page.clock.runFor(12_000);
+      return told(o.page);
+    };
+    await run();
+    await o.page.click("#settings-key");
+    assert.deepEqual(await run(), [], "Settings as it opens");
+    await o.page.evaluate((v) => void ((window as unknown as { __update: unknown }).__update = v), NEWER);
+    const found = await run();
+    assert.equal(found.length, 1, found.join(" | "));
+    assert.match(found[0]!, /^Newer version available\. Version 0\.2\.0/);
+    for (const status of ["syncing", "offline"] as const) {
+      await o.setView(listed(status));
+      assert.deepEqual(await run(), [], `the hidden list, ${status}`);
+    }
+    await o.page.click("#settings-back");
+    assert.deepEqual(await run(), [], "back: neither the version again nor what the list did meanwhile");
+    await o.setView(listed("synced"));
+    assert.deepEqual(await run(), ["Up to date"], "the list is heard again");
+  } finally {
+    await o.close();
+  }
+});
+
+test("presenter: a file that fails again, and a second resync with the same words, are told again", async () => {
+  const base = snapshot(null);
+  const link = (announcementUntil: number) => ({ mode: "following", available: true, unavailable: false, noReading: null, state: "Locked", guessing: false, songIndex: 0, held: false, playing: true, holdRemainingMs: null, candidates: [], announcement: "resynced, 8 s back", announcementUntil, canUndo: true, plannedCrossfadeMs: 0, measuredCrossfadeMs: null, crossfadeDiffers: false, classRemainingMs: 1000, playlistNotLoaded: false }) as Snapshot["link"];
+  const p = await presenter(base);
+  try {
+    await told(p.page);
+    const next = async (s: Snapshot, words: string): Promise<number> => {
+      for (let i = 0; i < 3; i++) await p.push(s);
+      await p.page.clock.runFor(12_000);
+      return (await told(p.page)).filter((w) => w === words).length;
+    };
+    const failed = (nth: number): Snapshot => ({ ...base, error: { message: FILE_ERROR.message, details: [], nth } });
+    assert.equal(await next(failed(0), FILE_ERROR.message), 1);
+    assert.equal(await next(failed(1), FILE_ERROR.message), 1, "it failed again");
+    assert.equal(await next({ ...base, link: link(1) }, "resynced, 8 s back"), 1);
+    assert.equal(await next({ ...base, link: link(2) }, "resynced, 8 s back"), 1, "another resync");
+  } finally {
+    await p.close();
+  }
+});

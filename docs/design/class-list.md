@@ -397,7 +397,9 @@ desktop, `modes/classes.ts` and `instructor.ts` on the phones).
   is "No classes yet" without the sentence about checking again: while the pairing has run out the app
   does not ask (see "Saved classes in a status line").
 
-A plate is said with its heading and its detail ("What a screen reader is told"). On the phone the
+On the desktop a plate that stands in the status line's place is said by its heading only; every
+other plate, and every plate on the phone, by its heading and its detail ("What a screen reader is
+told"). On the phone the
 status line stays in the page, empty and without a place, while the plate shows. The status "List
 incomplete" is still said once, as in "A list that is incomplete".
 
@@ -492,7 +494,7 @@ The state is a fact about one class, so it follows the selection and changes not
 - **Screen reader.** The button carries `aria-describedby` pointing at the footer detail, so a
   screen reader reading the button says "Start class, dimmed" followed by "This class needs a
   newer version of the player". The selected row's meta line is read with the row. The change
-  of selection is not announced separately (the live region is for the sync status only).
+  of selection is not announced separately.
 - **Not a plate.** Nothing in this state needs the instructor to act in the player now, so it
   uses no white plate and no marker; the sentence is the whole cue (L5). A class file opened
   from disk that needs a newer player is not this state: it is refused with
@@ -605,7 +607,7 @@ plate but the incomplete cue, also when nothing is listed.
 
 | State | Status row or plate |
 |---|---|
-| The saved classes could not be read | Plate: heading **"The saved classes could not be read"**, detail **"Close the app and open it again."** The status line is empty and takes no place (its live region stays), "Unpair this phone" stays on its row, and there is no class key and no key on the plate |
+| The saved classes could not be read | Plate: heading **"The saved classes could not be read"**, detail **"Close the app and open it again."** The status line is empty and takes no place, "Unpair this phone" stays on its row, and there is no class key and no key on the plate |
 | Some class files cannot be read, not all | The readable classes are listed, with the incomplete cue ("The phone's class list") and no plate |
 | Some or all class files are damaged | The other classes are listed, with the incomplete cue and no plate; with none left, the no-classes detail line |
 | A sync could not store, and the saved classes can be read | Status row "Sync is waiting", no plate, with the class keys that were read |
@@ -668,18 +670,17 @@ square. No other reason is given. Its states, mock-ups and numbers are in
 The desktop app's page and the two phone start pages each have one live region (`role="status"`,
 whole words at once), in the document from the start and never seen. No other element is live: no
 plate is `role="alert"`, and the status line, the files line and the update notice have no role of
-their own. The words are the visible ones, and the rules are the website's (web.md, "What a screen
+their own. The words are the visible ones, and the rules are the website's (site.md, "What a screen
 reader is told"): each thing is said once; a redraw says nothing; it is said again only when it
 happens again; nothing is said for what the page shows as it opens.
 
 | Page | Said, when it comes | Happens again when |
 |---|---|---|
-| Class list | The status line; the files line; the update notice as "Newer version available, <version>"; a plate (a class file that did not open, the music files, Swedebeat) as heading, then detail | A class file fails to open again; the Swedebeat form stays open again for its reason |
-| Settings | The update status line and its detail | The check ends with another answer, or the same after "Checking" |
+| Class list | The status line; the files line; the update notice as "Newer version available, <version>"; a plate (a class file that did not open, the music files, Swedebeat) as heading, then detail; a plate in the status line's place by its heading only | A class file fails to open again; the Swedebeat form stays open again for its reason |
+| Settings | The update status line and its detail. The class list is out of sight: nothing of it is said, then or on the way back, and a version Settings has told is not said again there | The check ends with another answer, or the same after "Checking" |
 | Phone, instructor | The status line, the line under it, a plate as heading, then detail | The words change |
 
-The plate for a class that did not open is on the page as it opens, so it is read where it stands
-and not said.
+One exception to the opening rule: a plate that answers the press that brought the page (the phone's plate for a class that did not open) is said once, heading then detail, although the page opens on it. A reload drops the plate and says nothing.
 
 ## Keyboard
 
