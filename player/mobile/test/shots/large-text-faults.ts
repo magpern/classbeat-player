@@ -124,3 +124,41 @@ export const errorInSight = (page: Page): Promise<string[]> =>
       return r.top >= -0.5 && r.bottom <= innerHeight + 0.5 ? [] : [`${e === field ? "the field" : "its error"} is off the screen: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`];
     });
   });
+
+export interface Words {
+  /** The words, and which of the page's equal ones they are. */
+  readonly name: string;
+  readonly px: number;
+  /** The main heading's own, or one of the texts after it. */
+  readonly part: "heading" | "below" | "above";
+}
+
+/** Every text of the page, or of the sheet over it, with the size it is drawn at. */
+export const textSizes = (page: Page): Promise<Words[]> =>
+  page.evaluate(() => {
+    const scope = document.querySelector(".follow-sheet:not([hidden])") ?? document.body;
+    const heading = [...scope.querySelectorAll("h1, [role=heading]")].find((h) => h.getClientRects().length > 0);
+    const seen = new Map<string, number>();
+    const walk = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    const out: Words[] = [];
+    for (let text = walk.nextNode() as Text | null; text; text = walk.nextNode() as Text | null) {
+      const of = text.parentElement!;
+      const words = text.data.trim();
+      if (!words || of.getClientRects().length === 0 || of.closest("#spoken, .unsaid, [aria-hidden=true], script, style")) continue;
+      const nth = seen.get(words) ?? 0;
+      seen.set(words, nth + 1);
+      const part = !heading ? "above" : heading.contains(of) ? "heading" : heading.compareDocumentPosition(of) & Node.DOCUMENT_POSITION_FOLLOWING ? "below" : "above";
+      out.push({ name: `${words} (${nth + 1})`, px: parseFloat(getComputedStyle(of).fontSize), part });
+    }
+    return out;
+  });
+
+/** With the text at 200 %: nothing is smaller than at 100 %, and the main heading is larger than what is under it. */
+export function sizeFaults(ordinary: readonly Words[], large: readonly Words[]): string[] {
+  const was = new Map(ordinary.map((w) => [w.name, w.px]));
+  const heading = Math.min(...large.filter((w) => w.part === "heading").map((w) => w.px));
+  return large.flatMap((w) => [
+    ...(w.px < (was.get(w.name) ?? 0) - 0.5 ? [`"${w.name}" is smaller than at 100 %: ${Math.round(w.px)} px`] : []),
+    ...(w.part === "below" && w.px > heading - 0.5 ? [`"${w.name}" is ${Math.round(w.px)} px, not below the heading's ${Math.round(heading)} px`] : []),
+  ]);
+}

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { LEAVE_WAIT_MS } from "../../src/rider/leave-guard.ts";
-import { errorInSight, faults } from "./large-text-faults.ts";
+import { errorInSight, faults, sizeFaults, textSizes, type Words } from "./large-text-faults.ts";
 import { STATES, type Size } from "./large-text-states.ts";
 import { buildSite, INSIDE_INSETS, launchChrome, openPhonePage, settle, shoot } from "./phone-page.ts";
 import { PLATFORMS, Rider, RUNNING } from "./rider-page.ts";
@@ -65,12 +65,15 @@ for (const [app, platform] of PLATFORMS) {
         const found: string[] = [];
         const shown = await bring(browser, site.dir, platform, size);
         const { page } = shown.p;
+        let ordinary: Words[] = [];
         for (const percent of percents) {
           await atSize(page, percent);
           const at = `${size.join("x")} at ${percent} %`;
           assert.ok((await page.locator("body").innerText()).includes(says), `${state} is not up, ${at}`);
           if (error) found.push(...(await errorInSight(page)).map((f) => `${at}: ${f}`));
           found.push(...(await faults(page)).map((f) => `${at}: ${f}`));
+          if (percent === 100) ordinary = await textSizes(page);
+          if (percent === 200) found.push(...sizeFaults(ordinary, await textSizes(page)).map((f) => `${at}: ${f}`));
           if (percent === 200 && platform === "web" && PICTURED.includes(size.join("x"))) await shoot(page, `large-${state}-${size.join("x")}`);
         }
         await shown.close();

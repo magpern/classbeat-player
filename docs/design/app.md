@@ -103,7 +103,8 @@ its floor there.
 **Large text on the app's pages, both phones** (issue #1370). The rider mode pages, the class list and
 the follow sheet hold together at every text size from 100 to 200 %, at the sizes above and both ways
 up: a page is whole or scrolls down, the class list also at 100 % when it outgrows the window, and
-this is the exception to the one-screen rule. Nothing covers anything, no word is broken or cut, and
+this is the exception to the one-screen rule. No text is smaller at 200 % than at 100 %, the main
+heading stays larger than the texts below it, nothing covers anything, no word is broken or cut, and
 every key, switch, field and class row is whole, at least 64 × 64 px (A6, and [rider.md](rider.md))
 and reached by scrolling; 48 px is the least for anything else that is pressed. With large text a
 key's words keep at least 8 px from its sides. Two keys side by side go one under the other where a
