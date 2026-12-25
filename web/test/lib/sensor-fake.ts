@@ -45,6 +45,7 @@ export function installSensorApi(o: { api: SensorApi }): void {
     return;
   }
   type Dev = { id: string; name: string; services: number[]; characteristics?: number[] };
+  const asleep = new Set<string>();
   const chars = new Map<string, EventTarget & { value?: DataView }>();
   const devices = new Map<string, EventTarget & { gatt: { connected: boolean } }>();
   let pending: { resolve: (d: unknown) => void; reject: (e: unknown) => void } | null = null;
@@ -59,6 +60,7 @@ export function installSensorApi(o: { api: SensorApi }): void {
       connected: false,
       connect: async () => {
         note(`connect ${spec.id}`);
+        if (asleep.has(spec.id)) return new Promise<never>(() => {});
         gatt.connected = true;
         return gatt;
       },
@@ -119,6 +121,7 @@ export function installSensorApi(o: { api: SensorApi }): void {
       ch.value = new DataView(new Uint8Array(bytes).buffer);
       ch.dispatchEvent(new Event("characteristicvaluechanged"));
     },
+    sleep: (id: string) => void asleep.add(id),
     drop: (id: string) => {
       const d = devices.get(id);
       if (!d) throw new Error(`no device ${id}`);
@@ -128,7 +131,7 @@ export function installSensorApi(o: { api: SensorApi }): void {
   };
 }
 
-type Drive = { pick(d: FakeDevice): void; cancel(): void; refuse(): void; notify(id: string, c: number, b: number[]): void; drop(id: string): void };
+type Drive = { pick(d: FakeDevice): void; cancel(): void; refuse(): void; notify(id: string, c: number, b: number[]): void; drop(id: string): void; sleep(id: string): void };
 // Each function below runs in the page, so it names the page's handle itself.
 
 /** The browser's list returns this device. */
@@ -140,3 +143,5 @@ export const refuse = (page: Page): Promise<void> => page.evaluate(() => (global
 export const notify = (page: Page, id: string, characteristic: number, bytes: number[]): Promise<void> =>
   page.evaluate(([i, c, b]) => (globalThis as unknown as { __sensors: Drive }).__sensors.notify(i, c, b), [id, characteristic, bytes] as const);
 export const drop = (page: Page, id: string): Promise<void> => page.evaluate((i) => (globalThis as unknown as { __sensors: Drive }).__sensors.drop(i), id);
+/** From now on the device answers no `connect()`: the browser goes on trying (a strap that is off the skin). */
+export const sleep = (page: Page, id: string): Promise<void> => page.evaluate((i) => (globalThis as unknown as { __sensors: Drive }).__sensors.sleep(i), id);

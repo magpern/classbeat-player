@@ -39,10 +39,12 @@ export default function riderChecks(arg) {
     const missing = need.filter((q) => { const el = document.querySelector(q); return !el || !shown(el) || el.getBoundingClientRect().bottom > innerHeight; });
     rows.push(['visible at once', missing.length ? 'FAIL missing ' + missing.join(', ') : 'ok']);
     // Sensors (sensors.md, S4): every reading, every gauge, a plate or a line, and both keys.
-    // A sensor plate takes the gauges' place where both have no room (rider.md, "A sensor plate, upright"):
-    // which of them may go, and when, is in rider-sensor-plate.test.ts.
-    const gauges = document.querySelector('.sens .splate') ? '.sens .splate .h' : '.sens .gauge:not(.none)';
-    const sens = [...document.querySelectorAll(`.sens .rd, ${gauges}, .sens .splate, .sens .hint, nav [data-action]`)];
+    // With a sensor plate a lost measure's gauge may go, and the others all together (rider.md, "A sensor
+    // plate, upright"); when each of them may is in rider-sensor-plate.test.ts.
+    const plate = document.querySelector('.sens .splate');
+    const live = [...document.querySelectorAll(plate ? '.sens .m:not(.lost) > .gauge:not(.none)' : '.sens .gauge:not(.none)')];
+    const gauges = plate && !live.some(shown) ? [] : live;
+    const sens = [...document.querySelectorAll('.sens .rd, .sens .splate, .sens .splate .h, .sens .hint, nav [data-action]'), ...gauges];
     const off = sens.filter((el) => !shown(el) || el.getBoundingClientRect().bottom > innerHeight + 0.5).map((el) => el.className || el.dataset.action);
     rows.push(['sensors: visible at once', off.length ? 'FAIL missing ' + off.join(', ') : 'ok']);
   }

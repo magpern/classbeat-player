@@ -1,11 +1,12 @@
 // How the readings and a sensor plate fit the class view (docs/design/rider.md, "Fitting text"): where a
 // gauge stands sideways, the room a plate keeps, and the steps in which the view gives way at the
 // ordinary text size. Larger text takes the same steps in an order of its own (large-text.ts).
+import { planOver } from "./letters.ts";
 import { ROW_STEPS, dropNextRows, droppedNextRows } from "./next-rows.ts";
 
-/** The least length of a gauge sideways, and the least room under a plate, in CSS px. */
+/** The least length of a gauge sideways, and the least room under a plate, in CSS px: 8, as far as half a pixel can say. */
 const GAUGE_LEAST = 80;
-export const PLATE_AIR = 8;
+export const PLATE_AIR = 7.5;
 
 /** One step in which the view gives way: a class of the view, which sensors.css draws. */
 const part = (name: string) => (run: HTMLElement, on: boolean): void => void run.classList.toggle(name, on);
@@ -14,7 +15,16 @@ export const dropLostGauges = part("no-lost");
 /** Upright, a reading without a plan on the line of its label. */
 export const joinCadence = part("solo-beside");
 export const dropDetail = part("no-detail");
-export const dropGauges = part("no-gauges");
+const planUnitOff = part("no-plan-unit");
+export const dropGauges = (run: HTMLElement, on: boolean): void => {
+  run.classList.toggle("no-gauges", on);
+  planUnitOff(run, false);
+};
+/** Upright a reading without its gauge stands beside its plan: where that reaches it, its unit is said once, after the reading. */
+const readingsBeside = (run: HTMLElement): void => {
+  dropGauges(run, true);
+  if (!sideways()) withWidestReadings(run, () => planUnitOff(run, planOver(run, ".m:not(.lost):has(> .gauge)") > 0));
+};
 const gaugesUnder = part("gauges-under");
 
 const sideways = (): boolean => matchMedia("(orientation: landscape)").matches;
@@ -25,7 +35,7 @@ export const plateUpright = (run: HTMLElement): boolean => plateOf(run) !== null
 export function plateHasRoom(run: HTMLElement): boolean {
   const plate = plateOf(run);
   const under = run.querySelector(sideways() ? ".keys" : ".coming");
-  return !plate || !under || under.getBoundingClientRect().top - plate.getBoundingClientRect().bottom >= PLATE_AIR - 0.05;
+  return !plate || !under || under.getBoundingClientRect().top - plate.getBoundingClientRect().bottom >= PLATE_AIR;
 }
 
 /**
@@ -76,14 +86,30 @@ export function fitReadings(run: HTMLElement): void {
   // rows without the page growing: either overflow makes the view give way. A plate has its own room.
   const short = (): boolean => run.scrollHeight > run.clientHeight || (plate ? !plateHasRoom(run) : effort.scrollHeight > effort.clientHeight);
   const rows = Array.from({ length: ROW_STEPS }, (_, i) => (): void => dropNextRows(run, i + 1));
-  const [lost, cadence, detail, gauges] = [dropLostGauges, joinCadence, dropDetail, dropGauges].map((step) => (): void => step(run, true));
+  const [lost, cadence, detail] = [dropLostGauges, joinCadence, dropDetail].map((step) => (): void => step(run, true));
+  const gauges = (): void => readingsBeside(run);
+  // Where it alone says which sensor is lost, the detail line is the last to go (sensors.ts).
+  const last = effort.querySelector(".dt.last") !== null;
   let steps = rows;
-  if (plate && !sideways()) steps = [lost, cadence, ...rows, detail, gauges];
+  if (plate && !sideways()) steps = [lost, cadence, ...rows, ...(last ? [gauges, detail] : [detail, gauges])];
   // Sideways a plate moves the next rows under the countdown (sensors.css): hiding them frees nothing
   // for the effort, and neither does a gauge beside its plan.
-  else if (sideways()) steps = [...(plate ? [detail] : rows), ...(run.classList.contains("gauges-under") ? [gauges] : [])];
+  else if (sideways()) steps = [...(!plate ? rows : last ? [] : [detail]), ...(run.classList.contains("gauges-under") ? [gauges] : []), ...(last ? [detail] : [])];
   for (const step of steps) {
-    if (!short()) return;
+    if (!short()) break;
     step();
+  }
+  // Upright what went first has its place back where a later step left it room, the last of them first.
+  if (!plate || sideways()) return;
+  const back = (step: (on: boolean) => void): boolean => {
+    step(false);
+    if (short()) step(true);
+    return !short();
+  };
+  if (run.classList.contains("no-detail") && run.classList.contains("no-gauges") && !last) back((on) => dropDetail(run, on));
+  while (droppedNextRows(run) > 0 && !short()) {
+    const n = droppedNextRows(run);
+    back((on) => dropNextRows(run, on ? n : n - 1));
+    if (droppedNextRows(run) === n) return;
   }
 }

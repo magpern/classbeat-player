@@ -16,25 +16,31 @@ interface Group {
   /** In how many steps the group is left out after that. */
   readonly goes?: number;
   readonly go?: (run: HTMLElement, step: number) => void;
+  /** What a view must have for the group: without it nothing is tried. */
+  readonly needs?: string;
 }
 
 /** What gives way when the height runs out, the first first. The first two lose nothing, and are for a plate upright. */
 const ORDER: readonly Group[] = [
-  { goes: 1, go: (run, step) => dropLostGauges(run, step > 0 && plateUpright(run)) },
-  { goes: 1, go: (run, step) => joinCadence(run, step > 0 && plateUpright(run)) },
-  { block: "--hold-line", goes: 1, go: (run, step) => void run.classList.toggle("no-hint", step > 0) },
-  { block: "--hold-detail", goes: 1, go: (run, step) => dropDetail(run, step > 0) },
-  { hold: "--hold-more", goes: ROW_STEPS, go: dropNextRows },
-  { goes: 1, go: (run, step) => dropGauges(run, step > 0) },
+  { goes: 1, go: (run, step) => dropLostGauges(run, step > 0 && plateUpright(run)), needs: ".sens:has(.splate) .m.lost > .gauge" },
+  { goes: 1, go: (run, step) => joinCadence(run, step > 0 && plateUpright(run)), needs: ".sens:has(.splate) .rd.solo" },
+  { block: "--hold-line", goes: 1, go: (run, step) => void run.classList.toggle("no-hint", step > 0), needs: ".hint" },
+  { block: "--hold-detail", needs: ".dt" },
+  { goes: 1, go: (run, step) => dropDetail(run, step > 0), needs: ".dt:not(.last)" },
+  { hold: "--hold-more", goes: ROW_STEPS, go: dropNextRows, needs: ".next ~ .next" },
+  { goes: 1, go: (run, step) => dropGauges(run, step > 0), needs: ".gauge:not(.none)" },
   { hold: "--hold-label", block: "--hold-block-label" },
   { hold: "--hold-rest", block: "--hold-head" },
   { block: "--hold-effort" },
+  // The one place that says which sensor is lost (sensors.ts).
+  { goes: 1, go: (run, step) => step > 0 && dropDetail(run, true), needs: ".dt.last" },
 ];
 /** How many of them, from the first, lose nothing. */
 const FREE = 2;
 const ROWS = ORDER.findIndex((g) => g.go === dropNextRows);
 const REST = ORDER.findIndex((g) => g.hold === "--hold-rest");
-const [DETAIL, GAUGES] = [ROWS - 1, ROWS + 1];
+const [HINT, DETAIL, GAUGES, LABELS] = [ROWS - 3, ROWS - 1, ROWS + 1, ROWS + 2];
+const LAST = ORDER.length - 1;
 const HOLDS = ORDER.flatMap((g) => [g.hold ?? [], g.block ?? []].flat());
 const EFFORT_PARTS = ".effort .lbl, .effort .ev, .effort .rd, .effort .hint, .effort .splate";
 
@@ -90,13 +96,20 @@ function fitWords(run: HTMLElement, scale: number): void {
   dropNextRows(run, ROW_STEPS);
   const [ordinaryOver, gap] = [tooHigh(run), parseFloat(getComputedStyle(run).rowGap)];
   // A plate can too, as far as it keeps its own room.
-  const over = plateOf(run) ? Math.max(0, gap - PLATE_AIR) : ordinaryOver <= gap / 2 ? Math.max(0, ordinaryOver) : 0;
+  const plate = plateOf(run) !== null;
+  const over = plate ? Math.max(0, gap - PLATE_AIR) : ordinaryOver <= gap / 2 ? Math.max(0, ordinaryOver) : 0;
 
   // The steps of the groups: in the effort block, and in the rest of the view.
   const level = ORDER.map(() => scale);
   const block = ORDER.map(() => scale);
+  // Sideways the effort block is in another column than the zone and the countdown: what one has no room
+  // for is no reason to hold the other.
+  const lying = matchMedia("(orientation: landscape)").matches;
+  const columns = lying ? [[level], [block]] : [[level, block]];
   const gone = ORDER.map(() => 0);
   const effortBottom = (): number => Math.max(0, ...[...run.querySelectorAll<HTMLElement>(EFFORT_PARTS)].map((e) => e.getBoundingClientRect().bottom));
+  /** The gauges are out of the view that fits: what has its size back from there on is no reason to have them again. */
+  let bare = false;
   const draw = (): void => {
     ORDER.forEach((g, i) => {
       if (g.hold) held.set(g.hold, level[i]);
@@ -104,22 +117,31 @@ function fitWords(run: HTMLElement, scale: number): void {
       g.go?.(run, i === GAUGES ? 0 : gone[i]);
     });
     const out = { rows: gone[ROWS], readings: gone[0] + 2 * gone[1] };
+    /** Draws it without its gauges: a reading stands beside its plan. False: something is too wide there. */
+    const without = (): boolean => {
+      ORDER[GAUGES].go!(run, 1);
+      return width.fit({ ...out, readings: out.readings + 4 });
+    };
+    const maybe = gone[GAUGES] > 0 && run.querySelector(gone[0] ? ".m:not(.lost) > .gauge" : ".gauge") !== null;
+    if (maybe && bare && without()) return;
+    ORDER[GAUGES].go!(run, 0);
     width.fit(out);
     placeGauges(run);
-    if (gone[GAUGES] === 0 || !run.querySelector(".gauge")) return;
-    // Without its gauge a reading stands beside its plan. Only where that saves height and the
-    // numbers need not be smaller for it; the labels and the units can be.
+    if (!maybe || bare) return;
+    // Only where that saves height and the numbers need not be smaller for it; the labels and the units can be.
     const [bottom, numbers] = [effortBottom(), held.level(NUMBERS)];
-    ORDER[GAUGES].go!(run, 1);
-    if (width.fit({ ...out, readings: out.readings + 4 }) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
+    if (without() && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
     ORDER[GAUGES].go!(run, 0);
     width.fit(out);
     placeGauges(run);
   };
 
   const steps = STEPS.filter((s) => s < scale);
+  const has = ORDER.map((g) => !g.needs || run.querySelector(g.needs) !== null);
+  /** In how many steps a group can be left out of this view. */
+  const goes = ORDER.map((g, i) => (has[i] ? (g.goes ?? 0) : 0));
   /** One change after another, in the order in which the groups give way. */
-  const changes = ORDER.flatMap((g, i) => [...(g.hold || g.block ? steps.map((s) => [[level, block], i, s] as const) : []), ...Array.from({ length: g.goes ?? 0 }, (_, s) => [[gone], i, s + 1] as const)]);
+  const changes = ORDER.flatMap((g, i) => [...((g.hold || g.block) && has[i] ? steps.map((s) => [[level, block], i, s] as const) : []), ...Array.from({ length: goes[i] }, (_, s) => [[gone], i, s + 1] as const)]);
   /** Draws the view with the first `count` changes, and says whether it fits. */
   const drawWith = (count: number): boolean => {
     for (const list of [level, block]) list.fill(scale);
@@ -137,6 +159,7 @@ function fitWords(run: HTMLElement, scale: number): void {
     else few = half;
   }
   drawWith(enough);
+  bare = run.classList.contains("no-gauges");
   /** Whether the view on the screen is the one that `level` and `gone` say. */
   let drawn = true;
 
@@ -158,25 +181,39 @@ function fitWords(run: HTMLElement, scale: number): void {
     width.mostCount = was;
     return false;
   };
-  /** Back to the groups before one that was held in steps and left room, the last one first, and none further than the one after it. */
-  const giveBack = (...lists: readonly number[][]): void => {
-    let most = scale;
+  /** Back to the groups before one that was held in steps and left room, the last one first, and in its column none further than the one after it. */
+  const giveBack = (): void => {
+    const most = columns.map(() => scale);
     for (const i of [...ORDER.keys()].reverse()) {
       const { hold, block: held } = ORDER[i];
-      if (!lists.some((list) => (list === level ? hold : (held ?? !hold)))) continue;
       while (gone[i] > 0 && back([gone], i, gone[i] - 1));
-      // While something is left out, nothing before it is larger than ordinary.
-      if (gone[i] > 0) most = 1;
-      if (!hold && !held) continue;
-      const larger = (): number[] => [scale, ...steps].filter((s) => s > lists[0][i] && s <= most);
-      larger().some((s) => back(lists, i, s));
-      const count = i === REST && lists.includes(level);
-      if (count) larger().some((s) => backButCount(lists, s));
-      most = Math.min(most, lists[0][i], count ? width.mostCount : most);
+      // While something is left out, nothing before it in its column is larger than ordinary. The last part had no room with all of them ordinary.
+      if (gone[i] > 0 && i !== LAST) columns.forEach((lists, k) => (most[k] = !plate || lists.includes(i === ROWS ? level : block) ? 1 : most[k]));
+      if (!has[i]) continue;
+      for (const [k, lists] of columns.entries()) {
+        const rest = lists.includes(level) && hold;
+        if (!rest && !(held && lists.includes(block) && (i !== REST || plate))) continue;
+        const larger = (): number[] => [scale, ...steps].filter((s) => s > lists[0][i] && s <= most[k]);
+        larger().some((s) => back(lists, i, s));
+        if (i === REST && rest) larger().some((s) => backButCount(lists, s));
+        most[k] = Math.min(most[k], lists[0][i], i === REST && rest ? width.mostCount : scale);
+      }
     }
     if (!drawn) draw();
   };
-  giveBack(level, block);
+  /** A hint goes before a next row: one that has its room back gives it up again where a row fits instead, with labels beside it as small as that takes. */
+  const rowForHint = (): void => {
+    if (!goes[HINT] || gone[HINT] || !gone[ROWS]) return;
+    const lists = columns[columns.length - 1];
+    const was = lists.map((list) => list[LABELS]);
+    [gone[HINT], gone[ROWS]] = [1, gone[ROWS] - 1];
+    if ([scale, ...steps].filter((s) => s <= block[LABELS]).some((s) => back(lists, LABELS, s))) return;
+    [gone[HINT], gone[ROWS]] = [0, gone[ROWS] + 1];
+    lists.forEach((list, k) => (list[LABELS] = was[k]));
+    draw();
+  };
+  giveBack();
+  rowForHint();
   // Nothing is given up for nothing: with no text larger for it, the view is the one at the ordinary size.
   if (gone.some((n, i) => n > 0 && i >= FREE) && ![...sizes(run)].some(([e, size]) => size > (ordinary.get(e) ?? size) * 1.02)) {
     const was = [level, block, gone].map((list) => [...list]);
@@ -185,14 +222,11 @@ function fitWords(run: HTMLElement, scale: number): void {
     draw();
     fitReadings(run);
     // Where that view is not whole itself, the one that is stays.
-    if (!fits(run, plateOf(run) ? over : ordinaryOver < gap ? Math.max(0, ordinaryOver) : 0)) {
+    if (!fits(run, plate ? over : ordinaryOver < gap ? Math.max(0, ordinaryOver) : 0)) {
       was.forEach((list, k) => list.forEach((n, i) => ([level, block, gone][k][i] = n)));
       draw();
-    } else [gone[DETAIL], gone[ROWS], gone[GAUGES]] = leftOut(run);
+    } else [gone[goes[LAST] ? LAST : DETAIL], gone[ROWS], gone[GAUGES]] = leftOut(run);
   }
-  // Sideways a plate has the effort block in a column of its own (sensors.css): what one column has no
-  // room for is no reason to hold the other.
-  if (plateOf(run) && !plateUpright(run)) for (const side of [level, block]) giveBack(side);
 }
 
 /** Fits the class view with its text drawn at `scale` times the ordinary size. */

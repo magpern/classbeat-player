@@ -81,6 +81,8 @@ export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
   "sensors-both-lost-strap": state(IN, BOTH, lose(STRAP), words(["Sensor lost", "–", String(WATTS), String(RPM), "Reconnect"], [String(BPM)])),
   "sensors-both-lost-bike": state(IN, BOTH, lose(BIKE), words(["Sensor lost", "–", String(BPM), "Reconnect"], [String(WATTS), String(RPM)])),
   "sensors-both-lost": state(IN, BOTH, lose(STRAP, BIKE), words(["Sensor lost", "–", "Reconnect"], [String(BPM), String(WATTS), String(RPM)])),
+  // The strap gives the heart rate, so no dash says that the second one is lost: the plate's detail does.
+  "sensors-second-lost": state(IN, BOTH, another(GARMIN), lose(GARMIN), words(["Sensor lost", `${GARMIN.name}. Wake it, then press Reconnect.`, String(BPM), String(WATTS), String(RPM), "Reconnect"])),
   "sensors-both-choosing": state(IN, BOTH, oneMore, words(["Choose your sensor", String(BPM), String(WATTS), String(RPM), "Choosing…"])),
   "sensors-both-failed": state(IN, BOTH, oneMore, async (f) => refuse(f.page), tick(), words(["Could not connect", String(BPM), String(WATTS), String(RPM), "Sensors"])),
   "sensors-worst-lost": state(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick(), lose(GARMIN), words(["Sensor lost", "1999", "199", "–", "Standing"])),

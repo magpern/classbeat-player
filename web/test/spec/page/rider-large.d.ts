@@ -3,7 +3,7 @@ export interface LargeText {
   /** The words and which of the texts with the same words it is, in the order of the page. */
   readonly key: string;
   readonly group: Group;
-  /** The column it stands in: with a plate the effort has one of its own sideways. */
+  /** The column it stands in: sideways the effort has one of its own. */
   readonly side: "effort" | "rest";
   /** The font size in CSS px. */
   readonly size: number;

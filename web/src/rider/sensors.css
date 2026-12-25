@@ -43,6 +43,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 @media (orientation: portrait) {
   /* A long plan goes on into the dash's column, which is as wide as the readings (letters.ts keeps them apart). */
   .no-lost .effort.sens .m.lost > .ev { grid-column: 2; }
+  /* The plate's detail line stays where it alone says which sensor is lost: the air under the gauges goes for it. */
+  .effort.sens:has(> .splate > .dt.last) :is(.gauge, .rd) { margin-bottom: 0; }
   .solo-beside .effort.sens .m:has(> .solo) > .ev { display: none; }
   .solo-beside .effort.sens .rd.solo { grid-column: 2 / -1; justify-content: flex-end; }
 }
@@ -68,7 +70,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
     --c-read: min(11.2dvh, 6.6vw);
   }
   .run.rider:has(.splate) .effort.sens { row-gap: 0.2dvh; }
-  /* The plate gives up height before the readings do: it must end above the keys (a 4 px gap is checked). */
+  /* The plate gives up height before the readings do: it must end above the keys (8 px over them, readings-fit.ts). */
   .run.rider:has(.splate) .splate { padding-block: 0.6dvh; gap: 0.2dvh; }
   .run.rider:has(.splate) .splate .dt { line-height: 1.05; }
   /* A tighter line for the numbers, not a smaller number: the readability floor is on their size. */
@@ -113,6 +115,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .large .effort.sens .splate { margin-top: 1.5px; }
   /* Larger digits are higher than the line a plate leaves them. */
   .large.rider:has(.splate) .effort.sens .rd .n { line-height: 0.8; }
+  /* Larger digits have air of their own in their lines: a gauge on a line of its own takes its height there first. */
+  .large.gauges-under:not(.no-gauges, :has(.splate)) .effort.sens { row-gap: 0.4dvh; }
   /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
   .large .effort.sens .rd.line.none .u { position: relative; top: -2px; }
 }
@@ -121,4 +125,5 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .no-gauges .effort.sens { column-gap: 1.5vw; }
   .large .effort.sens .rd.line { justify-content: safe flex-end; }
   .no-gauges .effort.sens .m:has(.gauge) > .ev { grid-column: 2; }
+  .no-plan-unit .effort.sens .m:not(.lost):has(.gauge) > .ev .u { display: none; }
 }

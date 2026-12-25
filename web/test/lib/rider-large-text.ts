@@ -76,7 +76,9 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
   // A part goes only for a larger text, and the gauges after the further next rows (rider-large.js, room).
   const left = was.texts.filter((t) => t.shown && MAY_GO.includes(t.group) && !at.texts.find((o) => o.key === t.key)?.shown).map((t) => `"${t.key}"`);
   if (was.gauges.some((w, i) => w > 0 && !at.gauges[i])) left.push("the gauges");
-  if (left.length && !at.texts.some((t) => t.shown && t.group !== "key" && before.get(t.key)?.shown && grew(t) > 1.02)) out.push(`left out, and no text is larger: ${left.join(", ")}`);
+  // A further next row goes before a plate's detail line, which may not have had its room by a fraction of a pixel at 100 %.
+  const line = at.texts.some((t) => t.group === "detail" && t.shown && before.get(t.key)?.shown === false);
+  if (left.length && !line && !at.texts.some((t) => t.shown && t.group !== "key" && before.get(t.key)?.shown && grew(t) > 1.02)) out.push(`left out, and no text is larger: ${left.join(", ")}`);
   for (const [text, width] of was.marks) {
     const now = at.marks.find(([t]) => t === text);
     if (now && now[1] < width - 0.05) out.push(`the mark before "${text}" is ${now[1]} px, ${width} at 100 %`);

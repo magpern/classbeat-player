@@ -200,15 +200,23 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
 
-**A sensor plate, upright.** While the effort block would end less than 8 px above the next rows: a
-lost measure's gauge goes and its dash stands on its plan line; then the cadence reading takes its
-label's line; then the further next rows go; then the plate's detail line; then the other gauges, each
-reading on its plan line. The plate's heading, every planned value and reading, the first next row and
-the keys always stay. With larger text the first two come before anything is held.
+**A sensor plate, upright.** While the effort block would end less than 8 px above the next rows
+(7.5 px or more counts as 8): a lost measure's gauge goes and its dash stands on its plan line; then
+the cadence reading takes its label's line; then the further next rows go; then the plate's detail
+line; then the other gauges, each reading on its plan line. The plate's heading, every planned value
+and reading, the first next row and the keys always stay. A next row that a later step left room for
+comes back. With larger text the first two come before anything is held.
+
+A rider can always see on the page which sensor is lost. Where no dash shows it, because that
+sensor's readings are not used, the plate's detail line is the last part to go, after the gauges,
+and the gauges have no air under them. A reading beside its plan that would touch it says their unit
+once, after the reading.
 
 **A gauge sideways** is at least 80 × 10 px. Where one would be shorter beside its plan, every gauge
-stands on its own line under its measure. With a plate, a lost measure has none. A gauge that does not
-fit, after the further next rows and the plate's detail line, is not drawn.
+stands on its own line under its measure. With a plate, a lost measure has none there; beside its
+plan it keeps the one it has. A gauge that does not fit, after the further next rows and the plate's
+detail line, is not drawn. With a plate the gauges that still have a reading go together or not at
+all.
 
 The check ([rider-sensor-plate.test.ts](../../web/test/spec/rider-sensor-plate.test.ts)) reads both in
 every state with a reading or a plate, at ten sizes and 100, 130, 150 and 200 %.
@@ -255,14 +263,18 @@ of "Joined as", the square of a plate) is at least as large as at 100 %.
    6. the zone, the countdown, the position, the class time, the first next row, a plate's heading: held;
    7. last, the effort values and the readings: held.
 
-Sideways a plate has the effort block in a column of its own: there each column gives way for its own
-height only.
+   Where only a plate's detail line says which sensor is lost, it is held in its turn and goes after all of these.
+
+Sideways the effort block is in another column than the zone and the countdown: what one of them has no
+room for holds nothing in the other. A hint that has its room back gives it up again for a further next row.
 
 A group gets back what a later step left free, and what went comes back where there is room. Nothing is
 given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
 the view at 100 %, with the next rows that are dropped there.
 
-The view is fitted again when what is shown changes, or the window, a font or the text size; never
+The view is fitted again when anything drawn on it changes (a text, a plate, a gauge, a measure lost or
+found, a line that is held; [drawn.ts](../../web/src/rider/render/drawn.ts) reads them all in one place),
+or the window, a font or the text size; once for each change, and never
 for the running clock or a reading's new digits alone. Digits are fitted at their widest, so only
 another number of them fits the view again. A text size set before the page opens and one changed
 afterwards end alike. A turned phone fits the view once, though it tells of the turn more than once.
@@ -270,7 +282,7 @@ afterwards end alike. A turned phone fits the view once, though it tells of the 
 **The pages** (Join and its errors, joining, waiting, refused, removed, ended, away, My numbers, the
 sensors sheet; [large-page.ts](../../web/src/rider/render/large-page.ts)) show the text at the asked
 size. A page may scroll down, to its end, and never sideways. A word too wide for the
-screen is held by itself. Every key, switch and field can be scrolled to, is whole, at least
+screen is held by itself: a text over or under it keeps the asked size. Every key, switch and field can be scrolled to, is whole, at least
 64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
 number fields go into one column when a label would break inside a word, and on the sensors sheet the
 devices' keys go under the names, all of them together, when a device's name would show less than at

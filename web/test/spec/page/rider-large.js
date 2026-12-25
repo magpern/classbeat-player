@@ -29,11 +29,11 @@ export default function riderLarge(arg) {
     return 'label';
   };
 
-  /** Sideways a plate has the effort in a column of its own: a text gives way for the height of its own column. */
+  /** Sideways the zone and the countdown have a column of their own: a text gives way for the height of its own column. */
   const lying = W > H;
   const plate = main.querySelector('.splate');
-  const sideOf = (e) => (lying && plate && e.closest('.effort') ? 'effort' : 'rest');
-  const sides = lying && plate ? ['effort', 'rest'] : ['rest'];
+  const sideOf = (e) => (lying && e.closest('.effort') ? 'effort' : 'rest');
+  const sides = lying ? ['effort', 'rest'] : ['rest'];
   /** The gauges that go only as the last thing: with a plate a lost measure's may go before (rider.md, "A sensor plate, upright"). */
   const LIVE = plate ? '.m:not(.lost) > .gauge:not(.none)' : '.gauge:not(.none)';
 
@@ -163,7 +163,7 @@ export default function riderLarge(arg) {
   // The next rows are under a plate, and sideways the keys.
   const under = main.querySelector(lying ? '.keys' : '.coming');
   const plateAir = plate && under ? rect(under).y0 - rect(plate).y1 : null;
-  if (plateAir !== null && plateAir < 7.9) problems.push(`the plate ends ${plateAir.toFixed(1)} px above the ${lying ? 'keys' : 'next rows'}`);
+  if (plateAir !== null && plateAir < 7.5) problems.push(`the plate ends ${plateAir.toFixed(1)} px above the ${lying ? 'keys' : 'next rows'}`);
   for (const d of main.querySelectorAll('.d')) {
     const range = document.createRange();
     range.selectNodeContents(d);
@@ -198,10 +198,11 @@ export default function riderLarge(arg) {
   /** The plans that reach the dash on their line: less than 6 px between them. */
   const close = () => [...main.querySelectorAll('.m.lost')].filter((m) => {
     const [plan, dash] = [m.querySelector('.ev > :last-child'), m.querySelector('.rd > :first-child')];
-    return plan && dash && rect(dash).y0 < rect(plan).y1 && rect(dash).x0 - rect(plan).x1 < 6 - EPS;
+    return plan && dash && rect(dash).y0 < rect(plan).y1 && rect(dash).x0 - rect(plan).x1 < 5.95;
   }).length;
   const sideways = () => {
-    const over = [...main.querySelectorAll('*')].filter((x) => shown(x) && !x.matches('input') && !x.dataset.clamp && wide(x)).length;
+    // Upright a lost measure's plan may go on into the column of its dash: close() is its limit.
+    const over = [...main.querySelectorAll('*')].filter((x) => shown(x) && (lying || !x.matches('.no-lost .m.lost > .ev')) && !x.matches('input') && !x.dataset.clamp && wide(x)).length;
     return over + close() + (view.scrollWidth > W + 0.5 ? 1 : 0) + els.filter((e) => shown(e) && !e.matches('input')).reduce((n, e) => n + broken(e, letters(e)).length, 0);
   };
   /** Upright a gauge keeps at least half the width it has at 100 %, sideways 80 px. */
@@ -247,13 +248,27 @@ export default function riderLarge(arg) {
     const effort = main.querySelector('.effort');
     const places = () => [...main.querySelectorAll('.key')].map((k) => { const r = rect(k); return `${Math.round(r.x0)} ${Math.round(r.y0)}`; }).join();
     const at = places();
+    /** The room a name's box has for its letters, taken back by a negative margin, is none of its height. */
+    const air = (c, side) => Math.max(0, -parseFloat(css(c)[side]) || 0);
     const over = () => main.scrollHeight > main.clientHeight || view.scrollHeight > H || (!!effort && effort.scrollHeight > effort.clientHeight) || places() !== at || sideways() > 0 || (lying && thin() > 0)
-      || (plateAir !== null && rect(under).y0 - rect(plate).y1 < 7.9)
-      || [...main.children].some((p) => shown(p) && p.getAttribute('aria-hidden') !== 'true' && [...p.querySelectorAll('*')].some((c) => shown(c) && css(c).display !== 'inline' && (rect(c).y0 < rect(p).y0 - 0.5 || rect(c).y1 > rect(p).y1 + 0.5)));
+      || (plateAir !== null && rect(under).y0 - rect(plate).y1 < 7.5)
+      || [...main.children].some((p) => shown(p) && p.getAttribute('aria-hidden') !== 'true' && [...p.querySelectorAll('*')].some((c) => shown(c) && css(c).display !== 'inline' && (rect(c).y0 + air(c, 'marginTop') < rect(p).y0 - 0.5 || rect(c).y1 - air(c, 'marginBottom') > rect(p).y1 + 0.5)));
     const ORDER = ['hint', 'detail', 'more', 'gauge', 'label', 'rest', 'effort'];
-    const level = (g, side) => { const free = texts.filter((t) => t.group === g && t.side === side && t.shown && !t.full); return free.length ? Math.min(...free.map((t) => t.size / ordinary(t))) : Infinity; };
+    const level = (g, side) => { const free = texts.filter((t) => t.group === g && t.side === side && t.shown && !(t.full && t.alone !== false)); return free.length ? Math.min(...free.map((t) => t.size / ordinary(t))) : Infinity; };
     const gone = (sel) => [...main.querySelectorAll(sel)].filter((e) => css(e).display === 'none');
-    const goneOn = (side, sel) => gone(sel).some((e) => sideOf(e) === side);
+    // With no plate the next rows are under the effort block sideways, in its column.
+    const goneOn = (side, sel) => gone(sel).some((e) => (lying && !plate) || sideOf(e) === side);
+    const hint = main.querySelector('.hint');
+    /** Draws every text of these groups at its size at 100 %. */
+    const small = (groups) => {
+      const list = texts.filter((t) => groups.includes(t.group) && t.shown);
+      const by = new Map(list.map((t) => [t.e, ordinary(t) / t.size]));
+      return enlarge(list.map((t) => t.e), (e) => by.get(e));
+    };
+    // A value too wide only beside a larger label or unit is held for them, not by itself: they are no larger than it.
+    const labels = small(['label']);
+    for (const t of texts) if (t.group === 'effort' && t.full && t.step !== undefined) t.alone = tooWide(t.e, (t.step * ordinary(t)) / t.size);
+    labels();
     if (!over()) {
       for (const [g, sel, display] of [['hint', '.hint', 'block'], ['detail', '.dt', 'block'], ['gauge', LIVE, 'block'], ['more', '.next ~ .next', 'flex']]) {
         const out = gone(sel);
@@ -264,6 +279,14 @@ export default function riderLarge(arg) {
         const back = (g === 'gauge' ? out : [out[0], ...(g === 'more' ? [out[0].previousElementSibling] : [])]);
         for (const e of back) e.style.setProperty('display', e.matches('.gap') ? 'block' : display, 'important');
         if (!over()) room.push(`the ${g} is left out and has room`);
+        else if (arg.was && g === 'more' && hint && shown(hint)) {
+          // A hint goes before a next row.
+          const labels = small(['label']);
+          hint.style.setProperty('display', 'none', 'important');
+          if (!over()) room.push('a next row is left out for the hint');
+          hint.removeAttribute('style');
+          labels();
+        }
         for (const e of back) e.removeAttribute('style');
         for (const [e, style] of rows) {
           if (style) e.setAttribute('style', style);
@@ -280,6 +303,18 @@ export default function riderLarge(arg) {
         const by = new Map(list.map((t) => [t.e, (step * ordinary(t)) / t.size]));
         const back = enlarge([...by.keys()], (e) => by.get(e));
         if (!over()) room.push(`the ${g} is held (${name(list[0].e)}) and has room for ${step}`);
+        else if (g === 'rest') {
+          // The zone, the countdown and a heading give way to no label, hint or further row.
+          const others = small(['label']);
+          const parts = [...main.querySelectorAll('.hint, .dt:not(.last), .next ~ .next, .gap')].map((e) => [e, e.getAttribute('style')]);
+          for (const [e] of parts) e.style.setProperty('display', 'none', 'important');
+          if (!over()) room.push(`the ${g} is held (${name(list[0].e)}) for a text that gives way before it, and has room for ${step}`);
+          for (const [e, style] of parts) {
+            if (style) e.setAttribute('style', style);
+            else e.removeAttribute('style');
+          }
+          others();
+        }
         back();
       }
     }

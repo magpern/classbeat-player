@@ -71,7 +71,7 @@ function runRow(r: RunRow): HTMLElement {
 export function renderSensorBlock(b: SensorBlock, zone: number | null, quiet = false): HTMLElement {
   const parts: Node[] = [...b.rows.map((m) => measure(m, zone)), ...b.runs.map(runRow)];
   if (b.plate) {
-    const p = el("div", { class: "splate" }, [el("span", { class: "h", tier: "minor", lines: 1, text: b.plate.head }), ...(b.plate.detail ? [label(b.plate.detail, "dt", 3)] : [])]);
+    const p = el("div", { class: "splate" }, [el("span", { class: "h", tier: "minor", lines: 1, text: b.plate.head }), ...(b.plate.detail ? [label(b.plate.detail, b.plate.last ? "dt last" : "dt", 3)] : [])]);
     if (!quiet) p.setAttribute("role", "alert");
     parts.push(p);
   } else if (b.hint) {

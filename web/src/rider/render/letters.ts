@@ -50,13 +50,13 @@ export function wordsOver(e: HTMLElement, line: number): number {
   return sum;
 }
 
-/** By how much a lost measure's plan reaches past the gap before the dash on its line. */
-export function planOver(run: HTMLElement): number {
-  return [...run.querySelectorAll<HTMLElement>(".no-lost .m.lost")].reduce((most, m) => {
+/** By how much the plan of these measures reaches past the gap before the dash or the reading on its line. */
+export function planOver(run: HTMLElement, measures = ".no-lost .m.lost"): number {
+  return [...run.querySelectorAll<HTMLElement>(measures)].reduce((most, m) => {
     const [plan, dash] = [m.querySelector(".ev > :last-child")?.getBoundingClientRect(), m.querySelector(".rd > :first-child")?.getBoundingClientRect()];
     if (!plan || !dash || dash.top >= plan.bottom) return most;
     return Math.max(most, plan.right + PLAN_GAP - dash.left);
   }, 0);
 }
-/** The least space between a plan and the dash on its line, in CSS px. */
+/** The least space between a plan and the dash or the reading on its line, in CSS px. */
 const PLAN_GAP = 6;
