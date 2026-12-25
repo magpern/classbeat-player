@@ -29,6 +29,14 @@ export default function riderLarge(arg) {
     return 'label';
   };
 
+  /** Sideways a plate has the effort in a column of its own: a text gives way for the height of its own column. */
+  const lying = W > H;
+  const plate = main.querySelector('.splate');
+  const sideOf = (e) => (lying && plate && e.closest('.effort') ? 'effort' : 'rest');
+  const sides = lying && plate ? ['effort', 'rest'] : ['rest'];
+  /** The gauges that go only as the last thing: with a plate a lost measure's may go before (rider.md, "A sensor plate, upright"). */
+  const LIVE = plate ? '.m:not(.lost) > .gauge:not(.none)' : '.gauge:not(.none)';
+
   /** The width of an ellipsis in the letters of `e`. */
   const dots = (e) => {
     canvas.font = `${css(e).fontWeight} ${css(e).fontSize} ${css(e).fontFamily}`;
@@ -144,6 +152,18 @@ export default function riderLarge(arg) {
       if (over) problems.push(`over each other: ${name(e)} and the ${b.classList[0]} ${name(b)} ${by(over, rect(b))}`);
     }
   }
+  // Wherever the reading is, its tick reaches no text over or under the gauge.
+  for (const g of main.querySelectorAll('.gauge')) {
+    const mark = g.querySelector('.mark');
+    if (!mark || !shown(g)) continue;
+    const way = { ...rect(g), y0: rect(mark).y0, y1: rect(mark).y1 };
+    for (const e of els) if (lines.get(e).some((l) => meet(l, way))) problems.push(`over each other: ${name(e)} and where a gauge's tick can be`);
+  }
+  if (lying) for (const g of main.querySelectorAll('.gauge:not(.none)')) if (shown(g) && (rect(g).x1 - rect(g).x0 < 79.9 || rect(g).y1 - rect(g).y0 < 9.9)) problems.push(`a gauge of ${Math.round(rect(g).x1 - rect(g).x0)} x ${Math.round(rect(g).y1 - rect(g).y0)} px`);
+  // The next rows are under a plate, and sideways the keys.
+  const under = main.querySelector(lying ? '.keys' : '.coming');
+  const plateAir = plate && under ? rect(under).y0 - rect(plate).y1 : null;
+  if (plateAir !== null && plateAir < 7.9) problems.push(`the plate ends ${plateAir.toFixed(1)} px above the ${lying ? 'keys' : 'next rows'}`);
   for (const d of main.querySelectorAll('.d')) {
     const range = document.createRange();
     range.selectNodeContents(d);
@@ -175,12 +195,17 @@ export default function riderLarge(arg) {
       }
     };
   };
+  /** The plans that reach the dash on their line: less than 6 px between them. */
+  const close = () => [...main.querySelectorAll('.m.lost')].filter((m) => {
+    const [plan, dash] = [m.querySelector('.ev > :last-child'), m.querySelector('.rd > :first-child')];
+    return plan && dash && rect(dash).y0 < rect(plan).y1 && rect(dash).x0 - rect(plan).x1 < 6 - EPS;
+  }).length;
   const sideways = () => {
     const over = [...main.querySelectorAll('*')].filter((x) => shown(x) && !x.matches('input') && !x.dataset.clamp && wide(x)).length;
-    return over + (view.scrollWidth > W + 0.5 ? 1 : 0) + els.filter((e) => shown(e) && !e.matches('input')).reduce((n, e) => n + broken(e, letters(e)).length, 0);
+    return over + close() + (view.scrollWidth > W + 0.5 ? 1 : 0) + els.filter((e) => shown(e) && !e.matches('input')).reduce((n, e) => n + broken(e, letters(e)).length, 0);
   };
-  /** A gauge keeps at least half the width it has at 100 %. */
-  const thin = () => (arg.was ? [...main.querySelectorAll('.gauge:not(.none)')].filter((g, i) => shown(g) && g.getBoundingClientRect().width < arg.was.gauges[i] / 2 - EPS).length : 0);
+  /** Upright a gauge keeps at least half the width it has at 100 %, sideways 80 px. */
+  const thin = () => (arg.was ? [...main.querySelectorAll(LIVE)].filter((g, i) => shown(g) && g.getBoundingClientRect().width < (lying ? 80 : arg.was.gauges[i] / 2) - EPS).length : 0);
   /** What has one size and is held as one: the keys' words, the effort's texts of one kind, a next row, the class time, the words over the countdown. */
   const KIN = ['.keys', '.effort', '.next ~ .next', '.next', '.ct', '.gel-txt', '.cl .lbl'];
   const alike = (e) => {
@@ -199,7 +224,7 @@ export default function riderLarge(arg) {
   const texts = [];
   for (const e of els) {
     const size = parseFloat(css(e).fontSize);
-    texts.push({ e, key: keys.get(e), group: groupOf(e), size, shown: shown(e), seen: read.get(e).filter((l) => l.seen && l.c.trim()).length, full: false });
+    texts.push({ e, key: keys.get(e), group: groupOf(e), side: sideOf(e), size, shown: shown(e), seen: read.get(e).filter((l) => l.seen && l.c.trim()).length, full: false });
   }
   const ordinary = (t) => before.get(t.key) ?? t.size;
   const levels = [...new Set([...arg.steps, arg.scale])].filter((s) => s <= arg.scale).sort((a, b) => a - b);
@@ -222,13 +247,15 @@ export default function riderLarge(arg) {
     const effort = main.querySelector('.effort');
     const places = () => [...main.querySelectorAll('.key')].map((k) => { const r = rect(k); return `${Math.round(r.x0)} ${Math.round(r.y0)}`; }).join();
     const at = places();
-    const over = () => main.scrollHeight > main.clientHeight || view.scrollHeight > H || (!!effort && effort.scrollHeight > effort.clientHeight) || places() !== at || sideways() > 0
+    const over = () => main.scrollHeight > main.clientHeight || view.scrollHeight > H || (!!effort && effort.scrollHeight > effort.clientHeight) || places() !== at || sideways() > 0 || (lying && thin() > 0)
+      || (plateAir !== null && rect(under).y0 - rect(plate).y1 < 7.9)
       || [...main.children].some((p) => shown(p) && p.getAttribute('aria-hidden') !== 'true' && [...p.querySelectorAll('*')].some((c) => shown(c) && css(c).display !== 'inline' && (rect(c).y0 < rect(p).y0 - 0.5 || rect(c).y1 > rect(p).y1 + 0.5)));
     const ORDER = ['hint', 'detail', 'more', 'gauge', 'label', 'rest', 'effort'];
-    const level = (g) => { const free = texts.filter((t) => t.group === g && t.shown && !t.full); return free.length ? Math.min(...free.map((t) => t.size / ordinary(t))) : Infinity; };
+    const level = (g, side) => { const free = texts.filter((t) => t.group === g && t.side === side && t.shown && !t.full); return free.length ? Math.min(...free.map((t) => t.size / ordinary(t))) : Infinity; };
     const gone = (sel) => [...main.querySelectorAll(sel)].filter((e) => css(e).display === 'none');
+    const goneOn = (side, sel) => gone(sel).some((e) => sideOf(e) === side);
     if (!over()) {
-      for (const [g, sel, display] of [['hint', '.hint', 'block'], ['detail', '.dt', 'block'], ['gauge', '.gauge:not(.none)', 'block'], ['more', '.next ~ .next', 'flex']]) {
+      for (const [g, sel, display] of [['hint', '.hint', 'block'], ['detail', '.dt', 'block'], ['gauge', LIVE, 'block'], ['more', '.next ~ .next', 'flex']]) {
         const out = gone(sel);
         if (!out.length) continue;
         // A gauge goes after the further next rows: without them it may have no room either.
@@ -243,13 +270,13 @@ export default function riderLarge(arg) {
           else e.removeAttribute('style');
         }
       }
-      for (const [i, g] of ORDER.entries()) {
-        const list = texts.filter((t) => t.group === g && t.shown && !t.full && t.step !== undefined);
+      for (const side of sides) for (const [i, g] of ORDER.entries()) {
+        const list = texts.filter((t) => t.group === g && t.side === side && t.shown && !t.full && t.step !== undefined);
         if (!list.length) continue;
         const step = Math.min(...list.map((t) => t.step));
         // No further than a group that is held after it, and not while a later part is left out.
-        if (ORDER.slice(i + 1).some((l) => level(l) < step - 0.02)) continue;
-        if (step > 1 && ((i <= 2 && gone('.next ~ .next').length) || (i <= 3 && gone('.gauge:not(.none)').length) || (i <= 1 && gone('.dt').length))) continue;
+        if (ORDER.slice(i + 1).some((l) => level(l, side) < step - 0.02)) continue;
+        if (step > 1 && ((i <= 2 && goneOn(side, '.next ~ .next')) || (i <= 3 && goneOn(side, LIVE)) || (i <= 1 && goneOn(side, '.dt')))) continue;
         const by = new Map(list.map((t) => [t.e, (step * ordinary(t)) / t.size]));
         const back = enlarge([...by.keys()], (e) => by.get(e));
         if (!over()) room.push(`the ${g} is held (${name(list[0].e)}) and has room for ${step}`);
@@ -267,8 +294,8 @@ export default function riderLarge(arg) {
   const air = pill && digits ? Math.min(...lines.get(digits).map((l) => l.y0)) - rect(pill).y1 : null;
 
   return {
-    texts: texts.map(({ key, group, size, shown: is, seen, full }) => ({ key, group, size, shown: is, seen, full })),
-    gauges: [...main.querySelectorAll('.gauge:not(.none)')].map((g) => g.getBoundingClientRect().width),
+    texts: texts.map(({ key, group, side, size, shown: is, seen, full }) => ({ key, group, side, size, shown: is, seen, full })),
+    gauges: [...main.querySelectorAll(LIVE)].map((g) => g.getBoundingClientRect().width),
     keys: [...main.querySelectorAll('.keys .key')].map((k) => { const r = k.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10); }),
     marks,
     air,

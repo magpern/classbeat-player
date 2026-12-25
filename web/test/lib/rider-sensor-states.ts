@@ -60,6 +60,12 @@ const turned = (...stages: Stage[]): Stage => async (f) => {
   assert.ok(r.less, `the next rows gave way to step ${r.now} with room for one step less after the turn`);
 };
 
+/** The strap and the bike, both heard, before what happens to them. */
+const BOTH: Stage = then(inClass(RUN), connect(STRAP), another(BIKE), heart(STRAP), ride(BIKE), tick());
+const lose = (...lost: FakeDevice[]): Stage => then(...lost.map((d): Stage => async (f) => drop(f.page, d.id)), tick(), (f) => at(f, "[data-action=reconnect_sensor]"));
+/** A third sensor asked for from the sheet, and the class view again. */
+const oneMore: Stage = then(press("sensors"), press("sensors_add"));
+
 const SHEET_WORDS = ["Sensors", "Readings stay on this phone. Nothing is sent, saved or compared.", "Connect another sensor", "Done"];
 
 export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
@@ -71,6 +77,13 @@ export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
   "sensors-no-numbers": state(IN, inClass(RUN, false), connect(STRAP), heart(STRAP), tick(), words([String(BPM), "Add your max heart rate in My numbers to see the gauge."])),
   "sensors-missing": state(IN, inClass(RUN), connect(STRAP), tick(3500), words(["No heart rate from your strap."], [String(BPM)])),
   "sensors-lost": state(IN, inClass(RUN), connect(STRAP), heart(STRAP), tick(), async (f) => drop(f.page, STRAP.id), tick(), (f) => at(f, "[data-action=reconnect_sensor]"), words(["Sensor lost", `${STRAP.name}. Wake it, then press Reconnect.`, "Reconnect"])),
+  // Two sensors, and a plate over their readings (rider.md, "Fitting text").
+  "sensors-both-lost-strap": state(IN, BOTH, lose(STRAP), words(["Sensor lost", "–", String(WATTS), String(RPM), "Reconnect"], [String(BPM)])),
+  "sensors-both-lost-bike": state(IN, BOTH, lose(BIKE), words(["Sensor lost", "–", String(BPM), "Reconnect"], [String(WATTS), String(RPM)])),
+  "sensors-both-lost": state(IN, BOTH, lose(STRAP, BIKE), words(["Sensor lost", "–", "Reconnect"], [String(BPM), String(WATTS), String(RPM)])),
+  "sensors-both-choosing": state(IN, BOTH, oneMore, words(["Choose your sensor", String(BPM), String(WATTS), String(RPM), "Choosing…"])),
+  "sensors-both-failed": state(IN, BOTH, oneMore, async (f) => refuse(f.page), tick(), words(["Could not connect", String(BPM), String(WATTS), String(RPM), "Sensors"])),
+  "sensors-worst-lost": state(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick(), lose(GARMIN), words(["Sensor lost", "1999", "199", "–", "Standing"])),
   "sensors-failed": state(IN, inClass(RUN), press("sensors"), async (f) => refuse(f.page), tick(), words(["Could not connect", "Check that Bluetooth is on and the sensor is awake.", "Connect a sensor"])),
   "sensors-closed": state(IN, inClass(RUN), press("sensors"), async (f) => cancel(f.page), tick(), words(["Connect a sensor"], ["Choose your sensor", "Could not connect"])),
   "sensors-worst": state(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick(), words(["230", "1999", "199", "Standing"])),

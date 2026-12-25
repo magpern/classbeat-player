@@ -88,7 +88,7 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
   const ordered = at.texts.filter((t) => t.shown && ORDER.includes(t.group) && before.has(t.key));
   for (const first of ordered) {
     for (const later of ordered) {
-      if (ORDER.indexOf(first.group) >= ORDER.indexOf(later.group) || later.full) continue;
+      if (first.side !== later.side || ORDER.indexOf(first.group) >= ORDER.indexOf(later.group) || later.full) continue;
       if (grew(first) > grew(later) + 0.02) out.push(`"${later.key}" is held (${grew(later).toFixed(2)}) before "${first.key}" (${grew(first).toFixed(2)})`);
     }
   }
