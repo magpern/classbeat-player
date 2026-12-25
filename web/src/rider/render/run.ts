@@ -13,12 +13,14 @@ import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
-import { leaveKey, pageKey, rename } from "./parts.ts";
+import { fitLargeText, releaseLargeText } from "./large-text.ts";
+import { fitNextRows } from "./next-rows.ts";
+import { leaveKey, pageKey, rename, unitsInOne } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
 
-const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines, text });
+const label = (text: string, cls = "lbl", lines = 1): HTMLElement => el("span", { class: cls, tier: "label", lines }, unitsInOne(text));
 
 function renderTop(t: TopView, wake: boolean, quiet: boolean): HTMLElement {
   const first = t.alert
@@ -38,7 +40,7 @@ function renderGel(g: GelView, heading: boolean): HTMLElement {
       name.setAttribute("role", "heading");
       name.setAttribute("aria-level", "1");
     }
-    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [name, el("span", { class: "gel-tg", tier: "minor", text: g.sub })])]);
+    return el("section", { class: "gel blank" }, [el("div", { class: "gel-txt" }, [name, el("span", { class: "gel-tg", tier: "minor" }, unitsInOne(g.sub))])]);
   }
   const name = el("span", { class: `gel-name n${g.name.length > 24 ? " long" : ""}`, tier: "value", lines: 2, clamp: 2, text: g.name });
   const txt = el("div", { class: "gel-txt" }, g.label ? [label(g.label), name] : [name]);
@@ -79,8 +81,6 @@ function nav(keys: Node[]): HTMLElement {
   return n;
 }
 
-const FITS = [["fit-L2", "fit-P2"], ["fit-L1", "fit-P1"]] as const;
-
 type Part = "top" | "gel" | "clock" | "effort" | "done" | "coming" | "keys";
 const ORDER: readonly Part[] = ["top", "gel", "clock", "effort", "done", "coming", "keys"];
 
@@ -95,6 +95,10 @@ export class RiderRun {
   private readonly leave: (() => void) | null;
   private readonly quiet: boolean;
   private readonly textSize: TextSizeRefit;
+  /** What the view showed when large text was last fitted, the values of the running numbers aside. */
+  private fittedWords = "";
+  /** The words, the size of the view, the text size and the fonts it was last fitted in. */
+  private fittedFor = "";
   /** What the top line shows but its time. */
   private topWords = "";
 
@@ -181,30 +185,42 @@ export class RiderRun {
    * The next rows give way when the readings need the height (docs/design/sensors.md, "Fitting"):
    * three rows, then two, then one; the effort and the readings never do. The page calls it again when
    * the screen is resized or turned, since the room the readings have changes with it, and the view calls
-   * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts).
+   * it when fonts arrive (font-refit.ts) or the text size changes (text-refit.ts). Above the ordinary
+   * text size more gives way, in an order of its own (large-text.ts). A turned phone tells of itself in
+   * more than one way, and the browser tells of its fonts again: the view is fitted once.
    */
   fit(): void {
     this.textSize.fitted();
+    if (this.situation() !== this.fittedFor) this.fitNow();
+  }
+
+  private situation(): string {
+    return JSON.stringify([this.root.clientWidth, this.root.clientHeight, this.textSize.scale(), this.words(), [...document.fonts].map((f) => `${f.weight} ${f.status}`)]);
+  }
+
+  private fitNow(): void {
+    this.textSize.fitted();
+    const scale = this.textSize.scale();
+    this.fittedWords = this.words();
+    this.fittedFor = this.situation();
     clearPastLines(this.root);
-    this.fitRows();
+    if (scale > 1) fitLargeText(this.root, scale);
+    else {
+      releaseLargeText(this.root);
+      fitNextRows(this.root);
+    }
     blankPastLines(this.root);
   }
 
-  private fitRows(): void {
-    const coming = this.shown.get("coming")?.node;
-    if (!coming) return;
-    coming.classList.remove(...FITS.flat());
-    const effort = this.shown.get("effort")?.node;
-    if (!effort?.classList.contains("sens")) return;
-    // A plate in landscape moves the next rows under the countdown (sensors.css): hiding them frees nothing for the effort.
-    if (effort.querySelector(".splate") && matchMedia("(orientation: landscape)").matches) return;
-    // The effort sits in a track that may shrink to nothing, so its readings can spill over the next
-    // rows without the page growing: either overflow makes the next rows give way.
-    const over = (): boolean => this.root.scrollHeight > this.root.clientHeight || effort.scrollHeight > effort.clientHeight;
-    for (const step of FITS) {
-      if (!over()) return;
-      coming.classList.add(...step);
-    }
+  /**
+   * All words of the view. Of a running time and of a reading only the number of characters counts:
+   * the times' digits stand in cells of one width, and a reading is fitted with the widest digit.
+   */
+  private words(): string {
+    const still = ".count, .ct .val, .rd .n";
+    return [...this.shown.values()]
+      .map(({ node }) => [...node.querySelectorAll<HTMLElement>("[data-tier], .gauge:not(.none)")].map((e) => (e.matches(still) ? e.textContent?.replace(/\d/g, "0") : e.textContent)).join("|"))
+      .join("||");
   }
 
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
@@ -222,7 +238,9 @@ export class RiderRun {
     // Class complete has no sensors key, so a late change of it draws nothing again.
     const k = this.sensors && sv && !v.done ? sv.key : null;
     this.putKeys(v.done, k);
-    if (before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key) this.fit();
+    // Above the ordinary text size any other word can take other room; the running numbers alone take none.
+    const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords || before[1] !== this.shown.get("coming")?.key : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
+    if (other) this.fitNow();
     else if (gel !== this.shown.get("gel")?.key) blankPastLines(this.root);
   }
 }

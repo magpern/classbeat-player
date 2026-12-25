@@ -56,6 +56,21 @@ after(async () => {
   await browser.close();
 });
 
+/** The boxes that reach more than 1 px over or under the part of the view they are in: the same for every part. */
+const spilled = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".run > :is(.top, .gel, .clock, .coming)")].flatMap((part) => {
+      const { top, bottom } = part.getBoundingClientRect();
+      return [...part.querySelectorAll(":scope > *, :scope > * > *")].flatMap((e) => {
+        const [r, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
+        // A name's room for its letters is taken back by a negative margin.
+        const [up, down] = [s.marginTop, s.marginBottom].map((m) => Math.min(0, parseFloat(m) || 0));
+        const by = Math.max(top - (r.top - up), r.bottom + down - bottom);
+        return s.display !== "inline" && r.height > 0 && by > 1 ? [`${e.className || e.tagName} is ${by.toFixed(1)} px out of ${part.className}`] : [];
+      });
+    }),
+  );
+
 describe("the companion's class view at large text", () => {
   for (const [name, state] of Object.entries(STATES)) {
     for (const [width, height] of SIZES) {
@@ -76,6 +91,7 @@ describe("the companion's class view at large text", () => {
           const checked = await checkCompanion(f.page, probe, width, height);
           writeFileSync(join(SHOTS, `${id}-${percent}.png`), checked.png);
           problems.push(...problemsOf(ordinary, at, checked.rows, percent).map((p) => `${percent} %: ${p}`));
+          problems.push(...(await spilled(f.page)).map((p) => `${percent} %: ${p}`));
         }
         assert.deepEqual(problems, []);
         // Back at the ordinary size, the view is as it was.

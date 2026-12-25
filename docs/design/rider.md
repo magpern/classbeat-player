@@ -160,7 +160,7 @@ kept at the reference phone's two.
 | Clock | full width | Label and countdown `--c-hero` = min(10.5 vh, 23 vw), sized for `MM:SS`; "Position" and the word at `--c-value` beside it |
 | Effort | the free height | Label `--c-label`, value `--c-value`, unit `--c-minor`; the hint at `--c-label`, up to three lines |
 | Coming | full width | Next rows `--c-minor`; label `--c-label` |
-| Key | full width, at least max(64 px, 8.6 vh) high | My numbers |
+| Key | full width, max(64 px, 8.6 vh) high whatever its words | My numbers |
 
 ### Landscape (844 × 390 reference)
 
@@ -200,10 +200,84 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
 
+The steps above are for the phone's ordinary text size; "Large text" says what a larger one adds.
+
 Worst cases ([worst](mockups/rider-worst-390x844.png), [no numbers](mockups/rider-worst-percent-390x844.png),
 [form](mockups/rider-worst-form-390x844.png)): a 24-character nickname of wide capitals, an
 80-character zone name, `58:58` and a class time of `1:58:58`, the FTP test label, three effort rows
 with three-digit watts and beats, the longest hint, three 80-character next names.
+
+### Large text
+
+The sizes above are for the phone's ordinary text size, 100 % here. With a larger one (up to 200 %)
+the text is drawn that large as long as it fits. "Held" means drawn at a smaller step: 150 %, 125 %,
+then the ordinary size, never below it. At 100 % none of this applies, but for the keys' box.
+
+**The class view** (every state with the class on it, Class complete included) stays on one screen,
+with no scroll either way. Always whole on it: the zone's number and name, the countdown, the
+position, every effort value and reading with its unit, the class time, the first next row, a
+plate's heading and the keys.
+
+**The keys come first** ([large-text.ts](../../web/src/rider/render/large-text.ts)). A key's place and
+size depend only on the screen and on which keys there are, never on the text size, a word, a value
+or a notice above it, so nothing that changes in a class moves a key from under a thumb. A key is
+max(64 px, 8.6dvh) high in portrait at every text size, 100 % included; "Connect a sensor" keeps its two lines
+inside that box. The words grow only as far as the box holds them, never below the ordinary size,
+and two keys have one word size.
+
+**No text loses.** Every text shown is at least as large as at 100 % and shows at least as much of
+itself (the nickname, the zone name, the next names; the letters that an ellipsis stands for are not
+shown). No word, time, number or range breaks inside itself, a number stays on one line with its unit
+("20 min"), no texts overlap, and every digit's cell holds its digit. The mark before a text (the dot
+of "Joined as", the square of a plate) is at least as large as at 100 %.
+
+1. **Too wide.** A text wider than its room, or that would show less of itself, is held by itself,
+   outside the order below. The planned values and the readings share one step.
+2. **Too high.** These give way one after another, each as far as it goes before the next starts:
+   1. the hint: held, then it goes;
+   2. a sensor plate's detail line: held, then it goes (the heading stays);
+   3. the further next rows: held, then they go, the last first;
+   4. the gauges: they go, the readings stay. Only where that saves height;
+   5. the labels and units, the top line's words, the line about the screen staying on: held;
+   6. the zone, the countdown, the position, the class time, the first next row, a plate's heading: held;
+   7. last, the effort values and the readings: held.
+
+A group gets back what a later step left free, and what went comes back where there is room. Nothing is
+given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
+the view at 100 %, with the next rows that are dropped there.
+
+The view is fitted again when what is shown changes, or the window, a font or the text size; never
+for the running clock or a reading's new digits alone. Digits are fitted at their widest, so only
+another number of them fits the view again. A text size set before the page opens and one changed
+afterwards end alike. A turned phone fits the view once, though it tells of the turn more than once.
+
+**The pages** (Join and its errors, joining, waiting, refused, removed, ended, away, My numbers, the
+sensors sheet; [large-page.ts](../../web/src/rider/render/large-page.ts)) show the text at the asked
+size. A page may scroll down, to its end, and never sideways. A word too wide for the
+screen is held by itself. Every key, switch and field can be scrolled to, is whole, at least
+64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
+number fields go into one column when a label would break inside a word, and on the sensors sheet the
+devices' keys go under the names, all of them together, when a device's name would show less than at
+100 % beside its key, or when a word of its state would not fit there. A placeholder may end in an
+ellipsis.
+
+**A page keeps its place** ([page-place.ts](../../web/src/rider/render/page-place.ts)). When a scrolled
+page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
+on the screen does, as far as the page's new height allows. So a key does not leave the finger while a
+sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
+has the focus is whole on the screen after a fit, with the words on what is wrong with it where both have
+room, if any of it showed just before or the rider has just pressed Join, Done or Enter; one the rider
+scrolled away from, or that was left aside while a finger was down elsewhere, is not fetched later. A
+change of the window's height alone moves nothing: the browser itself shows the field when a keyboard opens.
+
+The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every
+state at the four sizes and 130, 150 and 200 %, against the same view at 100 %;
+[rider-large-between.test.ts](../../web/test/spec/rider-large-between.test.ts) reads them at five window
+sizes and five text sizes in between; [rider-large-changes.test.ts](../../web/test/spec/rider-large-changes.test.ts)
+reads the changes during a class, presses while they arrive, and what a fit costs;
+[rider-large-place.test.ts](../../web/test/spec/rider-large-place.test.ts) reads the pages that are scrolled;
+and [rider-large-focus.test.ts](../../web/test/spec/rider-large-focus.test.ts) reads a field that has the
+focus while its form is refused, typed in, turned and fitted again, in the browser's page and the apps'.
 
 ## The one key and the keyboard
 
@@ -359,12 +433,12 @@ stay at least 5 % over its floor there.
 | R3. No collisions | No two texts overlap; nothing wraps beyond its slot or is cut, except a designed ellipsis (the nickname in the top line, a long next name, a typed value) |
 | R4. Touch targets | Every key, switch and field at least **64 × 64 CSS px**, at least **12 px** apart |
 | R5. Actions | Every `data-action` is one of the page's own (`join`, `forget`, `remember`, `my_numbers`, `done`, `retry`, and the sensors' `sensors`, `sensors_add`, `reconnect_sensor`, `disconnect_sensor`); **none sends a command**, and none touches equipment (rule 2). No key moves the class |
-| R6. One screen | No sideways scroll anywhere. Every class state and every ending state fits the screen with no vertical scroll; a form (the Join states and My numbers) may scroll down, since the keyboard covers much of a phone. Forms are checked in portrait |
+| R6. One screen | No sideways scroll anywhere. Every class state and every ending state fits the screen with no vertical scroll; a form (the Join states and My numbers) may scroll down, since the keyboard covers much of a phone. Forms are checked in portrait. With larger text a class state still fits; every page, the ending states included, may scroll down, and is checked on its side too ("Large text") |
 | R7. Zone | The gel and every next chip carry the zone number; the gel and the next rows carry the name. No zone colour without its number. The effort rows carry no zone colour |
 | R8. Hue | Hue only inside an element that stands for a zone. The plates, the switch, the fields, the keys and every state are white, grey and black (rule 7) |
 | R9. Motion | With reduced motion, no transition or animation lasts longer than 0; nothing repeats faster than three times a second |
 | R10. Coverage and tokens | Every text is inside a checked element; every colour comes from tokens.css; the fonts are the two of system.md, loaded from the page's own files |
-| R11. Visible at once | In every connected class state: the gel's number and name, the countdown, the effort rows, the next rows and My numbers, all inside the screen |
+| R11. Visible at once | In every connected class state: the gel's number and name, the countdown, the effort rows, the next rows and My numbers, all inside the screen. With larger text only the hint, a sensor plate's detail line, the further next rows and the gauges may go, in the order of "Large text" |
 | R12. No rider on the page | No canvas, picture, ring, bar, count, ranking or list of riders (rules 6, 13, 15). The straight gauge of [sensors.md](sensors.md) is the rider's own reading against their own plan, never a rider |
 
 **Guards the screens issue adds** (ADR 0007 section 6): no request body or message from the page

@@ -63,9 +63,12 @@ const companion = async (o: Open): Promise<View> => {
   return { page: f.page, errors: f.errors, replace, close: () => f.context.close() };
 };
 
-/** A lost sensor's plate over the class: it stays as it is until the rider acts. */
+/**
+ * A lost sensor's plate over the class: it stays as it is until the rider acts. At this size its
+ * detail takes a line more in the fallback face, and a next row gives way for it.
+ */
 const rider = async (o: Open): Promise<View> => {
-  const f = await openRider(browser, { width: 360, height: 728, clock: true, css: FALLBACK, ...IN, ...o });
+  const f = await openRider(browser, { width: 430, height: 612, clock: true, css: FALLBACK, ...IN, ...o });
   await inClass(RUN)(f);
   await connect(STRAP)(f);
   await drop(f.page, STRAP.id);

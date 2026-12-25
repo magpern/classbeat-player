@@ -1,8 +1,8 @@
 // The keys with the phone's text above its ordinary size (issue #1340; companion.md, "Large text").
 // No word above the keys moves a key: a key's words grow only as far as the box it has at the
 // ordinary size holds them. The notice in the keys' place is held the same way.
+import { STEPS } from "../../room/held-text.ts";
 import { fitKey, fitKeys } from "./key-words.ts";
-import { STEPS } from "./large-steps.ts";
 
 const places = (run: HTMLElement): string =>
   [...run.querySelectorAll(".keys, .key, .notice")]
