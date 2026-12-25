@@ -19,6 +19,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 MANIFEST=spec-shards.txt
+# The number of shards: the `web-specs` matrix in .github/workflows/ci.yml is 1 to SHARDS, which
+# scripts/test-web-shards.mjs checks, so no shard of the manifest is left without a job.
+SHARDS=7
 NODE_TEST=(node --import tsx --import ./test/lib/netguard-preload.ts --test --test-concurrency=1 --test-timeout=3000000)
 
 # Prints the manifest's lines: "<shard>;<file>;<part>" ("" part for a whole file).
@@ -38,7 +41,9 @@ check_shards() {
   on_disk="$(cd test/spec && find . -maxdepth 1 -name '*.test.ts' | sed 's|^\./||' | sort)"
   listed="$(manifest_lines | cut -d';' -f2 | sort -u)"
   while IFS=';' read -r shard file part; do
-    case "$shard" in 1 | 2 | 3 | 4 | 5) ;; *) echo "spec-shards: bad shard '$shard' for $file" >&2; bad=1 ;; esac
+    if ! [[ "$shard" =~ ^[1-9][0-9]*$ ]] || [ "$shard" -gt "$SHARDS" ]; then
+      echo "spec-shards: bad shard '$shard' for $file" >&2; bad=1
+    fi
     [ -f "test/spec/$file" ] || { echo "spec-shards: $file is not a spec file in test/spec/" >&2; bad=1; }
   done < <(manifest_lines)
   while read -r f; do
@@ -115,7 +120,7 @@ case "${1:-all}" in
   check) check_shards ;;
   shard)
     check_shards
-    run_shard "${2:?usage: ci.sh shard <1-5>}"
+    run_shard "${2:?usage: ci.sh shard <1-$SHARDS>}"
     ;;
   *)
     echo "usage: ci.sh [all|static|check|shard <n>]" >&2
