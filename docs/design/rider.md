@@ -200,6 +200,19 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
 
+**A sensor plate, upright.** While the effort block would end less than 8 px above the next rows: a
+lost measure's gauge goes and its dash stands on its plan line; then the cadence reading takes its
+label's line; then the further next rows go; then the plate's detail line; then the other gauges, each
+reading on its plan line. The plate's heading, every planned value and reading, the first next row and
+the keys always stay. With larger text the first two come before anything is held.
+
+**A gauge sideways** is at least 80 × 10 px. Where one would be shorter beside its plan, every gauge
+stands on its own line under its measure. With a plate, a lost measure has none. A gauge that does not
+fit, after the further next rows and the plate's detail line, is not drawn.
+
+The check ([rider-sensor-plate.test.ts](../../web/test/spec/rider-sensor-plate.test.ts)) reads both in
+every state with a reading or a plate, at ten sizes and 100, 130, 150 and 200 %.
+
 The steps above are for the phone's ordinary text size; "Large text" says what a larger one adds.
 
 Worst cases ([worst](mockups/rider-worst-390x844.png), [no numbers](mockups/rider-worst-percent-390x844.png),
@@ -242,6 +255,9 @@ of "Joined as", the square of a plate) is at least as large as at 100 %.
    6. the zone, the countdown, the position, the class time, the first next row, a plate's heading: held;
    7. last, the effort values and the readings: held.
 
+Sideways a plate has the effort block in a column of its own: there each column gives way for its own
+height only.
+
 A group gets back what a later step left free, and what went comes back where there is room. Nothing is
 given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
 the view at 100 %, with the next rows that are dropped there.
@@ -267,7 +283,7 @@ on the screen does, as far as the page's new height allows. So a key does not le
 sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
 has the focus is whole on the screen after a fit, with the words on what is wrong with it where both have
 room, if any of it showed just before or the rider has just pressed Join, Done or Enter; one the rider
-scrolled away from, or that was left aside while a finger was down elsewhere, is not fetched later. A
+scrolled away from, or that was left aside while a finger was down anywhere, is not fetched later. A
 change of the window's height alone moves nothing: the browser itself shows the field when a keyboard opens.
 
 The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every

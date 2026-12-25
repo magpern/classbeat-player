@@ -3,7 +3,7 @@
 // docs/design/rider.md, "Large text"). A name that ends in an ellipsis is too wide where it shows less
 // of itself than at the ordinary size.
 import { HeldText, STEPS, excess } from "../../room/held-text.ts";
-import { lettersOf, wordsOver } from "./letters.ts";
+import { lettersOf, planOver, wordsOver } from "./letters.ts";
 
 /** Texts beside each other. */
 interface Area {
@@ -16,10 +16,11 @@ interface Area {
   readonly parts?: keyof LeftOut;
 }
 
-/** What is left out of the view: the steps of the next rows, and whether the gauges are. */
+/** What is left out of the view: the steps of the next rows, and what makes other lines of the readings. */
 export interface LeftOut {
   readonly rows: number;
-  readonly gauges: boolean;
+  /** 1: a lost measure's gauge is left out, 2: the cadence is on its label's line, 4: no gauge at all. */
+  readonly readings: number;
 }
 
 /** The planned values and the readings: one step for all, as they stand side by side. */
@@ -27,13 +28,13 @@ export const NUMBERS = "--wide-number";
 /** The countdown, the tallest text of its group. */
 export const COUNT = "--wide-count";
 
-const [LABEL, REST] = ["--hold-label", "--hold-rest"];
+const [LABEL, REST, BLOCK_LABEL] = ["--hold-label", "--hold-rest", "--hold-block-label"];
 const AREAS: readonly Area[] = [
   { holds: [["--wide-link", LABEL], ["--wide-time", LABEL, REST]], boxes: ".top, .top .link.alert", names: ".who-t" },
   { holds: [["--wide-name", REST], ["--wide-num", REST]], boxes: ".gel, .gel-txt, .gel-tg", names: "span.gel-name" },
   { holds: [["--wide-song-label", LABEL], ["--wide-caption", LABEL], ["--wide-when", REST], [COUNT, REST]], boxes: ".clock, .cl, .song, .song .when" },
   { holds: [["--wide-next-label", LABEL], ["--wide-more", "--hold-more"], ["--wide-next", REST]], boxes: ".coming, .coming > .next", names: ".coming .nm", parts: "rows" },
-  { holds: [["--wide-effort-label", LABEL], ["--wide-unit", LABEL], [NUMBERS, "--hold-effort"]], boxes: ".effort, .effort .ev, .effort .rd", parts: "gauges" },
+  { holds: [["--wide-effort-label", BLOCK_LABEL], ["--wide-unit", BLOCK_LABEL], [NUMBERS, "--hold-effort"]], boxes: ".effort, .effort .ev:not(.no-lost .lost > *), .effort .rd", parts: "readings" },
 ];
 
 /** What was found for an area: the step of each hold, and whether everything in it is whole with them. */
@@ -72,7 +73,7 @@ export class WidthFit {
   /** By how much an area's texts are too wide: past their box, or a name that shows less of itself. */
   private over(area: Area): number {
     const lost = area.names ? [...this.run.querySelectorAll<HTMLElement>(area.names)].reduce((sum, e) => sum + Math.max(0, (this.names.get(e) ?? 0) - lettersOf(e)), 0) : 0;
-    return excess(this.run, area.boxes) + lost + (area.names === "span.gel-name" ? wordOver(this.run) : 0);
+    return excess(this.run, area.boxes) + lost + (area.names === "span.gel-name" ? wordOver(this.run) : 0) + (area.parts === "readings" ? planOver(this.run) : 0);
   }
 
   /**

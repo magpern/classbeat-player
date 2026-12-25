@@ -26,6 +26,8 @@ export interface Reading {
   readonly unit: string;
   /** "plan": a gauge against the plan; "none": the plan is in another unit (a hidden placeholder); "solo": no plan. */
   readonly gauge: Gauge | "none" | "solo";
+  /** The sensor that gives it is lost. */
+  readonly lost: boolean;
   /** The gauge's text alternative, as the row reads. */
   readonly aria: string;
 }
@@ -98,11 +100,11 @@ export function sensorKey(s: Sensors, supported: boolean): SensorKey {
   }
 }
 
-function reading(m: Measure, row: EffortRow | undefined, value: number | null): Reading {
+function reading(m: Measure, row: EffortRow | undefined, value: number | null, lost: boolean): Reading {
   const said = value === null ? "no reading" : `${value} ${UNITS[m]}`;
   const plan = row?.range ? `, plan ${row.range[0]} to ${row.range[1]}` : "";
   const g = row ? (row.range ? gauge(row.range, value) : "none") : "solo";
-  return { value, unit: UNITS[m], gauge: g, aria: `${LABELS[m]} ${said}${plan}` };
+  return { value, unit: UNITS[m], gauge: g, lost, aria: `${LABELS[m]} ${said}${plan}` };
 }
 
 function plateOf(s: Sensors, failDetail: string): SensorBlock["plate"] {
@@ -129,9 +131,10 @@ export function sensorView(effort: Effort | null, s: Sensors, shown: Shown, now:
   const need: ("power" | "hr")[] = [];
   for (const m of ["power", "hr", "cadence"] as const) {
     const plan = effort.rows.find((r) => r.label === LABELS[m]);
-    const used = usedFor(s, m) !== null;
+    const device = usedFor(s, m);
+    const used = device !== null;
     if (!plan && !used) continue;
-    const read = used ? reading(m, plan, shown[m] ?? null) : null;
+    const read = used ? reading(m, plan, shown[m] ?? null, device.lost) : null;
     rows.push({ label: LABELS[m], plan: plan ? { value: plan.value, unit: plan.unit } : null, read });
     if (used && measureNow(s, m, now).missing) missing.push(MISSING[m]);
     if (m !== "cadence" && used && read?.gauge === "none") need.push(m);

@@ -5,35 +5,37 @@
 // another, and get back what a later one left free. Nothing runs at 100 %.
 import { HeldText, STEPS, spills, wider } from "../../room/held-text.ts";
 import { COUNT, NUMBERS, WidthFit } from "./large-width.ts";
-import { ROW_STEPS, dropNextRows, fitNextRows } from "./next-rows.ts";
+import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
+import { PLATE_AIR, dropDetail, dropGauges, dropLostGauges, fitReadings, joinCadence, leftOut, placeGauges, plateHasRoom, plateOf, plateUpright, releaseReadings, withWidestReadings } from "./readings-fit.ts";
 
 /** Texts that give way together: held in steps by a property of the view, then left out, if they can be. */
 interface Group {
   readonly hold?: string;
+  /** The same for those of them in the effort block. */
+  readonly block?: string;
   /** In how many steps the group is left out after that. */
   readonly goes?: number;
   readonly go?: (run: HTMLElement, step: number) => void;
 }
 
-const without = (name: string) => (run: HTMLElement, step: number): void => void run.classList.toggle(name, step > 0);
-const rows = (run: HTMLElement, step: number): void => {
-  const coming = run.querySelector(".coming");
-  if (coming) dropNextRows(coming, step);
-};
-/** What gives way when the height runs out, the first first. */
+/** What gives way when the height runs out, the first first. The first two lose nothing, and are for a plate upright. */
 const ORDER: readonly Group[] = [
-  { hold: "--hold-line", goes: 1, go: without("no-hint") },
-  { hold: "--hold-detail", goes: 1, go: without("no-detail") },
-  { hold: "--hold-more", goes: ROW_STEPS, go: rows },
-  { goes: 1, go: without("no-gauges") },
-  { hold: "--hold-label" },
-  { hold: "--hold-rest" },
-  { hold: "--hold-effort" },
+  { goes: 1, go: (run, step) => dropLostGauges(run, step > 0 && plateUpright(run)) },
+  { goes: 1, go: (run, step) => joinCadence(run, step > 0 && plateUpright(run)) },
+  { block: "--hold-line", goes: 1, go: (run, step) => void run.classList.toggle("no-hint", step > 0) },
+  { block: "--hold-detail", goes: 1, go: (run, step) => dropDetail(run, step > 0) },
+  { hold: "--hold-more", goes: ROW_STEPS, go: dropNextRows },
+  { goes: 1, go: (run, step) => dropGauges(run, step > 0) },
+  { hold: "--hold-label", block: "--hold-block-label" },
+  { hold: "--hold-rest", block: "--hold-head" },
+  { block: "--hold-effort" },
 ];
-const ROWS = ORDER.findIndex((g) => g.go === rows);
+/** How many of them, from the first, lose nothing. */
+const FREE = 2;
+const ROWS = ORDER.findIndex((g) => g.go === dropNextRows);
 const REST = ORDER.findIndex((g) => g.hold === "--hold-rest");
-const GAUGES = ROWS + 1;
-const HOLDS = ORDER.flatMap((g) => g.hold ?? []);
+const [DETAIL, GAUGES] = [ROWS - 1, ROWS + 1];
+const HOLDS = ORDER.flatMap((g) => [g.hold ?? [], g.block ?? []].flat());
 const EFFORT_PARTS = ".effort .lbl, .effort .ev, .effort .rd, .effort .hint, .effort .splate";
 
 /** By how much the effort is higher than its place. */
@@ -47,7 +49,7 @@ function fits(run: HTMLElement, over: number): boolean {
   const keys = run.querySelector<HTMLElement>(".keys");
   // The keys' foot is the view's own: below it the parts over them are too high together.
   if (keys && keys.getBoundingClientRect().bottom > run.getBoundingClientRect().bottom - parseFloat(getComputedStyle(run).paddingBottom) + 0.5) return false;
-  if (run.scrollHeight > run.clientHeight || tooHigh(run) > over) return false;
+  if (run.scrollHeight > run.clientHeight || tooHigh(run) > over || !plateHasRoom(run)) return false;
   return ![...run.querySelectorAll<HTMLElement>(":scope > :not(.keys, [aria-hidden])")].some((p) => spills(p, p.matches(".effort") ? Math.max(1, over) : 1));
 }
 
@@ -70,7 +72,8 @@ const KEY_AIR = 8;
 /** Takes every hold off again, and brings back what was left out. */
 export function releaseLargeText(run: HTMLElement): void {
   run.classList.remove("large");
-  for (const g of ORDER) g.go?.(run, 0);
+  releaseReadings(run);
+  run.classList.remove("no-hint");
   for (const p of ["--text-scale", "--hold-keys", "--gauge-least", ...HOLDS, ...WidthFit.PROPERTIES]) run.style.removeProperty(p);
 }
 
@@ -84,38 +87,44 @@ function fitWords(run: HTMLElement, scale: number): void {
   const ordinary = sizes(run);
   // At the ordinary size the effort can reach a little into the gap under it, with one next row left.
   // It may at a larger size too, or the ordinary view would be too high for itself.
-  rows(run, ROW_STEPS);
+  dropNextRows(run, ROW_STEPS);
   const [ordinaryOver, gap] = [tooHigh(run), parseFloat(getComputedStyle(run).rowGap)];
-  const over = ordinaryOver <= gap / 2 && !run.querySelector(".splate") ? Math.max(0, ordinaryOver) : 0;
+  // A plate can too, as far as it keeps its own room.
+  const over = plateOf(run) ? Math.max(0, gap - PLATE_AIR) : ordinaryOver <= gap / 2 ? Math.max(0, ordinaryOver) : 0;
 
+  // The steps of the groups: in the effort block, and in the rest of the view.
   const level = ORDER.map(() => scale);
+  const block = ORDER.map(() => scale);
   const gone = ORDER.map(() => 0);
   const effortBottom = (): number => Math.max(0, ...[...run.querySelectorAll<HTMLElement>(EFFORT_PARTS)].map((e) => e.getBoundingClientRect().bottom));
   const draw = (): void => {
     ORDER.forEach((g, i) => {
       if (g.hold) held.set(g.hold, level[i]);
+      if (g.block) held.set(g.block, block[i]);
       g.go?.(run, i === GAUGES ? 0 : gone[i]);
     });
-    const out = { rows: gone[ROWS], gauges: false };
+    const out = { rows: gone[ROWS], readings: gone[0] + 2 * gone[1] };
     width.fit(out);
+    placeGauges(run);
     if (gone[GAUGES] === 0 || !run.querySelector(".gauge")) return;
     // Without its gauge a reading stands beside its plan. Only where that saves height and the
     // numbers need not be smaller for it; the labels and the units can be.
     const [bottom, numbers] = [effortBottom(), held.level(NUMBERS)];
     ORDER[GAUGES].go!(run, 1);
-    if (width.fit({ ...out, gauges: true }) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
+    if (width.fit({ ...out, readings: out.readings + 4 }) && held.level(NUMBERS) >= numbers && effortBottom() < bottom - 1) return;
     ORDER[GAUGES].go!(run, 0);
     width.fit(out);
+    placeGauges(run);
   };
 
   const steps = STEPS.filter((s) => s < scale);
   /** One change after another, in the order in which the groups give way. */
-  const changes = ORDER.flatMap((g, i) => [...(g.hold ? steps.map((s) => [level, i, s] as const) : []), ...Array.from({ length: g.goes ?? 0 }, (_, s) => [gone, i, s + 1] as const)]);
+  const changes = ORDER.flatMap((g, i) => [...(g.hold || g.block ? steps.map((s) => [[level, block], i, s] as const) : []), ...Array.from({ length: g.goes ?? 0 }, (_, s) => [[gone], i, s + 1] as const)]);
   /** Draws the view with the first `count` changes, and says whether it fits. */
   const drawWith = (count: number): boolean => {
-    level.fill(scale);
+    for (const list of [level, block]) list.fill(scale);
     gone.fill(0);
-    for (const [list, i, value] of changes.slice(0, count)) list[i] = value;
+    for (const [lists, i, value] of changes.slice(0, count)) for (const list of lists) list[i] = value;
     draw();
     return fits(run, over);
   };
@@ -131,52 +140,59 @@ function fitWords(run: HTMLElement, scale: number): void {
   /** Whether the view on the screen is the one that `level` and `gone` say. */
   let drawn = true;
 
-  /** Keeps `value` at `i` of `list` where there is room for it. */
-  const back = (list: number[], i: number, value: number): boolean => {
-    const was = list[i];
-    list[i] = value;
+  /** Keeps `value` at `i` of `lists` where there is room for it. */
+  const back = (lists: readonly number[][], i: number, value: number): boolean => {
+    const was = lists.map((list) => list[i]);
+    for (const list of lists) list[i] = value;
     draw();
     drawn = fits(run, over);
-    if (!drawn) list[i] = was;
+    if (!drawn) lists.forEach((list, k) => (list[i] = was[k]));
     return drawn;
   };
   /** The same for the countdown's group with the countdown as it is: it is the tallest, and has room for less than the others. */
-  const backButCount = (value: number): boolean => {
+  const backButCount = (lists: readonly number[][], value: number): boolean => {
     if (!drawn) draw();
+    const was = width.mostCount;
     width.mostCount = held.level(COUNT);
-    if (back(level, REST, value)) return true;
-    width.mostCount = Infinity;
+    if (back(lists, REST, value)) return true;
+    width.mostCount = was;
     return false;
   };
   /** Back to the groups before one that was held in steps and left room, the last one first, and none further than the one after it. */
-  const giveBack = (): void => {
+  const giveBack = (...lists: readonly number[][]): void => {
     let most = scale;
     for (const i of [...ORDER.keys()].reverse()) {
-      while (gone[i] > 0 && back(gone, i, gone[i] - 1));
+      const { hold, block: held } = ORDER[i];
+      if (!lists.some((list) => (list === level ? hold : (held ?? !hold)))) continue;
+      while (gone[i] > 0 && back([gone], i, gone[i] - 1));
       // While something is left out, nothing before it is larger than ordinary.
       if (gone[i] > 0) most = 1;
-      if (!ORDER[i].hold) continue;
-      const larger = (): number[] => [scale, ...steps].filter((s) => s > level[i] && s <= most);
-      larger().some((s) => back(level, i, s));
-      if (i === REST) larger().some(backButCount);
-      most = Math.min(most, level[i], i === REST ? width.mostCount : most);
+      if (!hold && !held) continue;
+      const larger = (): number[] => [scale, ...steps].filter((s) => s > lists[0][i] && s <= most);
+      larger().some((s) => back(lists, i, s));
+      const count = i === REST && lists.includes(level);
+      if (count) larger().some((s) => backButCount(lists, s));
+      most = Math.min(most, lists[0][i], count ? width.mostCount : most);
     }
     if (!drawn) draw();
   };
-  giveBack();
+  giveBack(level, block);
   // Nothing is given up for nothing: with no text larger for it, the view is the one at the ordinary size.
-  if (gone.some((n) => n > 0) && ![...sizes(run)].some(([e, size]) => size > (ordinary.get(e) ?? size) * 1.02)) {
-    const was = [[...level], [...gone]] as const;
-    level.fill(1);
+  if (gone.some((n, i) => n > 0 && i >= FREE) && ![...sizes(run)].some(([e, size]) => size > (ordinary.get(e) ?? size) * 1.02)) {
+    const was = [level, block, gone].map((list) => [...list]);
+    for (const list of [level, block]) list.fill(1);
     gone.fill(0);
     draw();
-    fitNextRows(run);
+    fitReadings(run);
     // Where that view is not whole itself, the one that is stays.
-    if (!fits(run, ordinaryOver < gap ? Math.max(0, ordinaryOver) : 0)) {
-      was.forEach((list, k) => list.forEach((n, i) => ([level, gone][k][i] = n)));
+    if (!fits(run, plateOf(run) ? over : ordinaryOver < gap ? Math.max(0, ordinaryOver) : 0)) {
+      was.forEach((list, k) => list.forEach((n, i) => ([level, block, gone][k][i] = n)));
       draw();
-    }
+    } else [gone[DETAIL], gone[ROWS], gone[GAUGES]] = leftOut(run);
   }
+  // Sideways a plate has the effort block in a column of its own (sensors.css): what one column has no
+  // room for is no reason to hold the other.
+  if (plateOf(run) && !plateUpright(run)) for (const side of [level, block]) giveBack(side);
 }
 
 /** Fits the class view with its text drawn at `scale` times the ordinary size. */
@@ -185,11 +201,9 @@ export function fitLargeText(run: HTMLElement, scale: number): void {
   // `whole`: a word that is too wide shows as overflow while the view is fitted, instead of breaking.
   run.classList.add("large", "whole");
   run.style.setProperty("--text-scale", String(scale));
-  // A reading changes each second and its digits have no cells: it is fitted with the widest.
-  const readings = [...run.querySelectorAll<HTMLElement>(".rd .n")].map((n) => [n, n.textContent ?? ""] as const);
-  for (const [n, text] of readings) n.textContent = text.replace(/\d/g, "0");
-  fitKeys(run, scale);
-  fitWords(run, scale);
-  for (const [n, text] of readings) n.textContent = text;
+  withWidestReadings(run, () => {
+    fitKeys(run, scale);
+    fitWords(run, scale);
+  });
   run.classList.remove("whole");
 }

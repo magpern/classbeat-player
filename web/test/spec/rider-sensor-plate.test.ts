@@ -12,7 +12,9 @@ import type { Browser, Page } from "playwright-core";
 import { launchOffline, openRider } from "../lib/rider-fake.ts";
 import { largeProblems, measureRider, riderText } from "../lib/rider-large-text.ts";
 import { RUNNING_STATES } from "../lib/rider-running-states.ts";
+import { tick } from "../lib/rider-sensor-stages.ts";
 import { SENSOR_STATES } from "../lib/rider-sensor-states.ts";
+import { BIKE, bikeBytes, notify } from "../lib/sensor-fake.ts";
 
 const SIZES = [[360, 640], [375, 667], [390, 844], [412, 732], [430, 932], [640, 360], [667, 375], [732, 412], [844, 390], [932, 430]] as const;
 const TEXT = [130, 150, 200] as const;
@@ -76,6 +78,9 @@ const fitted = (page: Page): Promise<Fitted | null> =>
     return { steps: taken.map(([n]) => n), all: list.map(([n]) => n), needed };
   });
 
+/** A width of the window, in CSS px. */
+const NARROW_ONLY = 806;
+
 let browser: Browser;
 /** The keys' boxes of a view with a sensor and no plate, by the size of the window. */
 const keys = new Map<string, unknown>();
@@ -124,4 +129,19 @@ describe("the readings, the sensor plate and the gauges", { concurrency: Number(
       });
     }
   }
+
+  it("a gauge under its measure stays there while only the digits change", async () => {
+    // At this width there is room for a gauge beside narrow digits and none beside wide ones.
+    const f = await open("sensors-both", NARROW_ONLY, 390);
+    const under = async (watts: number): Promise<boolean> => {
+      await notify(f.page, BIKE.id, 0x2ad2, bikeBytes(watts, 91));
+      await tick(1500)(f);
+      return f.page.evaluate(() => {
+        const [gauge, plan] = [".gauge", ".ev"].map((s) => document.querySelector(`.effort .m ${s}`)!.getBoundingClientRect());
+        return gauge.top >= plan.bottom - 1;
+      });
+    };
+    assert.deepEqual([await under(91), await under(1111), await under(1000), await under(1111), await under(91)], [false, false, true, true, false]);
+    await f.context.close();
+  });
 });

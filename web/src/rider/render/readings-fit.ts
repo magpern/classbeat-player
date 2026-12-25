@@ -1,0 +1,89 @@
+// How the readings and a sensor plate fit the class view (docs/design/rider.md, "Fitting text"): where a
+// gauge stands sideways, the room a plate keeps, and the steps in which the view gives way at the
+// ordinary text size. Larger text takes the same steps in an order of its own (large-text.ts).
+import { ROW_STEPS, dropNextRows, droppedNextRows } from "./next-rows.ts";
+
+/** The least length of a gauge sideways, and the least room under a plate, in CSS px. */
+const GAUGE_LEAST = 80;
+export const PLATE_AIR = 8;
+
+/** One step in which the view gives way: a class of the view, which sensors.css draws. */
+const part = (name: string) => (run: HTMLElement, on: boolean): void => void run.classList.toggle(name, on);
+/** A lost measure without its gauge: upright its dash stands on the line of its plan. */
+export const dropLostGauges = part("no-lost");
+/** Upright, a reading without a plan on the line of its label. */
+export const joinCadence = part("solo-beside");
+export const dropDetail = part("no-detail");
+export const dropGauges = part("no-gauges");
+const gaugesUnder = part("gauges-under");
+
+const sideways = (): boolean => matchMedia("(orientation: landscape)").matches;
+export const plateOf = (run: HTMLElement): HTMLElement | null => run.querySelector<HTMLElement>(".effort.sens > .splate");
+export const plateUpright = (run: HTMLElement): boolean => plateOf(run) !== null && !sideways();
+
+/** Whether a plate keeps its room to what is under it: the next rows, sideways the keys. */
+export function plateHasRoom(run: HTMLElement): boolean {
+  const plate = plateOf(run);
+  const under = run.querySelector(sideways() ? ".keys" : ".coming");
+  return !plate || !under || under.getBoundingClientRect().top - plate.getBoundingClientRect().bottom >= PLATE_AIR - 0.05;
+}
+
+/**
+ * Sideways a gauge stands beside its plan, in the third column, while that is long enough. Otherwise
+ * all of them stand on a line of their own, and with a plate a lost measure has none. Neither changes
+ * a column, so the view can be read as it is.
+ */
+export function placeGauges(run: HTMLElement): void {
+  const effort = run.querySelector<HTMLElement>(".effort.sens");
+  if (!effort || !sideways()) return gaugesUnder(run, false);
+  const short = effort.querySelector(".gauge:not(.none)") !== null && !(parseFloat(getComputedStyle(effort).gridTemplateColumns.split(" ")[2]) >= GAUGE_LEAST);
+  gaugesUnder(run, short);
+  dropLostGauges(run, short && plateOf(run) !== null);
+}
+
+/** What is left out of the view: the plate's detail line, how many steps of the next rows, and the gauges. */
+export const leftOut = (run: HTMLElement): readonly [detail: number, rows: number, gauges: number] => [Number(run.classList.contains("no-detail")), droppedNextRows(run), Number(run.classList.contains("no-gauges"))];
+
+/** Every step back: the view as it is drawn. */
+export function releaseReadings(run: HTMLElement): void {
+  for (const step of [dropLostGauges, joinCadence, dropDetail, dropGauges, gaugesUnder]) step(run, false);
+  dropNextRows(run, 0);
+}
+
+/** `run.fit()` with every digit of a reading the widest: a reading changes each second and its digits have no cells. */
+export function withWidestReadings(run: HTMLElement, fit: () => void): void {
+  const readings = [...run.querySelectorAll<HTMLElement>(".rd .n")].map((n) => [n, n.textContent ?? ""] as const);
+  for (const [n, text] of readings) n.textContent = text.replace(/\d/g, "0");
+  fit();
+  for (const [n, text] of readings) n.textContent = text;
+}
+
+/** The views whose gauges were under their measures at the last fit at the ordinary size. */
+const under = new WeakSet<HTMLElement>();
+
+/** Fits the view at the ordinary text size: one step after another, while it does not fit. */
+export function fitReadings(run: HTMLElement): void {
+  const effort = run.querySelector<HTMLElement>(".effort.sens");
+  if (!effort) return;
+  const plate = plateOf(run) !== null;
+  placeGauges(run);
+  // Once they are under their measures the gauges stay there until the widest digits leave them room: a
+  // reading changes each second, and its digits' width does not move them to and fro.
+  if (under.has(run) && !run.classList.contains("gauges-under")) withWidestReadings(run, () => placeGauges(run));
+  if (run.classList.contains("gauges-under")) under.add(run);
+  else under.delete(run);
+  // The effort sits in a track that may shrink to nothing, so its readings can spill over the next
+  // rows without the page growing: either overflow makes the view give way. A plate has its own room.
+  const short = (): boolean => run.scrollHeight > run.clientHeight || (plate ? !plateHasRoom(run) : effort.scrollHeight > effort.clientHeight);
+  const rows = Array.from({ length: ROW_STEPS }, (_, i) => (): void => dropNextRows(run, i + 1));
+  const [lost, cadence, detail, gauges] = [dropLostGauges, joinCadence, dropDetail, dropGauges].map((step) => (): void => step(run, true));
+  let steps = rows;
+  if (plate && !sideways()) steps = [lost, cadence, ...rows, detail, gauges];
+  // Sideways a plate moves the next rows under the countdown (sensors.css): hiding them frees nothing
+  // for the effort, and neither does a gauge beside its plan.
+  else if (sideways()) steps = [...(plate ? [detail] : rows), ...(run.classList.contains("gauges-under") ? [gauges] : [])];
+  for (const step of steps) {
+    if (!short()) return;
+    step();
+  }
+}

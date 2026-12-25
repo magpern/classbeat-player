@@ -14,8 +14,8 @@ import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
 import { fitLargeText, releaseLargeText } from "./large-text.ts";
-import { fitNextRows } from "./next-rows.ts";
 import { leaveKey, pageKey, rename, unitsInOne } from "./parts.ts";
+import { fitReadings } from "./readings-fit.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
@@ -207,7 +207,7 @@ export class RiderRun {
     if (scale > 1) fitLargeText(this.root, scale);
     else {
       releaseLargeText(this.root);
-      fitNextRows(this.root);
+      fitReadings(this.root);
     }
     blankPastLines(this.root);
   }
