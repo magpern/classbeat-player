@@ -248,9 +248,10 @@ and two keys have one word size.
 
 **No text loses.** Every text shown is at least as large as at 100 % and shows at least as much of
 itself (the nickname, the zone name, the next names; the letters that an ellipsis stands for are not
-shown). No word, time, number or range breaks inside itself, a number stays on one line with its unit
-("20 min"), no texts overlap, and every digit's cell holds its digit. The mark before a text (the dot
-of "Joined as", the square of a plate) is at least as large as at 100 %.
+shown). No word, time, number or range breaks inside itself, but for a sensor's name in its plate that is
+one word wider than the plate, and a zone's name that breaks at 100 %: the view is fitted with them as
+they break. A number stays on one line with its unit ("20 min"), no texts overlap,
+and every digit's cell holds its digit. The mark before a text (the dot of "Joined as", the square of a plate) is at least as large as at 100 %.
 
 1. **Too wide.** A text wider than its room, or that would show less of itself, is held by itself,
    outside the order below. The planned values and the readings share one step.
@@ -272,8 +273,8 @@ A group gets back what a later step left free, and what went comes back where th
 given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
 the view at 100 %, with the next rows that are dropped there.
 
-The view is fitted again when anything drawn on it changes (a text, a plate, a gauge, a measure lost or
-found, a line that is held; [drawn.ts](../../web/src/rider/render/drawn.ts) reads them all in one place),
+The view is fitted again when anything drawn on it changes (its texts, a measure lost or found, a
+detail line that alone names the lost sensor; [drawn.ts](../../web/src/rider/render/drawn.ts) reads them in one place),
 or the window, a font or the text size; once for each change, and never
 for the running clock or a reading's new digits alone. Digits are fitted at their widest, so only
 another number of them fits the view again. A text size set before the page opens and one changed

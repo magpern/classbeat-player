@@ -79,7 +79,7 @@ const KEY_AIR = 8;
 export function releaseLargeText(run: HTMLElement): void {
   run.classList.remove("large");
   releaseReadings(run);
-  run.classList.remove("no-hint");
+  run.classList.remove("no-hint", "name-breaks");
   for (const p of ["--text-scale", "--hold-keys", "--gauge-least", ...HOLDS, ...WidthFit.PROPERTIES]) run.style.removeProperty(p);
 }
 

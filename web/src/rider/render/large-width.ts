@@ -65,6 +65,8 @@ export class WidthFit {
   constructor(run: HTMLElement, held: HeldText) {
     this.run = run;
     this.held = held;
+    // A word of the zone's name that breaks at the ordinary size breaks at every other: it is no reason to hold it.
+    run.classList.toggle("name-breaks", wordOver(run) > 0);
     this.names = new Map([...run.querySelectorAll<HTMLElement>(AREAS.flatMap((a) => a.names ?? []).join())].map((e) => [e, e.offsetWidth ? lettersOf(e) : 0]));
     const gauges = [...run.querySelectorAll<HTMLElement>(".gauge:not(.none)")].map((g) => g.offsetWidth);
     if (gauges.length) run.style.setProperty("--gauge-least", `${Math.min(...gauges) / 2}px`);
