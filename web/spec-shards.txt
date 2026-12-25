@@ -93,7 +93,7 @@
 5 rider-large-text.test.ts *
 2 rider-large-changes.test.ts
 2 rider-sensor-plate.test.ts
-5 rider-large-between.test.ts
+4 rider-large-between.test.ts
 4 rider-large-place.test.ts
 1 rider-large-focus.test.ts
 1 rider-large-pages.test.ts
