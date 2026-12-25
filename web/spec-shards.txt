@@ -1,38 +1,38 @@
 # The spec files in test/spec/, split into the shards the `web-specs` CI job runs in parallel (issue #435).
 # One line per piece of work:  <shard> <file under test/spec/> [<part>]
-#   <shard>  1 to 5, the same numbers as the matrix in .github/workflows/ci.yml.
+#   <shard>  1 to 7: SHARDS in web/ci.sh, and the matrix of `web-specs` in .github/workflows/ci.yml.
 #   <part>   only for a file whose shots are split over shards (SPEC_ONLY, see the file's header): a
 #            regular expression on the shot name, or `*` for every shot no other part of that file takes.
 # A file with no part is run whole and listed once. A split file is listed with two or more parts and
 # exactly one `*`, so no shot can fall in no part. `bash ci.sh check` fails on a spec file that is in
 # no shard, a file listed twice, a name that is not a spec file, or a split without its `*`.
-# Balanced by the durations of the first sharded run (seconds on one runner): room-checks 139 + 133 +
-# 223 + 215 in four parts by screen size, site-checks 118 (200 % text) + 303 in four parts by width,
-# companion-checks 92, play-checks 89, site-page-security 78, the other files about 350 together.
+# Balanced by the time of each file and part in recent CI runs (issue #1377), the slowest of the runs
+# counted: at most about 650 s of spec files a shard, some 750 s of job on a slow runner, under the job's
+# 1200 s limit. A new spec file goes to a shard with room to spare.
 # To re-balance, edit this file only.
 1 room-checks.test.ts -(1650x1080|1620x1080|1024x768)$
 1 site-checks.test.ts -1280$
 1 rider-sensor-checks.test.ts
-2 room-checks.test.ts *
+7 room-checks.test.ts *
 2 play-checks.test.ts
 2 site-checks.test.ts *
-3 room-checks.test.ts -(2560x1080|1280x1024)$
+6 room-checks.test.ts -(2560x1080|1280x1024)$
 3 room-checks.test.ts -(1920x1080|1680x1050)$
 3 companion-checks.test.ts
 3 companion-clock-measures.test.ts
 3 offline-guard.test.ts
 4 site-checks.test.ts -text200$
-4 site-checks.test.ts -390$
+6 site-checks.test.ts -390$
 4 site-page-security.test.ts
 4 site-sign-in-flows.test.ts
 4 site-classbeat-sign-in.test.ts
 4 site-data-flows.test.ts
 4 site-data-secrecy.test.ts
 4 site-data-no-email.test.ts
-5 rider-checks.test.ts
+7 rider-checks.test.ts
 5 rider-running-checks.test.ts
 5 room-s6.test.ts -1280x720$
-4 room-s6.test.ts *
+6 room-s6.test.ts *
 4 room-window-s6.test.ts
 5 play-picker-checks.test.ts
 5 play-controls.test.ts
@@ -90,12 +90,12 @@
 1 rider-large-text.test.ts -640x360$
 2 rider-large-text.test.ts -360x640$
 4 rider-large-text.test.ts -844x390$
-5 rider-large-text.test.ts *
+7 rider-large-text.test.ts *
 2 rider-large-changes.test.ts
 2 rider-sensor-plate.test.ts
-2 rider-long-words.test.ts
-4 rider-large-between.test.ts
+3 rider-long-words.test.ts
+6 rider-large-between.test.ts
 4 rider-large-place.test.ts
-1 rider-large-focus.test.ts
+7 rider-large-focus.test.ts
 1 rider-large-pages.test.ts
 2 rider-fit-starts.test.ts
