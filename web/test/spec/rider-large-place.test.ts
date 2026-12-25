@@ -157,6 +157,20 @@ describe("a scrolled page of the rider that changes", () => {
     }
   }
 
+  it("a key that is partly over the top edge stays under the finger while it gets higher itself", async () => {
+    const f = await openAt(640, 360, 200, sheet);
+    await goTo(f, (await scrolled(f)) + (await top(f, FIRST)) + 24);
+    const was = await top(f, FIRST);
+    assert.ok(Math.abs(was + 24) <= 1, `the key is at ${was}: the case shows nothing`);
+    const b = (await f.page.locator(FIRST).boundingBox())!;
+    await f.page.mouse.move(b.x + b.width / 2, 8);
+    await f.page.mouse.down();
+    await f.page.evaluate((s) => void (document.querySelector<HTMLElement>(s)!.style.paddingBottom = "60px"), FIRST);
+    await stays(f, FIRST, was, "higher");
+    assert.ok((await f.page.locator(FIRST).boundingBox())!.height > b.height + 20, "the key is no higher: the case shows nothing");
+    await f.context.close();
+  });
+
   it("a page that gets shorter keeps nothing of the height of the one before it", async () => {
     const f = await openAt(390, 844, 200, sheet);
     /** What is under the last key, up to the page's end. */

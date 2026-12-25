@@ -94,3 +94,4 @@
 2 rider-large-changes.test.ts
 3 rider-large-between.test.ts
 4 rider-large-place.test.ts
+1 rider-large-focus.test.ts
