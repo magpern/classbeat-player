@@ -10,7 +10,10 @@ import "../../../web/src/rider/rider.css";
 import "./modes/app.css";
 import { el } from "../../../web/src/room/dom.ts";
 import { pageAnnouncer } from "../../app/src/renderer/announcer.ts";
+import { PressGuard } from "../../../web/src/rider/press-guard.ts";
 import { patch } from "./rider/patch.ts";
+import { keepingPlace, reordered } from "./modes/list-place.ts";
+import { PressHold } from "./modes/press-hold.ts";
 import { listNotices } from "./modes/spoken.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
@@ -25,6 +28,9 @@ import { plateFor } from "./room/plate-words.ts";
 const native = instructorMode();
 const heard = pageAnnouncer();
 let busy = false;
+// A press does what the key said when it began, or nothing, and the list is not drawn under it.
+new PressGuard(document);
+const press = new PressHold();
 
 const line = el("span", { class: "ok", tier: "label", lines: 2, text: STATUS_WORDS.syncing.line });
 // "Unpair this phone" has its own line under the status words, small and plain, so that it stays where it is
@@ -87,7 +93,22 @@ document.addEventListener("visibilitychange", () => {
 function show(reply: unknown): void {
   const list = parseClassList(reply);
   if (list === null) return;
-  render(list);
+  draw(list);
+}
+
+// What stands above the rows of the list last drawn: the status words, a plate and the detail line.
+let shownAbove = "";
+
+function draw(list: ClassList): void {
+  const above = JSON.stringify([statusView(list, off), plateDetail(list, off)]);
+  const moves = reordered(shownRows.map((c) => c.id), list.classes.map((c) => c.id));
+  // A large list scrolled down keeps its place itself when only its rows change (large-page.ts), a
+  // finger on it or not. Any other drawing waits for a press under way, which it would move.
+  const kept = scrollY > 0 && rows.closest(".large") !== null && above === shownAbove && !moves;
+  if (!kept && press.holds(() => draw(list))) return;
+  shownAbove = above;
+  if (moves) keepingPlace(rows, () => render(list));
+  else render(list);
 }
 
 function render(list: ClassList): void {

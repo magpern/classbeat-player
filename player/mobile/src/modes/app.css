@@ -7,12 +7,11 @@
 .page { height: auto; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 body:has(.page) { overflow-y: auto; }
 .page.large .status :is(.ok, .away, .key.quiet) { white-space: normal; }
-/* The typed class code is whole: it grows with the text only as far as its field holds eight letters. */
-.page .field:has(> #rider-code) { container-type: inline-size; }
-.page.large #rider-code { font-size: min(var(--c-value), 13cqi / var(--text-scale, 1)); }
-/* The nickname's placeholder is whole too: it is held where its field, with the focus, would cut it. */
+/* The nickname's placeholder is whole too: with larger text it is drawn smaller only where its field, with
+   the focus, would cut it, and never below its ordinary size (8.5: its width in its own font size; 65px:
+   the input's padding and borders, with a mistake's). The class code's rule is rider.css's. */
 .page .field:has(> #rider-nickname) { container-type: inline-size; }
-.page.large #rider-nickname::placeholder { font-size: min(var(--c-label), 9cqi / var(--text-scale, 1)); }
+.page.large #rider-nickname::placeholder { font-size: min(var(--c-label), max((100cqi - 65px) / 8.5, var(--c-label)) / var(--text-scale, 1)); }
 /* With large text a key's words keep clear of its sides. */
 .page.large .key:not(.sw, .quiet, .row) { padding-inline: max(8px, 1vw); }
 

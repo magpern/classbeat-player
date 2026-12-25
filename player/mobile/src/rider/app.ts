@@ -55,7 +55,7 @@ export class RiderModeApp {
   /** `source`: the rider's own sensors, from the entry point (rider.ts passes the unavailable one). */
   constructor(native: RiderModePlugin, host: HTMLElement, source: SensorSource) {
     this.native = native;
-    this.stage = new Stage(host);
+    this.stage = new Stage(host, () => this.draw());
     this.spoken = new Announcer(host.querySelector<HTMLElement>("#spoken")!);
     this.guard = new LeaveGuard(host, now);
     this.wake = new ScreenWake(() => this.draw());
