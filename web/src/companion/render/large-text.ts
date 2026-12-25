@@ -43,7 +43,7 @@ function fits(run: HTMLElement): boolean {
   const keys = run.querySelector<HTMLElement>(".keys");
   const foot = run.getBoundingClientRect().bottom - parseFloat(getComputedStyle(run).paddingBottom);
   if (keys && keys.getBoundingClientRect().bottom > foot + 1) return false;
-  return ![...run.querySelectorAll<HTMLElement>(".top, .gel, .clock, .coming")].some(spills);
+  return ![...run.querySelectorAll<HTMLElement>(".top, .gel, .clock, .coming")].some((p) => spills(p));
 }
 
 /** A zone name of two lines that would need a third ends in an ellipsis: it is held for that too. */

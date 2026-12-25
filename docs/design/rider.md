@@ -264,14 +264,18 @@ ellipsis.
 **A page keeps its place** ([page-place.ts](../../web/src/rider/render/page-place.ts)). When a scrolled
 page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
 on the screen does, as far as the page's new height allows. So a key does not leave the finger while a
-sensor is lost, and its press counts.
+sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
+has the focus is whole on the screen after every fit, with the words on what is wrong with it where both
+have room, and when a keyboard opens or closes; only a finger that is down on something else goes first.
 
 The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every
 state at the four sizes and 130, 150 and 200 %, against the same view at 100 %;
 [rider-large-between.test.ts](../../web/test/spec/rider-large-between.test.ts) reads them at five window
 sizes and five text sizes in between; [rider-large-changes.test.ts](../../web/test/spec/rider-large-changes.test.ts)
-reads the changes during a class, presses while they arrive, and what a fit costs; and
-[rider-large-place.test.ts](../../web/test/spec/rider-large-place.test.ts) reads the pages that are scrolled.
+reads the changes during a class, presses while they arrive, and what a fit costs;
+[rider-large-place.test.ts](../../web/test/spec/rider-large-place.test.ts) reads the pages that are scrolled;
+and [rider-large-focus.test.ts](../../web/test/spec/rider-large-focus.test.ts) reads a field that has the
+focus while its form is refused, typed in, turned and fitted again, in the browser's page and the apps'.
 
 ## The one key and the keyboard
 
