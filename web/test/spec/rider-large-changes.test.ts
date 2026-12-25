@@ -217,8 +217,10 @@ describe("when the rider's class view is fitted again", () => {
   it("once for a turned phone, which tells of itself more than once, and with few layouts", async () => {
     /** A fit of the worst view took 550 layouts, and seconds on a slow phone (issue #1363). */
     const MOST = 200;
-    for (const [width, height] of CHECKED) {
-      const def = LARGE_STATES["sensors-worst"];
+    /** The views with a plate have more to leave out. */
+    const PLATES = ["sensors-lost", "sensors-both-lost", "sensors-both-lost-strap", "sensors-second-lost", "sensors-worst-lost", "sensors-both-choosing"];
+    for (const [width, height] of CHECKED) for (const state of ["sensors-worst", ...PLATES]) {
+      const def = LARGE_STATES[state];
       const f = await openRider(browser, { width, height, clock: true, mobile: true, ...def.open });
       await def.stage(f);
       await f.page.evaluate(async () => void (await Promise.all([...document.fonts].map((face) => face.load()))));
@@ -229,9 +231,9 @@ describe("when the rider's class view is fitted again", () => {
       await count(f);
       const before = await layouts();
       await f.page.setViewportSize({ width: height, height: width });
-      assert.equal(await fits(f), 1, `${width} x ${height}, turned`);
+      assert.equal(await fits(f), 1, `${state}, ${width} x ${height}, turned`);
       const took = (await layouts()) - before;
-      assert.ok(took > 0 && took <= MOST, `${width} x ${height}, turned: ${took} layouts`);
+      assert.ok(took > 0 && took <= MOST, `${state}, ${width} x ${height}, turned: ${took} layouts`);
       assert.deepEqual((await measureRider(f.page, 200, null)).problems, []);
       await f.context.close();
     }

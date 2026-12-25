@@ -95,6 +95,15 @@ describe("sensorView", () => {
     assert.deepEqual(view(e, run({ type: "failed" }))!.block!.plate, { head: "Could not connect", detail: "Try again." });
     assert.equal(view(e, run({ type: "choosing" }, { type: "closed" }))!.block, null);
   });
+
+  it("a lost sensor whose readings are not used has no dash: the plate's detail alone names it, and goes last", () => {
+    const second = { type: "connected", id: "c", name: "Second strap", gives: ["hr"], at: 1 } as const;
+    const lost = (id: string) => view(e, run(hr, second, { type: "lost", id }), { hr: 160 })!.block!;
+    const [used, unused] = [lost("a"), lost("c")].sort((x, y) => Number(x.plate!.last ?? false) - Number(y.plate!.last ?? false));
+    assert.equal(used!.plate!.last, undefined);
+    assert.equal(unused!.plate!.last, true);
+    assert.equal(unused!.rows[1]!.read!.value, 160);
+  });
 });
 
 describe("the once-a-second step", () => {

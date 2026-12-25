@@ -3,6 +3,8 @@ export interface LargeText {
   /** The words and which of the texts with the same words it is, in the order of the page. */
   readonly key: string;
   readonly group: Group;
+  /** The column it stands in: sideways the effort has one of its own. */
+  readonly side: "effort" | "rest";
   /** The font size in CSS px. */
   readonly size: number;
   readonly shown: boolean;
@@ -13,7 +15,7 @@ export interface LargeText {
 }
 export interface LargeMeasure {
   readonly texts: readonly LargeText[];
-  /** The width of each gauge; 0: left out. */
+  /** The width of each gauge, but for a lost measure's with a plate; 0: left out. */
   readonly gauges: readonly number[];
   /** The box of each key, by its action's place in the row. */
   readonly keys: readonly (readonly [number, number, number, number])[];

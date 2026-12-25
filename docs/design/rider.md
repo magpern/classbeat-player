@@ -200,6 +200,27 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
 
+**A sensor plate, upright.** While the effort block would end less than 8 px above the next rows
+(7.5 px or more counts as 8): a lost measure's gauge goes and its dash stands on its plan line; then
+the cadence reading takes its label's line; then the further next rows go; then the plate's detail
+line; then the other gauges, each reading on its plan line. The plate's heading, every planned value
+and reading, the first next row and the keys always stay. A next row that a later step left room for
+comes back. With larger text the first two come before anything is held.
+
+A rider can always see on the page which sensor is lost. Where no dash shows it, because that
+sensor's readings are not used, the plate's detail line is the last part to go, after the gauges,
+and the gauges have no air under them. A reading beside its plan that would touch it says their unit
+once, after the reading.
+
+**A gauge sideways** is at least 80 × 10 px. Where one would be shorter beside its plan, every gauge
+stands on its own line under its measure. With a plate, a lost measure has none there; beside its
+plan it keeps the one it has. A gauge that does not fit, after the further next rows and the plate's
+detail line, is not drawn. With a plate the gauges that still have a reading go together or not at
+all.
+
+The check ([rider-sensor-plate.test.ts](../../web/test/spec/rider-sensor-plate.test.ts)) reads both in
+every state with a reading or a plate, at ten sizes and 100, 130, 150 and 200 %.
+
 The steps above are for the phone's ordinary text size; "Large text" says what a larger one adds.
 
 Worst cases ([worst](mockups/rider-worst-390x844.png), [no numbers](mockups/rider-worst-percent-390x844.png),
@@ -227,9 +248,10 @@ and two keys have one word size.
 
 **No text loses.** Every text shown is at least as large as at 100 % and shows at least as much of
 itself (the nickname, the zone name, the next names; the letters that an ellipsis stands for are not
-shown). No word, time, number or range breaks inside itself, a number stays on one line with its unit
-("20 min"), no texts overlap, and every digit's cell holds its digit. The mark before a text (the dot
-of "Joined as", the square of a plate) is at least as large as at 100 %.
+shown). No word, time, number or range breaks inside itself, but for a sensor's name in its plate that is
+one word wider than the plate, and a zone's name that breaks at 100 %: the view is fitted with them as
+they break. A number stays on one line with its unit ("20 min"), no texts overlap,
+and every digit's cell holds its digit. The mark before a text (the dot of "Joined as", the square of a plate) is at least as large as at 100 %.
 
 1. **Too wide.** A text wider than its room, or that would show less of itself, is held by itself,
    outside the order below. The planned values and the readings share one step.
@@ -242,11 +264,18 @@ of "Joined as", the square of a plate) is at least as large as at 100 %.
    6. the zone, the countdown, the position, the class time, the first next row, a plate's heading: held;
    7. last, the effort values and the readings: held.
 
+   Where only a plate's detail line says which sensor is lost, it is held in its turn and goes after all of these.
+
+Sideways the effort block is in another column than the zone and the countdown: what one of them has no
+room for holds nothing in the other. A hint that has its room back gives it up again for a further next row.
+
 A group gets back what a later step left free, and what went comes back where there is room. Nothing is
 given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
 the view at 100 %, with the next rows that are dropped there.
 
-The view is fitted again when what is shown changes, or the window, a font or the text size; never
+The view is fitted again when anything drawn on it changes (its texts, a measure lost or found, a
+detail line that alone names the lost sensor; [drawn.ts](../../web/src/rider/render/drawn.ts) reads them in one place),
+or the window, a font or the text size; once for each change, and never
 for the running clock or a reading's new digits alone. Digits are fitted at their widest, so only
 another number of them fits the view again. A text size set before the page opens and one changed
 afterwards end alike. A turned phone fits the view once, though it tells of the turn more than once.
@@ -254,7 +283,7 @@ afterwards end alike. A turned phone fits the view once, though it tells of the 
 **The pages** (Join and its errors, joining, waiting, refused, removed, ended, away, My numbers, the
 sensors sheet; [large-page.ts](../../web/src/rider/render/large-page.ts)) show the text at the asked
 size. A page may scroll down, to its end, and never sideways. A word too wide for the
-screen is held by itself. Every key, switch and field can be scrolled to, is whole, at least
+screen is held by itself: a text over or under it keeps the asked size. Every key, switch and field can be scrolled to, is whole, at least
 64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
 number fields go into one column when a label would break inside a word, and on the sensors sheet the
 devices' keys go under the names, all of them together, when a device's name would show less than at
@@ -267,7 +296,7 @@ on the screen does, as far as the page's new height allows. So a key does not le
 sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
 has the focus is whole on the screen after a fit, with the words on what is wrong with it where both have
 room, if any of it showed just before or the rider has just pressed Join, Done or Enter; one the rider
-scrolled away from, or that was left aside while a finger was down elsewhere, is not fetched later. A
+scrolled away from, or that was left aside while a finger was down anywhere, is not fetched later. A
 change of the window's height alone moves nothing: the browser itself shows the field when a keyboard opens.
 
 The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every

@@ -56,7 +56,7 @@ function measure(m: MeasureRow, zone: number | null): HTMLElement {
     const cls = ["rd", r.value === null && "none", r.gauge === "solo" && "solo"].filter(Boolean).join(" ");
     parts.push(el("div", { class: cls }, [el("span", { class: "n", tier: "read", text: r.value === null ? "–" : String(r.value) }), el("span", { class: "u", tier: "minor", text: r.unit })]));
   }
-  return el("div", { class: "m" }, parts);
+  return el("div", { class: r?.lost ? "m lost" : "m" }, parts);
 }
 
 /** A treadmill or foot-pod reading: the label, then the number and its unit on one line; white or grey, no gauge, never a colour. */
@@ -71,7 +71,7 @@ function runRow(r: RunRow): HTMLElement {
 export function renderSensorBlock(b: SensorBlock, zone: number | null, quiet = false): HTMLElement {
   const parts: Node[] = [...b.rows.map((m) => measure(m, zone)), ...b.runs.map(runRow)];
   if (b.plate) {
-    const p = el("div", { class: "splate" }, [el("span", { class: "h", tier: "minor", lines: 1, text: b.plate.head }), ...(b.plate.detail ? [label(b.plate.detail, "dt", 3)] : [])]);
+    const p = el("div", { class: "splate" }, [el("span", { class: "h", tier: "minor", lines: 1, text: b.plate.head }), ...(b.plate.detail ? [label(b.plate.detail, b.plate.last ? "dt last" : "dt", 3)] : [])]);
     if (!quiet) p.setAttribute("role", "alert");
     parts.push(p);
   } else if (b.hint) {

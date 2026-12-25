@@ -81,9 +81,9 @@ const loadFonts = async (page: Page): Promise<void> => {
   await observed(page);
 };
 
-/** A lost sensor's plate over the class, which nothing redraws until the rider acts. */
+/** A lost sensor's plate over the class, which nothing redraws until the rider acts, at a height where larger text leaves out one more next row. */
 const rider = async (): Promise<RiderFake> => {
-  const f = await openRider(offline, { width: 360, height: 728, clock: true, mobile: true, ...IN });
+  const f = await openRider(offline, { width: 360, height: 664, clock: true, mobile: true, ...IN });
   await inClass(RUN)(f);
   await connect(STRAP)(f);
   await drop(f.page, STRAP.id);
