@@ -128,6 +128,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .large .effort.sens .splate { margin-top: 1.5px; }
   /* Larger digits are higher than the line a plate leaves them. */
   .large.rider:has(.splate) .effort.sens .rd .n { line-height: 0.8; }
+  /* Their line is no higher than they are: the reading without a gauge keeps clear of the one over it. */
+  .large.rider:has(.splate) .effort.sens .rd.solo { position: relative; top: 1px; }
   /* Larger digits have air of their own in their lines: a gauge on a line of its own takes its height there first. */
   .large.gauges-under:not(.no-gauges, :has(.splate)) .effort.sens { row-gap: 0.4dvh; }
   /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
