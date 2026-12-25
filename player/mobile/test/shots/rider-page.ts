@@ -79,8 +79,8 @@ export class Rider {
     this.p = p;
   }
 
-  static async open(browser: Browser, dir: string, platform: Platform, size: readonly [number, number] = PHONE): Promise<Rider> {
-    const r = new Rider(await openPhonePage(browser, dir, "rider.html", size, { instructorWay: { way: "lock" }, open: { result: "opening" }, leave: { result: "left" } }, platform, SETUP));
+  static async open(browser: Browser, dir: string, platform: Platform, size: readonly [number, number] = PHONE, phone = false, answers: Record<string, unknown> = {}): Promise<Rider> {
+    const r = new Rider(await openPhonePage(browser, dir, "rider.html", size, { instructorWay: { way: "lock" }, open: { result: "opening" }, leave: { result: "left" }, ...answers }, platform, SETUP, phone));
     await r.settle();
     return r;
   }

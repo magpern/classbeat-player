@@ -100,6 +100,17 @@ its floor there.
 | A13. Motion | Native transitions at most 300 ms, a fade or a slide of the whole page; with Android's "Remove animations" (or reduced motion in the web view) none at all; nothing repeats faster than three times a second |
 | A14. No text in a picture | Every word on every screen is live text in the bundled fonts; the app icon and the splash carry no words |
 
+**Large text on the app's pages, both phones** (issue #1370). The rider mode pages, the class list and
+the follow sheet hold together at every text size from 100 to 200 %, at the sizes above and both ways
+up: a page is whole or scrolls down, the class list also at 100 % when it outgrows the window, and
+this is the exception to the one-screen rule. Nothing covers anything, no word is broken or cut, and
+every key is whole, at least 48 px high and reached by scrolling. Two keys side by side go one under
+the other where a word would not fit ("Leave" and "Keep riding"), and the status words may take a
+second line. The typed class
+code is whole in its field. A page fits itself as the rider page's pages do ([rider.md](rider.md), "Large text"),
+and a field with a mistake that takes the focus is on the screen with its error. At 100 % nothing
+else changes. The class view is rider.md's and `/play`'s; the native screens are the paragraph below.
+
 **Text size on native screens, both phones.** A1's shares and pixel floors are the smallest sizes, used
 at the system's default text size and below. A larger system text size scales all text on the screen
 by the same factor, up to the system's largest; words are never broken or cut, the order stays, and

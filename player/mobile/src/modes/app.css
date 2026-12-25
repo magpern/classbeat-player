@@ -2,6 +2,15 @@
    taken from the reference mock-up's app.css (docs/design/mockups/app.css). Colours: tokens.css
    only. No hue: nothing here stands for a zone. */
 
+/* The app's pages are as high as their text, and scroll where the window cannot hold it, at any text
+   size (docs/design/app.md, "Large text on the app's pages"). Larger text also wraps the status words. */
+.page { height: auto; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body:has(.page) { overflow-y: auto; }
+.page.large .status :is(.ok, .away, .key.quiet) { white-space: normal; }
+/* The typed class code is whole: it grows with the text only as far as its field holds eight letters. */
+.page .field:has(> #rider-code) { container-type: inline-size; }
+.page.large #rider-code { font-size: min(var(--c-value), 13cqi / var(--text-scale, 1)); }
+
 /* The mode tag: which mode the app is in, in words, at the top of a page. */
 .page p.mode { font-size: var(--c-label); color: var(--light-2); font-weight: 700; display: flex; align-items: center; gap: 0.5em; }
 .page p.mode::before { content: ""; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--light-2); flex: none; }

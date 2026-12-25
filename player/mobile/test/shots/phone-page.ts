@@ -69,9 +69,9 @@ export interface PhonePage {
   close(): Promise<void>;
 }
 
-/** Opens [path] of the built site (with its query and fragment) at [size], time paused. [setup] runs before the page's own script. */
-export async function openPhonePage(browser: Browser, dir: string, path: string, size: readonly [number, number], answers: Answers, platform: "web" | "ios" = "web", setup = ""): Promise<PhonePage> {
-  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, hasTouch: true });
+/** Opens [path] of the built site (with its query and fragment) at [size], time paused. [setup] runs before the page's own script. [phone]: a phone's view, which alone takes a text size (text-size.ts). */
+export async function openPhonePage(browser: Browser, dir: string, path: string, size: readonly [number, number], answers: Answers, platform: "web" | "ios" = "web", setup = "", phone = false): Promise<PhonePage> {
+  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, hasTouch: true, isMobile: phone });
   // Code serialised into the page by `evaluate` may be wrapped by the transpiler's `__name` helper.
   await context.addInitScript("globalThis.__name = (f) => f;");
   await context.addInitScript(`window.__answers = ${JSON.stringify(answers)};`);

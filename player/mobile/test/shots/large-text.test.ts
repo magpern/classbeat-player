@@ -1,0 +1,155 @@
+// The app's own pages with the phone's text at 100 to 200 % (issue #1370; docs/design/app.md, "Large
+// text on the app's pages"), in headless Chrome, built as shipped: every page of large-text-states.ts,
+// at the sizes of the spec and both ways up, in the Android app's page and the iOS app's. The text size
+// changes under a page that is up, as Android's `textZoom` does. Pictures at the reference phone and at
+// the smallest one, at 200 %, go to screenshots/. No device, no network, no account.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { LEAVE_WAIT_MS } from "../../src/rider/leave-guard.ts";
+import { errorInSight, faults } from "./large-text-faults.ts";
+import { STATES, type Size } from "./large-text-states.ts";
+import { buildSite, INSIDE_INSETS, launchChrome, openPhonePage, settle, shoot } from "./phone-page.ts";
+import { PLATFORMS, Rider, RUNNING } from "./rider-page.ts";
+
+const SIZES: readonly Size[] = [[390, 844], [844, 390], [360, 640], [640, 360], [768, 1024], [1024, 768], ...INSIDE_INSETS];
+const PERCENTS = [100, 130, 150, 190, 200] as const;
+const PICTURED = ["390x844", "844x390", "360x640", "640x360"];
+
+let browser: Browser;
+let site: Awaited<ReturnType<typeof buildSite>>;
+before(async () => {
+  site = await buildSite();
+  browser = await launchChrome();
+});
+after(async () => {
+  await browser?.close();
+  site?.remove();
+});
+
+/** Two rendering steps in which every ResizeObserver made before has had its say (web/test/lib/text-size.ts). */
+const observed = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let k = 0; k < 2; k++) {
+      await new Promise<void>((done) => {
+        const o = new ResizeObserver(() => {
+          o.disconnect();
+          done();
+        });
+        o.observe(document.body);
+      });
+    }
+  });
+
+/** The page's text at `percent` of its ordinary size. */
+async function atSize(page: Page, percent: number): Promise<void> {
+  await page.evaluate((p) => document.documentElement.style.setProperty("-webkit-text-size-adjust", `${p}%`), percent);
+  await observed(page);
+  await settle(page);
+  await observed(page);
+}
+
+for (const [app, platform] of PLATFORMS) {
+  for (const [state, { says, error, android, bring }] of Object.entries(STATES)) {
+    if (android && platform === "ios") continue;
+    test(`${app}, ${state}: at 100 to 200 % nothing covers anything and every key is reached`, async () => {
+      const wrong: string[] = [];
+      for (const size of SIZES) {
+        const shown = await bring(browser, site.dir, platform, size);
+        const { page } = shown.p;
+        for (const percent of PERCENTS) {
+          await atSize(page, percent);
+          const at = `${size.join("x")} at ${percent} %`;
+          assert.ok((await page.locator("body").innerText()).includes(says), `${state} is not up, ${at}`);
+          if (error) wrong.push(...(await errorInSight(page)).map((f) => `${at}: ${f}`));
+          wrong.push(...(await faults(page)).map((f) => `${at}: ${f}`));
+          if (percent === 200 && platform === "web" && PICTURED.includes(size.join("x"))) await shoot(page, `large-${state}-${size.join("x")}`);
+        }
+        await shown.close();
+      }
+      assert.deepEqual(wrong, []);
+    });
+  }
+}
+
+// A text size set before the app is opened: the page fits as it is first drawn.
+test("a page opened with the text already large is as one whose text grew", async () => {
+  for (const size of [[390, 844], [640, 360]] as const) {
+    for (const [path, platform] of [["rider.html", "web"], ["instructor.html", "web"]] as const) {
+      const list = { classes: [], status: "expired" };
+      const answers = { instructorWay: { way: "pair" }, listClasses: list, syncNow: list };
+      const p = await openPhonePage(browser, site.dir, path, size, answers, platform, 'addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("-webkit-text-size-adjust", "200%"));', true);
+      await settle(p.page);
+      await observed(p.page);
+      assert.deepEqual(await faults(p.page), [], `${path} at ${size.join("x")}`);
+      await p.close();
+    }
+  }
+});
+
+// External display, no class open (app-room-display.md): one line and no key, at the room's sizes.
+test("the idle external display holds its line at 100 to 200 %", async () => {
+  for (const name of ["display.html", "display-rider.html"]) {
+    for (const size of [[1920, 1080], [1280, 720]] as const) {
+      const p = await openPhonePage(browser, site.dir, name, size, {}, "web", "", true);
+      for (const percent of PERCENTS) {
+        await atSize(p.page, percent);
+        assert.deepEqual(await faults(p.page), [], `${name} at ${size.join("x")}, ${percent} %`);
+      }
+      await p.close();
+    }
+  }
+});
+
+// The press that finds a mistake, with the text already large: the field and its error are brought up.
+const MISTAKES: Readonly<Record<string, (r: Rider) => Promise<void>>> = {
+  "the class code": async (r) => {
+    await r.page.fill("#rider-code", "KXP");
+    await r.tap("Continue");
+  },
+  "the nickname": async (r) => {
+    await r.page.fill("#rider-code", "KXPDRMTB");
+    await r.tap("Continue");
+    await r.tap("Join the class");
+  },
+  "a number in My numbers": async (r) => {
+    await r.inClass(RUNNING);
+    await r.tap("My numbers");
+    await r.page.fill("#rider-ftp", "9");
+    await r.tap("Done");
+  },
+};
+
+for (const [what, make] of Object.entries(MISTAKES)) {
+  test(`a mistake in ${what}, found at 200 %: the field and its error are on the screen`, async () => {
+    for (const size of SIZES) {
+      const r = await Rider.open(browser, site.dir, "web", size, true);
+      await atSize(r.page, 200);
+      await make(r);
+      await atSize(r.page, 200);
+      assert.deepEqual(await errorInSight(r.page), [], size.join("x"));
+      await r.close();
+    }
+  });
+}
+
+test("at 200 %, a tap on Keep riding keeps riding and a tap on Leave leaves", async () => {
+  for (const [, platform] of PLATFORMS) {
+    for (const size of SIZES) {
+      const r = await Rider.open(browser, site.dir, platform, size, true);
+      await r.inClass(RUNNING);
+      await atSize(r.page, 200);
+      await r.back();
+      await atSize(r.page, 200);
+      await r.run(LEAVE_WAIT_MS);
+      await r.tap("Keep riding");
+      assert.equal(await r.key("My numbers").count(), 1, `${size.join("x")}: still in the class`);
+      await r.back();
+      await atSize(r.page, 200);
+      await r.run(LEAVE_WAIT_MS);
+      await r.tap("Leave");
+      assert.equal(await r.page.locator("#rider-code").count(), 1, `${size.join("x")}: left`);
+      await r.close();
+    }
+  }
+});
