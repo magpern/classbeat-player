@@ -7,7 +7,7 @@
 # exactly one `*`, so no shot can fall in no part. `bash ci.sh check` fails on a spec file that is in
 # no shard, a file listed twice, a name that is not a spec file, or a split without its `*`.
 # Balanced by the time of each file and part in recent CI runs (issue #1377), the slowest of the runs
-# counted: at most about 650 s of spec files a shard, some 750 s of job on a slow runner, under the job's
+# counted: at most about 700 s of spec files a shard, some 780 s of job on a slow runner, under the job's
 # 1200 s limit. A new spec file goes to a shard with room to spare.
 # To re-balance, edit this file only.
 1 room-checks.test.ts -(1650x1080|1620x1080|1024x768)$
@@ -15,7 +15,7 @@
 1 rider-sensor-checks.test.ts
 7 room-checks.test.ts *
 2 play-checks.test.ts
-2 site-checks.test.ts *
+4 site-checks.test.ts *
 6 room-checks.test.ts -(2560x1080|1280x1024)$
 3 room-checks.test.ts -(1920x1080|1680x1050)$
 3 companion-checks.test.ts
