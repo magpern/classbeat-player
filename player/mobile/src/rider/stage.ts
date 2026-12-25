@@ -2,6 +2,7 @@
 // "Keyboard, screen reader and focus"). A new page takes the focus where its row of the table says.
 // The same page drawn again never moves it; if the control that had it is gone, it goes to the
 // page's heading. A view that a page takes the place of is let go of at once (issue #1199).
+import { PressHold } from "../modes/press-hold.ts";
 import { patch } from "./patch.ts";
 
 export const HEADING = "h1, [role=heading]";
@@ -14,16 +15,21 @@ export class Stage {
   private letGo: (() => void) | null = null;
   private root: HTMLElement | null = null;
   private readonly host: HTMLElement;
+  private readonly press = new PressHold();
+  private readonly redraw: () => void;
 
-  constructor(host: HTMLElement) {
+  /** `redraw`: draws the state as it is now; asked for once a press that held a drawing back is over. */
+  constructor(host: HTMLElement, redraw: () => void) {
     this.host = host;
+    this.redraw = redraw;
   }
 
   /** Shows `page`, built only when it is another page or its `key` changed. `first`: what has the focus when it appears. */
   show(page: string, key: string, first: string, build: () => HTMLElement): void {
     const root = this.host.firstElementChild;
     if (page === this.page && root) {
-      if (key === this.key) return;
+      // The same page is not drawn again under a press; another page takes its place at once.
+      if (key === this.key || this.press.holds(this.redraw)) return;
       this.key = key;
       return this.keepFocus(() => patch(root, build()));
     }

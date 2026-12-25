@@ -110,11 +110,22 @@ and reached by scrolling; 48 px is the least for anything else that is pressed. 
 key's words keep at least 8 px from its sides. Two keys side by side go one under the other where a
 word would not fit ("Leave" and "Keep riding"), and the status words may take a second line. The
 typed class code is whole in its field, and a placeholder that its focused field would cut is drawn
-smaller, never below its ordinary size. A page fits itself as the rider page's pages do
-([rider.md](rider.md), "Large text"), a field with a mistake that takes the focus is on the screen
-with its error, and a sync that changes the class list leaves a scrolled list where it was. At 100 %
-nothing else changes. The class view is rider.md's and `/play`'s; the native screens are the
-paragraph below.
+smaller, only as far as needed and never below its ordinary size. A page fits itself as the rider
+page's pages do ([rider.md](rider.md), "Large text"), a field with a mistake that takes the focus is
+on the screen with its error, and a sync that changes the class list leaves a scrolled list where it
+was: when a renamed class changes place, the most rows that can stay on the screen stay. At 100 %
+nothing else about the layout changes. The class view is rider.md's and `/play`'s; the native
+screens are the paragraph on native screens below.
+
+**A press on the app's pages** (issue #1374), at every text size. A press counts though something
+above the key goes away or appears at that moment, a plate, a line or an error: while a finger is
+down on rider mode's pages or the class list, the page that shows is not drawn again, and what
+changed is drawn once the press has had its click, is cancelled (a scroll), or 500 ms after the
+finger went up without one. Another page takes a page's place at once, and a large list that is
+scrolled down, where only its rows change and not their order, is drawn at once and keeps its place
+as above. And, as on the rider page
+([sensors.md](sensors.md)), a press does what the key said when it began, or nothing: it never
+reaches another key.
 
 **Text size on native screens, both phones.** A1's shares and pixel floors are the smallest sizes, used
 at the system's default text size and below. A larger system text size scales all text on the screen
