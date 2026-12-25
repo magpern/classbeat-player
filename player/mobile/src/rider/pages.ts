@@ -4,6 +4,7 @@
 // none sends a command or touches equipment.
 import { shownWhileTyping } from "../../../../web/src/companion/core/codes.ts";
 import type { Form } from "../../../../web/src/rider/core/join.ts";
+import { fitsItself } from "../../../../web/src/rider/render/large-page.ts";
 import { joinPage } from "../../../../web/src/rider/render/form.ts";
 import type { FormHandlers } from "../../../../web/src/rider/render/form.ts";
 import { refusedPage } from "../../../../web/src/rider/render/pages.ts";
@@ -131,5 +132,5 @@ export function leavePage(leave: () => void, keep: () => void): HTMLElement {
   dialog.setAttribute("role", "alertdialog");
   dialog.setAttribute("aria-labelledby", title.id);
   describe(dialog, line);
-  return el("main", {}, [dialog]);
+  return el("main", {}, [fitsItself(dialog)]);
 }

@@ -10,6 +10,7 @@ import "../../../web/src/rider/rider.css";
 import "./modes/app.css";
 import { el } from "../../../web/src/room/dom.ts";
 import { pageAnnouncer } from "../../app/src/renderer/announcer.ts";
+import { patch } from "./rider/patch.ts";
 import { listNotices } from "./modes/spoken.ts";
 import { instructorMode, platformName } from "./modes/bridge.ts";
 import { buildSetting, refused, swedebeatOff } from "./swedebeat-off.ts";
@@ -114,15 +115,24 @@ function render(list: ClassList): void {
   // The same rows stay too, with the focus and the place they have.
   if (JSON.stringify(list.classes) === JSON.stringify(shownRows)) return;
   shownRows = list.classes;
-  rows.replaceChildren(
-    ...list.classes.map((c) =>
-      refused(off, c.source) ? swedebeatRow(c) : key("key row", "open_class", c.title, () => window.location.assign(roomFor(c.id)), [
-        el("span", { class: "kl", tier: "minor", lines: 2, text: c.title }),
-        el("span", { class: "kh", tier: "label", lines: c.needsNewer === true ? 3 : 1, text: c.facts }),
-        ...(c.notUpdated === true ? [el("span", { class: "kh", tier: "label", lines: 3, text: NOT_UPDATED })] : []),
-      ]),
-    ),
-  );
+  // Row by row, by its class: a row that stays is the same one, so a scrolled page keeps its place on it.
+  patch(rows, el("div", { class: "rows" }, list.classes.map((c) => (refused(off, c.source) ? swedebeatRow(c) : classRow(c)))));
+}
+
+/** A class as its key. Every part has a name of its own: titles and facts repeat from class to class. */
+function classRow(c: ClassList["classes"][number]): HTMLButtonElement {
+  const part = (name: string, tier: "minor" | "label", lines: number, text: string): HTMLElement => {
+    const span = el("span", { class: name === "title" ? "kl" : "kh", tier, lines, text });
+    span.id = `class-${c.id}-${name}`;
+    return span;
+  };
+  const row = key("key row", "open_class", c.title, () => window.location.assign(roomFor(c.id)), [
+    part("title", "minor", 2, c.title),
+    part("facts", "label", c.needsNewer === true ? 3 : 1, c.facts),
+    ...(c.notUpdated === true ? [part("old", "label", 3, NOT_UPDATED)] : []),
+  ]);
+  row.id = `class-${c.id}`;
+  return row;
 }
 
 /** Words in their place; with none it takes no place. */

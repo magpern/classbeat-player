@@ -16,7 +16,9 @@ function same(a: Node, b: Node): boolean {
 
 function attributes(old: Element, next: Element): void {
   for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && name !== "tabindex") old.removeAttribute(name);
-  for (const { name, value } of [...next.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  // A style is never written as an attribute: the pages' CSP refuses that. What has one is a page's own
+  // fit to a larger text (web/src/rider/render/large-page.ts), which it works out again for itself.
+  for (const { name, value } of [...next.attributes]) if (name !== "style" && old.getAttribute(name) !== value) old.setAttribute(name, value);
   if (old instanceof HTMLInputElement && next instanceof HTMLInputElement && old.value !== next.value) old.value = next.value;
 }
 

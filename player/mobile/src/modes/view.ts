@@ -1,5 +1,6 @@
 // The pieces both modes' start pages share (docs/design/app-modes.md): the page frame, the mode tag
 // and the mode strip, built as the rider page's pages (rider.md) with the mock-up's app.css.
+import { fitsItself } from "../../../../web/src/rider/render/large-page.ts";
 import { el } from "../../../../web/src/room/dom.ts";
 
 export const h1 = (text: string): HTMLElement => el("h1", {}, [el("span", { tier: "value", lines: 2, text })]);
@@ -34,7 +35,10 @@ export function strip(label: string, onPress: () => void): { nav: HTMLElement; l
   return { nav, lead, key: k };
 }
 
-/** The page: the lead column (tag, title, text) and the act column (content, keys, strip). */
+/**
+ * The page: the lead column (tag, title, text) and the act column (content, keys, strip). It fits itself
+ * to a larger text as the rider page's pages do (rider.md, "Large text").
+ */
 export function page(lead: readonly HTMLElement[], act: readonly HTMLElement[], cls = "page"): HTMLElement {
-  return el("main", { class: cls }, [el("div", { class: "lead" }, [...lead]), el("div", { class: "act" }, [...act])]);
+  return fitsItself(el("main", { class: cls }, [el("div", { class: "lead" }, [...lead]), el("div", { class: "act" }, [...act])]));
 }

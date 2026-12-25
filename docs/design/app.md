@@ -100,6 +100,22 @@ its floor there.
 | A13. Motion | Native transitions at most 300 ms, a fade or a slide of the whole page; with Android's "Remove animations" (or reduced motion in the web view) none at all; nothing repeats faster than three times a second |
 | A14. No text in a picture | Every word on every screen is live text in the bundled fonts; the app icon and the splash carry no words |
 
+**Large text on the app's pages, both phones** (issue #1370). The rider mode pages, the class list and
+the follow sheet hold together at every text size from 100 to 200 %, at the sizes above and both ways
+up: a page is whole or scrolls down, the class list also at 100 % when it outgrows the window, and
+this is the exception to the one-screen rule. No text is smaller at 200 % than at 100 %, the main
+heading stays larger than the texts below it, nothing covers anything, no word is broken or cut, and
+every key, switch, field and class row is whole, at least 64 × 64 px (A6, and [rider.md](rider.md))
+and reached by scrolling; 48 px is the least for anything else that is pressed. With large text a
+key's words keep at least 8 px from its sides. Two keys side by side go one under the other where a
+word would not fit ("Leave" and "Keep riding"), and the status words may take a second line. The
+typed class code is whole in its field, and a placeholder that its focused field would cut is drawn
+smaller, never below its ordinary size. A page fits itself as the rider page's pages do
+([rider.md](rider.md), "Large text"), a field with a mistake that takes the focus is on the screen
+with its error, and a sync that changes the class list leaves a scrolled list where it was. At 100 %
+nothing else changes. The class view is rider.md's and `/play`'s; the native screens are the
+paragraph below.
+
 **Text size on native screens, both phones.** A1's shares and pixel floors are the smallest sizes, used
 at the system's default text size and below. A larger system text size scales all text on the screen
 by the same factor, up to the system's largest; words are never broken or cut, the order stays, and
