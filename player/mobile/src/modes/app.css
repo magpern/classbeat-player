@@ -10,6 +10,11 @@ body:has(.page) { overflow-y: auto; }
 /* The typed class code is whole: it grows with the text only as far as its field holds eight letters. */
 .page .field:has(> #rider-code) { container-type: inline-size; }
 .page.large #rider-code { font-size: min(var(--c-value), 13cqi / var(--text-scale, 1)); }
+/* The nickname's placeholder is whole too: it is held where its field, with the focus, would cut it. */
+.page .field:has(> #rider-nickname) { container-type: inline-size; }
+.page.large #rider-nickname::placeholder { font-size: min(var(--c-label), 9cqi / var(--text-scale, 1)); }
+/* With large text a key's words keep clear of its sides. */
+.page.large .key:not(.sw, .quiet, .row) { padding-inline: max(8px, 1vw); }
 
 /* The mode tag: which mode the app is in, in words, at the top of a page. */
 .page p.mode { font-size: var(--c-label); color: var(--light-2); font-weight: 700; display: flex; align-items: center; gap: 0.5em; }

@@ -3,9 +3,11 @@
 import type { Page } from "playwright-core";
 
 /**
- * The faults of the page as it stands, in words: nothing when all is well. Nothing is sideways, every
- * key and field is at least 48 px high, apart from the others and can be reached by
- * scrolling; a typed class code is all in its field; no text lies over another or over a key; no word is broken or cut.
+ * The faults of the page as it stands, in words: nothing when all is well. Nothing is sideways; every
+ * key, switch, field and class row is at least 64 px high and wide (app.md, A6; rider.md) and anything
+ * else pressed 48 px; all are apart and reached by scrolling; a typed class code and the placeholder of
+ * the field with the focus are whole; no text lies over another or over a key; no word is broken or cut,
+ * and with larger text none comes within 8 px of its key's sides.
  */
 export const faults = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
@@ -55,19 +57,43 @@ export const faults = (page: Page): Promise<string[]> =>
     // A line's box takes its face's ascent and descent: lines of one text may share a pixel or two.
     const over = (a: DOMRect, b: DOMRect): boolean => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.15 * Math.min(a.height, b.height);
     lines.forEach((a, i) => {
-      // "Class complete" and the time under it are the rider page's own, set so that their ink does not meet
-      // while their boxes do (companion.css, ".gel.blank").
-      for (const b of lines.slice(i + 1)) if (a.of !== b.of && !(a.of.closest(".gel.blank") && b.of.closest(".gel.blank")) && over(a.r, b.r)) out.push(`"${a.words}" lies over "${b.words}"`);
+      // "Class complete" (.gel-name) and the time under it (.gel-tg) are the rider page's own, set so that their ink does not meet
+      // while their boxes do (companion.css, ".gel.blank"). Those two only.
+      const pair = (b: Line): boolean => !!a.of.closest(".gel.blank .gel-name") && !!b.of.closest(".gel.blank .gel-tg");
+      for (const b of lines.slice(i + 1)) if (a.of !== b.of && !pair(b) && over(a.r, b.r)) out.push(`"${a.words}" lies over "${b.words}"`);
     });
 
     targets.forEach((t, i) => {
       const a = boxes[i]!;
-      if (a.height < 47.5 || a.width < 47.5) out.push(`${name(t)} is ${Math.round(a.width)} x ${Math.round(a.height)}`);
+      const least = t.matches(".key, .input") ? 64 : 48;
+      if (a.height < least - 0.5 || a.width < least - 0.5) out.push(`${name(t)} is ${Math.round(a.width)} x ${Math.round(a.height)}`);
       boxes.slice(i + 1).forEach((b, k) => apart(a, b) < 11.5 && out.push(`${name(t)} and ${name(targets[i + 1 + k]!)} are ${Math.round(apart(a, b))} px apart`));
       for (const l of lines) if (!t.contains(l.of) && apart(a, l.r) < -0.5) out.push(`${name(t)} covers "${l.words}"`);
     });
     // The class code is eight letters: what is typed of it is all in its field.
     for (const t of targets) if (t.id === "rider-code" && t.scrollWidth > t.clientWidth + 1) out.push(`the typed code is cut: ${t.scrollWidth} in ${t.clientWidth}`);
+    const size = document.documentElement.style.getPropertyValue("-webkit-text-size-adjust");
+    if (size !== "" && size !== "100%") {
+      targets.forEach((t, i) => {
+        const a = boxes[i]!;
+        for (const l of lines) if (t.contains(l.of) && Math.min(l.r.left - a.left, a.right - l.r.right) < 7.5) out.push(`"${l.words}" is ${Math.round(Math.min(l.r.left - a.left, a.right - l.r.right))} px from the side of ${name(t)}`);
+      });
+    }
+    // An empty field with the focus shows its placeholder: whole, not cut through a letter.
+    const field = document.activeElement;
+    if (field instanceof HTMLInputElement && field.value === "" && field.placeholder !== "") {
+      const s = getComputedStyle(field);
+      const word = document.createElement("span");
+      const of = getComputedStyle(field, "::placeholder");
+      for (const p of ["font-family", "font-size", "font-weight", "letter-spacing", "text-transform"]) word.style.setProperty(p, of.getPropertyValue(p));
+      // The computed size is the drawn one already: the text size must not enlarge it once more.
+      word.style.cssText += "position:absolute;white-space:pre;-webkit-text-size-adjust:none";
+      word.textContent = field.placeholder;
+      document.body.append(word);
+      const [wide, room] = [word.getBoundingClientRect().width, field.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)];
+      word.remove();
+      if (wide > room + 0.5) out.push(`the placeholder "${field.placeholder}" is cut: ${Math.round(wide)} in ${Math.round(room)}`);
+    }
     // A finger scrolls the sheet, or a page whose body lets it: else what is below the screen stays there.
     if (!sheet && getComputedStyle(document.body).overflowY === "hidden") {
       for (const l of lines) if (l.r.bottom + at > innerHeight + 0.15 * l.r.height) out.push(`"${l.words}" is below a page that does not scroll`);

@@ -34,7 +34,7 @@
 
 .follow-sheet .stack { display: flex; flex-direction: column; gap: var(--c-key-gap); }
 .follow-sheet .key {
-  width: 100%; min-height: var(--c-key-h); min-width: 64px; padding: 0.6vh 1vw;
+  width: 100%; min-height: var(--c-key-h); min-width: 64px; padding: 0.6vh max(8px, 1vw);
   font: inherit; color: var(--light-1); background: var(--stage-raised); border: 2px solid var(--light-3); border-radius: 8px;
   display: flex; align-items: center; justify-content: center; text-align: center;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation;

@@ -36,13 +36,13 @@ export function swedebeatLine(): HTMLElement {
  */
 export function swedebeatRow(c: ClassRow): HTMLButtonElement {
   const message = el("span", { class: "kh sw-msg", tier: "minor", lines: 2, text: NOT_AVAILABLE });
-  return dimmed(
-    "key row",
-    "open_class",
-    [
-      el("span", { class: "kl", tier: "minor", lines: 2, text: c.title }),
-      el("span", { class: "kh", tier: "label", lines: 1, text: swedebeatFacts(c.songs) }),
-      message,
-    ],
-  );
+  const title = el("span", { class: "kl", tier: "minor", lines: 2, text: c.title });
+  const facts = el("span", { class: "kh", tier: "label", lines: 1, text: swedebeatFacts(c.songs) });
+  // Names of their own, as every row's parts have (instructor.ts); "off" is another row than the class
+  // that opens, so that neither is drawn over the other with its press.
+  const id = `class-${c.id}-off`;
+  [title.id, facts.id, message.id] = [`${id}-title`, `${id}-facts`, `${id}-message`];
+  const row = dimmed("key row", "open_class", [title, facts, message]);
+  row.id = id;
+  return row;
 }

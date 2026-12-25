@@ -1,6 +1,7 @@
 // The app's own pages with the phone's text at 100 to 200 % (issue #1370; docs/design/app.md, "Large
 // text on the app's pages"), in headless Chrome, built as shipped: every page of large-text-states.ts,
-// at the sizes of the spec and both ways up, in the Android app's page and the iOS app's. The text size
+// at the sizes of the spec and both ways up, in the Android app's page and, at the two sizes furthest
+// apart and the two ends of the text sizes, in the iOS app's, which loads the same pages. The text size
 // changes under a page that is up, as Android's `textZoom` does. Pictures at the reference phone and at
 // the smallest one, at 200 %, go to screenshots/. No device, no network, no account.
 import assert from "node:assert/strict";
@@ -14,6 +15,11 @@ import { PLATFORMS, Rider, RUNNING } from "./rider-page.ts";
 
 const SIZES: readonly Size[] = [[390, 844], [844, 390], [360, 640], [640, 360], [768, 1024], [1024, 768], ...INSIDE_INSETS];
 const PERCENTS = [100, 130, 150, 190, 200] as const;
+// The iOS app's pages are the same files: the smallest phone upright and the tablet on its side, at the ends.
+const COVER = {
+  web: { sizes: SIZES, percents: PERCENTS },
+  ios: { sizes: [[360, 640], [1024, 768]] as readonly Size[], percents: [100, 200] as const },
+};
 const PICTURED = ["390x844", "844x390", "360x640", "640x360"];
 
 let browser: Browser;
@@ -53,24 +59,44 @@ for (const [app, platform] of PLATFORMS) {
   for (const [state, { says, error, android, bring }] of Object.entries(STATES)) {
     if (android && platform === "ios") continue;
     test(`${app}, ${state}: at 100 to 200 % nothing covers anything and every key is reached`, async () => {
-      const wrong: string[] = [];
-      for (const size of SIZES) {
+      const { sizes, percents } = COVER[platform];
+      // The sizes side by side, each in a window of its own: this is most of what the job's time goes to.
+      const wrong = await Promise.all(sizes.map(async (size) => {
+        const found: string[] = [];
         const shown = await bring(browser, site.dir, platform, size);
         const { page } = shown.p;
-        for (const percent of PERCENTS) {
+        for (const percent of percents) {
           await atSize(page, percent);
           const at = `${size.join("x")} at ${percent} %`;
           assert.ok((await page.locator("body").innerText()).includes(says), `${state} is not up, ${at}`);
-          if (error) wrong.push(...(await errorInSight(page)).map((f) => `${at}: ${f}`));
-          wrong.push(...(await faults(page)).map((f) => `${at}: ${f}`));
+          if (error) found.push(...(await errorInSight(page)).map((f) => `${at}: ${f}`));
+          found.push(...(await faults(page)).map((f) => `${at}: ${f}`));
           if (percent === 200 && platform === "web" && PICTURED.includes(size.join("x"))) await shoot(page, `large-${state}-${size.join("x")}`);
         }
         await shown.close();
-      }
-      assert.deepEqual(wrong, []);
+        return found;
+      }));
+      assert.deepEqual(wrong.flat(), []);
     });
   }
 }
+
+// The status words take a second line rather than being drawn smaller.
+test("at 200 %, the status words and the Unpair key are twice their size at 100 %", async () => {
+  const sizeOf = (page: Page): Promise<number[]> => page.evaluate(() => [...document.querySelectorAll(".status .ok, .status .away, .status .kl")].filter((e) => e.textContent !== "").map((e) => parseFloat(getComputedStyle(e).fontSize)));
+  for (const status of ["waiting", "synced"]) {
+    for (const size of [[360, 640], [640, 360]] as const) {
+      const reply = { classes: [], status, incomplete: status === "synced" };
+      const p = await openPhonePage(browser, site.dir, "instructor.html", size, { listClasses: reply, syncNow: reply }, "web", "", true);
+      await settle(p.page);
+      const ordinary = await sizeOf(p.page);
+      assert.equal(ordinary.length, 2);
+      await atSize(p.page, 200);
+      assert.deepEqual((await sizeOf(p.page)).map((v, i) => Math.round((v / ordinary[i]!) * 100)), [200, 200], `${status} at ${size.join("x")}`);
+      await p.close();
+    }
+  }
+});
 
 // A text size set before the app is opened: the page fits as it is first drawn.
 test("a page opened with the text already large is as one whose text grew", async () => {
