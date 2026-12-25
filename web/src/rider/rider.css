@@ -108,6 +108,10 @@ body:has(> .page.form) { overflow-y: auto; }
 .page.large { height: auto; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 body:has(.page.large) { overflow-y: auto; }
 .page.large .code-line .v { white-space: nowrap; }
+/* A typed class code is whole: it grows with the text only as far as its field holds eight letters
+   (36px: the input's padding and borders; 6.85: the widest code's width in its own font size). */
+.page.large .field:has(> #rider-code) { container-type: inline-size; }
+.page.large #rider-code { font-size: min(var(--c-value), max((100cqi - 36px) / 6.85, var(--c-value)) / var(--text-scale, 1)); }
 .page.whole { overflow-wrap: normal; }
 /* Names that are one word wider than their line break while the view is fitted too: a sensor's in its
    plate, and a zone's that breaks at the ordinary size (render/large-width.ts). */

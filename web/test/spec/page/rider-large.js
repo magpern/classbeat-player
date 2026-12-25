@@ -225,6 +225,17 @@ export default function riderLarge(arg) {
     back();
     return found;
   };
+  // The class code field (issue #1375) is held only as far as its field needs: at 1.07 times the drawn
+  // size eight of the widest letters are wider than the room inside it. That room is the input's
+  // `clientWidth`, which has no padding in it here. The 0.07 is what rider.css leaves beside the code
+  // (at most 6.7 %). `size` is the size drawn then.
+  const codeTooWide = (e, size) => {
+    const s = css(e);
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `${s.fontWeight} ${size}px ${s.fontFamily}`;
+    pen.letterSpacing = `${(parseFloat(s.letterSpacing) / parseFloat(s.fontSize)) * size}px`;
+    return pen.measureText('WWWW-WWWW').width > e.clientWidth;
+  };
   const texts = [];
   for (const e of els) {
     const size = parseFloat(css(e).fontSize);
@@ -243,6 +254,7 @@ export default function riderLarge(arg) {
   for (const t of texts) {
     t.step = above(t);
     if (t.shown && !t.e.matches('input') && t.step !== undefined) t.full = tooWide(t.e, (t.step * ordinary(t)) / t.size);
+    if (t.shown && t.e.id === 'rider-code' && t.step !== undefined) t.full = codeTooWide(t.e, 1.07 * t.size);
   }
 
   // Room: a group one step larger, or a part that was left out put back, that everything still fits with.
