@@ -66,8 +66,8 @@ function release(root: HTMLElement): void {
  */
 export function fitsItself(root: HTMLElement): HTMLElement {
   if (typeof ResizeObserver !== "function") return root;
-  const place = new PagePlace(root);
   let [width, scale] = [0, 1];
+  const place = new PagePlace(root, () => width === root.clientWidth && scale === size.scale());
   const fit = (): void => {
     if (!root.isConnected) return;
     place.hold();

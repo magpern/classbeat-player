@@ -265,8 +265,10 @@ ellipsis.
 page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
 on the screen does, as far as the page's new height allows. So a key does not leave the finger while a
 sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
-has the focus is whole on the screen after every fit, with the words on what is wrong with it where both
-have room, and when a keyboard opens or closes; only a finger that is down on something else goes first.
+has the focus is whole on the screen after a fit, with the words on what is wrong with it where both have
+room, if any of it showed just before or the rider has just pressed Join, Done or Enter; one the rider
+scrolled away from, or that was left aside while a finger was down elsewhere, is not fetched later. A
+change of the window's height alone moves nothing: the browser itself shows the field when a keyboard opens.
 
 The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every
 state at the four sizes and 130, 150 and 200 %, against the same view at 100 %;
