@@ -32,7 +32,7 @@ export interface Told {
 }
 
 /** A plate's or a note's words: its head, then its detail. */
-export const noticeWords = (head: string, detail: string): string => (!detail ? head : /[.!?]$/.test(head) ? `${head} ${detail}` : `${head}. ${detail}`);
+export const noticeWords = (head: string, detail: string): string => (!detail ? head : /[.!?…]$/.test(head) ? `${head} ${detail}` : `${head}. ${detail}`);
 
 const keyOf = (n: Notice): string => `${n.kind} ${n.event} ${n.words}`;
 const there = (s: Screen, key: string): boolean => s.notices.some((n) => keyOf(n) === key);

@@ -79,5 +79,7 @@ describe("site spoken", () => {
     assert.equal(noticeWords("You are offline", "Check your connection."), "You are offline. Check your connection.");
     assert.equal(noticeWords("Too many tries.", "Wait."), "Too many tries. Wait.");
     assert.equal(noticeWords("No release yet", ""), "No release yet");
+    // A status that ends in "…" has its end already (issue #1359).
+    assert.equal(noticeWords("Checking…", "Looking for a newer version."), "Checking… Looking for a newer version.");
   });
 });

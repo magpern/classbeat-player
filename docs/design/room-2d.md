@@ -259,7 +259,9 @@ spec comes with PL5; this mock-up fixes only how the preview and the notice look
   with four lines, 1.66 at 3:2 and narrower; usually 2.5 vh or more); 1.5 vh would need 0.4 vh
   taken from the 1.02 vh left above the score, or from the cue's size, which has its own floor. So
   this pair keeps the general 1 vh (C4, scene.md S16), recorded as scene.md S1 records its
-  numeral. The next row is dropped as described under "Cue". The last interval's
+  numeral. **At 3:2 and narrower under a four-line cue** the next row is over the cue, and the
+  clear space between their ink is **at least 0.85 vh**, not 1 vh: the next zone's name keeps
+  the room for its lowest letters and the accents of its capitals. The next row is dropped as described under "Cue". The last interval's
   row is "End of class" and has no line 2.
 - **Score blocks**: the zone number always; the name if and only if the whole name fits beside
   it, never cut (the mock-ups do this with a wrapping row that hides a name that does not fit).

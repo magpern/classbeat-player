@@ -106,13 +106,8 @@ export function fitLargeText(run: HTMLElement, scale: number): void {
   run.style.setProperty("--least", String(Math.min(1, LEAST / scale)));
   // A word that is too wide shows as overflow while the view is fitted, instead of breaking.
   run.classList.add("whole");
-  // The time to the song counts down and its digits have no cells: it is fitted with the widest.
-  const when = run.querySelector<HTMLElement>(".song .when");
-  const words = when?.textContent ?? "";
-  if (when) when.textContent = words.replace(/\d/g, "5");
   fitLargeKeys(run, scale);
   fitWords(run, scale);
-  if (when) when.textContent = words;
   run.classList.remove("whole");
   // Only what does not fit at the ordinary size either is left: the steps of that size.
   const cue = run.querySelector<HTMLElement>(".cue");

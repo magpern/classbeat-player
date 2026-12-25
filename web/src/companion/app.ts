@@ -21,8 +21,7 @@ import { onBroughtBack } from "../site/ui/brought-back.ts";
 import { post, signedIn } from "./net.ts";
 import { askingPage, connectingPage, droppedPage, endedPage, entryPage, lostPage, showLastSeen, showTrying } from "./render/pages.ts";
 import { RunScreen } from "./render/run.ts";
-import { fitKeys } from "./render/key-words.ts";
-import { fitOnceFontsIn } from "./render/font-refit.ts";
+import { fitPage } from "./render/fit-page.ts";
 import { fitAgainOnTextSize } from "../room/text-refit.ts";
 import type { TextSizeRefit } from "../room/text-refit.ts";
 import { LiveSocket } from "./socket.ts";
@@ -244,9 +243,8 @@ export class CompanionApp {
   private fitPage(): void {
     if (!this.page) return;
     this.textSize?.fitted();
-    fitKeys(this.page);
     const page = this.page;
-    fitOnceFontsIn(() => this.page === page && !this.run && this.fitPage());
+    fitPage(page, () => this.page === page && !this.run && this.fitPage());
   }
 
   private draw(): void {

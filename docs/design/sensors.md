@@ -139,7 +139,8 @@ Portrait (390 x 844)                         Landscape (844 x 390), right column
   plate, and at 360 × 640 two with three readings and one in the worst case.
 - **Fitting at larger text** (rider.md, "Large text"): there a hint goes first, then a
   plate's detail line, then the further next rows, then the gauges. The plate's heading and every
-  reading stay. A gauge goes only where that saves height, and comes back where there is room.
+  reading stay. A gauge goes only where that saves height and some text is larger for it, and comes
+  back where there is room.
 - **Landscape with a plate** (a running class's lost treadmill with a foot pod's cadence is the
   tightest case; issue #771): the next rows **move to the left column, under the countdown**, and
   every next row still shows; the effort rows, the readings and the plate take the whole right

@@ -19,6 +19,7 @@
 3 room-checks.test.ts -(2560x1080|1280x1024)$
 3 room-checks.test.ts -(1920x1080|1680x1050)$
 3 companion-checks.test.ts
+3 companion-clock-measures.test.ts
 3 offline-guard.test.ts
 4 site-checks.test.ts -text200$
 4 site-checks.test.ts -390$
@@ -37,6 +38,9 @@
 5 play-controls.test.ts
 5 play-requests.test.ts
 5 gel-name.test.ts
+5 letters-whole.test.ts
+5 gel-name-refit.test.ts
+5 class-complete.test.ts
 5 motion.test.ts
 5 rider-address.test.ts
 5 play-screen.test.ts

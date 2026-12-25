@@ -5,7 +5,7 @@
 // another, and get back what a later one left free. Nothing runs at 100 %.
 import { HeldText, STEPS, spills, wider } from "../../room/held-text.ts";
 import { COUNT, NUMBERS, WidthFit } from "./large-width.ts";
-import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
+import { ROW_STEPS, dropNextRows, fitNextRows } from "./next-rows.ts";
 
 /** Texts that give way together: held in steps by a property of the view, then left out, if they can be. */
 interface Group {
@@ -166,13 +166,16 @@ function fitWords(run: HTMLElement, scale: number): void {
   giveBack();
   // Nothing is given up for nothing: with no text larger for it, the view is the one at the ordinary size.
   if (gone.some((n) => n > 0) && ![...sizes(run)].some(([e, size]) => size > (ordinary.get(e) ?? size) * 1.02)) {
-    const was = [...gone];
-    width.mostCount = Infinity;
+    const was = [[...level], [...gone]] as const;
     level.fill(1);
     gone.fill(0);
-    if (!back(gone, ROWS, ROW_STEPS)) was.forEach((n, i) => (gone[i] = n));
-    else while (gone[ROWS] > 0 && back(gone, ROWS, gone[ROWS] - 1));
-    if (!drawn) draw();
+    draw();
+    fitNextRows(run);
+    // Where that view is not whole itself, the one that is stays.
+    if (!fits(run, ordinaryOver < gap ? Math.max(0, ordinaryOver) : 0)) {
+      was.forEach((list, k) => list.forEach((n, i) => ([level, gone][k][i] = n)));
+      draw();
+    }
   }
 }
 

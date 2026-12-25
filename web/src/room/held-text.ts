@@ -73,6 +73,9 @@ export function spills(part: HTMLElement, by = 1): boolean {
   const { top, bottom } = part.getBoundingClientRect();
   return [...part.querySelectorAll<HTMLElement>(":scope > *, :scope > * > *")].some((e) => {
     const r = e.getBoundingClientRect();
-    return getComputedStyle(e).display !== "inline" && r.height > 0 && (r.top < top - by || r.bottom > bottom + by);
+    const s = getComputedStyle(e);
+    // Room a name has for its letters, taken back by a negative margin, is not part of its box.
+    const [up, down] = [s.marginTop, s.marginBottom].map((m) => Math.min(0, parseFloat(m) || 0));
+    return s.display !== "inline" && r.height > 0 && (r.top - up < top - by || r.bottom + down > bottom + by);
   });
 }

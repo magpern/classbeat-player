@@ -226,8 +226,10 @@ inside that box. The words grow only as far as the box holds them, never below t
 and two keys have one word size.
 
 **No text loses.** Every text shown is at least as large as at 100 % and shows at least as much of
-itself (the nickname, the zone name, the next names). No word, time, number or range breaks inside
-itself, no texts overlap, and every digit's cell holds its digit.
+itself (the nickname, the zone name, the next names; the letters that an ellipsis stands for are not
+shown). No word, time, number or range breaks inside itself, a number stays on one line with its unit
+("20 min"), no texts overlap, and every digit's cell holds its digit. The mark before a text (the dot
+of "Joined as", the square of a plate) is at least as large as at 100 %.
 
 1. **Too wide.** A text wider than its room, or that would show less of itself, is held by itself,
    outside the order below. The planned values and the readings share one step.
@@ -240,27 +242,36 @@ itself, no texts overlap, and every digit's cell holds its digit.
    6. the zone, the countdown, the position, the class time, the first next row, a plate's heading: held;
    7. last, the effort values and the readings: held.
 
-A group gets back what a later step left free, and what went comes back where there is room. At worst
-the view is the view at 100 %, with the next rows that are dropped there.
+A group gets back what a later step left free, and what went comes back where there is room. Nothing is
+given up for nothing: a part goes only when some text is larger for it. Where none can be, the view is
+the view at 100 %, with the next rows that are dropped there.
 
 The view is fitted again when what is shown changes, or the window, a font or the text size; never
 for the running clock or a reading's new digits alone. Digits are fitted at their widest, so only
 another number of them fits the view again. A text size set before the page opens and one changed
-afterwards end alike.
+afterwards end alike. A turned phone fits the view once, though it tells of the turn more than once.
 
 **The pages** (Join and its errors, joining, waiting, refused, removed, ended, away, My numbers, the
 sensors sheet; [large-page.ts](../../web/src/rider/render/large-page.ts)) show the text at the asked
 size. A page may scroll down, to its end, and never sideways. A word too wide for the
 screen is held by itself. Every key, switch and field can be scrolled to, is whole, at least
 64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
-number fields go into one column when a label would break inside a word, and on the sensors sheet a
-device's key goes under its name when the name would show less than at 100 %. A placeholder may end
-in an ellipsis.
+number fields go into one column when a label would break inside a word, and on the sensors sheet the
+devices' keys go under the names, all of them together, when a device's name would show less than at
+100 % beside its key, or when a word of its state would not fit there. A placeholder may end in an
+ellipsis.
+
+**A page keeps its place** ([page-place.ts](../../web/src/rider/render/page-place.ts)). When a scrolled
+page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
+on the screen does, as far as the page's new height allows. So a key does not leave the finger while a
+sensor is lost, and its press counts.
 
 The check ([rider-large-text.test.ts](../../web/test/spec/rider-large-text.test.ts)) reads every
 state at the four sizes and 130, 150 and 200 %, against the same view at 100 %;
-[rider-large-changes.test.ts](../../web/test/spec/rider-large-changes.test.ts) reads the changes
-during a class, and presses while they arrive.
+[rider-large-between.test.ts](../../web/test/spec/rider-large-between.test.ts) reads them at five window
+sizes and five text sizes in between; [rider-large-changes.test.ts](../../web/test/spec/rider-large-changes.test.ts)
+reads the changes during a class, presses while they arrive, and what a fit costs; and
+[rider-large-place.test.ts](../../web/test/spec/rider-large-place.test.ts) reads the pages that are scrolled.
 
 ## The one key and the keyboard
 

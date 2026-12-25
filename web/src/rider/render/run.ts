@@ -6,6 +6,7 @@
 import { fitAgainOnFonts } from "../../companion/render/font-refit.ts";
 import { zoneClass } from "../../design/zones.ts";
 import { digits, el } from "../../room/dom.ts";
+import { blankPastLines, clearPastLines } from "../../room/past-lines.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
 import type { TextSizeRefit } from "../../room/text-refit.ts";
 import { HINT } from "../core/effort-calc.ts";
@@ -13,7 +14,7 @@ import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
 import { fitLargeText, releaseLargeText } from "./large-text.ts";
-import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
+import { fitNextRows } from "./next-rows.ts";
 import { leaveKey, pageKey, rename, unitsInOne } from "./parts.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
@@ -202,17 +203,13 @@ export class RiderRun {
     const scale = this.textSize.scale();
     this.fittedWords = this.words();
     this.fittedFor = this.situation();
-    if (scale > 1) return fitLargeText(this.root, scale);
-    releaseLargeText(this.root);
-    const coming = this.shown.get("coming")?.node;
-    const effort = this.shown.get("effort")?.node;
-    if (!coming || !effort?.classList.contains("sens")) return;
-    // A plate in landscape moves the next rows under the countdown (sensors.css): hiding them frees nothing for the effort.
-    if (effort.querySelector(".splate") && matchMedia("(orientation: landscape)").matches) return;
-    // The effort sits in a track that may shrink to nothing, so its readings can spill over the next
-    // rows without the page growing: either overflow makes the next rows give way.
-    const over = (): boolean => this.root.scrollHeight > this.root.clientHeight || effort.scrollHeight > effort.clientHeight;
-    for (let step = 1; step <= ROW_STEPS && over(); step += 1) dropNextRows(coming, step);
+    clearPastLines(this.root);
+    if (scale > 1) fitLargeText(this.root, scale);
+    else {
+      releaseLargeText(this.root);
+      fitNextRows(this.root);
+    }
+    blankPastLines(this.root);
   }
 
   /**
@@ -229,6 +226,7 @@ export class RiderRun {
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
     const wake = wakeWorks || v.done;
     const before = [this.shown.get("effort")?.key, this.shown.get("coming")?.key];
+    const gel = this.shown.get("gel")?.key;
     this.putTop(v.top, wake);
     this.put("gel", v.gel, () => renderGel(v.gel, this.leave !== null));
     this.put("clock", v.clock, () => (v.clock ? renderClock(v.clock) : null));
@@ -243,5 +241,6 @@ export class RiderRun {
     // Above the ordinary text size any other word can take other room; the running numbers alone take none.
     const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords || before[1] !== this.shown.get("coming")?.key : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
     if (other) this.fitNow();
+    else if (gel !== this.shown.get("gel")?.key) blankPastLines(this.root);
   }
 }

@@ -12,6 +12,7 @@ import type { Browser } from "playwright-core";
 import riderChecks from "./page/rider-checks.js";
 import { WEB_DIR, newPage } from "../lib/browser.ts";
 import { checkCompanion } from "../lib/companion-measure.ts";
+import { cutLetters } from "../lib/letters.ts";
 import { launchOffline, openRider } from "../lib/rider-fake.ts";
 import { LARGE_STATES, largeProblems, measureRider, otherRows, riderText } from "../lib/rider-large-text.ts";
 import { plateAboveKeys } from "../lib/rider-sensor-stages.ts";
@@ -69,6 +70,7 @@ describe("the rider page at large text", { concurrency: Number(process.env.SPEC_
           const checked = await checkCompanion(f.page, probe, width, height, { run: riderChecks, form: page });
           writeFileSync(join(SHOTS, `${id}-${percent}.png`), page ? await f.page.screenshot({ fullPage: true }) : checked.png);
           problems.push(...[...largeProblems(was, at, percent), ...otherRows(checked.rows, page).filter((p) => p !== LINE_BOX[`${id}-${percent}`])].map((p) => `${percent} %: ${p}`));
+          problems.push(...(await cutLetters(f.page)).map((p) => `${percent} %: ${p}`));
           await plateAboveKeys(f);
         }
         assert.deepEqual(problems, []);
