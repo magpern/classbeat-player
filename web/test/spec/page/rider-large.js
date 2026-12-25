@@ -222,6 +222,15 @@ export default function riderLarge(arg) {
     back();
     return found;
   };
+  // The class code field (issue #1375) may be held only where eight of the widest letters, at the asked
+  // size, are wider than the room inside it. `size` is the size drawn then.
+  const codeTooWide = (e, size) => {
+    const s = css(e);
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `${s.fontWeight} ${size}px ${s.fontFamily}`;
+    pen.letterSpacing = `${(parseFloat(s.letterSpacing) / parseFloat(s.fontSize)) * size}px`;
+    return pen.measureText('WWWW-WWWW').width > e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  };
   const texts = [];
   for (const e of els) {
     const size = parseFloat(css(e).fontSize);
@@ -240,6 +249,7 @@ export default function riderLarge(arg) {
   for (const t of texts) {
     t.step = above(t);
     if (t.shown && !t.e.matches('input') && t.step !== undefined) t.full = tooWide(t.e, (t.step * ordinary(t)) / t.size);
+    if (t.shown && t.e.id === 'rider-code') t.full = codeTooWide(t.e, arg.scale * ordinary(t));
   }
 
   // Room: a group one step larger, or a part that was left out put back, that everything still fits with.

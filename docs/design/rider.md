@@ -287,8 +287,9 @@ screen is held by itself: a text over or under it keeps the asked size. Every ke
 64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
 number fields go into one column when a label would break inside a word, and on the sensors sheet the
 devices' keys go under the names, all of them together, when a device's name would show less than at
-100 % beside its key, or when a word of its state would not fit there. A placeholder may end in an
-ellipsis.
+100 % beside its key, or when a word of its state would not fit there. A typed class code is whole in
+its field, with its error too: it grows with the text only as far as the field holds eight letters. A
+placeholder may end in an ellipsis.
 
 **A page keeps its place** ([page-place.ts](../../web/src/rider/render/page-place.ts)). When a scrolled
 page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
