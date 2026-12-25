@@ -24,7 +24,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .effort.sens .rd { grid-column: 3; display: flex; align-items: baseline; gap: 0.3em; justify-content: flex-end; white-space: nowrap; margin-bottom: 0.9dvh; }
 .effort.sens .rd.solo { grid-column: 1 / -1; justify-content: flex-start; gap: 3vw; margin-bottom: 0; }
 .effort.sens .rd .n { font-size: calc(var(--c-read) * min(var(--hold-effort, 1), var(--wide-number, 1))); line-height: 0.9; }
-.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-label, 1), var(--wide-unit, 1))); color: var(--light-2); line-height: 1; }
+.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-block-label, 1), var(--wide-unit, 1))); color: var(--light-2); line-height: 1; }
 .effort.sens .rd.none .n { color: var(--light-2); }
 .effort.sens > .hint, .effort.sens > .splate { grid-column: 1 / -1; }
 @media (orientation: landscape) {
@@ -33,6 +33,27 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .effort.sens .gauge { grid-column: 3; margin-bottom: 0; }
   .effort.sens .rd { grid-column: 4; margin-bottom: 0; }
   .effort.sens .rd.solo { grid-column: 3 / -1; }
+}
+
+/* The readings give way to a sensor plate (render/readings-fit.ts; docs/design/rider.md, "Fitting text").
+   Upright a lost measure's dash, and a reading with no plan, stand on the first line of their measure.
+   Sideways a gauge that would be short stands under its measure, from the plan's left edge to the
+   reading's right edge. */
+.no-lost .m.lost .gauge { display: none; }
+@media (orientation: portrait) {
+  /* A long plan goes on into the dash's column, which is as wide as the readings (letters.ts keeps them apart). */
+  .no-lost .effort.sens .m.lost > .ev { grid-column: 2; }
+  /* The plate's detail line stays where it alone says which sensor is lost: the air under the gauges goes for it. */
+  .effort.sens:has(> .splate > .dt.last) :is(.gauge, .rd) { margin-bottom: 0; }
+  .solo-beside .effort.sens .m:has(> .solo) > .ev { display: none; }
+  .solo-beside .effort.sens .rd.solo { grid-column: 2 / -1; justify-content: flex-end; }
+}
+@media (orientation: landscape) {
+  .gauges-under .effort.sens .m { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; row-gap: 0.8dvh; }
+  /* `contain`: a tick at its end, past the block's edge, is no text that is too wide. */
+  .gauges-under .effort.sens .gauge { grid-area: 2 / 2 / auto / -1; contain: layout; }
+  /* Texts stand right over and under it: its tick is as high as the gauge, so it reaches none of them. */
+  .gauges-under .gauge .mark { top: -1px; bottom: -1px; clip-path: inset(0 -2px); }
 }
 
 /* A treadmill or foot-pod reading (docs/design/running-class.md, "The readings"): one line, the label at the
@@ -49,11 +70,13 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
     --c-read: min(11.2dvh, 6.6vw);
   }
   .run.rider:has(.splate) .effort.sens { row-gap: 0.2dvh; }
-  /* The plate gives up height before the readings do: it must end above the keys (a 4 px gap is checked). */
+  /* The plate gives up height before the readings do: it must end above the keys (8 px over them, readings-fit.ts). */
   .run.rider:has(.splate) .splate { padding-block: 0.6dvh; gap: 0.2dvh; }
   .run.rider:has(.splate) .splate .dt { line-height: 1.05; }
   /* A tighter line for the numbers, not a smaller number: the readability floor is on their size. */
   .run.rider:has(.splate) .effort.sens .rd .n { line-height: 0.76; }
+  /* Its digits are higher than that line: a gauge over them keeps clear. */
+  .gauges-under:has(.splate) .effort.sens .gauge { margin-bottom: calc(1dvh * var(--text-scale, 1)); }
 }
 
 /* The gauge: a line, the planned band (the zone's colour) and one white tick for the reading.
@@ -64,7 +87,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 
 /* A sensor plate: white, with a square marker, like every other plate of the page. */
 .splate { background: var(--light-1); color: var(--ink); border-radius: 6px; padding: 1dvh 3vw; display: flex; flex-direction: column; gap: 0.4dvh; }
-.splate .h { font-size: calc(var(--c-minor) * var(--hold-rest, 1)); font-weight: 700; display: flex; gap: 0.5em; align-items: baseline; line-height: 1.1; }
+.splate .h { font-size: calc(var(--c-minor) * var(--hold-head, 1)); font-weight: 700; display: flex; gap: 0.5em; align-items: baseline; line-height: 1.1; }
 .splate .h::before { content: ""; width: calc(0.7em * var(--text-scale, 1)); height: calc(0.7em * var(--text-scale, 1)); flex: none; border: 2px solid currentColor; }
 .splate .dt { font-size: calc(var(--c-label) * var(--hold-detail, 1)); line-height: 1.15; }
 
@@ -87,16 +110,20 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 /* Large text (render/large-text.ts): a reading too wide for its row overflows to the right, where it is
    seen; a gauge keeps half its width; without its gauge a reading stands beside its plan. */
 .large .effort.sens .rd:not(.solo, .line) { justify-content: safe flex-end; }
-.large:not(.no-gauges) .gauge { min-width: var(--gauge-least, 0); }
 @media (orientation: landscape) {
-  .large:not(.no-gauges) .effort.sens { grid-template-columns: auto auto minmax(var(--gauge-least, 0), 1fr) auto; }
   /* The tail of a unit reaches 1 px into the plate under it at 100 %: a larger one no further. */
   .large .effort.sens .splate { margin-top: 1.5px; }
+  /* Larger digits are higher than the line a plate leaves them. */
+  .large.rider:has(.splate) .effort.sens .rd .n { line-height: 0.8; }
+  /* Larger digits have air of their own in their lines: a gauge on a line of its own takes its height there first. */
+  .large.gauges-under:not(.no-gauges, :has(.splate)) .effort.sens { row-gap: 0.4dvh; }
   /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
   .large .effort.sens .rd.line.none .u { position: relative; top: -2px; }
 }
 @media (orientation: portrait) {
+  .large:not(.no-gauges) .gauge { min-width: var(--gauge-least, 0); }
   .no-gauges .effort.sens { column-gap: 1.5vw; }
   .large .effort.sens .rd.line { justify-content: safe flex-end; }
   .no-gauges .effort.sens .m:has(.gauge) > .ev { grid-column: 2; }
+  .no-plan-unit .effort.sens .m:not(.lost):has(.gauge) > .ev .u { display: none; }
 }

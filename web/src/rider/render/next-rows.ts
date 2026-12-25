@@ -6,19 +6,10 @@ const STEPS = [["fit-L2", "fit-P2"], ["fit-L1", "fit-P1"]] as const;
 export const ROW_STEPS = STEPS.length;
 
 /** Takes the first `step` steps, and no other. */
-export function dropNextRows(coming: Element, step: number): void {
-  STEPS.forEach((s, i) => (i < step ? coming.classList.add(...s) : coming.classList.remove(...s)));
+export function dropNextRows(run: HTMLElement, step: number): void {
+  const coming = run.querySelector(".coming");
+  if (coming) STEPS.forEach((s, i) => (i < step ? coming.classList.add(...s) : coming.classList.remove(...s)));
 }
 
-/** Drops the next rows at the ordinary text size, as many as the readings need the height of (docs/design/sensors.md, "Fitting"). */
-export function fitNextRows(run: HTMLElement): void {
-  const coming = run.querySelector<HTMLElement>(".coming");
-  const effort = run.querySelector<HTMLElement>(".effort.sens");
-  if (!coming || !effort) return;
-  // A plate in landscape moves the next rows under the countdown (sensors.css): hiding them frees nothing for the effort.
-  if (effort.querySelector(".splate") && matchMedia("(orientation: landscape)").matches) return;
-  // The effort sits in a track that may shrink to nothing, so its readings can spill over the next
-  // rows without the page growing: either overflow makes the next rows give way.
-  const over = (): boolean => run.scrollHeight > run.clientHeight || effort.scrollHeight > effort.clientHeight;
-  for (let step = 1; step <= ROW_STEPS && over(); step += 1) dropNextRows(coming, step);
-}
+/** How many steps are taken. */
+export const droppedNextRows = (run: HTMLElement): number => STEPS.filter(([name]) => run.querySelector(".coming")?.classList.contains(name)).length;

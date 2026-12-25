@@ -13,9 +13,10 @@ import { HINT } from "../core/effort-calc.ts";
 import type { Effort } from "../core/effort-calc.ts";
 import type { SensorKey, SensorView } from "../core/sensor-view.ts";
 import type { ClockView, GelView, NextRow, RunView, TopView } from "../core/view.ts";
+import { drawn } from "./drawn.ts";
 import { fitLargeText, releaseLargeText } from "./large-text.ts";
-import { fitNextRows } from "./next-rows.ts";
 import { leaveKey, pageKey, rename, unitsInOne } from "./parts.ts";
+import { fitReadings } from "./readings-fit.ts";
 import { renderSensorBlock } from "./sensors.ts";
 
 export const WAKE_WORDS = "Set your screen to stay on";
@@ -95,7 +96,7 @@ export class RiderRun {
   private readonly leave: (() => void) | null;
   private readonly quiet: boolean;
   private readonly textSize: TextSizeRefit;
-  /** What the view showed when large text was last fitted, the values of the running numbers aside. */
+  /** What the view drew when it was last fitted (drawn.ts). */
   private fittedWords = "";
   /** The words, the size of the view, the text size and the fonts it was last fitted in. */
   private fittedFor = "";
@@ -207,25 +208,18 @@ export class RiderRun {
     if (scale > 1) fitLargeText(this.root, scale);
     else {
       releaseLargeText(this.root);
-      fitNextRows(this.root);
+      fitReadings(this.root);
     }
     blankPastLines(this.root);
   }
 
-  /**
-   * All words of the view. Of a running time and of a reading only the number of characters counts:
-   * the times' digits stand in cells of one width, and a reading is fitted with the widest digit.
-   */
+  /** All that is drawn. A reading is fitted with the widest digit above the ordinary text size, and as it is at it. */
   private words(): string {
-    const still = ".count, .ct .val, .rd .n";
-    return [...this.shown.values()]
-      .map(({ node }) => [...node.querySelectorAll<HTMLElement>("[data-tier], .gauge:not(.none)")].map((e) => (e.matches(still) ? e.textContent?.replace(/\d/g, "0") : e.textContent)).join("|"))
-      .join("||");
+    return drawn([...this.shown.values()].map(({ node }) => node), this.textSize.scale() > 1);
   }
 
   update(v: RunView, wakeWorks: boolean, sv: SensorView | null = null): void {
     const wake = wakeWorks || v.done;
-    const before = [this.shown.get("effort")?.key, this.shown.get("coming")?.key];
     const gel = this.shown.get("gel")?.key;
     this.putTop(v.top, wake);
     this.put("gel", v.gel, () => renderGel(v.gel, this.leave !== null));
@@ -238,9 +232,8 @@ export class RiderRun {
     // Class complete has no sensors key, so a late change of it draws nothing again.
     const k = this.sensors && sv && !v.done ? sv.key : null;
     this.putKeys(v.done, k);
-    // Above the ordinary text size any other word can take other room; the running numbers alone take none.
-    const other = this.textSize.scale() > 1 ? this.words() !== this.fittedWords || before[1] !== this.shown.get("coming")?.key : before[0] !== this.shown.get("effort")?.key || before[1] !== this.shown.get("coming")?.key;
-    if (other) this.fitNow();
+    // Whatever a fit reads starts one; the running times alone change none of it.
+    if (this.words() !== this.fittedWords) this.fitNow();
     else if (gel !== this.shown.get("gel")?.key) blankPastLines(this.root);
   }
 }

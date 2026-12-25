@@ -10,6 +10,8 @@ import { PagePlace } from "./page-place.ts";
 
 /** What a text must stay inside: a word that reaches past one of these is too wide. */
 const PLACES = ".key, .plate, .dev, .dev .who, .field, .lead, .act";
+/** Those whose texts stand under each other: one that is too wide there is no reason to hold another. */
+const STACKS = ".plate, .field, .lead, .act";
 const NAMES = ".dev .who > :first-child";
 
 function innerWidth(place: HTMLElement): number {
@@ -18,10 +20,16 @@ function innerWidth(place: HTMLElement): number {
   return place.getBoundingClientRect().width - edges;
 }
 
+/** Whether `e` reaches out of `place`: in a stack by itself, elsewhere with what stands beside it. */
+function reachesOut(e: HTMLElement, place: HTMLElement): boolean {
+  if (!place.matches(STACKS)) return place.scrollWidth > place.clientWidth + 1;
+  return e.getBoundingClientRect().right > place.getBoundingClientRect().right + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1);
+}
+
 /** Whether a word of `e` is too wide for a place it is in, with what stands beside it there. */
 function tooWide(e: HTMLElement): boolean {
   for (let place = e.parentElement?.closest<HTMLElement>(PLACES); place; place = place.parentElement?.closest<HTMLElement>(PLACES)) {
-    if (place.scrollWidth > place.clientWidth + 1 || wordsOver(e, innerWidth(place)) > 0.1) return true;
+    if (reachesOut(e, place) || wordsOver(e, innerWidth(place)) > 0.1) return true;
   }
   return false;
 }

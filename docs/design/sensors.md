@@ -134,7 +134,8 @@ Portrait (390 x 844)                         Landscape (844 x 390), right column
   lines inside it, so no key moves when the words change.
 - **Fitting** (only if the effort rows, the readings and a plate or a hint do not fit): the **next
   rows give way**, three, then two, then one, orientation by orientation, as rider.md's own fitting
-  step. The effort rows, the readings, the gauges, a plate and a hint never go. The mock-ups apply
+  step. The effort rows, the readings and a hint never go; when the gauges and parts of a plate do is in
+  rider.md, "Fitting text" ("A sensor plate, upright" and "A gauge sideways"). The mock-ups apply
   it where it was needed: one next row in landscape with a plate or the hint, two with the choosing
   plate, and at 360 × 640 two with three readings and one in the worst case.
 - **Fitting at larger text** (rider.md, "Large text"): there a hint goes first, then a
@@ -147,11 +148,11 @@ Portrait (390 x 844)                         Landscape (844 x 390), right column
   column above the keys. In that state a reading is set at `min(11.2dvh, 6.6vw)` with line height
   0.76 (cap height 32.8 px at 640 × 360, over its 29 px floor; 9.1 % at 844 × 390), the effort
   block's row gap is 0.2dvh, and the plate gives up height before the readings do: block padding
-  0.6dvh, gap 0.2dvh, detail line height 1.05, so it ends at least 4 px above the keys (checked).
+  0.6dvh, gap 0.2dvh, detail line height 1.05, so it ends at least 8 px above the keys (checked; 7.5 px or more counts as 8).
   Built as one rule on `.run.rider:has(.splate)` in landscape: grid areas
   `"top top" "gel effort" "clock effort" "coming effort" "coming keys"`. It holds at 844 × 390 and
-  640 × 360 for a lost sensor with three readings, and applies to every class with a plate. Portrait
-  is unchanged.
+  640 × 360 for a lost sensor with three readings, and applies to every class with a plate.
+  Portrait, and a gauge that would be short here: rider.md, "Fitting text".
 
 ### The sensors key and its sheet
 
@@ -359,7 +360,7 @@ fake `SensorSource`; every floored text stays at least 5 % over its floor there.
 | S1. Text height | Cap height as a share of the **viewport height**, portrait / landscape, with a floor in CSS pixels. **Rider page**: a reading **4.6 % / 7.4 %, 29 px** (new tier `read`, [companion-checks.js](mockups/companion-checks.js)); planned values 3.4 % / 6 %, 21 px; units, plates, keys, device names 1.9 % / 3.4 %, 12.5 px; labels, hints and state words 1.5 % / 2.7 %, 10 px. **Presenter window**, in pixels: a reading **17.5 px** (26 px type; 30 px in the drawer, 21 px), labels, units, state words 10.5 px, controls and names 11.8 px. **Room strip**, as room-2d.md C1: a reading (`--t-value`) at least **5.5 %**, its unit 3 %, labels and plan 2 % |
 | S2. Contrast | At least **7 : 1** for every text. The gauge, not text: the tick against the track and the band against the track at least **3 : 1**; the tick carries a 2 px black outline so it reads over the band |
 | S3. No collisions | No two texts overlap; nothing wraps beyond its slot or is cut, except the designed ellipsis (a device name over two lines) |
-| S4. Visible at once | Rider: every reading, every gauge, both keys, and everything of rider.md's R11 (at larger text the gauges may go, "Fitting at larger text"). Presenter: the closed row and the notice's Undo; the drawer's head, readings and room switch (the list scrolls). Room strip: all three cells |
+| S4. Visible at once | Rider: every reading, every gauge (but for those that go by rider.md, "Fitting text"), both keys, and everything of rider.md's R11. Presenter: the closed row and the notice's Undo; the drawer's head, readings and room switch (the list scrolls). Room strip: all three cells |
 | S5. Hue | Hue only in a gauge's band (a zone element); readings, ticks, plates, switches, devices and every state are white, grey and black (measure.js "hue outside a zone") |
 | S6. Touch targets | Rider: every key at least **64 x 64 px**, at least **12 px** apart (R4). Presenter: every button at least **44 px** high |
 | S7. One screen | Rider class states: no scroll in either direction. The sheets: no sideways scroll. Presenter: the list scrolls inside the drawer, nothing else does |

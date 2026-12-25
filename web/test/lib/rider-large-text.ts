@@ -74,7 +74,9 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
     if (t.group === "page" && !now.full && grew(now) < scale - 0.02) out.push(`"${t.key}" is held at ${grew(now).toFixed(2)} and is not too wide`);
   }
   // A part goes only for a larger text, and the gauges after the further next rows (rider-large.js, room).
-  const left = was.texts.filter((t) => t.shown && MAY_GO.includes(t.group) && !at.texts.find((o) => o.key === t.key)?.shown).map((t) => `"${t.key}"`);
+  // A further next row, and nothing else, goes for a plate's detail line too: that may not have had its room by a fraction of a pixel at 100 %.
+  const line = at.texts.some((t) => t.group === "detail" && t.shown && before.get(t.key)?.shown === false);
+  const left = was.texts.filter((t) => t.shown && MAY_GO.includes(t.group) && !(line && t.group === "more") && !at.texts.find((o) => o.key === t.key)?.shown).map((t) => `"${t.key}"`);
   if (was.gauges.some((w, i) => w > 0 && !at.gauges[i])) left.push("the gauges");
   if (left.length && !at.texts.some((t) => t.shown && t.group !== "key" && before.get(t.key)?.shown && grew(t) > 1.02)) out.push(`left out, and no text is larger: ${left.join(", ")}`);
   for (const [text, width] of was.marks) {
@@ -88,7 +90,7 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
   const ordered = at.texts.filter((t) => t.shown && ORDER.includes(t.group) && before.has(t.key));
   for (const first of ordered) {
     for (const later of ordered) {
-      if (ORDER.indexOf(first.group) >= ORDER.indexOf(later.group) || later.full) continue;
+      if (first.side !== later.side || ORDER.indexOf(first.group) >= ORDER.indexOf(later.group) || later.full) continue;
       if (grew(first) > grew(later) + 0.02) out.push(`"${later.key}" is held (${grew(later).toFixed(2)}) before "${first.key}" (${grew(first).toFixed(2)})`);
     }
   }

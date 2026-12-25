@@ -23,7 +23,7 @@ export const connect = (d: FakeDevice, action = "sensors"): Stage => then(press(
 export const another = (d: FakeDevice): Stage => then(press("sensors"), connect(d, "sensors_add"));
 
 /** The least space between a sensor plate's bottom and the keys' top, in CSS pixels, where both show side by side (landscape). */
-export const PLATE_KEY_GAP = 4;
+export const PLATE_KEY_GAP = 7.5;
 
 /**
  * In landscape the plate sits above the keys with at least PLATE_KEY_GAP px between them: a plate running under the
