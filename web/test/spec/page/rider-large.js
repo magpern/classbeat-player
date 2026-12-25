@@ -72,7 +72,8 @@ export default function riderLarge(arg) {
     const text = all.map((l) => l.c).join('');
     // A class code is one word, and so is a word with its hyphen.
     const words = e.closest('.code-line') || e.matches('.code-line *') ? /\S+/g : /[^ \n\u00a0-]+-?/g;
-    const row = e.closest('.dev .who') ? e.closest('.dev').clientWidth : Infinity;
+    const dev = e.closest('.dev .who') && e.closest('.dev');
+    const row = dev ? dev.clientWidth - parseFloat(css(dev).paddingLeft) - parseFloat(css(dev).paddingRight) : Infinity;
     return [...text.matchAll(words)].filter((m) => {
       const word = all.slice(m.index, m.index + m[0].length).filter((l) => l.r);
       const tops = word.filter((l) => l.seen).map((l) => l.r.top);
@@ -209,9 +210,11 @@ export default function riderLarge(arg) {
   const thin = () => (arg.was ? [...main.querySelectorAll(LIVE)].filter((g, i) => shown(g) && g.getBoundingClientRect().width < (lying ? 80 : arg.was.gauges[i] / 2) - EPS).length : 0);
   /** What has one size and is held as one: the keys' words, the effort's texts of one kind, a next row, the class time, the words over the countdown. */
   const KIN = ['.keys', '.effort', '.next ~ .next', '.next', '.ct', '.gel-txt', '.cl .lbl'];
+  /** The effort's labels and units have one step. */
+  const word = (e) => (e.matches('.effort .lbl, .effort .u') ? 'word' : e.className);
   const alike = (e) => {
     const kin = e.matches('.gel-txt > .lbl') ? undefined : KIN.find((k) => e.closest(k));
-    const same = (o) => KIN.find((k) => o.closest(k)) === kin && (kin === '.effort' ? o.className === e.className : !o.matches('.gel-txt > .lbl'));
+    const same = (o) => KIN.find((k) => o.closest(k)) === kin && (kin === '.effort' ? word(o) === word(e) : !o.matches('.gel-txt > .lbl'));
     return kin ? els.filter((o) => shown(o) && same(o)) : [e];
   };
   const cramped = () => [...main.querySelectorAll('.keys .kl')].filter((w) => { const k = w.closest('.key'); return w.offsetHeight > k.clientHeight || wide(w) || w.offsetWidth > k.clientWidth; }).length;
@@ -236,7 +239,7 @@ export default function riderLarge(arg) {
   const texts = [];
   for (const e of els) {
     const size = parseFloat(css(e).fontSize);
-    texts.push({ e, key: keys.get(e), group: groupOf(e), side: sideOf(e), size, shown: shown(e), seen: read.get(e).filter((l) => l.seen && l.c.trim()).length, full: false });
+    texts.push({ e, key: keys.get(e), group: groupOf(e), side: sideOf(e), size, shown: shown(e), word: word(e) === 'word', seen: read.get(e).filter((l) => l.seen && l.c.trim()).length, full: false });
   }
   const ordinary = (t) => before.get(t.key) ?? t.size;
   const levels = [...new Set([...arg.steps, arg.scale])].filter((s) => s <= arg.scale).sort((a, b) => a - b);
@@ -341,7 +344,7 @@ export default function riderLarge(arg) {
   const air = pill && digits ? Math.min(...lines.get(digits).map((l) => l.y0)) - rect(pill).y1 : null;
 
   return {
-    texts: texts.map(({ key, group, side, size, shown: is, seen, full }) => ({ key, group, side, size, shown: is, seen, full })),
+    texts: texts.map(({ key, group, side, size, shown: is, word: w, seen, full }) => ({ key, group, side, size, shown: is, word: w, seen, full })),
     gauges: [...main.querySelectorAll(LIVE)].map((g) => g.getBoundingClientRect().width),
     keys: [...main.querySelectorAll('.keys .key')].map((k) => { const r = k.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10); }),
     marks,

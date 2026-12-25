@@ -17,13 +17,16 @@ const RPM = 91;
 const WIDE: FakeDevice = { id: "wide", name: "W".repeat(32), services: [0x1826] };
 const GARMIN: FakeDevice = { id: "garmin", name: "Garmin HRM-Pro 0042", services: [0x180d] };
 
+/** A second strap: what it gives is not used, and its name is one word that has no room beside its key upright. */
+const SPARE: FakeDevice = { id: "spare", name: "HeartRateMonitorPro7", services: [0x180d] };
+
 const heart = (d: FakeDevice, bpm = BPM): Stage => async (f) => notify(f.page, d.id, HR, hrBytes(bpm));
 const ride = (d: FakeDevice, watts = WATTS, rpm = RPM): Stage => async (f) => notify(f.page, d.id, BIKE_DATA, bikeBytes(watts, rpm));
 
 /** The rules every shot keeps (sensors.md, "Never"; ADR 0012; rules 4 and 6). */
 const rules: Stage = sharedRules([BPM, WATTS, RPM]);
 const state = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ open, stage: then(...stages, rules) });
-const sheet = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ ...state(open, ...stages), form: true });
+const sheet = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ ...state(open, ...stages), form: true, sheet: true });
 /**
  * Sets the class up with the screen turned, then turns it back to the shot's size: the next rows give
  * way again for the height the readings now have (sensors.md, "Fitting"). They give way exactly as far
@@ -91,9 +94,10 @@ export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
   "sensors-worst": state(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick(), words(["230", "1999", "199", "Standing"])),
   // The same, set up with the screen turned and then turned back.
   "sensors-worst-turned": state(IN, turned(inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick()), words(["230", "1999", "199", "Standing"])),
-  // The sheets (portrait).
+  // The sheets (both ways up).
   "sensors-sheet": sheet(IN, inClass(RUN), connect(STRAP), another(BIKE), press("sensors"), words([...SHEET_WORDS, STRAP.name, "Heart rate, connected", BIKE.name, "Power and cadence, connected", "Disconnect"])),
   "sensors-sheet-lost": sheet(IN, inClass(RUN), connect(STRAP), another(BIKE), press("sensors"), async (f) => drop(f.page, BIKE.id), tick(), (f) => at(f, "[data-action=reconnect_sensor]"), words([...SHEET_WORDS, "Power and cadence, lost", "Reconnect", "Heart rate, connected"])),
+  "sensors-sheet-not-used": sheet(IN, inClass(RUN), connect(STRAP), another(SPARE), press("sensors"), words([...SHEET_WORDS, "Heart rate, connected", SPARE.name, "Heart rate, connected, not used"])),
   "sensors-unsupported": sheet({ ...IN, sensors: "none" }, inClass(RUN), words(["Connect a sensor"]), press("sensors"), words(["This browser cannot connect to a sensor", "Open this page in Chrome on an Android phone.", "Done"], ["Bluefy"])),
   "sensors-unsupported-iphone": sheet({ ...IN, sensors: "none", userAgent: IPHONE_UA }, inClass(RUN), press("sensors"), words(["This browser cannot connect to a sensor", "On an iPhone this page gives the targets and the timing.", "Sensor readings are not available in the current iPhone build.", "Done"], ["Chrome", "Bluefy", "Player app"])),
   "sensors-worst-sheet": sheet(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), press("sensors"), async (f) => drop(f.page, WIDE.id), tick(), words([...SHEET_WORDS, WIDE.name, GARMIN.name, "Power and cadence, lost", "Heart rate, connected"])),

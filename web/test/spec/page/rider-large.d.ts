@@ -10,6 +10,8 @@ export interface LargeText {
   readonly shown: boolean;
   /** How many of its characters can be seen. */
   readonly seen: number;
+  /** A label or a unit of the effort: they have one step. */
+  readonly word: boolean;
   /** One step larger it is too wide for its room by itself: held for its width, not for the height. */
   readonly full: boolean;
 }

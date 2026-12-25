@@ -29,12 +29,13 @@ export const NUMBERS = "--wide-number";
 export const COUNT = "--wide-count";
 
 const [LABEL, REST, BLOCK_LABEL] = ["--hold-label", "--hold-rest", "--hold-block-label"];
+/** The effort's labels and units grow together: one step for all of them ("--wide-words"). */
 const AREAS: readonly Area[] = [
   { holds: [["--wide-link", LABEL], ["--wide-time", LABEL, REST]], boxes: ".top, .top .link.alert", names: ".who-t" },
   { holds: [["--wide-name", REST], ["--wide-num", REST]], boxes: ".gel, .gel-txt, .gel-tg", names: "span.gel-name" },
   { holds: [["--wide-song-label", LABEL], ["--wide-caption", LABEL], ["--wide-when", REST], [COUNT, REST]], boxes: ".clock, .cl, .song, .song .when" },
   { holds: [["--wide-next-label", LABEL], ["--wide-more", "--hold-more"], ["--wide-next", REST]], boxes: ".coming, .coming > .next", names: ".coming .nm", parts: "rows" },
-  { holds: [["--wide-effort-label", BLOCK_LABEL], ["--wide-unit", BLOCK_LABEL], [NUMBERS, "--hold-effort"]], boxes: ".effort, .effort .ev:not(.no-lost .lost > *), .effort .rd", parts: "readings" },
+  { holds: [["--wide-words", BLOCK_LABEL], [NUMBERS, "--hold-effort"]], boxes: ".effort, .effort .ev:not(.no-lost .lost > *), .effort .rd", parts: "readings" },
 ];
 
 /** What was found for an area: the step of each hold, and whether everything in it is whole with them. */
