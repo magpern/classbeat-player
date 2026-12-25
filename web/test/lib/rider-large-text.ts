@@ -86,6 +86,9 @@ export function largeProblems(was: LargeMeasure, at: LargeMeasure, percent: numb
   if (was.air !== null && at.air !== null && at.air < was.air - 0.1) out.push(`the countdown is ${at.air.toFixed(1)} px under the white plate, ${was.air.toFixed(1)} at 100 %`);
   const words = at.texts.filter((t) => t.group === "key").map((t) => t.size);
   if (Math.max(...words) - Math.min(...words) > 0.1) out.push(`the keys' words are ${words.join(" and ")} px`);
+  // The effort's labels grow with their units.
+  const effort = at.texts.filter((t) => t.shown && t.word && before.has(t.key)).map(grew);
+  if (effort.length && Math.max(...effort) - Math.min(...effort) > 0.02) out.push(`the effort's labels and units are ${effort.map((g) => g.toFixed(2)).join(" and ")} times their size`);
   // The order: none is larger than one that gives way after it, but for one held for its width.
   const ordered = at.texts.filter((t) => t.shown && ORDER.includes(t.group) && before.has(t.key));
   for (const first of ordered) {

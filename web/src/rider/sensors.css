@@ -24,7 +24,7 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .effort.sens .rd { grid-column: 3; display: flex; align-items: baseline; gap: 0.3em; justify-content: flex-end; white-space: nowrap; margin-bottom: 0.9dvh; }
 .effort.sens .rd.solo { grid-column: 1 / -1; justify-content: flex-start; gap: 3vw; margin-bottom: 0; }
 .effort.sens .rd .n { font-size: calc(var(--c-read) * min(var(--hold-effort, 1), var(--wide-number, 1))); line-height: 0.9; }
-.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-block-label, 1), var(--wide-unit, 1))); color: var(--light-2); line-height: 1; }
+.effort.sens .rd .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-block-label, 1), var(--wide-words, 1))); color: var(--light-2); line-height: 1; }
 .effort.sens .rd.none .n { color: var(--light-2); }
 .effort.sens > .hint, .effort.sens > .splate { grid-column: 1 / -1; }
 @media (orientation: landscape) {
@@ -79,6 +79,12 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .gauges-under:has(.splate) .effort.sens .gauge { margin-bottom: calc(1dvh * var(--text-scale, 1)); }
 }
 
+/* On the lowest phone, with a plate, a reading without a gauge stands level with its label, and clear of the tick
+   of the gauge over it. */
+@media (orientation: landscape) and (max-width: 640px) {
+  .run.rider:has(.splate):not(.large) .effort.sens .rd.solo { position: relative; top: 2px; }
+}
+
 /* The gauge: a line, the planned band (the zone's colour) and one white tick for the reading.
    The tick is white wherever it stands: no colour change inside or outside the band (rules 7, 8, 11). */
 .gauge { position: relative; height: max(10px, 1.5dvh); background: var(--stage-raised); border: 1px solid var(--stage-line); border-radius: 2px; min-width: 0; }
@@ -100,6 +106,13 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
 .dev .st::before { content: ""; width: calc(0.7em * var(--text-scale, 1)); height: calc(0.7em * var(--text-scale, 1)); flex: none; border: 2px solid var(--light-1); background: var(--light-1); }
 .dev.lost .st::before { background: none; border-style: dashed; }
 .dev .key { width: auto; min-width: 30vw; flex: none; }
+/* Sideways the devices have the page's whole width, under the heading: in half of it a device's name and state
+   had no room beside its key. The sheet's two keys stand side by side under them. */
+@media (orientation: landscape) {
+  .page:has(.devs) > .lead, .page:has(.devs) > .act { grid-column: 1 / -1; grid-row: auto; }
+  .page:has(.devs) > .act { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page .devs { grid-column: 1 / -1; }
+}
 
 /* The next rows give way when the readings need the height: the effort and the readings never do.
    run.ts sets a step only when the view overflows, so a tall portrait screen takes one too when it

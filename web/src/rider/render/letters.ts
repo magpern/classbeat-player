@@ -50,6 +50,20 @@ export function wordsOver(e: HTMLElement, line: number): number {
   return sum;
 }
 
+/** Whether a word of `e` breaks inside itself that would fit a line of `own` px at the ordinary size: `grown` is how much larger `e` is drawn. */
+export function breaksWord(e: HTMLElement, own: number, grown: number): boolean {
+  const text = e.firstChild;
+  if (!(text instanceof Text)) return false;
+  const range = document.createRange();
+  return [...text.data.matchAll(/[^\s-]+-?/g)].some((word) => {
+    range.setStart(text, word.index);
+    range.setEnd(text, word.index + word[0].length);
+    // A word that breaks has a box on each of its lines.
+    const boxes = [...range.getClientRects()].filter((r) => r.width > 0);
+    return boxes.some((r) => Math.abs(r.top - boxes[0].top) > r.height / 2) && boxes.reduce((sum, r) => sum + r.width, 0) / grown <= own;
+  });
+}
+
 /** By how much the plan of these measures reaches past the gap before the dash or the reading on its line. */
 export function planOver(run: HTMLElement, measures = ".no-lost .m.lost"): number {
   return [...run.querySelectorAll<HTMLElement>(measures)].reduce((most, m) => {

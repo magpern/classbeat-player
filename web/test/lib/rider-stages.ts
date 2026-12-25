@@ -79,5 +79,7 @@ export interface StateDef {
   readonly stage: Stage;
   /** A form: checked in portrait, and it may scroll down. */
   readonly form?: boolean;
+  /** The form is a sensors sheet: checked both ways up, and at 100 % too for what is over or cut. */
+  readonly sheet?: boolean;
 }
 export const IN = { answers: [JOINED] };

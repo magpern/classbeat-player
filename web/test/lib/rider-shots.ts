@@ -35,10 +35,10 @@ function marginTable(margins: ReadonlyMap<string, Record<string, number>>): stri
   return `Smallest cap height over its R1 floor, per size and tier\n\n| Size | ${TIERS.join(" | ")} |\n|---|${TIERS.map(() => "---").join("|")}|\n${rows.join("\n")}`;
 }
 
-/** One test per shot: every state of `states` at the class sizes, a form or a sheet in portrait. */
+/** One test per shot: every state of `states` at the class sizes, a form in portrait. */
 export function checkRiderShots(title: string, states: Readonly<Record<string, StateDef>>): void {
   const shots: Shot[] = Object.entries(states)
-    .flatMap(([state, def]) => (def.form ? FORM_SIZES : CLASS_SIZES).map(([width, height]) => ({ state, width, height })))
+    .flatMap(([state, def]) => (def.form && !def.sheet ? FORM_SIZES : CLASS_SIZES).map(([width, height]) => ({ state, width, height })))
     .filter((s) => !ONLY || ONLY.test(nameOf(s)));
   const margins = new Map<string, Record<string, number>>();
   const note = (s: Shot, m: Readonly<Record<string, number>>): void => {

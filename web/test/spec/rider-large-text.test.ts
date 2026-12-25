@@ -61,8 +61,8 @@ describe("the rider page at large text", { concurrency: Number(process.env.SPEC_
         await f.page.evaluate(async () => void (await Promise.all([...document.fonts].map((face) => face.load()))));
         const page = (await f.page.locator("main.run").count()) === 0;
         const was = await measureRider(f.page, 100, null);
-        // The pages are held to their own rules at larger text; at 100 % they are as their pictures are.
-        if (!page) assert.deepEqual([...was.problems, ...was.room].filter((p) => !ordinary(id, p)), [], "at 100 %");
+        // The pages are held to their own rules at larger text; at 100 % they are as their pictures are, but for the sensors sheet (issue #1371).
+        if (!page || def.sheet) assert.deepEqual([...was.problems, ...was.room].filter((p) => !ordinary(id, p)), [], "at 100 %");
         const problems: string[] = [];
         for (const percent of TEXT) {
           await riderText(f.page, percent);
