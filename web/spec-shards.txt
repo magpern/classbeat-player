@@ -92,9 +92,8 @@
 4 rider-large-text.test.ts -844x390$
 5 rider-large-text.test.ts *
 2 rider-large-changes.test.ts
-2 rider-sensor-plate.test.ts -(360x640|375x667|390x844|412x732|430x932)$
-3 rider-sensor-plate.test.ts *
-3 rider-large-between.test.ts
+2 rider-sensor-plate.test.ts
+5 rider-large-between.test.ts
 4 rider-large-place.test.ts
 1 rider-large-focus.test.ts
 1 rider-large-pages.test.ts
