@@ -1,7 +1,9 @@
 // A field that has the focus is on the screen after every fit of a page (issue #1363; docs/design/
 // rider.md, "Large text"): a form that is refused puts the focus on what is wrong, and the page must
 // not scroll it away, wherever the page was scrolled to. In the phone apps' page, which is written in
-// its place, and in the browser's, which is put on the screen anew. On the fakes, with a paused clock.
+// its place, and in the browser's, which is put on the screen anew. A field the rider scrolled away
+// from is never brought back, and a change of the window's height alone moves nothing: the browser
+// itself shows the field when a keyboard opens. On the fakes, with a paused clock.
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Browser } from "playwright-core";
@@ -136,7 +138,7 @@ describe("a field of the rider's forms that has the focus", () => {
           });
         }
 
-        it(`${name}, ${at}, ${width} x ${height}: is on the screen when the text size changes, the phone is turned, and the keyboard opens and closes`, async () => {
+        it(`${name}, ${at}, ${width} x ${height}: is on the screen when the text size changes, the phone is turned, and it is refused with a keyboard open`, async () => {
           const f = await openForm(app, name, width, height, 150);
           const wrong: string[] = [];
           await type(f, field, bad);
@@ -158,7 +160,7 @@ describe("a field of the rider's forms that has the focus", () => {
             for (const h of [left, height]) {
               await put(f, field, place);
               await f.page.setViewportSize({ width, height: h });
-              wrong.push(...(await shows(f, field, `keyboard, ${h} px high, ${place}`)));
+              await observed(f.page);
               await put(f, field, place);
               await enter(f, field);
               await f.page.waitForSelector(`${field}[aria-invalid=true]`);
@@ -214,6 +216,196 @@ describe("a field of the rider's forms that has the focus", () => {
     const was = await topOf(f, KEY);
     await riderText(f.page, 190);
     assert.ok(Math.abs((await topOf(f, KEY)) - was) <= 1, `the key went from ${was} to ${await topOf(f, KEY)}`);
+    // Left aside, it is not fetched later either.
+    await pressOnly(f, ["pointerup"]);
+    await riderText(f.page, 200);
+    assert.ok((await look(f)).bottom < 1, `the field came back to ${(await look(f)).top}`);
     await f.context.close();
+  });
+
+  it("does not take a key from under the finger that is on it to show the rest of the field", async () => {
+    const f = await openForm(true, "Join", 844, 340, 150);
+    await f.page.focus(FORMS.Join.field);
+    await f.page.evaluate((s) => scrollBy(0, document.querySelector(s)!.getBoundingClientRect().top + 20), FORMS.Join.field);
+    await observed(f.page);
+    const s = await look(f);
+    assert.ok(s.top < -10 && s.bottom > 10, `the field is at ${s.top} to ${s.bottom}: the case shows nothing`);
+    await pressOnly(f, ["pointerdown"]);
+    const was = await topOf(f, "[data-action=remember]");
+    await riderText(f.page, 160);
+    const now = await topOf(f, "[data-action=remember]");
+    assert.ok(Math.abs(now - was) <= 1, `the key went from ${was} to ${now}`);
+    assert.ok((await look(f)).top < -10, "the field is whole on the screen: the case shows nothing");
+    await f.context.close();
+  });
+
+  for (const at of PAGES) {
+    it(`${at}: is whole on the screen when some of it showed before the text was made larger, or 100 % again`, async () => {
+      const larger = await openForm(at === PAGES[0], "Join", 320, 640, 100);
+      const { field } = FORMS.Join;
+      await larger.page.focus(field);
+      await larger.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await observed(larger.page);
+      const s = await look(larger);
+      assert.ok(s.top > 0 && s.top < 640, `the field is at ${s.top}: the case shows nothing`);
+      await riderText(larger.page, 200);
+      assert.deepEqual(await shows(larger, field, "100 to 200 %"), []);
+      await larger.context.close();
+
+      const f = await openForm(at === PAGES[0], "Join", 844, 280, 200);
+      await f.page.focus(field);
+      assert.ok(await put(f, field, "partly over the top"), JSON.stringify(await look(f)));
+      await riderText(f.page, 100);
+      assert.deepEqual(await shows(f, field, "200 to 100 %"), []);
+      await f.context.close();
+    });
+  }
+
+  it("is whole on the screen in larger text when it was below the screen before, and smaller text brought it there without a scroll", async () => {
+    const f = await openForm(true, "Join", 320, 640, 200);
+    const { field } = FORMS.Join;
+    for (const less of [100, 150]) {
+      await f.page.evaluate((q) => {
+        document.querySelector<HTMLElement>(q)!.blur();
+        scrollTo({ top: 0, behavior: "instant" });
+        document.querySelector<HTMLElement>(q)!.focus({ preventScroll: true });
+      }, field);
+      await observed(f.page);
+      assert.ok((await look(f)).top > 640 && (await look(f)).scroll === 0, `the field is at ${JSON.stringify(await look(f))}: the case shows nothing`);
+      await riderText(f.page, less);
+      assert.ok((await look(f)).top < 640);
+      await riderText(f.page, 200);
+      assert.deepEqual(await shows(f, field, `${less} and 200 % again`), []);
+    }
+    await f.context.close();
+  });
+
+  const scrolled = (f: RiderFake): Promise<number> => f.page.evaluate(() => scrollY);
+  const room = (f: RiderFake): Promise<number> => f.page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+  const topOfScreen = (f: RiderFake): Promise<void> => f.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  /** How often the field was off the screen before each change below. */
+  const left: Record<string, number> = {};
+  /** A real finger that drags the page up by `by`; returns what lifts it. */
+  async function drag(f: RiderFake, by: number, from: { x: number; y: number }): Promise<() => Promise<void>> {
+    const cdp = await f.context.newCDPSession(f.page);
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let k = 1; k <= 10; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y - (by * k) / 10 }] });
+    await observed(f.page);
+    return async () => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await observed(f.page);
+    };
+  }
+  /** The form with its field filled in and focused, dragged by finger until the page is at its end; returns what lifts the last finger. */
+  async function draggedToTheEnd(f: RiderFake, field: string, text: string, width: number, height: number): Promise<() => Promise<void>> {
+    await f.page.fill(field, text);
+    await topOfScreen(f);
+    await observed(f.page);
+    let lift = async (): Promise<void> => undefined;
+    for (let k = 0; k < 12 && (await scrolled(f)) < (await room(f)) - 1; k++) {
+      await lift();
+      lift = await drag(f, height * 0.7, { x: width - 6, y: height * 0.85 });
+    }
+    assert.ok((await scrolled(f)) >= (await room(f)) - 1, `dragged to ${await scrolled(f)} of ${await room(f)}`);
+    assert.equal((await look(f)).focus, field, "the drag took the focus: the case shows nothing");
+    return lift;
+  }
+
+  for (const at of PAGES) {
+    for (const name of Object.keys(FORMS) as Name[]) {
+      const { field, good } = FORMS[name];
+      const app = at === PAGES[0];
+      for (const [width, height] of [[390, 760], [844, 340]] as const) {
+        for (const finger of ["still down", "lifted"] as const) {
+          it(`${name}, ${at}, ${width} x ${height}: the page dragged to its end stays there when only the window's height changes, the finger ${finger}`, async () => {
+            const f = await openForm(app, name, width, height, 200);
+            const lift = await draggedToTheEnd(f, field, good, width, height);
+            if (finger === "lifted") await lift();
+            // A little above the end, where the browser itself has no reason to move the page of a higher window.
+            if (finger === "lifted") await f.page.evaluate(() => scrollBy({ top: -56, behavior: "instant" }));
+            await observed(f.page);
+            const was = await scrolled(f);
+            for (const by of [14, 28, 42, 56, 42, 28, 14, 0, -28, -56, 0]) {
+              await f.page.setViewportSize({ width, height: height + by });
+              await observed(f.page);
+              // The page's own height goes with the window's: one that ends higher up cannot stay.
+              const to = Math.min(was, await room(f));
+              assert.ok(Math.abs((await scrolled(f)) - to) <= 1, `${by} px: scrolled from ${was} to ${await scrolled(f)} of ${await room(f)}`);
+            }
+            await f.context.close();
+          });
+        }
+
+        it(`${name}, ${at}, ${width} x ${height}: a field that was scrolled away from is not brought back by a fit`, async () => {
+          // The same page with no focus shows where a page goes that has no field to look after.
+          const [f, without] = [await openForm(app, name, width, height, 200), await openForm(app, name, width, height, 200)];
+          for (const [what, change] of [
+            ["text to 190 %", (p: RiderFake) => riderText(p.page, 190)],
+            ["text to 100 %", (p: RiderFake) => riderText(p.page, 100)],
+            ["text from 100 to 200 %", (p: RiderFake) => riderText(p.page, 200)],
+            ["wider", (p: RiderFake) => p.page.setViewportSize({ width: width + 40, height })],
+            ["narrower", (p: RiderFake) => p.page.setViewportSize({ width, height })],
+          ] as const) {
+            for (const p of [f, without]) {
+              await p.page.fill(field, good);
+              if (p === without) await p.page.locator(field).blur();
+              await p.page.evaluate((s) => scrollBy({ top: document.querySelector(s)!.getBoundingClientRect().bottom + 6, behavior: "instant" }), field);
+              await observed(p.page);
+            }
+            // A page at the ordinary size may be too short for it.
+            const away = (await look(f)).bottom < 0;
+            for (const p of [f, without]) {
+              await change(p);
+              await observed(p.page);
+            }
+            if (!away) continue;
+            left[what] = (left[what] ?? 0) + 1;
+            assert.equal((await look(f)).focus, field);
+            assert.ok(Math.abs((await scrolled(f)) - (await scrolled(without))) <= 1, `${what}: scrolled to ${await scrolled(f)}, and to ${await scrolled(without)} with no focus`);
+          }
+          await f.context.close();
+          await without.context.close();
+        });
+      }
+
+      it(`${name}, ${at}: a fit moves nothing while a finger scrolls the page, though some of the field shows`, async () => {
+        const went: number[] = [];
+        for (const focus of [true, false]) {
+          const f = await openForm(app, name, 844, 340, 200);
+          await f.page.fill(field, good);
+          if (!focus) await f.page.locator(field).blur();
+          await topOfScreen(f);
+          await observed(f.page);
+          const s = await f.page.locator(field).evaluate((e) => e.getBoundingClientRect().toJSON() as { top: number; height: number });
+          // The browser takes up to 15 px of a drag before it scrolls.
+          const lift = await drag(f, s.top + s.height / 2 + 8, { x: 838, y: 330 });
+          const top = await f.page.locator(field).evaluate((e) => e.getBoundingClientRect().top);
+          assert.ok(top < -5 && top + s.height > 5, `the field is at ${top}: the case shows nothing`);
+          await riderText(f.page, 190);
+          went.push(await scrolled(f));
+          await lift();
+          await f.context.close();
+        }
+        assert.ok(Math.abs(went[0] - went[1]) <= 1, `scrolled to ${went[0]}, and to ${went[1]} with no focus`);
+      });
+
+      it(`${name}, ${at}: Enter in a field that was scrolled away from shows it, and what is wrong`, async () => {
+        const f = await openForm(app, name, 640, 360, 200);
+        await f.page.fill(field, FORMS[name].bad);
+        await f.page.focus(field);
+        await f.page.evaluate((q) => scrollBy({ top: document.querySelector(q)!.getBoundingClientRect().bottom + 6, behavior: "instant" }), field);
+        await observed(f.page);
+        assert.ok((await look(f)).bottom < 0, `the field is at ${JSON.stringify(await look(f))} of ${await room(f)}: the case shows nothing`);
+        await enter(f, field);
+        await f.page.waitForSelector(`${field}[aria-invalid=true]`);
+        assert.deepEqual(await shows(f, field, "refused"), []);
+        await f.context.close();
+      });
+    }
+  }
+
+  it("was scrolled away from in the cases above", () => {
+    for (const what of ["text to 190 %", "text to 100 %", "wider", "narrower"]) assert.ok(left[what] >= 2, `${what}: ${JSON.stringify(left)}`);
   });
 });
