@@ -55,10 +55,10 @@
 .effort { grid-area: effort; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 3vw; row-gap: 1.1dvh; align-content: start; align-items: baseline; min-width: 0; }
 @media (orientation: landscape) { .effort { column-gap: 1.6vw; row-gap: 1.4dvh; } }
 .effort > .lbl { grid-column: 1; white-space: nowrap; }
-.effort > .lbl, .effort .m > .lbl { font-size: calc(var(--c-label) * min(var(--hold-label, 1), var(--wide-effort-label, 1))); }
+.effort > .lbl, .effort .m > .lbl { font-size: calc(var(--c-label) * min(var(--hold-block-label, 1), var(--wide-effort-label, 1))); }
 .ev { grid-column: 2; display: flex; align-items: baseline; gap: 0.35em; white-space: nowrap; min-width: 0; }
 .ev .n { font-size: calc(var(--c-value) * min(var(--hold-effort, 1), var(--wide-number, 1))); line-height: 1; color: var(--light-1); }
-.ev .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-label, 1), var(--wide-unit, 1))); line-height: 1; color: var(--light-2); }
+.ev .u { font-family: var(--face-number); font-weight: 600; font-size: calc(var(--c-minor) * min(var(--hold-block-label, 1), var(--wide-unit, 1))); line-height: 1; color: var(--light-2); }
 .effort .hint { grid-column: 1 / -1; color: var(--light-2); font-size: calc(var(--c-label) * var(--hold-line, 1)); line-height: 1.2; white-space: normal; }
 
 /* Class complete: the thank-you line takes the effort's place. */
@@ -109,6 +109,9 @@ body:has(> .page.form) { overflow-y: auto; }
 body:has(.page.large) { overflow-y: auto; }
 .page.large .code-line .v { white-space: nowrap; }
 .page.whole { overflow-wrap: normal; }
+/* Names that are one word wider than their line break while the view is fitted too: a sensor's in its
+   plate, and a zone's that breaks at the ordinary size (render/large-width.ts). */
+.whole .splate .dt, .whole.name-breaks .gel-name { overflow-wrap: break-word; }
 .page.large .pair, .page.large .duo:not(.solo, .trio) { display: flex; flex-wrap: wrap; }
 .page.large .pair > *, .page.large .duo:not(.solo, .trio) > * { flex: 1 1 0; min-width: min-content; }
 .page.large .duo:not(.solo, .trio) > :last-child { flex-grow: 2; }
