@@ -61,15 +61,19 @@ const fitted = (page: Page): Promise<Fitted | null> =>
     // Where no dash says which sensor is lost, the line that does goes last.
     const named = head === "Sensor lost" && !run.querySelector(".rd.none");
     const ending = named ? [...rest, ...detail] : [...detail, ...rest];
-    // The line under the readings goes after the next rows, and upright the cadence gives way for it first (issue #1376).
+    // Upright the cadence gives way for the line under the readings first (issue #1376). A line that is advice
+    // goes before the next rows (issue #1385), one about a silent sensor after them. With no line the cadence
+    // gives way only after the rows.
     const hint = effort.querySelector(".hint");
     const line = step("hint", !!hint, !!hint && hidden(hint), "no-hint");
     const cadence = step("cadence", !!solo, beside, "solo-beside");
+    const advice = !!hint?.matches(".advice");
+    const rowsAndLine = advice ? [...line, ...third, ...second] : [...third, ...second, ...line];
     const list = lying
-      ? [...(plate ? [] : [...third, ...second]), ...line, ...ending.filter((s) => detail.includes(s) || under || s[1])]
+      ? [...(plate ? line : rowsAndLine), ...ending.filter((s) => detail.includes(s) || under || s[1])]
       : plate
         ? [...step("lost gauge", lost.length > 0, lost.every(hidden), "no-lost"), ...cadence, ...third, ...second, ...ending]
-        : [...(hint ? cadence : []), ...third, ...second, ...line];
+        : hint ? [...cadence, ...rowsAndLine] : [...third, ...second, ...cadence];
     const fits = (): boolean => {
       const below = run.querySelector(lying ? ".keys" : ".coming")!.getBoundingClientRect().top;
       return run.scrollHeight <= run.clientHeight && (plate ? below - plate.getBoundingClientRect().bottom >= 7.5 : effort.scrollHeight <= effort.clientHeight);
@@ -86,17 +90,24 @@ const fitted = (page: Page): Promise<Fitted | null> =>
     };
     const idle: string[] = [];
     // A next row goes before a later step, and is back where that step left it room: upright with a plate, and without the hint.
-    const returns = (!lying && !!plate) || line.some(([, t]) => t);
+    const unhinted = line.some(([, t]) => t);
+    const returns = (!lying && !!plate) || unhinted || (!hint && !plate && cadence.some(([, t]) => t));
     const row = returns ? taken.filter((s) => third.includes(s) || second.includes(s)).pop() : undefined;
     if (row && without(row)) idle.push(row[0]);
+    // Advice is back where the rows left it room.
+    if (advice && unhinted && without(line[0])) idle.push("hint");
+    // The steps after the rows.
+    const later = [...ending, ...(advice ? [] : line), ...(hint || plate ? [] : cadence)];
     if (last) {
       const coming = run.querySelector(".coming")!;
       const was = coming.className;
-      if (returns && [...ending, ...line].includes(last)) coming.classList.add("fit-L2", "fit-P2", "fit-L1", "fit-P1");
+      if (returns && later.includes(last)) coming.classList.add("fit-L2", "fit-P2", "fit-L1", "fit-P1");
       if (without(last)) idle.push(last[0]);
       coming.className = was;
     }
-    const back = returns && last && [...ending, ...line].includes(last) ? [...third, ...second].map(([n]) => n) : [];
+    const back = returns && last && later.includes(last) ? [...third, ...second].map(([n]) => n) : [];
+    // Advice that has its place back was taken before the rows that are left out.
+    if (advice && !unhinted && taken.some((s) => third.includes(s) || second.includes(s))) back.push("hint");
     return { steps: list.filter(([n, t]) => t || back.includes(n)).map(([n]) => n), all: list.map(([n]) => n), idle };
   });
 
@@ -195,6 +206,16 @@ describe("the readings, the sensor plate and the gauges", { concurrency: Number(
         const got = what === "rows" || what === "hint" ? now[what] : now[what] / was[what];
         assert.ok(what === "hint" ? got === n : got > n - 0.02, `${what}: ${got.toFixed(2)}, ${n} wanted`);
       }
+      await f.context.close();
+    });
+  }
+
+  // With no line and no plate the next rows are not enough for the longest class (issue #1385).
+  for (const [width, height] of [[360, 640], [375, 667]]) {
+    it(`sensors-worst, ${width} x ${height}: the effort is no higher than its place`, async () => {
+      const f = await open("sensors-worst", width, height);
+      const over = await f.page.$eval(".effort", (e) => e.scrollHeight - e.clientHeight);
+      assert.ok(over <= 0, `${over} px too high`);
       await f.context.close();
     });
   }

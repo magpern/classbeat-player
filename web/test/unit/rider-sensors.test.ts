@@ -89,6 +89,13 @@ describe("sensorView", () => {
     assert.equal(view(e, run(hr), {}, 2000)!.block!.hint, null);
   });
 
+  it("the line that says where to add a number is advice; the one about a silent sensor is not", () => {
+    assert.equal(view(effortFor(ZONE, NO_NUMBERS), run(hr), { hr: 150 })!.block!.advice, true);
+    assert.equal(view(effortFor(ZONE, { ftp: null, hrmax: 190 }), run(hr), { hr: 150 })!.block!.advice, true);
+    assert.equal(view(effortFor(ZONE, NO_NUMBERS), run(hr), {}, 5000)!.block!.advice, false);
+    assert.equal(view(e, run(hr), { hr: 150 })!.block!.advice, false);
+  });
+
   it("plates: choosing, lost (with the name), failed (with the detail)", () => {
     assert.deepEqual(view(e, run({ type: "choosing" }))!.block!.plate, { head: PLATES.choosing[0], detail: PLATES.choosing[1] });
     assert.deepEqual(view(e, run(hr, { type: "lost", id: "a" }))!.block!.plate, { head: "Sensor lost", detail: "Strap. Wake it, then press Reconnect." });

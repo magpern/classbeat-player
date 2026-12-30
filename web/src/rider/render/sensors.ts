@@ -56,7 +56,8 @@ function measure(m: MeasureRow, zone: number | null): HTMLElement {
     const cls = ["rd", r.value === null && "none", r.gauge === "solo" && "solo"].filter(Boolean).join(" ");
     parts.push(el("div", { class: cls }, [el("span", { class: "n", tier: "read", text: r.value === null ? "–" : String(r.value) }), el("span", { class: "u", tier: "minor", text: r.unit })]));
   }
-  return el("div", { class: r?.lost ? "m lost" : "m" }, parts);
+  // `beats`: "bpm" has a tail, which keeps clear of a gauge under it (sensors.css).
+  return el("div", { class: ["m", r?.lost && "lost", r?.unit === "bpm" && "beats"].filter(Boolean).join(" ") }, parts);
 }
 
 /** A treadmill or foot-pod reading: the label, then the number and its unit on one line; white or grey, no gauge, never a colour. */
@@ -75,7 +76,7 @@ export function renderSensorBlock(b: SensorBlock, zone: number | null, quiet = f
     if (!quiet) p.setAttribute("role", "alert");
     parts.push(p);
   } else if (b.hint) {
-    parts.push(label(b.hint, "hint", 3));
+    parts.push(label(b.hint, b.advice ? "hint advice" : "hint", 3));
   }
   return el("section", { class: "effort sens" }, parts);
 }
