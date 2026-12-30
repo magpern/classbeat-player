@@ -53,8 +53,8 @@ A `location` with an `access_log` or `error_log` of its own must follow the same
 for `/sign-in?probe=1` on both ports, once with `backend` running and once stopped; then
 `grep -r probe= /var/log/nginx` must find nothing.
 
-**The proxy passes the live connection on (owner)**: a phone remote and the rider page hold a WebSocket on
-`/api/live/ws`. A proxy that does not forward the upgrade answers it with 404, while every page still opens.
+**The proxy passes the live connection on (owner)**: the desktop app, a phone remote and the rider page
+hold a WebSocket on `/api/live/ws`. A proxy that does not forward the upgrade answers it with 404, while every page still opens.
 For nginx, in the server block on port 443:
 
 ```nginx
@@ -91,7 +91,7 @@ files, not settings.
 | `PLAYER_BACKEND_VERSION` | no | Tag of the image the compose file builds, default `local` |
 | `PLAYER_EDGE_SUBNET` | no | The `edge` network's range, default `10.213.80.0/24`, outside Docker's default pools (172.17 to 172.31, 192.168). If it collides with a network on the host, pick another free range and set `PLAYER_TRUSTED_PROXIES` to its `.1` in the same change; then `compose up -d` recreates the network |
 | `PLAYER_PURGE_MINUTE` | no | Minute of the hour for the purge, 0 to 59, default 17 |
-| `PLAYER_SMTP_HOST`, `PLAYER_SMTP_TLS`, `PLAYER_SMTP_PORT`, `PLAYER_SMTP_FROM`, `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE`, `PLAYER_SMTP_HELO_NAME` | no | Mail (backend README, "Mail"). Leave all of them out (commented) and every mail is dropped; the backend refuses a `PLAYER_SMTP_` setting with a value unless the host is set. With a host, set `PLAYER_SMTP_FROM`, and `PLAYER_SMTP_USER` together with `PLAYER_SMTP_PASSWORD_FILE=/run/secrets/player_smtp_password` |
+| `PLAYER_SMTP_HOST`, `PLAYER_SMTP_TLS`, `PLAYER_SMTP_PORT`, `PLAYER_SMTP_FROM`, `PLAYER_SMTP_USER`, `PLAYER_SMTP_PASSWORD_FILE`, `PLAYER_SMTP_HELO_NAME` | no | Mail (backend README, "Mail"). Leave all of them out (commented) and every mail is dropped; the backend refuses a `PLAYER_SMTP_` setting with a value unless the host is set. With a host, set `PLAYER_SMTP_FROM`, and `PLAYER_SMTP_USER` together with `PLAYER_SMTP_PASSWORD_FILE=/run/secrets/player_smtp_password`. With a host, an empty `PLAYER_SMTP_TLS` or `PLAYER_SMTP_HELO_NAME` stops the backend: leave the line out to get the default |
 | `PLAYER_CLASSBEAT_ISSUER`, `PLAYER_CLASSBEAT_CLIENT_ID`, `PLAYER_CLASSBEAT_CLIENT_SECRET_FILE`, `PLAYER_CLASSBEAT_REDIRECT_URI`, `PLAYER_CLASSBEAT_AUTHORIZE_URL`, `PLAYER_CLASSBEAT_TOKEN_URL`, `PLAYER_CLASSBEAT_KEYS_URL` | for anyone to sign in | See "Sign-in with classbeat". All seven or none |
 
 ### Secrets

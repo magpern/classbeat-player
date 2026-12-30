@@ -271,6 +271,9 @@ How to set up a Mac for them: [runbooks/owner-mac.md](runbooks/owner-mac.md).
   the screen. Press Pause: "Paused" is said once. The page's address is the site's address followed by
   `/control`. Do the same on the rider page (`/j`), the class list and `/play`: each event is said once, no
   sensor reading, zone or other measure is ever said, and coming back with the Back button repeats nothing.
+- **The rider page on real phones (2026-12-30).** On an iPhone and an Android phone, open `/j` with the largest text
+  size. Type the code and the nickname: the field stays in sight above the keyboard. During a class, scroll until
+  the browser's address bar goes away and comes back: the page does not jump.
 - **Signing in on the deployed server (#1297, 2026-12-24).** Nobody can sign in before you have switched classbeat's
   sign-in for the player on (it needs a classbeat release with classbeat #1640) and set this server up for it. The
   runbook [backend-deploy.md](runbooks/backend-deploy.md), "Sign-in with classbeat", has the order for both servers.
