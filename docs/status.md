@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-24 (after #1358).
+Updated 2026-12-30 (after #1383).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -375,13 +375,21 @@ website, `/play`, the desktop app and the phone apps say each event once (#1295,
 of the backend states nosniff (#1331, #1333); and on the companion page "Sending…" fits on the keys, and the page
 waits until it knows who is signed in (#1311, #1337). The
 class view holds together at 200 % text (#1340, #1350), and its keys never move with the words above them at any
-text size (#1352, #1358). Open: small text details (#1359).
+text size (#1352, #1358), with the small text details after it (#1359, #1360).
 
 **Verified on fakes:** the Verifier ran the whole product on `main` at `d66266a4` (2026-12-24): the server by its
 runbook behind a proxy, the packaged Linux app, a live session with a class view, a rider and two companions, and what
 is said. It filed three gaps: the runbook did not say that the proxy must pass the live connection on (#1361), the
 phone named the second song before the start (#1362), and the rider page at large text (#1363). The Android build was
-not possible on that machine; CI builds it.
+not possible on that machine; CI builds it. All three are closed (#1365, #1364, #1368).
+
+**Large text and the sensors on the rider page (2026-12-24 to 30).** Merged after #1368: a sensor's plate keeps
+clear of the rows under it (#1369, #1372), the join page without a code shows the whole typed code (#1375, #1379),
+the sensors sheet is whole with the phone on its side (#1371, #1380), the phone app's own pages hold together at
+large text (#1370, #1373), and a press there counts when something above the key goes away (#1374, #1381).
+
+**The server's log (2026-12-24).** Merged: the log rule covers the live connection, and the mail settings say what
+holds (#1366, #1367).
 
 **What a source publishes (2026-12-24).** Merged: a class key has no control characters (#1315, #1321, #1322),
 and every JSON text from outside is read by one careful reader (#1324, #1325).
@@ -489,7 +497,7 @@ the shared design tokens and the request policy (#268, #271); the backend image 
 `web/dist/control` (#277, #280) and the generated schema models (#287, #288); the dockerignore
 check compares the whole file in order (#289, #291; #294, #296; #298, #300; #325, #326); the
 backend image ships `web/dist/j` too, with its contents checked (#387, #388); the web spec
-checks run in five parallel shards (about 8 minutes instead of 27) and a change to documentation
+checks run in parallel shards (five at first, about 8 minutes instead of 27) and a change to documentation
 only runs no tests (#435, #437; follow-ups #438, #439); the scene's screenshot tests run in their own job, only when
 the scene can change, so the other Node package tests take about 8 minutes instead of 46 (#644,
 #645); and a unit test result that is lost now fails the desktop test run, which had cut the reports
@@ -522,7 +530,9 @@ drawn black and one with a wrong page height. The same two failed
 once before on a branch, and more than 300 starts in CI did not bring it back. The cause is not known, and it may be a
 fault of the app: #1343 stays open, and the next failure keeps a picture and WebKit's log (#1344). No test asks for an
 address outside the machine any more, and one that does fails (#1332, #1338), and every browser in a test starts
-through a guarded helper (#1345, #1349). The same day `main` was red at b2cf3bde: on Windows the package check wrote
+through a guarded helper (#1345, #1349). The web spec checks run in seven shards since #1378 (#1377), because one of
+five came close to its time limit; the slowest takes about 13 of its 20 minutes. A test that compared two separate finger
+drags starts from one scroll place now (#1382, #1383). On 2026-12-24 `main` was also red at b2cf3bde: on Windows the package check wrote
 to a program file that was still held after a start; it now waits until every process of that start is gone (#1356,
 #1357).
 

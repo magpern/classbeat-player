@@ -1012,6 +1012,9 @@ the database's log is covered too:
   `log_parameter_max_length_on_error = 0`. So no statement of that role is logged for its text
   or its duration, and no parameter value is ever logged. A deploy check reads these settings
   back.
+- As built (#1366, #1367): the server writes its log as one JSON object per line on standard output, uvicorn's
+  and the database pool's lines too. An error is logged as its type and the places in the code it passed, never
+  with its message. A line that is not on the list of known lines says only where it came from.
 
 ### 12. Export and deletion
 
