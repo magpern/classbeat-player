@@ -5,7 +5,7 @@ Kept by the Orchestrator only (AGENTS.md, section 3). Updated in batches with me
 GitHub milestones cannot be created from the agents' tools, so each phase is a label (`PL0`, …)
 until the owner creates the milestones.
 
-Updated 2026-12-30 (after #1383).
+Updated 2026-12-30 (after #1384).
 
 ## PL0: repository setup, ADRs and spike harnesses (done on fakes)
 
@@ -387,6 +387,8 @@ not possible on that machine; CI builds it. All three are closed (#1365, #1364, 
 clear of the rows under it (#1369, #1372), the join page without a code shows the whole typed code (#1375, #1379),
 the sensors sheet is whole with the phone on its side (#1371, #1380), the phone app's own pages hold together at
 large text (#1370, #1373), and a press there counts when something above the key goes away (#1374, #1381).
+The line about a silent strap keeps clear of the next rows (#1376, #1384). Open: small points on the FTP hint and the
+gauge (#1385).
 
 **The server's log (2026-12-24).** Merged: the log rule covers the live connection, and the mail settings say what
 holds (#1366, #1367).
