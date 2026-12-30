@@ -134,10 +134,12 @@ Portrait (390 x 844)                         Landscape (844 x 390), right column
   lines inside it, so no key moves when the words change.
 - **Fitting** (only if the effort rows, the readings and a plate or a hint do not fit): the **next
   rows give way**, three, then two, then one, orientation by orientation, as rider.md's own fitting
-  step. The effort rows, the readings and a hint never go; when the gauges and parts of a plate do is in
-  rider.md, "Fitting text" ("A sensor plate, upright" and "A gauge sideways"). The mock-ups apply
-  it where it was needed: one next row in landscape with a plate or the hint, two with the choosing
-  plate, and at 360 × 640 two with three readings and one in the worst case.
+  step. The effort rows and the readings never go. The line under them goes by rider.md, "Fitting
+  steps": one that is advice, where to add a number, before a further next row. When the gauges and parts
+  of a plate go is in rider.md, "Fitting text" ("A sensor plate, upright" and "A gauge sideways"). The
+  mock-ups apply it where it was needed: one next row in landscape with a plate, two with the choosing
+  plate, and at 360 × 640 two with three readings and one in the worst case. The landscape mock-up with no
+  numbers shows the line and one next row; the page leaves the line out there and shows the rows.
 - **Fitting at larger text** (rider.md, "Large text"): there a hint goes first, then a
   plate's detail line, then the further next rows, then the gauges. The plate's heading and every
   reading stay. A gauge goes only where that saves height and some text is larger for it, and comes
@@ -183,7 +185,7 @@ pictured in every state, the sheets too, at both of these and at 360 × 640 and 
 | Choosing | `choosing`: the browser's list is open | The plate "Choose your sensor" with "Pick it in your browser's list."; the key reads "Choosing…" and cannot be pressed | [html](mockups/sensors-choosing.html), [portrait](mockups/sensors-choosing-390x844.png), [landscape](mockups/sensors-choosing-844x390.png) |
 | Heart rate strap | `connected`, a strap | The heart rate row with its reading and gauge; power keeps its plan only; the key reads **Sensors** | [html](mockups/sensors-heart.html), [portrait](mockups/sensors-heart-390x844.png), [landscape](mockups/sensors-heart-844x390.png) |
 | Strap and bike | `connected`, two sensors | Power, heart rate and cadence; one tick inside its band and one outside, **both white**. Cadence has no plan: a number | [html](mockups/sensors-both.html), [portrait](mockups/sensors-both-390x844.png), [landscape](mockups/sensors-both-844x390.png) |
-| No numbers | A sensor connected and the rider gave no FTP or maximum heart rate | The plan stays a percentage; the reading is a number with no gauge; the line "Add your FTP in My numbers to see the gauge." | [html](mockups/sensors-no-numbers.html), [portrait](mockups/sensors-no-numbers-390x844.png), [landscape](mockups/sensors-no-numbers-844x390.png) |
+| No numbers | A sensor connected and the rider gave no FTP or maximum heart rate | The plan stays a percentage; the reading is a number with no gauge; the line "Add your FTP in My numbers to see the gauge." (left out before a further next row: rider.md, "Fitting steps") | [html](mockups/sensors-no-numbers.html), [portrait](mockups/sensors-no-numbers-390x844.png), [landscape](mockups/sensors-no-numbers-844x390.png) |
 | No reading | `connected`, no value for 3 s | A dash in grey for that measure, no tick, and the line "No heart rate from your strap." Never the last number. With a bike's readings beside it the line may have no room: then the dash alone says it (rider.md, "Fitting steps") | [html](mockups/sensors-missing.html), [portrait](mockups/sensors-missing-390x844.png), [landscape](mockups/sensors-missing-844x390.png) |
 | Lost | `lost` | The plate "Sensor lost" naming the device ("Polar H10 A1B2C3. Wake it, then press Reconnect."); that measure shows dashes; the second key is **Reconnect** | [html](mockups/sensors-lost.html), [portrait](mockups/sensors-lost-390x844.png), [landscape](mockups/sensors-lost-844x390.png) |
 | Could not connect | A chosen device would not connect (Bluetooth off, asleep, refused) | The plate "Could not connect", "Check that Bluetooth is on and the sensor is awake."; the key is **Connect a sensor** again | [html](mockups/sensors-failed.html), [portrait](mockups/sensors-failed-390x844.png), [landscape](mockups/sensors-failed-844x390.png) |

@@ -54,6 +54,11 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .gauges-under .effort.sens .gauge { grid-area: 2 / 2 / auto / -1; contain: layout; }
   /* Texts stand right over and under it: its tick is as high as the gauge, so it reaches none of them. */
   .gauges-under .gauge .mark { top: -1px; bottom: -1px; clip-path: inset(0 -2px); }
+  /* The tail of "bpm" keeps 3 px from the gauge under it: the unit stands that much higher. Nothing else
+     moves, as the digits under a gauge have no room to go down and those over it none to go up. */
+  .gauges-under:not(.no-gauges) .effort.sens .m.beats:not(.lost):has(> .gauge:not(.none)) > :is(.ev, .rd) .u { position: relative; top: -2px; }
+  /* Larger digits leave the gauge nearer: a pixel more. */
+  .large.gauges-under:not(.no-gauges) .effort.sens .m.beats:not(.lost):has(> .gauge:not(.none)) > :is(.ev, .rd) .u { top: -3px; }
 }
 
 /* A treadmill or foot-pod reading (docs/design/running-class.md, "The readings"): one line, the label at the

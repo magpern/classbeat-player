@@ -95,19 +95,24 @@ export function fitReadings(run: HTMLElement): void {
   // Where it alone says which sensor is lost, the detail line is the last to go (sensors.ts).
   const last = effort.querySelector(".dt.last") !== null;
   const hint = !plate && effort.querySelector(".hint") !== null;
-  let steps = hint ? [cadence, ...rows, line] : rows;
+  // A line that is advice goes before the further next rows; one about a silent sensor after them.
+  const advice = hint && effort.querySelector(".hint.advice") !== null;
+  const lines = advice ? [line, ...rows] : [...rows, line];
+  // With no line the cadence takes its label's line only where the rows gave too little.
+  let steps = hint ? [cadence, ...lines] : sideways() ? rows : [...rows, cadence];
   if (plate && !sideways()) steps = [lost, cadence, ...rows, ...(last ? [gauges, detail] : [detail, gauges])];
   // Sideways a plate moves the next rows under the countdown (sensors.css): hiding them frees nothing
   // for the effort, and neither does a gauge beside its plan.
-  else if (sideways()) steps = [...(!plate ? rows : last ? [] : [detail]), ...(hint ? [line] : []), ...(run.classList.contains("gauges-under") ? [gauges] : []), ...(last ? [detail] : [])];
+  else if (sideways()) steps = [...(plate ? (last ? [] : [detail]) : hint ? lines : rows), ...(run.classList.contains("gauges-under") ? [gauges] : []), ...(last ? [detail] : [])];
   for (const step of steps) {
     if (!short()) break;
     step();
   }
-  // Upright, and where a hint went, what went first has its place back where a later step left it room, the
-  // last of them first.
+  // Upright with a plate, where a line went, and where the cadence gave way last, what went first has its
+  // place back where a later step left it room, the last of them first.
   const unhinted = run.classList.contains("no-hint");
-  if (!unhinted && (!plate || sideways())) return;
+  const joined = !hint && run.classList.contains("solo-beside");
+  if (!unhinted && !joined && (!plate || sideways())) return;
   const back = (step: (on: boolean) => void): boolean => {
     step(false);
     if (short()) step(true);
@@ -117,6 +122,8 @@ export function fitReadings(run: HTMLElement): void {
   while (droppedNextRows(run) > 0 && !short()) {
     const n = droppedNextRows(run);
     back((on) => dropNextRows(run, on ? n : n - 1));
-    if (droppedNextRows(run) === n) return;
+    if (droppedNextRows(run) === n) break;
   }
+  // Advice went before the rows: it has its place back where they left it room.
+  if (advice && unhinted) back((on) => dropHint(run, on));
 }

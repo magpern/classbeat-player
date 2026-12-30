@@ -23,6 +23,12 @@ const SPARE: FakeDevice = { id: "spare", name: "HeartRateMonitorPro7", services:
 const heart = (d: FakeDevice, bpm = BPM): Stage => async (f) => notify(f.page, d.id, HR, hrBytes(bpm));
 const ride = (d: FakeDevice, watts = WATTS, rpm = RPM): Stage => async (f) => notify(f.page, d.id, BIKE_DATA, bikeBytes(watts, rpm));
 
+const NEEDS_HRMAX = "Add your max heart rate in My numbers to see the gauge.";
+/** One stage on a screen held upright, another on one held sideways. */
+const upright = (up: Stage, sideways: Stage): Stage => async (f) => {
+  const { width, height } = f.page.viewportSize()!;
+  await (width < height ? up : sideways)(f);
+};
 /** The rules every shot keeps (sensors.md, "Never"; ADR 0012; rules 4 and 6). */
 const rules: Stage = sharedRules([BPM, WATTS, RPM]);
 const state = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ open, stage: then(...stages, rules) });
@@ -77,7 +83,10 @@ export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
   "sensors-choosing": state(IN, inClass(RUN), press("sensors"), words(["Choose your sensor", "Pick it in your browser’s list.", "Choosing…"])),
   "sensors-heart": state(IN, inClass(RUN), connect(STRAP), heart(STRAP), tick(), (f) => at(f, ".sens .rd"), words([String(BPM), "157–170", "bpm", "220–235", "Sensors"], ["Connect a sensor", "rpm"])),
   "sensors-both": state(IN, inClass(RUN), connect(STRAP), another(BIKE), heart(STRAP), ride(BIKE), tick(), words([String(BPM), String(WATTS), String(RPM), "Cadence", "rpm", "220–235", "157–170"])),
-  "sensors-no-numbers": state(IN, inClass(RUN, false), connect(STRAP), heart(STRAP), tick(), words([String(BPM), "Add your max heart rate in My numbers to see the gauge."])),
+  "sensors-no-numbers": state(IN, inClass(RUN, false), connect(STRAP), heart(STRAP), tick(), words([String(BPM)]), upright(words([NEEDS_HRMAX]), words([], [NEEDS_HRMAX]))),
+  // Both, and no numbers: the line about them is advice, and may be left out (rider.md, "Fitting steps").
+  "sensors-both-no-numbers": state(IN, inClass(RUN, false), connect(STRAP), another(BIKE), heart(STRAP), ride(BIKE), tick(), words([String(BPM), String(WATTS), String(RPM), "Sensors"])),
+  "sensors-worst-no-numbers": state(IN, inClass(WORST, false, NICK24), connect(GARMIN), another(WIDE), heart(GARMIN, 230), ride(WIDE, 1999, 199), tick(), words(["230", "1999", "199", "Standing"])),
   "sensors-missing": state(IN, inClass(RUN), connect(STRAP), tick(3500), words(["No heart rate from your strap."], [String(BPM)])),
   // The bike gives readings and the strap none: all the rows, and the line about the strap under them (issue #1376).
   "sensors-silent-strap": state(IN, inClass(RUN), connect(STRAP), another(BIKE), tick(3500), ride(BIKE), tick(), words(["–", String(WATTS), String(RPM), "Sensors"], [String(BPM)])),

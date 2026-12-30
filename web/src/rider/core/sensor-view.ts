@@ -60,6 +60,8 @@ export interface SensorBlock {
   /** `last`: no dash on the page shows which sensor is lost, so the detail, which names it, is the last part to go. */
   readonly plate: { readonly head: string; readonly detail: string; readonly last?: true } | null;
   readonly hint: string | null;
+  /** The line says where to add a number: advice, which may be left out. Else it says what a sensor does not give. */
+  readonly advice: boolean;
 }
 
 export interface SensorView {
@@ -146,7 +148,7 @@ export function sensorView(effort: Effort | null, s: Sensors, shown: Shown, now:
   }
   for (const r of effort.rows.filter((r) => r.label === "RPE")) rows.push({ label: r.label, plan: { value: r.value, unit: r.unit }, read: null });
   const hint = missing[0] ?? (need.length ? numbersHint(need) : effort.hint ? HINT : null);
-  return { block: { rows, runs: runRows(s, runShown), plate: plateOf(s, failDetail), hint }, key };
+  return { block: { rows, runs: runRows(s, runShown), plate: plateOf(s, failDetail), hint, advice: hint !== null && !missing.length }, key };
 }
 
 /** The once-a-second step: a number replaces another only a second after the last change; a dash at once. */

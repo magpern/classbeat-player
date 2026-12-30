@@ -2,7 +2,8 @@
 // docs/design/rider.md, "Fitting steps"): the line about the strap and the next rows are never over each
 // other, the further next rows go before the line, and the first next row and the main numbers stay.
 // And two measures of the same page: a card of the sensors sheet with its key under the name has even
-// spacing, and the tail of "bpm" keeps clear of the gauge under it. On the fake site, with a paused clock.
+// spacing, and the tail of "bpm" keeps clear of the gauge under it (issue #1385). On the fake site, with a
+// paused clock.
 //   SPEC_ONLY=<regex>   only the cases whose name ("ordinary class, 360 x 640") matches
 //   SPEC_JOBS=<n>       cases checked at the same time (default 4)
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import type { Browser } from "playwright-core";
 import { launchOffline, openRider } from "../lib/rider-fake.ts";
 import type { RiderFake } from "../lib/rider-fake.ts";
 import { riderText } from "../lib/rider-large-text.ts";
+import { gaugeAir } from "../lib/rider-gauge-air.ts";
 import { another, connect, tick } from "../lib/rider-sensor-stages.ts";
 import { SENSOR_STATES } from "../lib/rider-sensor-states.ts";
 import { IN, NICK24, RUN, WORST, inClass } from "../lib/rider-stages.ts";
@@ -100,10 +102,12 @@ describe("the rider's class view with a bike's readings and a silent strap", { c
     }
   });
 
-  it("the tail of bpm keeps clear of the gauge under it", async () => {
-    for (const [width, height] of [[844, 390], [640, 360]]) for (const [state, nickname] of [[RUN, "Anna"], [WORST, NICK24]] as const) {
-      const bike = { ...BIKE, id: "long", name: "KICKR_BIKE_SHIFT_4F2E8C21A0" };
-      const f = await view(width, height, IN, async (g) => {
+  it("the tail of bpm is 3 px or more from the gauge under it, which touches nothing under it", async () => {
+    const bike = { ...BIKE, id: "long", name: "KICKR_BIKE_SHIFT_4F2E8C21A0" };
+    /** The strap heard and a bike with a long name lost: a long plate under the readings. */
+    const lostBike = (state: typeof RUN, nickname: string): StateDef => ({
+      open: IN,
+      stage: async (g) => {
         await inClass(state, true, nickname)(g);
         await connect(STRAP)(g);
         await another(bike)(g);
@@ -112,31 +116,27 @@ describe("the rider's class view with a bike's readings and a silent strap", { c
         await tick()(g);
         await drop(g.page, bike.id);
         await tick()(g);
-      });
-      let seen = 0;
-      await atEachText(f, async (percent) => {
-        if (percent === 100) return;
-        const airs = await f.page.evaluate(() => {
-          const pen = document.createElement("canvas").getContext("2d")!;
-          const shown = (e: Element): boolean => e.getClientRects().length > 0;
-          return [...document.querySelectorAll(".sens .gauge:not(.none)")].filter(shown).flatMap((gauge) => {
-            const g = gauge.getBoundingClientRect();
-            return [...gauge.parentElement!.querySelectorAll(".u")].filter(shown).map((unit) => {
-              const css = getComputedStyle(unit);
-              const range = document.createRange();
-              range.selectNodeContents(unit);
-              const box = range.getBoundingClientRect();
-              pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-              const m = pen.measureText(unit.textContent!);
-              const base = box.top + (box.height * m.fontBoundingBoxAscent) / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
-              return g.top - base - m.actualBoundingBoxDescent;
-            });
-          });
+      },
+    });
+    const states: Readonly<Record<string, StateDef>> = {
+      "a lost bike, ordinary class": lostBike(RUN, "Anna"),
+      "a lost bike, longest class": lostBike(WORST, NICK24),
+      ...Object.fromEntries(["sensors-heart", "sensors-both", "sensors-second-lost", "sensors-both-choosing", "sensors-silent-strap"].map((n) => [n, SENSOR_STATES[n]])),
+    };
+    let seen = 0;
+    for (const [width, height] of [[360, 640], [390, 844], [640, 360], [667, 375], [732, 412], [844, 390], [932, 430]]) {
+      for (const [name, def] of Object.entries(states)) {
+        const f = await view(width, height, def.open, def.stage);
+        await atEachText(f, async (percent) => {
+          for (const g of await gaugeAir(f.page)) {
+            const at = `${name}, ${width} x ${height} at ${percent} %: ${g.air.toFixed(1)} px`;
+            if (g.under) assert.ok(g.air > 0, `${at} from the gauge to "${g.what}" under it`);
+            else assert.ok(g.air >= 3, `${at} from the tail of bpm to the gauge`);
+            seen += 1;
+          }
         });
-        seen += airs.length;
-        for (const air of airs) assert.ok(air >= 2, `${width} x ${height} at ${percent} %: ${air.toFixed(1)} px from the tail to the gauge`);
-      });
-      assert.ok(seen > 0, `${width} x ${height}: no gauge under a unit at any text`);
+      }
     }
+    assert.ok(seen > 0, "no gauge was measured");
   });
 });

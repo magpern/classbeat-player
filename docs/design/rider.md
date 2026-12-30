@@ -199,12 +199,22 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **A typed value** wider than its field scrolls inside it, as any input does.
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
-- **The line under the readings** ("No heart rate from your strap.", "Add your FTP in My numbers to see
-  the gauge."), when it and the next rows do not fit together, with no plate: upright the cadence reading
-  first takes its label's line; then the further next rows go; then the line; sideways the gauges only
-  after that. A next row that the line left room for comes back. The first next row, every planned value
-  and every reading stay, and the dash still says that the strap gives nothing. The line and the next rows
-  are never over each other ([rider-silent-strap.test.ts](../../web/test/spec/rider-silent-strap.test.ts)).
+- **The line under the readings**, with no plate, when it and the next rows do not fit together. Upright
+  the cadence reading first takes its label's line. Then it depends on what the line says:
+  - **Advice**, where to add a number ("Add your FTP in My numbers to see the gauge.", and the same
+    for the maximum heart rate, for both, and for watts and beats): the line goes before a further next
+    row does, at every size and text size. Nothing stands for a line that is left out: no dash, no
+    plate. It is back where the rows left it room. The check is
+    [rider-hint.test.ts](../../web/test/spec/rider-hint.test.ts).
+  - **A silent sensor** ("No heart rate from your strap."): at the ordinary text size the further next
+    rows go, then the line; sideways the gauges only after that. The dash still says that the strap
+    gives nothing. A next row that the line left room for comes back.
+
+  The first next row, every planned value and every reading stay. The line and the next rows are never
+  over each other ([rider-silent-strap.test.ts](../../web/test/spec/rider-silent-strap.test.ts)).
+- **No line and no plate, upright:** where the effort rows still do not fit with one next row, the
+  cadence reading takes its label's line (the longest class with both sensors at 360 × 640 and
+  375 × 667).
 
 **A sensor plate, upright.** While the effort block would end less than 8 px above the next rows
 (7.5 px or more counts as 8): a lost measure's gauge goes and its dash stands on its plan line; then
@@ -220,7 +230,9 @@ once, after the reading.
 
 **A gauge sideways** is at least 80 × 10 px. Where one would be shorter beside its plan, every gauge
 stands on its own line under its measure. With a plate, a lost measure has none there; beside its
-plan it keeps the one it has. A gauge that does not fit, after the further next rows and the plate's
+plan it keeps the one it has. The tail of "bpm" is 3 px or more from a gauge under it, at every text
+size: over such a gauge the unit stands 2 px higher than its digits' baseline, 3 px with larger text.
+Upright it has that room as it is. A gauge that does not fit, after the further next rows and the plate's
 detail line, is not drawn. With a plate the gauges that still have a reading go together or not at
 all.
 

@@ -44,8 +44,10 @@ export default function riderChecks(arg) {
     const plate = document.querySelector('.sens .splate');
     const live = [...document.querySelectorAll(plate ? '.sens .m:not(.lost) > .gauge:not(.none)' : '.sens .gauge:not(.none)')];
     const gauges = plate && !live.some(shown) ? [] : live;
-    // The line under the readings may go where a dash says the same (rider.md, "Fitting steps"; the same file).
-    const line = [...document.querySelectorAll('.sens .hint')].filter((e) => shown(e) || !document.querySelector('.sens .rd.none'));
+    // The line under the readings may go where a dash says the same, and nothing stands for one that is
+    // advice, where to add a number (rider.md, "Fitting steps"). A lost or silent sensor has a plate, a
+    // dash or its own line, which is never advice.
+    const line = [...document.querySelectorAll('.sens .hint')].filter((e) => shown(e) || !(e.matches('.advice') || document.querySelector('.sens .rd.none')));
     const sens = [...document.querySelectorAll('.sens .rd, .sens .splate, .sens .splate .h, nav [data-action]'), ...line, ...gauges];
     const off = sens.filter((el) => !shown(el) || el.getBoundingClientRect().bottom > innerHeight + 0.5).map((el) => el.className || el.dataset.action);
     rows.push(['sensors: visible at once', off.length ? 'FAIL missing ' + off.join(', ') : 'ok']);
