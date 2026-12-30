@@ -21,7 +21,8 @@ export function key(cls: string, action: string, label: string, onPress: () => v
   const b = el("button", { class: cls }, children ?? [el("span", { class: "kl", tier: "minor", lines: 2, text: label })]);
   b.type = "button";
   b.dataset.action = action;
-  b.addEventListener("click", () => onPress());
+  // A click that was prevented is no press (web/src/rider/press-guard.ts).
+  b.addEventListener("click", (e) => void (e.defaultPrevented || onPress()));
   return b;
 }
 

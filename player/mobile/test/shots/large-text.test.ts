@@ -116,6 +116,38 @@ test("a page opened with the text already large is as one whose text grew", asyn
   }
 });
 
+// Only where the field would cut it is the nickname's placeholder under the asked size, and then as large as it fits.
+test("the nickname's placeholder is as large as asked wherever it fits", async () => {
+  for (const size of [[360, 640], [390, 844], [768, 1024]] as const) {
+    const r = await Rider.open(browser, site.dir, "web", size, true);
+    await r.page.fill("#rider-code", "KXPDRMTB");
+    await r.tap("Continue");
+    const read = (): Promise<{ drawn: number; fits: number }> =>
+      r.page.evaluate(() => {
+        const field = document.querySelector<HTMLInputElement>("#rider-nickname")!;
+        const of = getComputedStyle(field, "::placeholder");
+        const word = document.createElement("span");
+        for (const p of ["font-family", "font-weight", "letter-spacing"]) word.style.setProperty(p, of.getPropertyValue(p));
+        word.style.cssText += "font-size:100px;position:absolute;white-space:pre;-webkit-text-size-adjust:none";
+        word.textContent = field.placeholder;
+        document.body.append(word);
+        const em = word.getBoundingClientRect().width / 100;
+        word.remove();
+        const s = getComputedStyle(field);
+        return { drawn: parseFloat(of.fontSize), fits: (field.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / em };
+      });
+    const ordinary = (await read()).drawn;
+    for (const percent of [130, 200]) {
+      await atSize(r.page, percent);
+      const { drawn, fits } = await read();
+      const asked = (ordinary * percent) / 100;
+      // Within 2 px of the most there is room for: what the rule keeps for a mistake's wider border.
+      assert.ok(drawn <= asked + 0.5 && drawn >= Math.min(asked, fits - 2) - 0.5, `${size.join("x")} at ${percent} %: ${drawn}, asked ${asked}, fits ${fits}`);
+    }
+    await r.close();
+  }
+});
+
 // External display, no class open (app-room-display.md): one line and no key, at the room's sizes.
 test("the idle external display holds its line at 100 to 200 %", async () => {
   for (const name of ["display.html", "display-rider.html"]) {
