@@ -220,6 +220,16 @@ all.
 
 The check ([rider-sensor-plate.test.ts](../../web/test/spec/rider-sensor-plate.test.ts)) reads both in
 every state with a reading or a plate, at ten sizes and 100, 130, 150 and 200 %.
+At 640 x 360 with a plate, a reading without a gauge stands level with its label, 2 px lower than its line
+puts it, and so 3 px or more under the tick over it.
+
+**The sensors sheet.** Sideways the devices have the page's whole width under the heading and the
+line, each with its key at the right, and "Connect another sensor" and Done stand side by side under
+them: with two sensors the whole sheet is on the screen. Both ways up, no text lies under a key and no
+word breaks that a line of the device's whole width holds: where a word of a name would break beside its
+key, the devices' keys go under the names, all of them together. At the ordinary text size only the names
+decide that, so no key moves when a sensor is lost. The check is
+[rider-sheet-whole.test.ts](../../web/test/spec/rider-sheet-whole.test.ts).
 
 The steps above are for the phone's ordinary text size; "Large text" says what a larger one adds.
 
@@ -232,7 +242,8 @@ with three-digit watts and beats, the longest hint, three 80-character next name
 
 The sizes above are for the phone's ordinary text size, 100 % here. With a larger one (up to 200 %)
 the text is drawn that large as long as it fits. "Held" means drawn at a smaller step: 150 %, 125 %,
-then the ordinary size, never below it. At 100 % none of this applies, but for the keys' box.
+then the ordinary size, never below it. At 100 % none of
+this applies, but for the keys' box and the place of the keys on the sensors sheet.
 
 **The class view** (every state with the class on it, Class complete included) stays on one screen,
 with no scroll either way. Always whole on it: the zone's number and name, the countdown, the
@@ -254,7 +265,8 @@ they break. A number stays on one line with its unit ("20 min"), no texts overla
 and every digit's cell holds its digit. The mark before a text (the dot of "Joined as", the square of a plate) is at least as large as at 100 %.
 
 1. **Too wide.** A text wider than its room, or that would show less of itself, is held by itself,
-   outside the order below. The planned values and the readings share one step.
+   outside the order below. The planned values and the readings share one step, and so do
+   the effort's labels and their units.
 2. **Too high.** These give way one after another, each as far as it goes before the next starts:
    1. the hint: held, then it goes;
    2. a sensor plate's detail line: held, then it goes (the heading stays);
@@ -287,13 +299,15 @@ screen is held by itself: a text over or under it keeps the asked size. Every ke
 64 × 64 px and 12 px apart, and the Remember switch keeps its state word on the screen. The two
 number fields go into one column when a label would break inside a word, and on the sensors sheet the
 devices' keys go under the names, all of them together, when a device's name would show less than at
-100 % beside its key, or when a word of its state would not fit there. A typed class code is whole in
-its field, with its error too: it grows with the text only as far as the field holds eight letters. A
-placeholder may end in an ellipsis.
+100 % or break a word beside its key, or when a word of its state would not fit there. A typed class
+code is whole in its field, with its error too: it grows with the text only as far as the field holds
+eight letters. A placeholder may end in an ellipsis.
 
 **A page keeps its place** ([page-place.ts](../../web/src/rider/render/page-place.ts)). When a scrolled
 page changes, what the rider pressed last stays where it is on the screen, and otherwise the first text
-on the screen does, as far as the page's new height allows. So a key does not leave the finger while a
+on the screen does, as far as the page's new height allows; where it did not, a page that gets longer
+again goes on to that place, unless the rider has scrolled or pressed since. The sensors sheet does this
+at 100 % too. So a key does not leave the finger while a
 sensor is lost, and its press counts. That holds for a part of which only some shows too. A field that
 has the focus is whole on the screen after a fit, with the words on what is wrong with it where both have
 room, if any of it showed just before or the rider has just pressed Join, Done or Enter; one the rider
@@ -463,7 +477,7 @@ stay at least 5 % over its floor there.
 | R3. No collisions | No two texts overlap; nothing wraps beyond its slot or is cut, except a designed ellipsis (the nickname in the top line, a long next name, a typed value) |
 | R4. Touch targets | Every key, switch and field at least **64 × 64 CSS px**, at least **12 px** apart |
 | R5. Actions | Every `data-action` is one of the page's own (`join`, `forget`, `remember`, `my_numbers`, `done`, `retry`, and the sensors' `sensors`, `sensors_add`, `reconnect_sensor`, `disconnect_sensor`); **none sends a command**, and none touches equipment (rule 2). No key moves the class |
-| R6. One screen | No sideways scroll anywhere. Every class state and every ending state fits the screen with no vertical scroll; a form (the Join states and My numbers) may scroll down, since the keyboard covers much of a phone. Forms are checked in portrait. With larger text a class state still fits; every page, the ending states included, may scroll down, and is checked on its side too ("Large text") |
+| R6. One screen | No sideways scroll anywhere. Every class state and every ending state fits the screen with no vertical scroll; a form (the Join states and My numbers) may scroll down, since the keyboard covers much of a phone. Forms are checked in portrait, the sensors sheets both ways up. With larger text a class state still fits; every page, the ending states included, may scroll down, and is checked on its side too ("Large text") |
 | R7. Zone | The gel and every next chip carry the zone number; the gel and the next rows carry the name. No zone colour without its number. The effort rows carry no zone colour |
 | R8. Hue | Hue only inside an element that stands for a zone. The plates, the switch, the fields, the keys and every state are white, grey and black (rule 7) |
 | R9. Motion | With reduced motion, no transition or animation lasts longer than 0; nothing repeats faster than three times a second |

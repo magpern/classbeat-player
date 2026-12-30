@@ -35,6 +35,8 @@ interface Place {
   asked: boolean;
   /** Where the page is scrolled to, as the browser last told while it was fitted. */
   scroll: number;
+  /** How far the page ended above where it was to be scrolled to: a page that is longer again goes on from there. */
+  short: number;
 }
 
 const nameOf = (e: Element): string => e.id || (e instanceof HTMLElement && e.dataset.action) || (e.textContent ?? "");
@@ -80,6 +82,7 @@ export class PagePlace {
     on(["pointerdown", "focusin", "input"], (place, e) => {
       const part = e.target instanceof Element ? (e.target.closest(".key, .input") ?? e.target.closest(PARTS)) : null;
       place.touched = part ? nameOf(part) : "";
+      place.short = 0;
       if (e.type !== "pointerdown") return;
       place.down = true;
       place.scrolling = false;
@@ -95,7 +98,9 @@ export class PagePlace {
     });
     // Kept only: a change of the height alone fits nothing and moves nothing. The browser shows the field itself when a keyboard opens.
     on(["resize", "scroll"], (place) => {
-      if (fitted()) [place.screen, place.scroll] = [innerHeight, scrollY];
+      if (!fitted()) return;
+      if (Math.abs(scrollY - place.scroll) > 1) place.short = 0;
+      [place.screen, place.scroll] = [innerHeight, scrollY];
     });
     always(["resize", "scroll", "focusin"], () => {
       if (fitted() || focusedIn(root)?.id !== field.id) this.seeField();
@@ -131,15 +136,16 @@ export class PagePlace {
       for (const p of [...shown.filter((s) => s.name === place.touched), ...shown.filter((s) => s.y > from - 1)]) {
         const now = parts.find((o) => o.at === p.at) ?? parts.find((o) => o.name === p.name);
         if (!now?.height) continue;
-        to = now.y - Math.min(p.y - from, Math.max(0, innerHeight - now.height));
+        to = now.y - Math.min(p.y - from - place.short, Math.max(0, innerHeight - now.height));
         break;
       }
     }
     if (Math.abs(to - scrollY) > 0.5) scrollTo({ top: to, behavior: "instant" });
+    const short = to - scrollY > 1 && !showField ? to - scrollY : 0;
     if (showField) this.showField();
     const { touched = "", down = false, scrolling = false, asked = false } = place ?? {};
     this.seeField();
-    this.place = last = { root, title, height: root.offsetHeight, screen: innerHeight, parts, touched, down, scrolling, asked, scroll: scrollY };
+    this.place = last = { root, title, height: root.offsetHeight, screen: innerHeight, parts, touched, down, scrolling, asked, scroll: scrollY, short };
   }
 
   /** Keeps whether any of the field that has the focus is on the screen. */
@@ -162,7 +168,7 @@ export class PagePlace {
     for (const e of [at?.parentElement?.querySelector(".err-line"), at]) e?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }
 
-  /** The page is at the ordinary text size, where nothing of this is needed. */
+  /** The page is at the ordinary text size and has nothing to fit there, so nothing of this is needed. */
   release(): void {
     for (const p of ["min-height", "overflow-anchor"]) this.root.style.removeProperty(p);
     // It was larger until now.

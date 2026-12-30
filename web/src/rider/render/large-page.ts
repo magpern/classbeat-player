@@ -1,11 +1,11 @@
 // The rider's pages without the class, with the phone's text above its ordinary size (issue #1363;
 // docs/design/rider.md, "Large text"). They are drawn at the phone's size and may scroll down. Only a
 // text with a word too wide for its place is held by itself, in steps, never below its ordinary size.
-// Nothing runs at 100 %. The phone apps patch a page in place (player/mobile, rider/patch.ts), which
+// At 100 % only the keys of the sensors sheet are placed. The phone apps patch a page in place (player/mobile, rider/patch.ts), which
 // takes off what is set here, so a page fits itself again after any change made to it.
 import { STEPS } from "../../room/held-text.ts";
 import { fitAgainOnTextSize } from "../../room/text-refit.ts";
-import { lettersOf, wordsOver } from "./letters.ts";
+import { breaksWord, lettersOf, wordsOver } from "./letters.ts";
 import { PagePlace } from "./page-place.ts";
 
 /** What a text must stay inside: a word that reaches past one of these is too wide. */
@@ -40,19 +40,32 @@ function draw(e: HTMLElement, step: number, scale: number): void {
   e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * step) / scale / scale}px`;
 }
 
+/** The names of the sensors sheet's devices. */
+const namesOf = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(NAMES)];
+/** Whether a word of a device's name breaks that has room on a line of the device's whole width. */
+const nameBreaks = (name: HTMLElement, grown: number): boolean => breaksWord(name, innerWidth(name.closest<HTMLElement>(".dev")!), grown);
+/** Every device's key under its name, or beside it. */
+const keysUnder = (root: HTMLElement, on: boolean): void => void root.querySelector(".devs")?.classList.toggle("under", on);
+
+/** The sensors sheet at the ordinary size. By the names alone, so that no key moves when a sensor is lost. */
+function placeKeys(root: HTMLElement): void {
+  keysUnder(root, false);
+  keysUnder(root, namesOf(root).some((e) => nameBreaks(e, 1)));
+}
+
 function fitPage(root: HTMLElement, scale: number): void {
   const steps = STEPS.filter((s) => s < scale);
-  // The devices of the sensors sheet: their keys go under the names, where a name would show less, or a word of its state is too wide.
-  const names = [...root.querySelectorAll<HTMLElement>(NAMES)];
+  // The devices of the sensors sheet: their keys go under the names, where a name would show less or break, or a word of its state is too wide.
+  const names = namesOf(root);
   const row = [...root.querySelectorAll<HTMLElement>(".dev [data-tier]")];
   for (const e of row) draw(e, 1, scale);
-  const ordinary = names.map(lettersOf);
+  const ordinary = names.map((e) => [lettersOf(e), parseFloat(getComputedStyle(e).fontSize)] as const);
   for (const e of row) e.style.removeProperty("font-size");
   root.classList.add("large");
   root.style.setProperty("--text-scale", String(scale));
-  const less = (e: HTMLElement, i: number): boolean => lettersOf(e) < ordinary[i];
+  const less = (e: HTMLElement, i: number): boolean => lettersOf(e) < ordinary[i][0] || nameBreaks(e, parseFloat(getComputedStyle(e).fontSize) / ordinary[i][1]);
   root.classList.add("whole");
-  if (names.some(less) || [...root.querySelectorAll<HTMLElement>(".dev .st")].some(tooWide)) root.querySelector(".devs")?.classList.add("under");
+  if (names.some(less) || [...root.querySelectorAll<HTMLElement>(".dev .st")].some(tooWide)) keysUnder(root, true);
   for (const [i, e] of names.entries()) for (const step of steps) if (less(e, i)) draw(e, step, scale);
   for (const e of root.querySelectorAll<HTMLElement>("[data-tier]:not(input)")) {
     if (names.includes(e)) continue;
@@ -64,7 +77,7 @@ function fitPage(root: HTMLElement, scale: number): void {
 function release(root: HTMLElement): void {
   root.classList.remove("large", "whole");
   root.style.removeProperty("--text-scale");
-  root.querySelector(".devs")?.classList.remove("under");
+  keysUnder(root, false);
   for (const e of root.querySelectorAll<HTMLElement>("[data-tier]")) e.style.removeProperty("font-size");
 }
 
@@ -83,10 +96,11 @@ export function fitsItself(root: HTMLElement): HTMLElement {
     const was = [width, scale];
     [width, scale] = [root.clientWidth, size.scale()];
     if (scale > 1 || root.classList.contains("large")) release(root);
-    if (scale > 1) {
-      fitPage(root, scale);
-      place.restore(was[0] > 0 && (width !== was[0] || scale !== was[1]));
-    } else place.release();
+    if (scale > 1) fitPage(root, scale);
+    else placeKeys(root);
+    // The sensors sheet is fitted at every text size, so it keeps its place at every one.
+    if (scale > 1 || root.querySelector(".devs")) place.restore(was[0] > 0 && (width !== was[0] || scale !== was[1]));
+    else place.release();
     changes.takeRecords();
   };
   const size = fitAgainOnTextSize(root, fit);

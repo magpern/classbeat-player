@@ -105,6 +105,9 @@ export interface PageChecks {
   readonly form: boolean;
 }
 
+/** Scrolls the page to `y`, as far as it goes, and gives where it is then. */
+const scrolledTo = (page: Page, y: number): Promise<number> => page.evaluate((to) => (scrollTo({ top: to, behavior: "instant" }), scrollY), y);
+
 export async function checkCompanion(page: Page, probe: Page, width: number, height: number, own?: PageChecks): Promise<CompanionResult> {
   await page.evaluate(() => document.fonts.ready);
   await flush(page);
@@ -121,10 +124,13 @@ export async function checkCompanion(page: Page, probe: Page, width: number, hei
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }, `${HIDE} * { border-radius: 0 !important; }`);
   for (const it of items) {
-    const r = await inkOf(page, probe, { width, height }, it, flush);
-    it.ink = r?.box ?? null;
+    // A form may go on under the screen: it is scrolled to what is there.
+    const y = own?.form ? await scrolledTo(page, it.box.y1 + 8 - height) : 0;
+    const r = await inkOf(page, probe, { width, height }, { ...it, box: { ...it.box, y0: it.box.y0 - y, y1: it.box.y1 - y } }, flush);
+    it.ink = r && { ...r.box, y0: r.box.y0 + y, y1: r.box.y1 + y };
     it.worst = r ? r.worst : Infinity;
   }
+  if (own?.form) await scrolledTo(page, 0);
   await page.evaluate(() => void (document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1)));
   const land = width > height;
   const margins: Record<string, number> = {};

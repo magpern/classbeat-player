@@ -194,6 +194,34 @@ describe("the readings, the sensor plate and the gauges", { concurrency: Number(
     });
   }
 
+  // The cadence has no plan and no gauge (issue #1371).
+  for (const state of ["sensors-both", "sensors-both-choosing", "sensors-both-failed", "sensors-both-lost-strap", "sensors-second-lost"]) {
+    it(`${state}, 640 x 360: the cadence is level with its label, and 3 px clear of the tick over it`, async () => {
+      const f = await open(state, 640, 360);
+      const { off, clear } = await f.page.evaluate(() => {
+        const pen = document.createElement("canvas").getContext("2d")!;
+        /** The top and the bottom of the letters of `e`, as they are drawn. */
+        const ink = (e: Element): readonly [number, number] => {
+          const node = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode()!;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const [box, css] = [range.getBoundingClientRect(), getComputedStyle(node.parentElement!)];
+          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          const m = pen.measureText(node.textContent!);
+          const base = box.top + (m.fontBoundingBoxAscent * box.height) / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+          return [base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent];
+        };
+        const solo = document.querySelector(".effort .rd.solo")!;
+        const [digits, label] = [ink(solo.querySelector(".n")!), ink(solo.closest(".m")!.querySelector(".lbl")!)];
+        const over = [...document.querySelectorAll(".effort .gauge .mark")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom);
+        return { off: (digits[0] + digits[1] - label[0] - label[1]) / 2, clear: digits[0] - Math.max(...over) };
+      });
+      assert.ok(Math.abs(off) <= 1, `the cadence is ${off.toFixed(1)} px off its label`);
+      assert.ok(clear >= 3, `${clear.toFixed(1)} px under the tick`);
+      await f.context.close();
+    });
+  }
+
   it("a gauge under its measure stays there while only the digits change", async () => {
     // At this width there is room for a gauge beside narrow digits and none beside wide ones.
     const f = await open("sensors-both", NARROW_ONLY, 390);

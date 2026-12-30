@@ -94,7 +94,7 @@ const plain: Stage = async (f) => {
 /** Numbers no other part of the page shows, as shown, so a stored copy would be seen. */
 const rules: Stage = sharedRules(["11.0", "3.0", "170", "10.8", "39.9", "14.8", "249"]);
 const state = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ open, stage: then(...stages, rules) });
-const sheet = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ ...state(open, ...stages), form: true });
+const sheet = (open: StateDef["open"], ...stages: Stage[]): StateDef => ({ ...state(open, ...stages), form: true, sheet: true });
 
 const UNITS = ["km/h", "%", "steps/min"];
 
