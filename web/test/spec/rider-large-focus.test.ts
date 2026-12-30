@@ -380,6 +380,10 @@ describe("a field of the rider's forms that has the focus", () => {
           const s = await f.page.locator(field).evaluate((e) => e.getBoundingClientRect().toJSON() as { top: number; height: number });
           // The browser takes up to 15 px of a drag before it scrolls.
           const lift = await drag(f, s.top + s.height / 2 + 8, { x: 838, y: 330 });
+          assert.ok((await scrolled(f)) > 0, "the finger did not scroll the page: the case shows nothing");
+          // How far a drag gets differs by some pixels from one to the next: both pages go on from one place, the finger still down.
+          await f.page.evaluate((to) => scrollTo({ top: to, behavior: "instant" }), s.top + s.height / 2);
+          await observed(f.page);
           const top = await f.page.locator(field).evaluate((e) => e.getBoundingClientRect().top);
           assert.ok(top < -5 && top + s.height > 5, `the field is at ${top}: the case shows nothing`);
           await riderText(f.page, 190);
