@@ -15,6 +15,8 @@ export const dropLostGauges = part("no-lost");
 /** Upright, a reading without a plan on the line of its label. */
 export const joinCadence = part("solo-beside");
 export const dropDetail = part("no-detail");
+/** The line under the readings: what a sensor does not give, or where to add a number. */
+export const dropHint = part("no-hint");
 const planUnitOff = part("no-plan-unit");
 export const dropGauges = (run: HTMLElement, on: boolean): void => {
   run.classList.toggle("no-gauges", on);
@@ -30,6 +32,8 @@ const gaugesUnder = part("gauges-under");
 const sideways = (): boolean => matchMedia("(orientation: landscape)").matches;
 export const plateOf = (run: HTMLElement): HTMLElement | null => run.querySelector<HTMLElement>(".effort.sens > .splate");
 export const plateUpright = (run: HTMLElement): boolean => plateOf(run) !== null && !sideways();
+/** Upright the cadence goes beside its label for a plate, and for a hint. */
+export const cadenceGivesWay = (run: HTMLElement): boolean => !sideways() && run.querySelector(".effort.sens > :is(.splate, .hint)") !== null;
 
 /** Whether a plate keeps its room to what is under it: the next rows, sideways the keys. */
 export function plateHasRoom(run: HTMLElement): boolean {
@@ -56,7 +60,7 @@ export const leftOut = (run: HTMLElement): readonly [detail: number, rows: numbe
 
 /** Every step back: the view as it is drawn. */
 export function releaseReadings(run: HTMLElement): void {
-  for (const step of [dropLostGauges, joinCadence, dropDetail, dropGauges, gaugesUnder]) step(run, false);
+  for (const step of [dropLostGauges, joinCadence, dropDetail, dropHint, dropGauges, gaugesUnder]) step(run, false);
   dropNextRows(run, 0);
 }
 
@@ -86,21 +90,24 @@ export function fitReadings(run: HTMLElement): void {
   // rows without the page growing: either overflow makes the view give way. A plate has its own room.
   const short = (): boolean => run.scrollHeight > run.clientHeight || (plate ? !plateHasRoom(run) : effort.scrollHeight > effort.clientHeight);
   const rows = Array.from({ length: ROW_STEPS }, (_, i) => (): void => dropNextRows(run, i + 1));
-  const [lost, cadence, detail] = [dropLostGauges, joinCadence, dropDetail].map((step) => (): void => step(run, true));
+  const [lost, cadence, detail, line] = [dropLostGauges, joinCadence, dropDetail, dropHint].map((step) => (): void => step(run, true));
   const gauges = (): void => readingsBeside(run);
   // Where it alone says which sensor is lost, the detail line is the last to go (sensors.ts).
   const last = effort.querySelector(".dt.last") !== null;
-  let steps = rows;
+  const hint = !plate && effort.querySelector(".hint") !== null;
+  let steps = hint ? [cadence, ...rows, line] : rows;
   if (plate && !sideways()) steps = [lost, cadence, ...rows, ...(last ? [gauges, detail] : [detail, gauges])];
   // Sideways a plate moves the next rows under the countdown (sensors.css): hiding them frees nothing
   // for the effort, and neither does a gauge beside its plan.
-  else if (sideways()) steps = [...(!plate ? rows : last ? [] : [detail]), ...(run.classList.contains("gauges-under") ? [gauges] : []), ...(last ? [detail] : [])];
+  else if (sideways()) steps = [...(!plate ? rows : last ? [] : [detail]), ...(hint ? [line] : []), ...(run.classList.contains("gauges-under") ? [gauges] : []), ...(last ? [detail] : [])];
   for (const step of steps) {
     if (!short()) break;
     step();
   }
-  // Upright what went first has its place back where a later step left it room, the last of them first.
-  if (!plate || sideways()) return;
+  // Upright, and where a hint went, what went first has its place back where a later step left it room, the
+  // last of them first.
+  const unhinted = run.classList.contains("no-hint");
+  if (!unhinted && (!plate || sideways())) return;
   const back = (step: (on: boolean) => void): boolean => {
     step(false);
     if (short()) step(true);

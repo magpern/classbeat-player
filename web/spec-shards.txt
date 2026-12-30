@@ -100,4 +100,5 @@
 1 rider-large-pages.test.ts
 2 rider-fit-starts.test.ts
 5 rider-sheet-whole.test.ts
+5 rider-silent-strap.test.ts
 2 rider-code-field.test.ts

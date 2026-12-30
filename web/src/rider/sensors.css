@@ -112,6 +112,8 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .page:has(.devs) > .lead, .page:has(.devs) > .act { grid-column: 1 / -1; grid-row: auto; }
   .page:has(.devs) > .act { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page .devs { grid-column: 1 / -1; }
+  /* A key under its device's name: one measure over the name, over the key and under it. */
+  .devs.under .dev { gap: max(12px, 1.4dvh); padding-block: max(12px, 1.4dvh); }
 }
 
 /* The next rows give way when the readings need the height: the effort and the readings never do.
@@ -132,6 +134,9 @@ main.rider[tabindex="-1"]:focus, main h1[tabindex="-1"]:focus { outline: none; }
   .large.rider:has(.splate) .effort.sens .rd.solo { position: relative; top: 1px; }
   /* Larger digits have air of their own in their lines: a gauge on a line of its own takes its height there first. */
   .large.gauges-under:not(.no-gauges, :has(.splate)) .effort.sens { row-gap: 0.4dvh; }
+  /* With a plate the digits' line is lower than the tail of their unit: the gauge under them stands clear of it,
+     in the air over a dash, and takes no height for that. */
+  .large.gauges-under:has(.splate) .effort.sens .m:has(+ .m > .rd.none) > .gauge { top: 0.8dvh; }
   /* The larger tail of the unit after a dash stays clear of the digits under it, and takes no height for that. */
   .large .effort.sens .rd.line.none .u { position: relative; top: -2px; }
 }

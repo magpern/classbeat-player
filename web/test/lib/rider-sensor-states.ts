@@ -79,6 +79,9 @@ export const SENSOR_STATES: Readonly<Record<string, StateDef>> = {
   "sensors-both": state(IN, inClass(RUN), connect(STRAP), another(BIKE), heart(STRAP), ride(BIKE), tick(), words([String(BPM), String(WATTS), String(RPM), "Cadence", "rpm", "220–235", "157–170"])),
   "sensors-no-numbers": state(IN, inClass(RUN, false), connect(STRAP), heart(STRAP), tick(), words([String(BPM), "Add your max heart rate in My numbers to see the gauge."])),
   "sensors-missing": state(IN, inClass(RUN), connect(STRAP), tick(3500), words(["No heart rate from your strap."], [String(BPM)])),
+  // The bike gives readings and the strap none: all the rows, and the line about the strap under them (issue #1376).
+  "sensors-silent-strap": state(IN, inClass(RUN), connect(STRAP), another(BIKE), tick(3500), ride(BIKE), tick(), words(["–", String(WATTS), String(RPM), "Sensors"], [String(BPM)])),
+  "sensors-worst-silent-strap": state(IN, inClass(WORST, true, NICK24), connect(GARMIN), another(WIDE), tick(3500), ride(WIDE, 1999, 199), tick(), words(["–", "1999", "199", "Standing"])),
   "sensors-lost": state(IN, inClass(RUN), connect(STRAP), heart(STRAP), tick(), async (f) => drop(f.page, STRAP.id), tick(), (f) => at(f, "[data-action=reconnect_sensor]"), words(["Sensor lost", `${STRAP.name}. Wake it, then press Reconnect.`, "Reconnect"])),
   // Two sensors, and a plate over their readings (rider.md, "Fitting text").
   "sensors-both-lost-strap": state(IN, BOTH, lose(STRAP), words(["Sensor lost", "–", String(WATTS), String(RPM), "Reconnect"], [String(BPM)])),
