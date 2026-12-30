@@ -6,7 +6,7 @@
 import { HeldText, STEPS, spills, wider } from "../../room/held-text.ts";
 import { COUNT, NUMBERS, WidthFit } from "./large-width.ts";
 import { ROW_STEPS, dropNextRows } from "./next-rows.ts";
-import { PLATE_AIR, dropDetail, dropGauges, dropLostGauges, fitReadings, joinCadence, leftOut, placeGauges, plateHasRoom, plateOf, plateUpright, releaseReadings, withWidestReadings } from "./readings-fit.ts";
+import { PLATE_AIR, cadenceGivesWay, dropDetail, dropGauges, dropHint, dropLostGauges, fitReadings, joinCadence, leftOut, placeGauges, plateHasRoom, plateOf, plateUpright, releaseReadings, withWidestReadings } from "./readings-fit.ts";
 
 /** Texts that give way together: held in steps by a property of the view, then left out, if they can be. */
 interface Group {
@@ -20,11 +20,11 @@ interface Group {
   readonly needs?: string;
 }
 
-/** What gives way when the height runs out, the first first. The first two lose nothing, and are for a plate upright. */
+/** What gives way when the height runs out, the first first. The first two lose nothing, and are for upright: a plate, and the second for a hint too. */
 const ORDER: readonly Group[] = [
   { goes: 1, go: (run, step) => dropLostGauges(run, step > 0 && plateUpright(run)), needs: ".sens:has(.splate) .m.lost > .gauge" },
-  { goes: 1, go: (run, step) => joinCadence(run, step > 0 && plateUpright(run)), needs: ".sens:has(.splate) .rd.solo" },
-  { block: "--hold-line", goes: 1, go: (run, step) => void run.classList.toggle("no-hint", step > 0), needs: ".hint" },
+  { goes: 1, go: (run, step) => joinCadence(run, step > 0 && cadenceGivesWay(run)), needs: ".sens:has(> .splate, > .hint) .rd.solo" },
+  { block: "--hold-line", goes: 1, go: (run, step) => dropHint(run, step > 0), needs: ".hint" },
   { block: "--hold-detail", needs: ".dt" },
   { goes: 1, go: (run, step) => dropDetail(run, step > 0), needs: ".dt:not(.last)" },
   { hold: "--hold-more", goes: ROW_STEPS, go: dropNextRows, needs: ".next ~ .next" },
@@ -79,7 +79,7 @@ const KEY_AIR = 8;
 export function releaseLargeText(run: HTMLElement): void {
   run.classList.remove("large");
   releaseReadings(run);
-  run.classList.remove("no-hint", "name-breaks");
+  run.classList.remove("name-breaks");
   for (const p of ["--text-scale", "--hold-keys", "--gauge-least", ...HOLDS, ...WidthFit.PROPERTIES]) run.style.removeProperty(p);
 }
 

@@ -199,6 +199,12 @@ The effort block's gap between rows is 1.1dvh in portrait and **1.4dvh in landsc
 - **A typed value** wider than its field scrolls inside it, as any input does.
 - **Fitting steps**, only if the effort rows and the next rows do not fit: next rows three, then two,
   then one. The effort rows never go.
+- **The line under the readings** ("No heart rate from your strap.", "Add your FTP in My numbers to see
+  the gauge."), when it and the next rows do not fit together, with no plate: upright the cadence reading
+  first takes its label's line; then the further next rows go; then the line; sideways the gauges only
+  after that. A next row that the line left room for comes back. The first next row, every planned value
+  and every reading stay, and the dash still says that the strap gives nothing. The line and the next rows
+  are never over each other ([rider-silent-strap.test.ts](../../web/test/spec/rider-silent-strap.test.ts)).
 
 **A sensor plate, upright.** While the effort block would end less than 8 px above the next rows
 (7.5 px or more counts as 8): a lost measure's gauge goes and its dash stands on its plan line; then
@@ -225,7 +231,9 @@ puts it, and so 3 px or more under the tick over it.
 
 **The sensors sheet.** Sideways the devices have the page's whole width under the heading and the
 line, each with its key at the right, and "Connect another sensor" and Done stand side by side under
-them: with two sensors the whole sheet is on the screen. Both ways up, no text lies under a key and no
+them: with two sensors the whole sheet is on the screen, but for names so long that the keys go under
+them: then it scrolls down (the longest names at 844 × 390). A card with its key under the name has the
+same space, max(12 px, 1.4dvh), over the name, over the key and under it. Both ways up, no text lies under a key and no
 word breaks that a line of the device's whole width holds: where a word of a name would break beside its
 key, the devices' keys go under the names, all of them together. At the ordinary text size only the names
 decide that, so no key moves when a sensor is lost. The check is
@@ -242,8 +250,8 @@ with three-digit watts and beats, the longest hint, three 80-character next name
 
 The sizes above are for the phone's ordinary text size, 100 % here. With a larger one (up to 200 %)
 the text is drawn that large as long as it fits. "Held" means drawn at a smaller step: 150 %, 125 %,
-then the ordinary size, never below it. At 100 % none of
-this applies, but for the keys' box and the place of the keys on the sensors sheet.
+then the ordinary size, never below it. At 100 % none of this applies, but for the keys' box and the
+place of the keys on the sensors sheet.
 
 **The class view** (every state with the class on it, Class complete included) stays on one screen,
 with no scroll either way. Always whole on it: the zone's number and name, the countdown, the
@@ -268,7 +276,8 @@ and every digit's cell holds its digit. The mark before a text (the dot of "Join
    outside the order below. The planned values and the readings share one step, and so do
    the effort's labels and their units.
 2. **Too high.** These give way one after another, each as far as it goes before the next starts:
-   1. the hint: held, then it goes;
+   1. the hint (the line under the readings): upright the cadence takes its label's line, then the hint is
+      held, then it goes;
    2. a sensor plate's detail line: held, then it goes (the heading stays);
    3. the further next rows: held, then they go, the last first;
    4. the gauges: they go, the readings stay. Only where that saves height;
@@ -464,7 +473,8 @@ exclamation marks and no generated text (rule 10). Link words and plates are whi
 ## Measurable checks
 
 On the mock-ups, [shoot.js](mockups/shoot.js) and [measure.js](mockups/measure.js) run these on every
-rider shot (24 states; the class states at four sizes, the forms in portrait), using the companion's
+rider shot (24 states; the class states at four sizes, the forms in portrait; the page's own checks take the sensors sheets
+sideways too, with pictures), using the companion's
 text floors and [rider-checks.js](mockups/rider-checks.js); `ONLY=rider- node shoot.js` runs only
 them. PL8's CI runs the same checks on the real page's screenshots, against recorded `rider_state`
 messages, and prints the smallest margin over each floor per size and tier; every floored text must
@@ -482,7 +492,7 @@ stay at least 5 % over its floor there.
 | R8. Hue | Hue only inside an element that stands for a zone. The plates, the switch, the fields, the keys and every state are white, grey and black (rule 7) |
 | R9. Motion | With reduced motion, no transition or animation lasts longer than 0; nothing repeats faster than three times a second |
 | R10. Coverage and tokens | Every text is inside a checked element; every colour comes from tokens.css; the fonts are the two of system.md, loaded from the page's own files |
-| R11. Visible at once | In every connected class state: the gel's number and name, the countdown, the effort rows, the next rows and My numbers, all inside the screen. With larger text only the hint, a sensor plate's detail line, the further next rows and the gauges may go, in the order of "Large text" |
+| R11. Visible at once | In every connected class state: the gel's number and name, the countdown, the effort rows, the next rows and My numbers, all inside the screen. Where they do not fit, the further next rows, the line under the readings, a sensor plate's detail line and the gauges may go, in the order of "Fitting text" and, with larger text, of "Large text" |
 | R12. No rider on the page | No canvas, picture, ring, bar, count, ranking or list of riders (rules 6, 13, 15). The straight gauge of [sensors.md](sensors.md) is the rider's own reading against their own plan, never a rider |
 
 **Guards the screens issue adds** (ADR 0007 section 6): no request body or message from the page
