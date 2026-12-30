@@ -121,11 +121,11 @@ screens are the paragraph on native screens below.
 above the key goes away or appears at that moment, a plate, a line or an error: while a finger is
 down on rider mode's pages or the class list, the page that shows is not drawn again, and what
 changed is drawn once the press has had its click, is cancelled (a scroll), or 500 ms after the
-finger went up without one. Another page takes a page's place at once, and a large list that is
-scrolled down, where only its rows change and not their order, is drawn at once and keeps its place
-as above. And, as on the rider page
-([sensors.md](sensors.md)), a press does what the key said when it began, or nothing: it never
-reaches another key.
+finger went up without one. The class view is never held back: it is drawn as the class goes on, and
+its keys stay where they are ([rider.md](rider.md)). Another page takes a page's place at once, and
+a large list that is scrolled down, where only its rows change and not their order, is drawn at once
+and keeps its place as above. And, as on the rider page ([sensors.md](sensors.md)), a press does
+what the key said when it began, or nothing: it never reaches another key.
 
 **Text size on native screens, both phones.** A1's shares and pixel floors are the smallest sizes, used
 at the system's default text size and below. A larger system text size scales all text on the screen

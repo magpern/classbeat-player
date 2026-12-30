@@ -137,6 +137,62 @@ test("after a press that is cancelled the page is drawn", async () => {
   await p.close();
 });
 
+test("a list held back by a press is dropped when a newer one is drawn under it", async () => {
+  const p = await openList({ classes: ROWS, status: "synced" });
+  await atSize(p.page, 200);
+  await p.page.evaluate((id) => document.getElementById(`class-${id}`)!.scrollIntoView({ block: "start", behavior: "instant" }), ROWS[6]!.id);
+  await settle(p.page);
+  const cdp = await p.page.context().newCDPSession(p.page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 195, y: 420 }] });
+  await settle(p.page);
+  // The pairing ran out: held back. Then it is well again, with a class less: only the rows change.
+  await newList(p, { classes: ROWS, status: "expired" });
+  await newList(p, { classes: ROWS.slice(0, -1), status: "synced" });
+  await observed(p.page);
+  assert.equal(await p.page.locator(".rows > button").count(), ROWS.length - 1, "drawn at once");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await p.page.clock.runFor(1_000);
+  await settle(p.page);
+  assert.equal(await p.page.locator(".rows > button").count(), ROWS.length - 1);
+  assert.equal(await p.page.locator(".plate").count(), 0);
+  await p.close();
+});
+
+// A finger may go up and no click come (a long press): what was held is drawn all the same.
+test("after a press that goes up without a click the page is drawn, 500 ms later", async () => {
+  const p = await openList({ classes: ROWS, status: "expired" });
+  await p.page.evaluate(() => addEventListener("touchend", (e) => e.preventDefault(), { passive: false }));
+  await pressWhile(p.page, '[data-action="unpair"]', () => newList(p, { classes: ROWS, status: "synced" }));
+  assert.equal(await p.page.locator(".plate").count(), 1, "the click may still come");
+  await p.page.clock.runFor(600);
+  await settle(p.page);
+  assert.equal(await p.page.locator(".plate").count(), 0);
+  assert.equal(await asked(p, "unpair"), 0, "there was no click");
+  await p.close();
+});
+
+test("a second finger that goes up does not end the first one's press", async () => {
+  const p = await openList({ classes: ROWS, status: "expired" });
+  const cdp = await p.page.context().newCDPSession(p.page);
+  const [first, second] = [{ x: 195, y: 600, id: 0 }, { x: 195, y: 700, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] });
+  await settle(p.page);
+  await p.page.evaluate(() => addEventListener("pointerup", (e) => ((window as unknown as { __up: boolean }).__up = !e.isPrimary), { capture: true }));
+  await newList(p, { classes: ROWS, status: "synced" });
+  // Chrome lifts the finger a touchEnd lists; the first stays.
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [second] });
+  await settle(p.page);
+  assert.equal(await p.page.evaluate(() => (window as unknown as { __up?: boolean }).__up), true, "the second finger went up");
+  await p.page.clock.runFor(1_000);
+  await settle(p.page);
+  assert.equal(await p.page.locator(".plate").count(), 1, "the first finger is still down");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await settle(p.page);
+  assert.equal(await p.page.locator(".plate").count(), 0);
+  await p.close();
+});
+
 // What no page of the app does by itself, a browser may: the key that is under the finger as it goes up
 // is then another one, and it does nothing.
 test("a press whose key is moved away reaches no other key", async () => {

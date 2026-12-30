@@ -44,6 +44,8 @@ export class Stage {
   }
 
   private replace(page: string, root: HTMLElement, letGo: (() => void) | null): void {
+    // What a press held back was for the page that goes.
+    this.press.drop();
     this.letGo?.();
     this.letGo = letGo;
     this.page = page;

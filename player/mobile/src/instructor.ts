@@ -105,7 +105,9 @@ function draw(list: ClassList): void {
   // A large list scrolled down keeps its place itself when only its rows change (large-page.ts), a
   // finger on it or not. Any other drawing waits for a press under way, which it would move.
   const kept = scrollY > 0 && rows.closest(".large") !== null && above === shownAbove && !moves;
-  if (!kept && press.holds(() => draw(list))) return;
+  // Only the newest list is drawn: one held back is let go of when a newer one is drawn under the press.
+  if (kept) press.drop();
+  else if (press.holds(() => draw(list))) return;
   shownAbove = above;
   if (moves) keepingPlace(rows, () => render(list));
   else render(list);

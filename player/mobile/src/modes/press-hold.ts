@@ -36,6 +36,11 @@ export class PressHold {
     return this.down;
   }
 
+  /** Lets go of what is held: something newer is drawn, or its page is gone. */
+  drop(): void {
+    this.again = null;
+  }
+
   private end(): void {
     clearTimeout(this.lapse);
     this.down = false;
